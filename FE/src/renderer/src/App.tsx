@@ -1,34 +1,22 @@
-import Versions from './components/Versions'
-import electronLogo from './assets/electron.svg'
+import './App.css'
 
-function App(): React.JSX.Element {
-  const ipcHandle = (): void => window.electron.ipcRenderer.send('ping')
-
+function App() {
   return (
-    <>
-      <img alt="logo" className="logo" src={electronLogo} />
-      <div className="creator">Powered by electron-vite</div>
-      <div className="text">
-        Build an Electron app with <span className="react">React</span>
-        &nbsp;and <span className="ts">TypeScript</span>
-      </div>
-      <p className="tip">
-        Please try pressing <code>F12</code> to open the devTool
-      </p>
-      <div className="actions">
-        <div className="action">
-          <a href="https://electron-vite.org/" target="_blank" rel="noreferrer">
-            Documentation
-          </a>
+    <div className="app-container">
+      <header className="hero-section">
+        <h1 className="brand-title">MAEK</h1>
+        <p className="brand-subtitle">The AI-Native Context Engine</p>
+        
+        <div className="status-badge">
+          <span className="status-dot"></span>
+          <span>System Initialized</span>
         </div>
-        <div className="action">
-          <a target="_blank" rel="noreferrer" onClick={ipcHandle}>
-            Send IPC
-          </a>
-        </div>
+      </header>
+
+      <div className="action-area">
+        <p className="instruction">Waiting for user context...</p>
       </div>
-      <Versions></Versions>
-    </>
+    </div>
   )
 }
 
