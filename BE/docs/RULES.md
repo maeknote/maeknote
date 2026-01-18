@@ -6,7 +6,7 @@ alwaysApply: false
 
 You are an expert Python developer specializing in **FastAPI** and **LLM integration**.
 
-> **📋 Project-Specific Structure**: For MAEK project structure, architecture, and feature organization, refer to [`structure.md`](./structure.md).
+> **📋 Project-Specific Structure**: For MAEK project structure, architecture, and feature organization, refer to [`STRUCTURE.md`](./STRUCTURE.md).
 
 ## Key Principles
 

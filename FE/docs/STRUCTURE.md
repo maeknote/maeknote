@@ -25,38 +25,6 @@ Refer to `@docs/STRUCTURE.md` for the complete system architecture. The frontend
 - **Editor**: Tiptap (Markdown + YAML Frontmatter)
 - **Build Tool**: Electron Vite
 
-## Process Separation
-
-### Main Process (`src/main/`)
-- File system operations (reading, writing, watching)
-- Local indexing and vector search
-- Spawning and communicating with Python backend (HTTP)
-- Window management
-- IPC handlers for renderer communication
-
-### Renderer Process (`src/renderer/`)
-- React UI components
-- User interactions
-- Editor (Tiptap) for Markdown + YAML Frontmatter
-- Chat interface
-- State management (Zustand, TanStack Query)
-
-### Preload Script (`src/preload/`)
-- Secure IPC bridge between Main and Renderer
-- Exposes safe APIs to renderer via `contextBridge`
-- Type definitions for IPC communication
-
-## Communication Patterns
-
-### Main ↔ Renderer (IPC)
-- Main and Renderer communicate via Electron IPC through Preload bridge
-- For IPC implementation details, see [`rules.md`](./rules.md#ipc-communication)
-
-### Frontend ↔ Backend (HTTP)
-- Electron Main process spawns Python FastAPI server as subprocess
-- Communication via `localhost` HTTP endpoints
-- Main process handles HTTP client; Renderer requests through IPC → Main → HTTP
-
 ## Feature-Based Architecture Principles
 
 MAEK uses **Feature-Based Architecture** optimized for Electron to prevent spaghetti code and maintain security boundaries between Main and Renderer processes.
@@ -77,56 +45,64 @@ MAEK uses **Feature-Based Architecture** optimized for Electron to prevent spagh
    - Organize IPC communication logic by feature (`ipc/editor`, `ipc/file-system`)
    - Keep IPC handlers feature-specific in Main process
 
-## Folder Structure
+## Folder Structure & Process Separation
 
 ```
 src/
-├── shared/                    # 🔴 [Process-Shared] Types & Constants (Main + Renderer)
-│   ├── types/                 # IPC communication data types
+├── shared/                    # 🔴 [Process-Shared] Types & Constants
+│   ├── types/                 # IPC communication data types (Main + Renderer both import)
+│   │                           # ⚠️ CRITICAL: Single source of truth for cross-process types
+│   │                           # ✅ ONLY types/interfaces/constants, NO logic/components
 │   └── constants/             # IPC channel names
 │
-├── main/                      # 🟢 [Process: Main] (Node.js/Electron)
+├── main/                      # 🟢 [Main Process] Node.js/Electron
 │   ├── windows/               # Window creation/management
-│   └── modules/               # Main Process 'Features'
-│       ├── file-system/       # chokidar, fs operations
+│   └── modules/               # Main Process modules
+│       ├── file-system/       # File operations (read, write, watch), local indexing
+│       │                       # Maintains .maek/structure.json and .maek/maek.vec
 │       ├── native-db/         # SQLite, sqlite-vec operations
-│       └── ipc-handlers/      # IPC event listeners
+│       └── ipc-handlers/      # IPC event listeners (Main ↔ Renderer via IPC)
+│                               # Spawns Python backend, handles HTTP communication
 │
-├── preload/                   # 🟡 [Bridge]
-│   └── ...                    # contextBridge exposure & type definitions
+├── preload/                   # 🟡 [Bridge] Secure IPC bridge
+│   └── ...                    # contextBridge exposure, type definitions
+│                               # Main ↔ Renderer: IPC through Preload bridge
 │
-└── renderer/                  # 🔵 [Process: Renderer] (React)
+└── renderer/                  # 🔵 [Renderer Process] React UI
     ├── app/                   # Global setup (Provider, Router, Global Styles)
     │
-    ├── components/            # [Shared UI] Domain-agnostic design components
-    │   ├── ui/                # Shadcn/UI components
+    ├── components/            # [Visual Shared] Renderer-only shared resources
+    │   ├── ui/                # Shadcn/UI components (buttons, modals, icons)
+    │   │                       # Domain-agnostic design components
     │   └── icons/             # Custom icons
     │
-    ├── lib/                   # [Utils] Global utilities
+    ├── lib/                   # [Utils] Global utilities (date formatting, class merging)
+    │                           # Renderer-only shared utilities
     │
     └── features/              # 🚀 [Core Domain] Feature-based modules
+        │                       # React components, user interactions, state (Zustand, TanStack Query)
         │
-        ├── editor/            # [Feature 1] Tiptap editor
-        │   ├── components/
-        │   ├── extensions/
-        │   ├── hooks/
-        │   ├── stores/
-        │   ├── api/
-        │   └── ...            # Public API (Barrel Export)
+        ├── editor/            # [Feature 1] Tiptap editor for Markdown + YAML Frontmatter
+        │   ├── components/    # Editor-specific UI components
+        │   ├── extensions/    # Custom Tiptap extensions
+        │   ├── hooks/         # Editor-specific hooks
+        │   ├── stores/        # Editor state (Zustand)
+        │   ├── api/           # IPC wrappers (Renderer → Main)
+        │   └── ...            # Public API (Barrel Export via index.ts)
         │
-        ├── explorer/          # [Feature 2] File tree
-        │   ├── components/
-        │   ├── hooks/
-        │   ├── stores/
-        │   ├── api/
+        ├── explorer/          # [Feature 2] File tree - File management UI
+        │   ├── components/    # FileRow, FolderNode, etc.
+        │   ├── hooks/         # File tree hooks
+        │   ├── stores/        # Explorer state (Zustand)
+        │   ├── api/           # File system IPC wrappers
         │   └── ...
         │
         ├── ambient/           # [Feature 3] AI Chat & Gutter
-        │   ├── components/
-        │   ├── hooks/
-        │   ├── stores/
-        │   ├── api/
-        │   └── ...
+        │   ├── components/    # ChatInput, MessageBubble, GutterPanel
+        │   ├── hooks/         # Context retrieval, LLM streaming
+        │   ├── stores/        # Chat state (Zustand)
+        │   ├── api/           # Backend communication wrappers
+        │   └── ...            # Chat interface, context display
         │
         └── settings/          # [Feature 4] Settings management
             ├── components/
@@ -134,14 +110,9 @@ src/
             └── ...
 ```
 
-## Key Responsibilities
-
-The frontend handles:
-- **File Management**: Watch, read, write Markdown files with YAML Frontmatter
-- **Local Indexing**: Maintain `.maek/structure.json` and `.maek/maek.vec`
-- **Editor**: Provide Tiptap-based editor for Markdown + YAML Frontmatter
-- **Chat Interface**: UI for user queries, forwards to Main → Backend
-- **Context Display**: Show retrieved context and agent responses
+**Communication:**
+- **Main ↔ Renderer**: Electron IPC through Preload bridge (see [`RULES.md`](./RULES.md#ipc-communication))
+- **Frontend ↔ Backend**: Main spawns Python FastAPI server, handles HTTP; Renderer requests via IPC → Main → HTTP
 
 ## Data Flow
 
@@ -162,46 +133,13 @@ The frontend handles:
 7. Main → Renderer (IPC): Returns structured response
 8. Renderer displays result in UI
 
-## Shared Code Strategy
-
-### Understanding "Shared" in Electron Context
-
-In Electron applications, there are **two distinct types of sharing**:
-
-#### 1. Visual Shared (Within Renderer Process)
-
-These are **renderer-only** shared resources:
-- **`src/renderer/components`**: Shared UI components (buttons, modals, icons)
-- **`src/renderer/lib`**: Shared utilities (date formatting, class merging)
-
-These are domain-agnostic and can be used across features within the Renderer process.
-
-#### 2. Process-Shared (Cross-Process Communication) ⚠️ **CRITICAL**
-
-This is **the real shared folder** that prevents **Type Mismatch Hell**:
-
-- **`src/shared`**: Types and constants used by **both Main and Renderer processes**
-- Contains **only contracts** (types, constants), **no logic**
-
-**Why it's essential:**
-Main (Node.js) and Renderer (React) are separate processes, but they must communicate using the **same data types**. Without `src/shared`, you face:
-
-- ❌ Main can't import types from Renderer (error)
-- ❌ Renderer can't import types from Main (error)
-- ❌ Type definitions duplicated → inconsistency → runtime errors
-
-**Rules for `src/shared`:**
-- ✅ **ONLY** TypeScript types, interfaces, and constants
-- ✅ **NO** business logic, functions, or React components
-- ✅ **NO** Node.js or browser-specific APIs
-- ✅ Both Main and Renderer must import from here for IPC communication
-
 ## Structure Guidelines
 
-* Follow **feature-based architecture** with vertical slicing (co-locate UI, state, hooks, logic)
+* Follow **feature-based architecture** with vertical slicing (co-locate UI, state, hooks, logic within feature folders)
 * Each feature is self-contained with minimal cross-feature dependencies
+* Always use barrel exports (`index.ts`) for feature public APIs
 * Maintain clear separation between Main and Renderer processes
 * Always define IPC data types in `src/shared/types/` (single source of truth)
 * Keep renderer-only shared utilities in `renderer/lib/` and shared UI in `renderer/components/ui/`
 * Keep process-shared types/constants in `src/shared/` (Main + Renderer both import)
-* For development rules and coding practices, see [`rules.md`](./rules.md)
+* For development rules and coding practices, see [`RULES.md`](./RULES.md)

@@ -23,8 +23,8 @@
 
 | Domain | Reference File Path | Description |
 | :--- | :--- | :--- |
-| **Frontend** | `@FE/docs/rules.md` | Electron IPC patterns, React component structure, UI guidelines |
-| **Backend** | `@BE/docs/rules.md` | FastAPI route definitions, Pydantic modeling, Python service layer |
+| **Frontend** | `@FE/docs/RULES.md` | Electron IPC patterns, React component structure, UI guidelines |
+| **Backend** | `@BE/docs/RULES.md` | FastAPI route definitions, Pydantic modeling, Python service layer |
 | **Architecture** | `@docs/STRUCTURE.md` | **System Topology**, FE<->BE Communication (HTTP/IPC), Data Flow |
 
 > ※ If specific reference files are missing, search for common conventions in the `agent_docs/` folder.

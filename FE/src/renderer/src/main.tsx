@@ -1,3 +1,4 @@
+import './assets/main.css'
 import './App.css'
 
 import { StrictMode } from 'react'

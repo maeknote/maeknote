@@ -6,7 +6,7 @@ alwaysApply: false
 
 You are an expert developer specializing in **React 19**, **TypeScript**, and **Electron** desktop applications.
 
-> **📋 Project-Specific Structure**: For MAEK project structure, architecture, and feature organization, refer to [`structure.md`](./structure.md).
+> **📋 Project-Specific Structure**: For MAEK project structure, architecture, and feature organization, refer to [`STRUCTURE.md`](./STRUCTURE.md).
 
 ## Key Principles
 
@@ -81,11 +81,7 @@ You are an expert developer specializing in **React 19**, **TypeScript**, and **
 
 ## Styling System
 
-* **Tailwind CSS** (JIT mode) — keep class lists readable.
-* Use **CSS variables** for theme tokens; store them in `:root` and reference in Tailwind config.
-* Follow a consistent spacing scale.
-* Use **Shadcn/UI** components as base, customize with Tailwind.
-* Prefer component-scoped `*.module.css` when Tailwind classes become too verbose.
+> **📋 CRITICAL**: All styling decisions **must follow** the design system defined in [`DESIGN_GUIDE.md`](./DESIGN_GUIDE.md). Refer to that document for styling guidelines, fonts, colors, and implementation details.
 
 ## File & Folder Naming
 
