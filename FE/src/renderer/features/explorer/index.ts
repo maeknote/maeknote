@@ -1,2 +1,1 @@
-export * from './components/FileTreePanel'
-
+export { Explorer } from './Explorer'
