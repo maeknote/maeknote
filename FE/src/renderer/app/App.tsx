@@ -1,4 +1,4 @@
-import { MainLayout } from './layouts/MainLayout'
+import { MainLayout } from '../layouts/MainLayout'
 
 function App() {
   // Placeholder content for testing
@@ -14,13 +14,13 @@ function App() {
     <MainLayout
       sidebar={
         <div className="p-4">
-          <h2 className="text-lg font-semibold mb-4">Explorer</h2>
+          <h2 className="mb-4 text-lg font-semibold">Explorer</h2>
           <p className="text-sm text-gray-600">File tree will go here</p>
         </div>
       }
       editor={
         <div>
-          <h1 className="text-3xl font-bold mb-4">Editor</h1>
+          <h1 className="mb-4 text-3xl font-bold">Editor</h1>
           <div className="prose max-w-none">
             {longText.split('\n\n').map((para, i) => (
               <p key={i} className="mb-4">
@@ -32,7 +32,7 @@ function App() {
       }
       gutter={
         <div className="p-4">
-          <h2 className="text-lg font-semibold mb-4">Ambient AI</h2>
+          <h2 className="mb-4 text-lg font-semibold">Ambient AI</h2>
           <p className="text-sm text-gray-600">AI chat will go here</p>
         </div>
       }
@@ -41,3 +41,4 @@ function App() {
 }
 
 export default App
+

@@ -1,145 +1,129 @@
+# MAEK Frontend Structure Guide
+
+> This document defines **how to organize and extend** the folder structure, not just list current folders.
+
 ---
-description: MAEK Frontend project structure and architecture
-globs: 
-alwaysApply: false
+
+## 1. Global Principles
+
+- **Locality**: Everything for a feature lives in that feature's folder (UI, state, hooks, services, IPC wrappers).
+- **Unidirectional Flow**: `shared` → `lib` → `features` → `app` → `main.tsx`. Never import backwards.
+- **Feature Isolation**: Import features only through `index.ts` barrel files, never internal paths.
+- **Promote on Reuse**: Start in feature folder. Move to `components/` or `lib/` only when 2+ features need it.
+- **Flat Renderer**: No nested `src/` inside `renderer/`.
+
 ---
 
-# MAEK Frontend Project Structure
-
-## Project Overview
-
-The MAEK frontend is an **Electron** desktop application (macOS) built with **React 19** and **TypeScript**. It serves as the user interface for the MAEK Context Engine, handling local file operations, context management, and communication with the Python backend.
-
-## Architecture Context
-
-Refer to `@docs/STRUCTURE.md` for the complete system architecture. The frontend consists of:
-1. **The Shell (Electron Main)**: Handles FS I/O, Local Indexing, and API Communication
-2. **The Face (Renderer)**: React + Tiptap. Purely presentation
-
-## Tech Stack
-
-- **Runtime**: Electron (Main + Renderer processes)
-- **Framework**: React 19 (Vite) + TypeScript
-- **State Management**: Zustand (Client state), TanStack Query (Server/Async data)
-- **Styling**: Tailwind CSS + Shadcn/UI
-- **Editor**: Tiptap (Markdown + YAML Frontmatter)
-- **Build Tool**: Electron Vite
-
-## Feature-Based Architecture Principles
-
-MAEK uses **Feature-Based Architecture** optimized for Electron to prevent spaghetti code and maintain security boundaries between Main and Renderer processes.
-
-### The 3 Core Principles
-
-1. **Vertical Slicing (수직 격리)**
-   - Co-locate UI, state, hooks, and business logic within the same feature folder
-   - Example: `features/editor/components/EditorToolbar.tsx` (O) vs `components/Button.tsx` (X)
-   - Everything related to a feature lives together
-
-2. **Barrel Export (배럴 파일)**
-   - Always access features through `index.ts` exports
-   - Hide internal implementation details (Encapsulation)
-   - Prevents dependency tangling
-
-3. **Functionalized IPC Bridge**
-   - Organize IPC communication logic by feature (`ipc/editor`, `ipc/file-system`)
-   - Keep IPC handlers feature-specific in Main process
-
-## Folder Structure & Process Separation
+## 2. Directory Structure
 
 ```
 src/
-├── shared/                    # 🔴 [Process-Shared] Types & Constants
-│   ├── types/                 # IPC communication data types (Main + Renderer both import)
-│   │                           # ⚠️ CRITICAL: Single source of truth for cross-process types
-│   │                           # ✅ ONLY types/interfaces/constants, NO logic/components
-│   └── constants/             # IPC channel names
+├── main/                     # [Electron Main] Node.js process
+│                             # - Window management, IPC handlers
+│                             # - Spawns Python backend
 │
-├── main/                      # 🟢 [Main Process] Node.js/Electron
-│   ├── windows/               # Window creation/management
-│   └── modules/               # Main Process modules
-│       ├── file-system/       # File operations (read, write, watch), local indexing
-│       │                       # Maintains .maek/structure.json and .maek/maek.vec
-│       ├── native-db/         # SQLite, sqlite-vec operations
-│       └── ipc-handlers/      # IPC event listeners (Main ↔ Renderer via IPC)
-│                               # Spawns Python backend, handles HTTP communication
+├── preload/                  # [Bridge] Secure IPC bridge
+│                             # - contextBridge API exposure
+│                             # - Type definitions for IPC channels
 │
-├── preload/                   # 🟡 [Bridge] Secure IPC bridge
-│   └── ...                    # contextBridge exposure, type definitions
-│                               # Main ↔ Renderer: IPC through Preload bridge
+├── shared/                   # [Shared] Main + Renderer common code
+│   ├── types/                # - IPC interfaces, domain models
+│   └── constants/            # - IPC channel names
+│                             # ⚠️ ONLY types/constants, NO logic
 │
-└── renderer/                  # 🔵 [Renderer Process] React UI
-    ├── app/                   # Global setup (Provider, Router, Global Styles)
+└── renderer/                 # [Renderer] React UI
     │
-    ├── components/            # [Visual Shared] Renderer-only shared resources
-    │   ├── ui/                # Shadcn/UI components (buttons, modals, icons)
-    │   │                       # Domain-agnostic design components
-    │   └── icons/             # Custom icons
+    ├── main.tsx              # Entry point (mounts React to DOM)
+    │                         # - Keep at root for Vite compatibility
     │
-    ├── lib/                   # [Utils] Global utilities (date formatting, class merging)
-    │                           # Renderer-only shared utilities
+    ├── app/                  # [App Core] Global setup
+    │   ├── App.tsx           # - Root component with Providers
+    │   ├── providers/        # - Theme, Auth, QueryClient providers
+    │   └── router/           # - Routing logic (if needed)
     │
-    └── features/              # 🚀 [Core Domain] Feature-based modules
-        │                       # React components, user interactions, state (Zustand, TanStack Query)
+    ├── assets/               # [Static] Images, fonts, global CSS
+    │   ├── main.css          # - Tailwind imports
+    │   └── base.css          # - CSS variables, resets
+    │
+    ├── components/           # [Shared UI] Reusable dumb components
+    │   ├── ui/               # - shadcn/ui atomic elements
+    │   │                     # - Button, Panel, PanelToggle, etc.
+    │   └── icons/            # - Custom SVG icons
+    │                         # ℹ️ Only components used by 2+ features
+    │
+    ├── lib/                  # [Utils] Framework-agnostic helpers
+    │   └── utils.ts          # - cn(), formatters, pure functions
+    │                         # ℹ️ No React, no feature imports
+    │
+    ├── layouts/              # [Layouts] Page-level templates
+    │   └── MainLayout.tsx    # - 3-column resizable layout
+    │                         # ℹ️ Structural shells, not business logic
+    │
+    └── features/             # [Features] Business logic domains
+        │                     # ℹ️ Each feature is self-contained
+        │                     # ℹ️ Internal structure is FLEXIBLE
         │
-        ├── editor/            # [Feature 1] Tiptap editor for Markdown + YAML Frontmatter
-        │   ├── components/    # Editor-specific UI components
-        │   ├── extensions/    # Custom Tiptap extensions
-        │   ├── hooks/         # Editor-specific hooks
-        │   ├── stores/        # Editor state (Zustand)
-        │   ├── api/           # IPC wrappers (Renderer → Main)
-        │   └── ...            # Public API (Barrel Export via index.ts)
+        ├── editor/           # Tiptap editor feature
+        │   ├── components/   # - EditorCanvas, Toolbar, StatusBar
+        │   ├── extensions/   # - Custom Tiptap extensions
+        │   ├── hooks/        # - useEditorState, useAutoSave
+        │   ├── stores/       # - Zustand store
+        │   ├── api/          # - IPC wrappers (save, load)
+        │   └── index.ts      # - Public API (barrel export)
         │
-        ├── explorer/          # [Feature 2] File tree - File management UI
-        │   ├── components/    # FileRow, FolderNode, etc.
-        │   ├── hooks/         # File tree hooks
-        │   ├── stores/        # Explorer state (Zustand)
-        │   ├── api/           # File system IPC wrappers
-        │   └── ...
+        ├── file-tree/        # Left sidebar file explorer
+        │   ├── components/   # - FileTreePanel, FileRow, FolderNode
+        │   ├── hooks/        # - useFileSelection
+        │   ├── stores/       # - Explorer state
+        │   └── index.ts      # - Public API
         │
-        ├── ambient/           # [Feature 3] AI Chat & Gutter
-        │   ├── components/    # ChatInput, MessageBubble, GutterPanel
-        │   ├── hooks/         # Context retrieval, LLM streaming
-        │   ├── stores/        # Chat state (Zustand)
-        │   ├── api/           # Backend communication wrappers
-        │   └── ...            # Chat interface, context display
-        │
-        └── settings/          # [Feature 4] Settings management
-            ├── components/
-            ├── stores/
-            └── ...
+        └── ai-sidebar/       # Right gutter AI panel
+            ├── components/   # - ContextPanel, ChatInput
+            ├── hooks/        # - useContextRetrieval
+            ├── stores/       # - Chat state
+            └── index.ts      # - Public API
 ```
 
-**Communication:**
-- **Main ↔ Renderer**: Electron IPC through Preload bridge (see [`RULES.md`](./RULES.md#ipc-communication))
-- **Frontend ↔ Backend**: Main spawns Python FastAPI server, handles HTTP; Renderer requests via IPC → Main → HTTP
+---
 
-## Data Flow
+## 3. Feature Folder Expansion
 
-### Indexing Flow (Sync Loop)
-1. User saves a file
-2. Main process extracts YAML + Content
-3. Updates `.maek/structure.json` (relationships)
-4. Updates `.maek/maek.vec` (embeddings)
-5. All operations remain local
+Feature internal structure is **not fixed**. Add folders as needed:
 
-### Agent Flow (Execution Loop)
-1. User asks question in Chat UI
-2. Renderer → Main (IPC): Request context search
-3. Main searches local `.maek/maek.vec` for relevant context
-4. Main reads `structure.json` for structural context
-5. Main → Backend (HTTP): Sends [Query + Context + API Key]
-6. Backend processes and returns response
-7. Main → Renderer (IPC): Returns structured response
-8. Renderer displays result in UI
+```
+features/<feature-name>/
+├── components/     # Feature-specific UI
+├── hooks/          # Feature-specific hooks (useXxx)
+├── stores/         # Zustand stores
+├── api/            # IPC/HTTP call wrappers
+├── services/       # Pure business logic (no React)
+├── types.ts        # Local types (separate from shared/)
+└── index.ts        # Public API (REQUIRED)
+```
 
-## Structure Guidelines
+**Small feature** → just `components/` + `index.ts`  
+**Large feature** → add `hooks/`, `stores/`, `api/`, `services/` as needed
 
-* Follow **feature-based architecture** with vertical slicing (co-locate UI, state, hooks, logic within feature folders)
-* Each feature is self-contained with minimal cross-feature dependencies
-* Always use barrel exports (`index.ts`) for feature public APIs
-* Maintain clear separation between Main and Renderer processes
-* Always define IPC data types in `src/shared/types/` (single source of truth)
-* Keep renderer-only shared utilities in `renderer/lib/` and shared UI in `renderer/components/ui/`
-* Keep process-shared types/constants in `src/shared/` (Main + Renderer both import)
-* For development rules and coding practices, see [`RULES.md`](./RULES.md)
+---
+
+## 4. Naming Conventions
+
+| Target | Rule | Example |
+|--------|------|---------|
+| Folders | `kebab-case` | `file-tree/`, `ai-sidebar/` |
+| Components | `PascalCase.tsx` | `FileTreePanel.tsx` |
+| Hooks | `useCamelCase.ts` | `useFileSelection.ts` |
+| Utils | `camelCase.ts` | `formatPath.ts` |
+| Constants | `UPPER_SNAKE_CASE` | `IPC_CHANNELS.ts` |
+| Barrel | `index.ts` | Required for every feature |
+
+---
+
+## 5. Anti-Patterns
+
+| Don't | Why |
+|-------|-----|
+| Generic UI inside feature (`features/editor/Button.tsx`) | Will be duplicated across features |
+| `lib/` importing `features/` | Breaks unidirectional flow |
+| Direct feature internals import (`features/editor/stores/...`) | Breaks when internal structure changes |
+| Nested `renderer/src/` folder | Path confusion, violates flat principle |
