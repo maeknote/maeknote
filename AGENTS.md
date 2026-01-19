@@ -1,5 +1,7 @@
 # Project MAEK: The AI-Native Context Engine
 
+> **Last Updated:** 2026-01-18 15:47:05
+
 ## 1. Project Overview (Manifesto)
 **MAEK** is a desktop-only, local-first productivity tool designed to create context from chaos.
 
