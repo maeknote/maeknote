@@ -11,9 +11,10 @@
   --ev-c-gray-2: #414853;
   --ev-c-gray-3: #32363f;
 
-  --ev-c-text-1: rgba(255, 255, 245, 0.86);
-  --ev-c-text-2: rgba(235, 235, 245, 0.6);
-  --ev-c-text-3: rgba(235, 235, 245, 0.38);
+  /* Text colors follow DESIGN_GUIDE: Primary Black #2C2C2C */
+  --ev-c-text-1: #2C2C2C;
+  --ev-c-text-2: #2C2C2C;
+  --ev-c-text-3: #2C2C2C;
 
   --ev-button-alt-border: transparent;
   --ev-button-alt-text: var(--ev-c-text-1);
@@ -24,9 +25,10 @@
 }
 
 :root {
-  --color-background: var(--ev-c-black);
-  --color-background-soft: var(--ev-c-black-soft);
-  --color-background-mute: var(--ev-c-black-mute);
+  /* App background follows DESIGN_GUIDE: Background White #F8F7F2 */
+  --color-background: #F8F7F2;
+  --color-background-soft: #F8F7F2;
+  --color-background-mute: #F8F7F2;
 
   --color-text: var(--ev-c-text-1);
 }
