@@ -1,9 +1,9 @@
 /* fe/src/App.css */
 :root {
-  --bg-color: #0f0f11;       /* 깊은 다크 그레이 */
-  --text-primary: #e0e0e0;   /* 차분한 화이트 */
-  --text-secondary: #888888; /* 톤다운된 회색 */
-  --accent-color: #3b82f6;   /* 지적인 블루 */
+  --bg-color: #FFFFFF;       /* Paper White */
+  --text-primary: #171717;   /* Neutral Ink */
+  --text-secondary: #6B7280; /* Muted Text */
+  --accent-color: #C04E3E;   /* Swiss Red */
   --font-main: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 

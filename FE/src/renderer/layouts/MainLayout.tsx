@@ -14,7 +14,7 @@ export function MainLayout({ explorer, editor, chatPanel }: MainLayoutProps) {
   const rightPanelRef = useRef<PanelImperativeHandle>(null)
 
   return (
-    <div className="w-screen h-screen overflow-hidden bg-[#F8F7F2]">
+    <div className="w-screen h-screen overflow-hidden bg-paper-white">
       <ResizablePanelGroup orientation="horizontal" className="h-full w-full">
         {/* Left: Explorer */}
         <ResizableSidebar
@@ -23,18 +23,15 @@ export function MainLayout({ explorer, editor, chatPanel }: MainLayoutProps) {
           defaultSize={20}
           minSize="150px"
           collapsedSize={0}
-          className="bg-[#F8F7F2] flex flex-col h-full"
+          className="bg-fog-grey h-full"
         >
-          <div className="flex items-center justify-between p-2 border-b border-slate-200">
-            <h2 className="text-sm font-semibold text-[var(--color-text)]">Explorer</h2>
-          </div>
-          <div className="flex-1 overflow-y-auto">{explorer}</div>
+          <div className="h-full overflow-hidden">{explorer}</div>
         </ResizableSidebar>
 
         {/* Center: Editor */}
-        <ResizablePanel defaultSize={60} minSize="150px" className="bg-[#F8F7F2] h-full">
-          <main className="h-full w-full bg-[#F8F7F2] overflow-y-auto">
-            <div className="max-w-[70ch] mx-auto p-8">{editor}</div>
+        <ResizablePanel defaultSize={60} minSize="150px" className="bg-paper-white h-full">
+          <main className="h-full w-full bg-paper-white overflow-hidden text-neutral-ink">
+            {editor}
           </main>
         </ResizablePanel>
 
@@ -45,12 +42,9 @@ export function MainLayout({ explorer, editor, chatPanel }: MainLayoutProps) {
           defaultSize={20}
           minSize="150px"
           collapsedSize={0}
-          className="bg-[#F8F7F2] flex flex-col h-full"
+          className="bg-warm-concrete h-full"
         >
-          <div className="flex items-center justify-between p-2 border-b border-slate-200">
-            <h2 className="text-sm font-semibold text-[var(--color-text)]">ChatPanel</h2>
-          </div>
-          <div className="flex-1 overflow-y-auto">{chatPanel}</div>
+          <div className="h-full overflow-hidden">{chatPanel}</div>
         </ResizableSidebar>
       </ResizablePanelGroup>
     </div>

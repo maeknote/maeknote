@@ -1,3 +1,5 @@
+import { Header } from '@renderer/components/ui/header'
+
 export function Editor() {
   // Placeholder content for testing
   const longText = Array(50)
@@ -9,14 +11,21 @@ export function Editor() {
     .join('\n\n')
 
   return (
-    <div>
-      <h1 className="mb-4 text-3xl font-bold">Editor</h1>
-      <div className="prose max-w-none">
-        {longText.split('\n\n').map((para, i) => (
-          <p key={i} className="mb-4">
-            {para}
-          </p>
-        ))}
+    <div className="h-full flex flex-col bg-paper-white">
+      <Header className="bg-paper-white">
+        <div className="flex items-center gap-3 text-neutral-ink">
+          <span className="text-sm font-semibold">Document.md</span>
+          <span className="text-xs text-muted-text">Draft</span>
+        </div>
+      </Header>
+      <div className="flex-1 overflow-y-auto p-8 text-neutral-ink">
+        <div className="prose max-w-none">
+          {longText.split('\n\n').map((para, i) => (
+            <p key={i} className="mb-4">
+              {para}
+            </p>
+          ))}
+        </div>
       </div>
     </div>
   )
