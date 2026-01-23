@@ -1,6 +1,53 @@
-import { Header } from '@renderer/components/ui/header'
+import { ChevronLast, ChevronFirst, FileText, X, Plus } from 'lucide-react'
+import { useLayout } from '@renderer/context'
+
+/** Mac-style traffic light buttons */
+function TrafficLights() {
+  return (
+    <div className="flex gap-2 group">
+      <div className="w-3 h-3 rounded-full bg-[#FF5F57] border border-[#E0443E]" />
+      <div className="w-3 h-3 rounded-full bg-[#FEBC2E] border border-[#D89E24]" />
+      <div className="w-3 h-3 rounded-full bg-[#28C840] border border-[#1AAB29]" />
+    </div>
+  )
+}
+
+interface TabProps {
+  name: string
+  isActive?: boolean
+  onClose?: () => void
+}
+
+function Tab({ name, isActive = false, onClose }: TabProps) {
+  if (isActive) {
+    return (
+      <div className="relative flex items-center gap-2 px-6 py-2 bg-white rounded-t-lg border-t border-x border-border-gray text-text-main cursor-default min-w-[140px] justify-center shadow-sm">
+        <FileText className="w-4 h-4 text-swiss-red" />
+        <span className="text-sm font-medium">{name}</span>
+        <button
+          onClick={onClose}
+          className="text-gray-400 hover:text-swiss-red cursor-pointer ml-1"
+          aria-label="Close tab"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+        {/* Active tab bottom line cover */}
+        <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-white z-10" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-2 px-4 py-2 text-muted-text hover:text-text-main cursor-pointer hover:bg-gray-50 rounded-t-lg transition-colors">
+      <FileText className="w-4 h-4" />
+      <span className="text-sm font-normal">{name}</span>
+    </div>
+  )
+}
 
 export function Editor() {
+  const { isLeftCollapsed, isRightCollapsed, toggleLeft, toggleRight } = useLayout()
+
   // Placeholder content for testing
   const longText = Array(50)
     .fill(0)
@@ -11,13 +58,50 @@ export function Editor() {
     .join('\n\n')
 
   return (
-    <div className="h-full flex flex-col bg-paper-white">
-      <Header className="bg-paper-white">
-        <div className="flex items-center gap-3 text-neutral-ink">
-          <span className="text-sm font-semibold">Document.md</span>
-          <span className="text-xs text-muted-text">Draft</span>
-        </div>
-      </Header>
+    <div className="h-full flex flex-col bg-white">
+      {/* Tab Bar */}
+      <div className="h-10 flex items-end px-4 gap-2 border-b border-border-gray shrink-0">
+        {/* Left collapsed area: traffic lights + open toggle */}
+        {isLeftCollapsed && (
+          <div className="flex items-center gap-3 pr-4 border-r border-border-gray mr-2 h-full pb-2">
+            <TrafficLights />
+            <button
+              onClick={toggleLeft}
+              className="text-muted-text hover:text-text-main transition-colors p-1 rounded hover:bg-gray-100"
+              aria-label="Open left sidebar"
+            >
+              <ChevronLast className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+
+        {/* Tabs */}
+        <Tab name="math.md" isActive />
+        <Tab name="scratchpad.txt" />
+
+        {/* Add tab button */}
+        <button className="w-8 h-8 flex items-center justify-center text-muted-text hover:text-swiss-red rounded-lg hover:bg-gray-50 transition-colors ml-1">
+          <Plus className="w-5 h-5" />
+        </button>
+
+        {/* Spacer */}
+        <div className="flex-1" />
+
+        {/* Right collapsed area: open toggle */}
+        {isRightCollapsed && (
+          <div className="flex items-center pl-4 border-l border-border-gray ml-2 h-full pb-2">
+            <button
+              onClick={toggleRight}
+              className="text-muted-text hover:text-text-main transition-colors p-1 rounded hover:bg-gray-100"
+              aria-label="Open right sidebar"
+            >
+              <ChevronFirst className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Editor content */}
       <div className="flex-1 overflow-y-auto p-8 text-neutral-ink">
         <div className="prose max-w-none">
           {longText.split('\n\n').map((para, i) => (

@@ -31,6 +31,18 @@ export default {
         'muted-text': 'var(--color-muted-text)',
         'structure-line': 'var(--color-structure-line)',
         'swiss-red': 'var(--color-swiss-red)',
+        // Floating Islands Design Colors
+        'warm-vellum': '#F8F7F2',
+        'warm-stone': '#F2F1EE',
+        'text-main': '#161312',
+        'border-gray': '#E5E7EB',
+      },
+      boxShadow: {
+        floating: '0 4px 24px -4px rgba(0, 0, 0, 0.08)',
+      },
+      fontFamily: {
+        display: ['Inter', 'sans-serif'],
+        mono: ['monospace'],
       },
     },
   },

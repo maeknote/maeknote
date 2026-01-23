@@ -1,5 +1,5 @@
-import { forwardRef, type ReactNode } from 'react'
-import type { PanelImperativeHandle } from 'react-resizable-panels'
+import { forwardRef, useRef, type ReactNode } from 'react'
+import type { PanelImperativeHandle, PanelSize } from 'react-resizable-panels'
 import * as ResizablePrimitive from 'react-resizable-panels'
 import { ResizableHandle } from '../ui/resizable'
 import { cn } from '@renderer/lib/utils'
@@ -24,6 +24,14 @@ interface ResizableSidebarProps {
   side: 'left' | 'right'
   children: ReactNode
   className?: string
+  /**
+   * Called when the panel is collapsed
+   */
+  onCollapse?: () => void
+  /**
+   * Called when the panel is expanded
+   */
+  onExpand?: () => void
 }
 
 export const ResizableSidebar = forwardRef<PanelImperativeHandle, ResizableSidebarProps>(
@@ -36,20 +44,38 @@ export const ResizableSidebar = forwardRef<PanelImperativeHandle, ResizableSideb
       side,
       children,
       className,
+      onCollapse,
+      onExpand,
     },
     ref
   ) => {
+    const wasCollapsedRef = useRef(false)
+
+    // Handle resize to detect collapse/expand state changes
+    const handleResize = (panelSize: PanelSize) => {
+      const collapsedThreshold =
+        typeof collapsedSize === 'number' ? collapsedSize : parseFloat(collapsedSize) || 0
+      const isNowCollapsed = panelSize.asPercentage <= collapsedThreshold
+
+      if (isNowCollapsed && !wasCollapsedRef.current) {
+        wasCollapsedRef.current = true
+        onCollapse?.()
+      } else if (!isNowCollapsed && wasCollapsedRef.current) {
+        wasCollapsedRef.current = false
+        onExpand?.()
+      }
+    }
+
     const panel = (
       <ResizablePrimitive.Panel
         panelRef={ref}
         defaultSize={defaultSize}
         minSize={minSize}
         {...(maxSize !== undefined ? { maxSize } : {})}
-        // 드래그로 collapse(0px)되는 동작을 완전히 차단한다.
-        // minSize는 항상 유지된다.
-        collapsible={false}
+        collapsible={true}
         collapsedSize={collapsedSize}
-        className={cn('h-full', className)}
+        onResize={handleResize}
+        className={cn('h-full transition-all duration-300', className)}
       >
         {children}
       </ResizablePrimitive.Panel>
