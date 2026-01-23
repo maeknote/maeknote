@@ -1,5 +1,4 @@
-import { type ReactNode, useRef, useEffect } from 'react'
-import type { PanelImperativeHandle } from 'react-resizable-panels'
+import { type ReactNode } from 'react'
 import { ResizablePanelGroup, ResizablePanel } from '../components/ui/resizable'
 import { ResizableSidebar } from '../components/layout/resizable-sidebar'
 import { LayoutProvider, useLayout } from '../context'
@@ -11,55 +10,43 @@ interface MainLayoutProps {
 }
 
 function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
-  const leftPanelRef = useRef<PanelImperativeHandle>(null)
-  const rightPanelRef = useRef<PanelImperativeHandle>(null)
-
-  const { registerLeftPanel, registerRightPanel, setLeftCollapsed, setRightCollapsed } = useLayout()
-
-  useEffect(() => {
-    registerLeftPanel(leftPanelRef)
-    registerRightPanel(rightPanelRef)
-  }, [registerLeftPanel, registerRightPanel])
+  const { isLeftCollapsed, isRightCollapsed } = useLayout()
 
   return (
-    <div className="w-screen h-screen overflow-hidden bg-white p-4">
-      <ResizablePanelGroup orientation="horizontal" className="h-full w-full gap-4">
-        {/* Left: Explorer */}
-        <ResizableSidebar
-          ref={leftPanelRef}
-          side="left"
-          defaultSize={20}
-          minSize={15}
-          collapsedSize={0}
-          onCollapse={() => setLeftCollapsed(true)}
-          onExpand={() => setLeftCollapsed(false)}
-        >
-          <div className="h-full overflow-hidden bg-warm-vellum rounded-2xl shadow-floating">
-            {explorer}
-          </div>
-        </ResizableSidebar>
+    <div className="w-screen h-screen overflow-hidden bg-white pt-[6px] px-2 pb-2">
+      <ResizablePanelGroup orientation="horizontal" className="h-full w-full">
+        {/* Left: Explorer - conditionally rendered */}
+        {!isLeftCollapsed && (
+          <ResizableSidebar
+            side="left"
+            defaultSize={20}
+            minSize="200px"
+          >
+            <div className="h-full overflow-hidden bg-warm-vellum rounded-2xl shadow-floating">
+              {explorer}
+            </div>
+          </ResizableSidebar>
+        )}
 
         {/* Center: Editor */}
-        <ResizablePanel defaultSize={60} minSize={20} className="h-full">
+        <ResizablePanel defaultSize={isLeftCollapsed && isRightCollapsed ? 100 : 60} minSize="400px" className="h-full">
           <main className="h-full w-full bg-white overflow-hidden text-neutral-ink">
             {editor}
           </main>
         </ResizablePanel>
 
-        {/* Right: ChatPanel */}
-        <ResizableSidebar
-          ref={rightPanelRef}
-          side="right"
-          defaultSize={20}
-          minSize={15}
-          collapsedSize={0}
-          onCollapse={() => setRightCollapsed(true)}
-          onExpand={() => setRightCollapsed(false)}
-        >
-          <div className="h-full overflow-hidden bg-warm-stone rounded-2xl shadow-floating">
-            {chatPanel}
-          </div>
-        </ResizableSidebar>
+        {/* Right: ChatPanel - conditionally rendered */}
+        {!isRightCollapsed && (
+          <ResizableSidebar
+            side="right"
+            defaultSize={20}
+            minSize="200px"
+          >
+            <div className="h-full overflow-hidden bg-warm-stone rounded-2xl shadow-floating">
+              {chatPanel}
+            </div>
+          </ResizableSidebar>
+        )}
       </ResizablePanelGroup>
     </div>
   )

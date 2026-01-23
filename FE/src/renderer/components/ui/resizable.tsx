@@ -24,19 +24,16 @@ const ResizableHandle = ({
 }) => (
   <ResizablePrimitive.Separator
     className={cn(
-      // Base layout & Visible Line (1px width)
-      'relative flex h-full w-px items-center justify-center bg-structure-line transition-colors cursor-col-resize',
+      // Base layout - Invisible handle (no visible line)
+      'relative flex h-full w-0 items-center justify-center bg-transparent transition-colors cursor-col-resize',
       'outline-none focus:outline-none active:outline-none',
 
       // Vertical overrides
-      'data-[panel-group-direction=vertical]:h-px data-[panel-group-direction=vertical]:w-full',
+      'data-[panel-group-direction=vertical]:h-0 data-[panel-group-direction=vertical]:w-full',
 
-      // Hit Area (Invisible, larger for easy grabbing)
-      'after:absolute after:inset-y-0 after:left-1/2 after:w-4 after:-translate-x-1/2 after:z-10',
-      'data-[panel-group-direction=vertical]:after:inset-x-0 data-[panel-group-direction=vertical]:after:top-1/2 data-[panel-group-direction=vertical]:after:h-4 data-[panel-group-direction=vertical]:after:w-full data-[panel-group-direction=vertical]:after:-translate-y-1/2',
-
-      // Interaction (Hover/Active)
-      'hover:bg-swiss-red hover:w-[2px] active:bg-swiss-red active:w-[2px]',
+      // Hit Area (Invisible, larger for easy grabbing - positioned at panel edge)
+      'after:absolute after:inset-y-0 after:left-1/2 after:w-3 after:-translate-x-1/2 after:z-10',
+      'data-[panel-group-direction=vertical]:after:inset-x-0 data-[panel-group-direction=vertical]:after:top-1/2 data-[panel-group-direction=vertical]:after:h-3 data-[panel-group-direction=vertical]:after:w-full data-[panel-group-direction=vertical]:after:-translate-y-1/2',
 
       className
     )}

@@ -1,31 +1,23 @@
 import { ChevronFirst } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 
-/** Mac-style traffic light buttons */
-function TrafficLights() {
-  return (
-    <div className="flex gap-2 group">
-      <div className="w-3 h-3 rounded-full bg-[#FF5F57] border border-[#E0443E]" />
-      <div className="w-3 h-3 rounded-full bg-[#FEBC2E] border border-[#D89E24]" />
-      <div className="w-3 h-3 rounded-full bg-[#28C840] border border-[#1AAB29]" />
-    </div>
-  )
-}
-
 export function Explorer() {
   const { toggleLeft } = useLayout()
 
   return (
     <div className="h-full flex flex-col">
-      {/* Header with traffic lights and toggle */}
-      <div className="px-5 pt-5 pb-2 flex items-center justify-between">
-        <TrafficLights />
+      {/* Header - aligned with Mac traffic lights */}
+      <div
+        className="h-[38px] pl-[78px] pr-3 flex items-center justify-end shrink-0"
+        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      >
         <button
           onClick={toggleLeft}
-          className="text-muted-text hover:text-text-main transition-colors p-1 rounded hover:bg-black/5"
+          className="text-muted-text hover:text-text-main transition-colors p-0.5 rounded hover:bg-black/5"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           aria-label="Close sidebar"
         >
-          <ChevronFirst className="w-5 h-5" />
+          <ChevronFirst className="w-4 h-4" />
         </button>
       </div>
 

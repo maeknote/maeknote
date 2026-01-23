@@ -1,17 +1,6 @@
 import { ChevronLast, ChevronFirst, FileText, X, Plus } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 
-/** Mac-style traffic light buttons */
-function TrafficLights() {
-  return (
-    <div className="flex gap-2 group">
-      <div className="w-3 h-3 rounded-full bg-[#FF5F57] border border-[#E0443E]" />
-      <div className="w-3 h-3 rounded-full bg-[#FEBC2E] border border-[#D89E24]" />
-      <div className="w-3 h-3 rounded-full bg-[#28C840] border border-[#1AAB29]" />
-    </div>
-  )
-}
-
 interface TabProps {
   name: string
   isActive?: boolean
@@ -19,17 +8,22 @@ interface TabProps {
 }
 
 function Tab({ name, isActive = false, onClose }: TabProps) {
+  const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+
   if (isActive) {
     return (
-      <div className="relative flex items-center gap-2 px-6 py-2 bg-white rounded-t-lg border-t border-x border-border-gray text-text-main cursor-default min-w-[140px] justify-center shadow-sm">
-        <FileText className="w-4 h-4 text-swiss-red" />
-        <span className="text-sm font-medium">{name}</span>
+      <div
+        className="relative flex items-center gap-1.5 px-3 py-1 bg-white rounded-t-md border-t border-x border-border-gray text-text-main cursor-default min-w-[100px] justify-center shadow-sm"
+        style={noDragStyle}
+      >
+        <FileText className="w-3.5 h-3.5 text-swiss-red" />
+        <span className="text-xs font-medium">{name}</span>
         <button
           onClick={onClose}
-          className="text-gray-400 hover:text-swiss-red cursor-pointer ml-1"
+          className="text-gray-400 hover:text-swiss-red cursor-pointer ml-0.5"
           aria-label="Close tab"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-3 h-3" />
         </button>
         {/* Active tab bottom line cover */}
         <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-white z-10" />
@@ -38,9 +32,12 @@ function Tab({ name, isActive = false, onClose }: TabProps) {
   }
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2 text-muted-text hover:text-text-main cursor-pointer hover:bg-gray-50 rounded-t-lg transition-colors">
-      <FileText className="w-4 h-4" />
-      <span className="text-sm font-normal">{name}</span>
+    <div
+      className="flex items-center gap-1.5 px-3 py-1 text-muted-text hover:text-text-main cursor-pointer hover:bg-gray-50 rounded-t-md transition-colors"
+      style={noDragStyle}
+    >
+      <FileText className="w-3.5 h-3.5" />
+      <span className="text-xs font-normal">{name}</span>
     </div>
   )
 }
@@ -57,20 +54,25 @@ export function Editor() {
     )
     .join('\n\n')
 
+  const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+
   return (
     <div className="h-full flex flex-col bg-white">
-      {/* Tab Bar */}
-      <div className="h-10 flex items-end px-4 gap-2 border-b border-border-gray shrink-0">
-        {/* Left collapsed area: traffic lights + open toggle */}
+      {/* Tab Bar - aligned with Mac traffic lights */}
+      <div
+        className="h-[38px] flex items-center px-4 gap-2 border-b border-border-gray shrink-0"
+        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      >
+        {/* Left collapsed area: space for Mac traffic lights + open toggle */}
         {isLeftCollapsed && (
-          <div className="flex items-center gap-3 pr-4 border-r border-border-gray mr-2 h-full pb-2">
-            <TrafficLights />
+          <div className="flex items-center pl-[70px] pr-3 border-r border-border-gray mr-2">
             <button
               onClick={toggleLeft}
-              className="text-muted-text hover:text-text-main transition-colors p-1 rounded hover:bg-gray-100"
+              className="text-muted-text hover:text-text-main transition-colors p-0.5 rounded hover:bg-gray-100"
+              style={noDragStyle}
               aria-label="Open left sidebar"
             >
-              <ChevronLast className="w-5 h-5" />
+              <ChevronLast className="w-4 h-4" />
             </button>
           </div>
         )}
@@ -80,8 +82,11 @@ export function Editor() {
         <Tab name="scratchpad.txt" />
 
         {/* Add tab button */}
-        <button className="w-8 h-8 flex items-center justify-center text-muted-text hover:text-swiss-red rounded-lg hover:bg-gray-50 transition-colors ml-1">
-          <Plus className="w-5 h-5" />
+        <button
+          className="w-6 h-6 flex items-center justify-center text-muted-text hover:text-swiss-red rounded hover:bg-gray-50 transition-colors ml-1"
+          style={noDragStyle}
+        >
+          <Plus className="w-4 h-4" />
         </button>
 
         {/* Spacer */}
@@ -89,13 +94,14 @@ export function Editor() {
 
         {/* Right collapsed area: open toggle */}
         {isRightCollapsed && (
-          <div className="flex items-center pl-4 border-l border-border-gray ml-2 h-full pb-2">
+          <div className="flex items-center pl-3 border-l border-border-gray ml-2">
             <button
               onClick={toggleRight}
-              className="text-muted-text hover:text-text-main transition-colors p-1 rounded hover:bg-gray-100"
+              className="text-muted-text hover:text-text-main transition-colors p-0.5 rounded hover:bg-gray-100"
+              style={noDragStyle}
               aria-label="Open right sidebar"
             >
-              <ChevronFirst className="w-5 h-5" />
+              <ChevronFirst className="w-4 h-4" />
             </button>
           </div>
         )}

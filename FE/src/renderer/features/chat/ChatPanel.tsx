@@ -6,17 +6,21 @@ export function ChatPanel() {
 
   return (
     <div className="h-full flex flex-col">
-      {/* Header with title and toggle */}
-      <div className="px-5 pt-5 pb-4 flex items-center justify-between">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-muted-text">
+      {/* Header - aligned with Mac traffic lights */}
+      <div
+        className="h-[38px] px-4 flex items-center justify-between shrink-0"
+        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      >
+        <h2 className="text-[10px] font-bold uppercase tracking-wider text-muted-text">
           ChatPanel
         </h2>
         <button
           onClick={toggleRight}
-          className="text-muted-text hover:text-text-main transition-colors p-1 rounded hover:bg-black/5"
+          className="text-muted-text hover:text-text-main transition-colors p-0.5 rounded hover:bg-black/5"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           aria-label="Close sidebar"
         >
-          <ChevronLast className="w-5 h-5" />
+          <ChevronLast className="w-4 h-4" />
         </button>
       </div>
 
