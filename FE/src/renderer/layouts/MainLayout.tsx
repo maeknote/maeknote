@@ -22,7 +22,7 @@ function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
             defaultSize={20}
             minSize="200px"
           >
-            <div className="h-full overflow-hidden bg-warm-vellum rounded-2xl shadow-floating">
+            <div className="glass-panel glass-panel-inner h-full overflow-hidden bg-warm-vellum rounded-2xl border border-gray-200">
               {explorer}
             </div>
           </ResizableSidebar>
@@ -42,7 +42,7 @@ function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
             defaultSize={20}
             minSize="200px"
           >
-            <div className="h-full overflow-hidden bg-warm-stone rounded-2xl shadow-floating">
+            <div className="glass-panel glass-panel-inner h-full overflow-hidden bg-warm-stone rounded-2xl border border-gray-200">
               {chatPanel}
             </div>
           </ResizableSidebar>
