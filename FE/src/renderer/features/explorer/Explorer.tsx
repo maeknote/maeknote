@@ -8,7 +8,7 @@ export function Explorer() {
     <div className="h-full flex flex-col">
       {/* Header - aligned with Mac traffic lights */}
       <div
-        className="h-[38px] pl-[78px] pr-3 flex items-center justify-end shrink-0"
+        className="h-[38px] pl-[78px] pr-4 flex items-center justify-end shrink-0"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <button

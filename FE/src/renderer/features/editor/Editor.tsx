@@ -60,7 +60,7 @@ export function Editor() {
     <div className="h-full flex flex-col bg-white">
       {/* Tab Bar - aligned with Mac traffic lights */}
       <div
-        className="h-[38px] flex items-center px-4 gap-2 border-b border-border-gray shrink-0"
+        className="h-[38px] flex items-center px-4 gap-2 border-b border-border-gray shrink-0 mx-3"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {/* Left collapsed area: space for Mac traffic lights + open toggle */}

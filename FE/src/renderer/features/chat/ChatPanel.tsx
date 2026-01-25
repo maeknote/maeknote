@@ -8,7 +8,7 @@ export function ChatPanel() {
     <div className="h-full flex flex-col">
       {/* Header - aligned with Mac traffic lights */}
       <div
-        className="h-[38px] px-4 flex items-center justify-between shrink-0"
+        className="h-[38px] pl-5 pr-4 flex items-center justify-between shrink-0"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <h2 className="text-[10px] font-bold uppercase tracking-wider text-muted-text">
