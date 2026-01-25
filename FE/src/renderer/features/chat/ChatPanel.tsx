@@ -16,7 +16,7 @@ export function ChatPanel() {
         </h2>
         <button
           onClick={toggleRight}
-          className="text-muted-text hover:text-text-main transition-colors p-0.5 rounded hover:bg-black/5"
+          className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-text-main hover:bg-black/5 transition-colors"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           aria-label="Close sidebar"
         >

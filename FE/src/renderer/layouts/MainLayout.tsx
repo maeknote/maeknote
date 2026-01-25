@@ -13,7 +13,7 @@ function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
   const { isLeftCollapsed, isRightCollapsed } = useLayout()
 
   return (
-    <div className="w-screen h-screen overflow-hidden bg-white pt-[6px] px-2 pb-2">
+    <div className={`w-screen h-screen overflow-hidden bg-white pt-[6px] pb-2 ${isLeftCollapsed ? 'pl-0' : 'pl-2'} ${isRightCollapsed ? 'pr-0' : 'pr-2'}`}>
       <ResizablePanelGroup orientation="horizontal" className="h-full w-full">
         {/* Left: Explorer - conditionally rendered */}
         {!isLeftCollapsed && (
