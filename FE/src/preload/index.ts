@@ -1,8 +1,17 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
+import { IPC_CHANNELS } from '../shared/constants'
+import type { OpenDirectoryResult } from '../shared/types'
 
 // Custom APIs for renderer
-const api = {}
+const api = {
+  /**
+   * Opens a native directory picker dialog and scans the selected folder
+   * @returns Promise with scan result or error/cancellation info
+   */
+  openDirectory: (): Promise<OpenDirectoryResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.OPEN_DIRECTORY),
+}
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise

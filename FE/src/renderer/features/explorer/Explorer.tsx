@@ -1,19 +1,26 @@
 import { useState } from 'react'
-import { ChevronFirst } from 'lucide-react'
+import { ChevronFirst, FolderOpen, Loader2 } from 'lucide-react'
 import { useLayout } from '@renderer/context'
-import { MOCK_FOLDERS, MOCK_FILE_SYSTEM } from './mock'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
-import type { Folder, FileNode } from './types'
+import { useOpenDirectory } from './hooks/useOpenDirectory'
+import type { FileNode } from './types'
+import type { ScanResult } from '@shared/types'
 
 export function Explorer() {
   const { toggleLeft } = useLayout()
-  const [selectedFolder, setSelectedFolder] = useState<Folder>(MOCK_FOLDERS[0])
+  const { openDirectory, isLoading, error } = useOpenDirectory()
+
+  // Current workspace state
+  const [workspace, setWorkspace] = useState<ScanResult | null>(null)
   const [selectedFile, setSelectedFile] = useState<FileNode | null>(null)
 
-  const handleFolderSelect = (folder: Folder) => {
-    setSelectedFolder(folder)
-    setSelectedFile(null) // Reset file selection when folder changes
+  const handleOpenFolder = async () => {
+    const result = await openDirectory()
+    if (result) {
+      setWorkspace(result)
+      setSelectedFile(null) // Reset file selection when workspace changes
+    }
   }
 
   const handleFileSelect = (node: FileNode | null) => {
@@ -40,21 +47,69 @@ export function Explorer() {
       {/* Folder Selector */}
       <div className="px-3 py-2 shrink-0">
         <FolderSelector
-          folders={MOCK_FOLDERS}
-          selectedFolder={selectedFolder}
-          onSelect={handleFolderSelect}
+          currentFolderName={workspace?.rootName ?? null}
+          onOpenFolder={handleOpenFolder}
+          isLoading={isLoading}
         />
       </div>
 
-      {/* File tree */}
+      {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto px-2">
-        <FileTree data={MOCK_FILE_SYSTEM} onSelect={handleFileSelect} />
+        {/* Loading State */}
+        {isLoading && (
+          <div className="flex flex-col items-center justify-center h-full text-muted-text">
+            <Loader2 className="w-6 h-6 animate-spin mb-2" />
+            <p className="text-sm">Scanning folder...</p>
+          </div>
+        )}
+
+        {/* Error State */}
+        {error && !isLoading && (
+          <div className="flex flex-col items-center justify-center h-full text-muted-text px-4">
+            <p className="text-sm text-red-500 text-center">{error}</p>
+            <button
+              onClick={handleOpenFolder}
+              className="mt-2 text-sm text-swiss-red hover:underline"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {/* Empty State - No folder selected */}
+        {!workspace && !isLoading && !error && (
+          <div className="flex flex-col items-center justify-center h-full text-muted-text px-4">
+            <FolderOpen className="w-10 h-10 mb-3 opacity-40" />
+            <p className="text-sm text-center mb-3">No folder open</p>
+            <button
+              onClick={handleOpenFolder}
+              className="px-4 py-2 text-sm bg-swiss-red text-white rounded-lg hover:bg-swiss-red/90 transition-colors"
+            >
+              Open Folder
+            </button>
+          </div>
+        )}
+
+        {/* File Tree - Workspace loaded */}
+        {workspace && !isLoading && (
+          <>
+            {workspace.files.length > 0 ? (
+              <FileTree data={workspace.files} onSelect={handleFileSelect} />
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-muted-text">
+                <p className="text-sm">No files found</p>
+              </div>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Debug: Selected file info (optional, can be removed) */}
-      {selectedFile && (
+      {/* Path Display - Shows selected file/folder path or root folder path */}
+      {workspace && (
         <div className="px-3 py-2 border-t border-gray-200 shrink-0">
-          <p className="text-xs text-muted-text truncate font-mono">{selectedFile.id}</p>
+          <p className="text-xs text-muted-text truncate font-mono">
+            {selectedFile?.id ?? workspace.rootPath}
+          </p>
         </div>
       )}
     </div>

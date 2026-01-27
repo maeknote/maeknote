@@ -6,5 +6,9 @@ export { FolderSelector } from './components/FolderSelector'
 export { FileTree } from './components/FileTree'
 export { FileNode } from './components/FileNode'
 
+// Hooks
+export { useOpenDirectory } from './hooks/useOpenDirectory'
+
 // Types
-export type { FileNode as FileNodeType, Folder } from './types'
+export type { FileNode as FileNodeType } from './types'
+export type { ScanResult } from '@shared/types'

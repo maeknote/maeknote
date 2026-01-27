@@ -1,7 +1,10 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
-import { join } from 'path'
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { join, basename } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { IPC_CHANNELS } from '../shared/constants'
+import { scanDirectory } from './fs/fileSystem'
+import type { OpenDirectoryResult } from '../shared/types'
 
 function createWindow(): void {
   // Create the browser window.
@@ -53,6 +56,36 @@ app.whenReady().then(() => {
 
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
+
+  // IPC Handler: Open Directory Dialog and Scan Files
+  ipcMain.handle(IPC_CHANNELS.OPEN_DIRECTORY, async (): Promise<OpenDirectoryResult> => {
+    try {
+      const result = await dialog.showOpenDialog({
+        properties: ['openDirectory'],
+        title: 'Select a folder to open',
+      })
+
+      // User cancelled the dialog
+      if (result.canceled || result.filePaths.length === 0) {
+        return { success: false, error: 'cancelled', cancelled: true }
+      }
+
+      const rootPath = result.filePaths[0]
+      const rootName = basename(rootPath)
+      const files = scanDirectory(rootPath)
+
+      return {
+        success: true,
+        data: { rootPath, rootName, files },
+      }
+    } catch (error) {
+      console.error('[IPC] openDirectory error:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred',
+      }
+    }
+  })
 
   createWindow()
 
