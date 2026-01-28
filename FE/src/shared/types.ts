@@ -41,3 +41,27 @@ export type OpenDirectoryResult =
       error: string
       cancelled?: boolean
     }
+
+/**
+ * Result of checking the last workspace path
+ */
+export interface LastWorkspaceResult {
+  /** Path exists and is accessible */
+  valid: boolean
+  /** Stored path (even if invalid) */
+  path: string | null
+}
+
+/**
+ * Request to open a specific workspace path
+ */
+export interface OpenWorkspacePathRequest {
+  path: string
+}
+
+/**
+ * Result of opening a workspace by path (no dialog)
+ */
+export type OpenWorkspacePathResult =
+  | { success: true; data: ScanResult }
+  | { success: false; error: string; invalidPath?: boolean }

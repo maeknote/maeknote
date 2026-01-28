@@ -1,10 +1,28 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join, basename } from 'path'
+import { existsSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
 import { scanDirectory } from './fs/fileSystem'
-import type { OpenDirectoryResult } from '../shared/types'
+import type {
+  OpenDirectoryResult,
+  LastWorkspaceResult,
+  OpenWorkspacePathRequest,
+  OpenWorkspacePathResult
+} from '../shared/types'
+
+// Store schema for session persistence
+interface StoreSchema {
+  lastWorkspacePath: string | null
+}
+
+// Handle ESM/CJS interop for electron-store
+const Store = (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
+const store = new Store<StoreSchema>({
+  defaults: { lastWorkspacePath: null }
+})
 
 function createWindow(): void {
   // Create the browser window.
@@ -74,6 +92,9 @@ app.whenReady().then(() => {
       const rootName = basename(rootPath)
       const files = scanDirectory(rootPath)
 
+      // Save to session store for restore on next launch
+      store.set('lastWorkspacePath', rootPath)
+
       return {
         success: true,
         data: { rootPath, rootName, files },
@@ -86,6 +107,57 @@ app.whenReady().then(() => {
       }
     }
   })
+
+  // IPC Handler: Get last workspace path (with validation)
+  ipcMain.handle(
+    IPC_CHANNELS.SESSION_GET_LAST_WORKSPACE,
+    (): LastWorkspaceResult => {
+      const path = store.get('lastWorkspacePath')
+      if (!path) return { valid: false, path: null }
+
+      const valid = existsSync(path)
+      if (!valid) {
+        // Clear invalid path from store
+        store.delete('lastWorkspacePath')
+      }
+
+      return { valid, path }
+    }
+  )
+
+  // IPC Handler: Set last workspace path
+  ipcMain.handle(
+    IPC_CHANNELS.SESSION_SET_LAST_WORKSPACE,
+    (_, path: string): void => {
+      store.set('lastWorkspacePath', path)
+    }
+  )
+
+  // IPC Handler: Open workspace by path (no dialog)
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_OPEN_PATH,
+    async (_, req: OpenWorkspacePathRequest): Promise<OpenWorkspacePathResult> => {
+      try {
+        const { path: rootPath } = req
+
+        if (!existsSync(rootPath)) {
+          store.delete('lastWorkspacePath')
+          return { success: false, error: 'Path does not exist', invalidPath: true }
+        }
+
+        const rootName = basename(rootPath)
+        const files = scanDirectory(rootPath)
+
+        return { success: true, data: { rootPath, rootName, files } }
+      } catch (error) {
+        console.error('[IPC] openWorkspacePath error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error occurred',
+        }
+      }
+    }
+  )
 
   createWindow()
 
