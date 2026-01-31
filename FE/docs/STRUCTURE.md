@@ -71,10 +71,12 @@ src/
         │   ├── api/          # - IPC wrappers (save, load)
         │   └── index.ts      # - Public API (barrel export)
         │
-        ├── file-tree/        # Left sidebar file explorer
-        │   ├── components/   # - FileTreePanel, FileRow, FolderNode
-        │   ├── hooks/        # - useFileSelection
-        │   ├── stores/       # - Explorer state
+        ├── explorer/         # Left sidebar file explorer
+        │   ├── components/   # - FileTree, FileNode, FolderSelector...
+        │   ├── hooks/        # - useOpenDirectory, useFileWatcher, useMoveFile
+        │   ├── stores/       # - workspaceStore, dragStore
+        │   ├── utils/        # - surgicalUpdate
+        │   ├── README.md     # - Feature documentation
         │   └── index.ts      # - Public API
         │
         └── ai-sidebar/       # Right gutter AI panel
@@ -127,3 +129,31 @@ features/<feature-name>/
 | `lib/` importing `features/` | Breaks unidirectional flow |
 | Direct feature internals import (`features/editor/stores/...`) | Breaks when internal structure changes |
 | Nested `renderer/src/` folder | Path confusion, violates flat principle |
+
+---
+
+## 6. Feature Documentation
+
+Each feature includes a `README.md`. See that document for implementation details.
+
+### explorer/
+
+> File tree sidebar: workspace management, real-time watching, drag-and-drop
+
+```
+features/explorer/
+├── Explorer.tsx          # Main orchestrator
+├── components/           # FileTree, FileNode, FolderSelector...
+├── hooks/                # useOpenDirectory, useFileWatcher, useMoveFile
+├── stores/               # workspaceStore, dragStore
+├── utils/                # surgicalUpdate (efficient array update)
+└── README.md             # Detailed documentation
+```
+
+**Key features:**
+- Open folder via native dialog
+- Virtualized file tree (react-arborist)
+- Real-time file change detection (chokidar + EventDam)
+- Drag-and-drop file move
+
+👉 **Implementation details**: [explorer/README.md](../src/renderer/features/explorer/README.md)

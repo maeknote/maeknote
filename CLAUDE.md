@@ -20,7 +20,8 @@ maek-note/
 │       ├── preload/         # IPC bridge (security layer)
 │       ├── shared/          # Types and constants for IPC
 │       └── renderer/        # React UI
-│           ├── features/    # Feature modules (explorer, editor, chat)
+│           ├── features/    # Feature modules (see FE/docs/STRUCTURE.md for details)
+│           │   └── explorer/  # File tree sidebar
 │           ├── layouts/     # MainLayout (3-column resizable)
 │           └── components/  # Shared UI components
 ├── BE/                      # Backend (FastAPI)
@@ -96,5 +97,5 @@ Import features through barrel files only: `import { Explorer } from '@/features
 
 - `docs/STRUCTURE.md` - System architecture and data flows
 - `FE/docs/RULES.md` - Frontend coding standards
-- `FE/docs/STRUCTURE.md` - Frontend organization
+- `FE/docs/STRUCTURE.md` - Frontend organization (includes feature documentation)
 - `FE/docs/DESIGN_GUIDE.md` - UI/styling guidelines
