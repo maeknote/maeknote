@@ -2,7 +2,9 @@ import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   OpenDirectoryResult,
   LastWorkspaceResult,
-  OpenWorkspacePathResult
+  OpenWorkspacePathResult,
+  FileChangeList,
+  MoveFileResult
 } from '../shared/types'
 
 /**
@@ -28,6 +30,27 @@ export interface MaekAPI {
    * Opens a workspace by path directly (no dialog)
    */
   openWorkspacePath: (path: string) => Promise<OpenWorkspacePathResult>
+
+  /**
+   * Start watching a directory for file changes
+   */
+  startWatching: (rootPath: string) => Promise<{ success: boolean }>
+
+  /**
+   * Stop watching the current directory
+   */
+  stopWatching: () => Promise<{ success: boolean }>
+
+  /**
+   * Subscribe to file change events
+   * @returns Unsubscribe function
+   */
+  onFileChanges: (callback: (changes: FileChangeList) => void) => () => void
+
+  /**
+   * Move a file or folder to a new location
+   */
+  moveFile: (sourcePath: string, destPath: string) => Promise<MoveFileResult>
 }
 
 declare global {

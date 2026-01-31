@@ -1,23 +1,150 @@
+import { useLayoutEffect, useCallback, useRef } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
 import { ChevronRight, Folder, FolderOpen, File } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type { FileNode as FileNodeType } from '../types'
+import { useDragStore } from '../stores/dragStore'
+
+/**
+ * Calculate the number of visible descendants for an open folder
+ * Counts nodes from rowIndex+1 until we hit a node at same or lower level
+ */
+function countVisibleDescendants(
+  visibleNodes: { level: number }[],
+  folderRowIndex: number,
+  folderLevel: number
+): number {
+  let count = 0
+  for (let i = folderRowIndex + 1; i < visibleNodes.length; i++) {
+    if (visibleNodes[i].level <= folderLevel) break
+    count++
+  }
+  return count
+}
 
 export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNodeType>) {
-  const { data, isOpen, isSelected } = node
+  const { data, isOpen, isSelected, isFocused } = node
   const { name, isDir } = data
+
+  // Drag state from react-arborist
+  const isDragging = node.isDragging
+
+  // react-arborist's willReceiveDrop - true if this node is the drop target
+  const willReceiveDrop = node.willReceiveDrop
+
+  // Check if any drag operation is in progress (from react-arborist internal state)
+  const somethingIsDragging = node.tree.dragNodes.length > 0
+
+  // Update drop target in dragStore
+  const setDropTarget = useDragStore((s) => s.setDropTarget)
+  const setDragging = useDragStore((s) => s.setDragging)
+
+  // Update global dragging state
+  useLayoutEffect(() => {
+    setDragging(somethingIsDragging)
+  }, [somethingIsDragging, setDragging])
+
+  // Ref for the element (only dragHandle needed now, no dropRef)
+  const elementRef = useRef<HTMLDivElement>(null)
+  const combinedRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      elementRef.current = element
+      // Apply dragHandle from react-arborist
+      if (typeof dragHandle === 'function') {
+        dragHandle(element)
+      }
+      // dropRef removed - let react-arborist handle drop
+    },
+    [dragHandle]
+  )
+
+  // Update dragStore based on willReceiveDrop
+  // This is used by FolderHighlight for visual feedback
+  useLayoutEffect(() => {
+    // Only process when dragging is active
+    if (!somethingIsDragging) {
+      // Drag ended - reset if this node had set the target
+      const currentSetter = useDragStore.getState().dropTarget?.setterNodeId
+      if (currentSetter === node.id) {
+        setDropTarget(null)
+      }
+      return
+    }
+
+    // This node is the drop target (folder)
+    if (willReceiveDrop && isDir) {
+      const descendantCount = isOpen
+        ? countVisibleDescendants(node.tree.visibleNodes, node.rowIndex ?? 0, node.level)
+        : 0
+
+      setDropTarget({
+        id: node.id,
+        setterNodeId: node.id,
+        isOpen,
+        rowIndex: node.rowIndex ?? 0,
+        descendantCount,
+        level: node.level
+      })
+    } else if (!willReceiveDrop) {
+      // This node is NOT the drop target
+      // Clear if this node had previously set the target
+      const currentSetter = useDragStore.getState().dropTarget?.setterNodeId
+      if (currentSetter === node.id) {
+        setDropTarget(null)
+      }
+    }
+  }, [
+    willReceiveDrop,
+    isDir,
+    isOpen,
+    node.id,
+    node.rowIndex,
+    node.level,
+    node.tree.visibleNodes,
+    somethingIsDragging,
+    setDropTarget
+  ])
 
   // Determine which icon to show
   const Icon = isDir ? (isOpen ? FolderOpen : Folder) : File
 
+  // Compute inline styles for special states
+  // Note: Drop target highlighting is now handled by FolderHighlight overlay
+  const computedStyle = (() => {
+    let result = { ...style }
+
+    // Keyboard focus - red outline (overrides browser's yellow)
+    if (isFocused && !isSelected) {
+      result = {
+        ...result,
+        outline: '2px solid rgba(192, 78, 62, 0.6)',
+        outlineOffset: '-2px',
+        borderRadius: '4px',
+      }
+    }
+
+    return result
+  })()
+
   return (
     <div
-      ref={dragHandle}
-      style={style}
+      ref={combinedRef}
+      style={computedStyle}
       className={cn(
+        // Base layout
         'flex items-center h-7 px-2 cursor-pointer select-none',
-        'text-sm transition-colors',
-        isSelected ? 'bg-swiss-red/10 text-swiss-red' : 'text-muted-text hover:bg-black/5'
+        'text-sm transition-all duration-150',
+
+        // 1. Dragging state - semi-transparent
+        isDragging && 'opacity-50',
+
+        // 2. Default state
+        !isDragging && [
+          // Selected
+          isSelected && 'bg-swiss-red/10 text-swiss-red',
+          // Not selected
+          !isSelected && 'text-neutral-ink hover:bg-black/5'
+        ]
       )}
       onClick={() => node.isInternal && node.toggle()}
     >
@@ -28,10 +155,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       <span className="w-4 h-4 flex items-center justify-center shrink-0">
         {isDir && (
           <ChevronRight
-            className={cn(
-              'w-3 h-3 transition-transform duration-150',
-              isOpen && 'rotate-90'
-            )}
+            className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
           />
         )}
       </span>

@@ -1,6 +1,10 @@
-import { useMemo } from 'react'
-import { Tree } from 'react-arborist'
+import { useMemo, useCallback, type ReactElement } from 'react'
+import { Tree, type MoveHandler, type NodeApi } from 'react-arborist'
+import { AutoSizer } from 'react-virtualized-auto-sizer'
 import { FileNode } from './FileNode'
+import { FolderHighlight } from './FolderHighlight'
+import { useMoveFile } from '../hooks/useMoveFile'
+import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 
 // Extended type for nested tree structure
@@ -10,7 +14,13 @@ interface TreeNode extends FileNodeType {
 
 interface FileTreeProps {
   data: FileNodeType[]
+  rootPath: string
   onSelect?: (node: FileNodeType | null) => void
+}
+
+// Find node by ID in flat data
+function findNodeById(flatData: FileNodeType[], id: string): FileNodeType | undefined {
+  return flatData.find((node) => node.id === id)
 }
 
 // Transform flat array to nested tree structure
@@ -47,23 +57,113 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
   return roots
 }
 
-export function FileTree({ data, onSelect }: FileTreeProps) {
+export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElement {
   const treeData = useMemo(() => buildTree(data), [data])
+  const { moveFiles } = useMoveFile()
+
+  // Handle drag-and-drop move
+  // parentId comes directly from react-arborist (via patched compute-drop.js)
+  const handleMove: MoveHandler<TreeNode> = useCallback(
+    async ({ dragIds, parentId }) => {
+      console.log('[FileTree] onMove:', { dragIds, parentId, rootPath })
+
+      if (dragIds.length === 0) return
+
+      // Prepare move items
+      const moveItems = dragIds
+        .map((id) => {
+          const node = findNodeById(data, id)
+          if (!node) return null
+
+          // parentId: drop target folder ID (null = root)
+          const destDir = parentId ?? rootPath
+          const destPath = join(destDir, node.name)
+
+          // Skip if already in same location
+          if (node.id === destPath) return null
+
+          return { sourcePath: node.id, destPath }
+        })
+        .filter((item): item is { sourcePath: string; destPath: string } => item !== null)
+
+      if (moveItems.length === 0) {
+        console.log('[FileTree] No items to move (same location)')
+        return
+      }
+
+      console.log('[FileTree] Moving:', moveItems)
+      await moveFiles(moveItems)
+    },
+    [data, moveFiles, rootPath]
+  )
+
+  // react-arborist internal root ID
+  const ROOT_ID = '__REACT_ARBORIST_INTERNAL_ROOT__'
+
+  // Disable drop on files (only folders can be drop targets)
+  const handleDisableDrop = useCallback(
+    ({
+      parentNode,
+      dragNodes
+    }: {
+      parentNode: NodeApi<TreeNode> | null
+      dragNodes: NodeApi<TreeNode>[]
+    }): boolean => {
+      // Allow drop to root (parentNode is null or ROOT_ID node)
+      if (!parentNode || parentNode.id === ROOT_ID) {
+        return false
+      }
+
+      // Cannot drop on a file (only folders)
+      if (!parentNode.data.isDir) return true
+
+      // Cannot drop folder into itself or its descendants
+      const dragNode = dragNodes[0]
+      if (dragNode?.data.isDir) {
+        if (parentNode.id.startsWith(dragNode.id + '/')) return true
+      }
+
+      return false
+    },
+    []
+  )
 
   return (
-    <Tree<TreeNode>
-      data={treeData}
-      idAccessor="id"
-      openByDefault={false}
-      rowHeight={28}
-      indent={12}
-      overscanCount={5}
-      onSelect={(nodes) => {
-        const selected = nodes[0]?.data ?? null
-        onSelect?.(selected)
+    <AutoSizer
+      renderProp={({ height, width }) => {
+        // AutoSizer may return undefined during initial render
+        if (!height || !width) return null
+
+        return (
+          <div className="relative" style={{ height, width }}>
+            {/* Folder drop zone highlight overlay */}
+            <FolderHighlight />
+
+            <Tree<TreeNode>
+              data={treeData}
+              idAccessor="id"
+              openByDefault={false}
+              width={width}
+              height={height}
+              rowHeight={28}
+              indent={12}
+              overscanCount={5}
+              paddingBottom={100}
+              selection="multi"
+              onMove={handleMove}
+              disableDrop={handleDisableDrop}
+              renderCursor={() => null}
+              rowClassName="!outline-none !border-none"
+              onSelect={(nodes) => {
+                const selected = nodes[0]?.data ?? null
+                onSelect?.(selected)
+              }}
+            >
+              {FileNode}
+            </Tree>
+          </div>
+        )
       }}
-    >
-      {FileNode}
-    </Tree>
+    />
   )
 }

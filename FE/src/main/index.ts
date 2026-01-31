@@ -1,16 +1,22 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join, basename } from 'path'
 import { existsSync } from 'fs'
+import { rename } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
 import { scanDirectory } from './fs/fileSystem'
+import { FileWatcher } from './fs/fileWatcher'
+import { validateMove } from './fs/moveValidation'
 import type {
   OpenDirectoryResult,
   LastWorkspaceResult,
   OpenWorkspacePathRequest,
-  OpenWorkspacePathResult
+  OpenWorkspacePathResult,
+  FileChangeList,
+  MoveFileRequest,
+  MoveFileResult
 } from '../shared/types'
 
 // Store schema for session persistence
@@ -23,6 +29,9 @@ const Store = (ElectronStore as unknown as { default: typeof ElectronStore }).de
 const store = new Store<StoreSchema>({
   defaults: { lastWorkspacePath: null }
 })
+
+// Active file watcher (one per workspace)
+let activeWatcher: FileWatcher | null = null
 
 function createWindow(): void {
   // Create the browser window.
@@ -159,6 +168,69 @@ app.whenReady().then(() => {
     }
   )
 
+  // IPC Handler: Start watching a directory
+  ipcMain.handle(
+    IPC_CHANNELS.WATCH_START,
+    (event, rootPath: string): { success: boolean } => {
+      // Stop existing watcher
+      if (activeWatcher) {
+        activeWatcher.stop()
+      }
+
+      const webContents = event.sender
+
+      activeWatcher = new FileWatcher(rootPath)
+      activeWatcher.start((changes: FileChangeList) => {
+        // Push changes to renderer
+        if (!webContents.isDestroyed()) {
+          webContents.send(IPC_CHANNELS.FILE_CHANGES, changes)
+        }
+      })
+
+      return { success: true }
+    }
+  )
+
+  // IPC Handler: Stop watching
+  ipcMain.handle(IPC_CHANNELS.WATCH_STOP, (): { success: boolean } => {
+    if (activeWatcher) {
+      activeWatcher.stop()
+      activeWatcher = null
+    }
+    return { success: true }
+  })
+
+  // IPC Handler: Move file or folder
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_MOVE,
+    async (_, req: MoveFileRequest): Promise<MoveFileResult> => {
+      const { sourcePath, destPath } = req
+
+      // Pre-flight validation
+      const validation = validateMove(sourcePath, destPath)
+      if (!validation.valid) {
+        return {
+          success: false,
+          error: validation.errorMessage!,
+          code: validation.errorCode!,
+        }
+      }
+
+      // Execute the move
+      try {
+        await rename(sourcePath, destPath)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] file move error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : '파일 이동 실패',
+          code: 'UNKNOWN',
+        }
+      }
+    }
+  )
+
   createWindow()
 
   app.on('activate', function () {
@@ -172,6 +244,12 @@ app.whenReady().then(() => {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
+  // Clean up file watcher
+  if (activeWatcher) {
+    activeWatcher.stop()
+    activeWatcher = null
+  }
+
   if (process.platform !== 'darwin') {
     app.quit()
   }

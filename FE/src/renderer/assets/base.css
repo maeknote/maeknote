@@ -76,3 +76,45 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* react-arborist / react-dnd overrides - use swiss-red for all feedback */
+
+/* Remove all default focus outlines from tree items */
+[role="treeitem"] {
+  outline: none !important;
+  border: none !important;
+}
+
+[role="treeitem"]:focus,
+[role="treeitem"]:focus-visible,
+[role="treeitem"]:focus-within {
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Override browser's yellow/blue focus-visible outline */
+[role="tree"] *:focus,
+[role="tree"] *:focus-visible {
+  outline: none !important;
+}
+
+/* Custom focus indicator for keyboard navigation (swiss-red) */
+[role="treeitem"][data-focused="true"],
+[role="treeitem"].focused {
+  outline: 2px solid var(--color-swiss-red) !important;
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+/* Override Chromium's default yellow focus ring */
+:focus-visible {
+  outline-color: var(--color-swiss-red) !important;
+}
+
+/* Ensure all borders use swiss-red if needed */
+[data-drop-target="true"],
+[aria-selected="true"] {
+  outline-color: var(--color-swiss-red) !important;
+  border-color: var(--color-swiss-red) !important;
+}

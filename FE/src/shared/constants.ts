@@ -8,6 +8,12 @@ export const IPC_CHANNELS = {
   SESSION_SET_LAST_WORKSPACE: 'session:setLastWorkspace',
   // Direct workspace operations (no dialog)
   WORKSPACE_OPEN_PATH: 'workspace:openPath',
+  // File watcher
+  FILE_CHANGES: 'fs:changes',
+  WATCH_START: 'fs:watch:start',
+  WATCH_STOP: 'fs:watch:stop',
+  // File operations
+  FILE_MOVE: 'fs:file:move',
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

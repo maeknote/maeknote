@@ -1,21 +1,39 @@
-import { useState, useEffect } from 'react'
+import { useEffect } from 'react'
 import { ChevronFirst, FolderOpen, Loader2 } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
+import { TreeContainer } from './components/TreeContainer'
 import { useOpenDirectory } from './hooks/useOpenDirectory'
+import { useFileWatcher } from './hooks/useFileWatcher'
+import {
+  useWorkspaceStore,
+  useFiles,
+  useRootPath,
+  useRootName,
+  useSelectedFile,
+  useWorkspaceRestoring,
+} from './stores/workspaceStore'
 import type { FileNode } from './types'
-import type { ScanResult } from '@shared/types'
 
 export function Explorer() {
   const { toggleLeft } = useLayout()
   const { openDirectory, isLoading, error } = useOpenDirectory()
 
-  // Current workspace state
-  const [workspace, setWorkspace] = useState<ScanResult | null>(null)
-  const [selectedFile, setSelectedFile] = useState<FileNode | null>(null)
-  // Session restore state
-  const [isRestoring, setIsRestoring] = useState(true)
+  // Store selectors (optimized re-renders)
+  const files = useFiles()
+  const rootPath = useRootPath()
+  const rootName = useRootName()
+  const selectedFile = useSelectedFile()
+  const isRestoring = useWorkspaceRestoring()
+
+  // Store actions
+  const setWorkspace = useWorkspaceStore((s) => s.setWorkspace)
+  const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
+  const setRestoring = useWorkspaceStore((s) => s.setRestoring)
+
+  // Start file watcher when workspace changes
+  useFileWatcher()
 
   // Restore last workspace on mount
   useEffect(() => {
@@ -32,24 +50,27 @@ export function Explorer() {
       } catch (err) {
         console.error('Failed to restore workspace:', err)
       } finally {
-        setIsRestoring(false)
+        setRestoring(false)
       }
     }
 
     restoreLastWorkspace()
-  }, [])
+  }, [setWorkspace, setRestoring])
 
   const handleOpenFolder = async () => {
     const result = await openDirectory()
     if (result) {
       setWorkspace(result)
-      setSelectedFile(null) // Reset file selection when workspace changes
     }
   }
 
   const handleFileSelect = (node: FileNode | null) => {
     setSelectedFile(node)
   }
+
+  // Derived state
+  const hasWorkspace = rootPath !== null
+  const hasFiles = files.length > 0
 
   return (
     <div className="h-full flex flex-col">
@@ -71,14 +92,14 @@ export function Explorer() {
       {/* Folder Selector */}
       <div className="px-3 py-2 shrink-0">
         <FolderSelector
-          currentFolderName={workspace?.rootName ?? null}
+          currentFolderName={rootName}
           onOpenFolder={handleOpenFolder}
           isLoading={isLoading}
         />
       </div>
 
-      {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto px-2">
+      {/* Main Content Area - TreeContainer provides adaptive padding and sizing */}
+      <TreeContainer>
         {/* Restoring State */}
         {isRestoring && (
           <div className="flex flex-col items-center justify-center h-full text-muted-text">
@@ -89,7 +110,7 @@ export function Explorer() {
 
         {/* Error State */}
         {!isRestoring && error && !isLoading && (
-          <div className="flex flex-col items-center justify-center h-full text-muted-text px-4">
+          <div className="flex flex-col items-center justify-center h-full text-muted-text">
             <p className="text-sm text-red-500 text-center">{error}</p>
             <button
               onClick={handleOpenFolder}
@@ -101,8 +122,8 @@ export function Explorer() {
         )}
 
         {/* Empty State - No folder selected */}
-        {!isRestoring && !workspace && !error && (
-          <div className="flex flex-col items-center justify-center h-full text-muted-text px-4">
+        {!isRestoring && !hasWorkspace && !error && (
+          <div className="flex flex-col items-center justify-center h-full text-muted-text">
             <FolderOpen className="w-10 h-10 mb-3 opacity-40" />
             <p className="text-sm text-center mb-3">No folder open</p>
             <button
@@ -115,10 +136,10 @@ export function Explorer() {
         )}
 
         {/* File Tree - Workspace loaded */}
-        {!isRestoring && workspace && (
+        {!isRestoring && hasWorkspace && (
           <>
-            {workspace.files.length > 0 ? (
-              <FileTree data={workspace.files} onSelect={handleFileSelect} />
+            {hasFiles ? (
+              <FileTree data={files} rootPath={rootPath!} onSelect={handleFileSelect} />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-muted-text">
                 <p className="text-sm">No files found</p>
@@ -126,13 +147,13 @@ export function Explorer() {
             )}
           </>
         )}
-      </div>
+      </TreeContainer>
 
       {/* Path Display - Shows selected file/folder path or root folder path */}
-      {workspace && (
+      {hasWorkspace && (
         <div className="px-3 py-2 border-t border-gray-200 shrink-0">
           <p className="text-xs text-muted-text truncate font-mono">
-            {selectedFile?.id ?? workspace.rootPath}
+            {selectedFile?.id ?? rootPath}
           </p>
         </div>
       )}

@@ -1,0 +1,104 @@
+// File Watcher - Monitors file system changes using chokidar
+// Integrates with EventDam for batched updates
+
+import chokidar, { type FSWatcher } from 'chokidar'
+import { EventDam } from './eventDam'
+import type { RawFileEvent, FileChangeList, FileChangeType } from '../../shared/types'
+
+/**
+ * Patterns to ignore during watching
+ * Matches the patterns in fileSystem.ts
+ */
+const IGNORED_PATTERNS = [
+  '**/node_modules/**',
+  '**/.git/**',
+  '**/.DS_Store',
+  '**/dist/**',
+  '**/build/**',
+  '**/.maek/**',
+  '**/.vscode/**',
+  '**/.idea/**',
+  '**/__pycache__/**',
+  '**/.pytest_cache/**',
+  '**/.next/**',
+  '**/.nuxt/**',
+  '**/coverage/**',
+  '**/.turbo/**',
+]
+
+export class FileWatcher {
+  private watcher: FSWatcher | null = null
+  private dam: EventDam | null = null
+  private rootPath: string
+
+  constructor(rootPath: string) {
+    this.rootPath = rootPath
+  }
+
+  /**
+   * Start watching the directory
+   */
+  start(onChanges: (changes: FileChangeList) => void): void {
+    if (this.watcher) {
+      this.stop()
+    }
+
+    this.dam = new EventDam(this.rootPath, onChanges, {
+      debounceMs: 100,
+      maxBatchSize: 500,
+      maxHoldMs: 300,
+    })
+
+    this.watcher = chokidar.watch(this.rootPath, {
+      ignored: IGNORED_PATTERNS,
+      persistent: true,
+      ignoreInitial: true, // Don't emit events for existing files
+      awaitWriteFinish: {
+        stabilityThreshold: 100,
+        pollInterval: 50,
+      },
+      // Performance optimizations
+      usePolling: false,
+      alwaysStat: false,
+    })
+
+    this.watcher
+      .on('add', (path) => this.pushEvent('add', path))
+      .on('unlink', (path) => this.pushEvent('unlink', path))
+      .on('addDir', (path) => this.pushEvent('addDir', path))
+      .on('unlinkDir', (path) => this.pushEvent('unlinkDir', path))
+      .on('error', (error) => console.error('[FileWatcher] Error:', error))
+
+    console.log(`[FileWatcher] Started watching: ${this.rootPath}`)
+  }
+
+  /**
+   * Push an event to the dam
+   */
+  private pushEvent(type: FileChangeType, path: string): void {
+    if (!this.dam) return
+
+    const event: RawFileEvent = {
+      type,
+      path,
+      timestamp: Date.now(),
+    }
+
+    this.dam.push(event)
+  }
+
+  /**
+   * Stop watching
+   */
+  stop(): void {
+    if (this.watcher) {
+      this.watcher.close()
+      this.watcher = null
+      console.log(`[FileWatcher] Stopped watching: ${this.rootPath}`)
+    }
+    if (this.dam) {
+      this.dam.destroy()
+      this.dam = null
+    }
+  }
+}

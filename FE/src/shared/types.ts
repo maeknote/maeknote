@@ -65,3 +65,90 @@ export interface OpenWorkspacePathRequest {
 export type OpenWorkspacePathResult =
   | { success: true; data: ScanResult }
   | { success: false; error: string; invalidPath?: boolean }
+
+// ========================================
+// File Watcher Types
+// ========================================
+
+/**
+ * Raw file system event type from chokidar
+ */
+export type FileChangeType = 'add' | 'unlink' | 'addDir' | 'unlinkDir'
+
+/**
+ * Raw event from chokidar (before batching)
+ */
+export interface RawFileEvent {
+  type: FileChangeType
+  path: string
+  timestamp: number
+}
+
+/**
+ * A single file change operation (after batching/deduplication)
+ */
+export interface FileChange {
+  /** Operation type */
+  op: 'add' | 'delete'
+  /** The FileNode being added */
+  node?: FileNode
+  /** For deletions: the path to remove */
+  path?: string
+  /** Whether this is a directory */
+  isDir: boolean
+}
+
+/**
+ * Batched change list sent from main to renderer
+ */
+export interface FileChangeList {
+  /** Workspace root this change applies to */
+  rootPath: string
+  /** Sequence number for ordering (monotonically increasing) */
+  seq: number
+  /** Ordered list of changes to apply */
+  changes: FileChange[]
+}
+
+/**
+ * Result of applying changes to the file tree
+ */
+export interface ApplyChangesResult {
+  /** New file array after changes */
+  files: FileNode[]
+  /** Number of nodes added */
+  added: number
+  /** Number of nodes deleted */
+  deleted: number
+}
+
+// ========================================
+// File Move Types
+// ========================================
+
+/**
+ * Request to move a file or folder
+ */
+export interface MoveFileRequest {
+  /** Source absolute path */
+  sourcePath: string
+  /** Destination absolute path (including new name) */
+  destPath: string
+}
+
+/**
+ * Error codes for move operations
+ */
+export type MoveErrorCode =
+  | 'NAME_CONFLICT'
+  | 'SELF_REFERENCE'
+  | 'PERMISSION_DENIED'
+  | 'NOT_FOUND'
+  | 'UNKNOWN'
+
+/**
+ * Result of a file move operation
+ */
+export type MoveFileResult =
+  | { success: true }
+  | { success: false; error: string; code: MoveErrorCode }

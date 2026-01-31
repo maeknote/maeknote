@@ -4,7 +4,9 @@ import { IPC_CHANNELS } from '../shared/constants'
 import type {
   OpenDirectoryResult,
   LastWorkspaceResult,
-  OpenWorkspacePathResult
+  OpenWorkspacePathResult,
+  FileChangeList,
+  MoveFileResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -37,6 +39,45 @@ const api = {
    */
   openWorkspacePath: (path: string): Promise<OpenWorkspacePathResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_PATH, { path }),
+
+  /**
+   * Start watching a directory for file changes
+   * @param rootPath - Absolute path to the workspace folder to watch
+   */
+  startWatching: (rootPath: string): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WATCH_START, rootPath),
+
+  /**
+   * Stop watching the current directory
+   */
+  stopWatching: (): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WATCH_STOP),
+
+  /**
+   * Subscribe to file change events
+   * @param callback - Function to call when changes are received
+   * @returns Unsubscribe function
+   */
+  onFileChanges: (callback: (changes: FileChangeList) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, changes: FileChangeList): void => {
+      callback(changes)
+    }
+    ipcRenderer.on(IPC_CHANNELS.FILE_CHANGES, handler)
+
+    // Return unsubscribe function
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.FILE_CHANGES, handler)
+    }
+  },
+
+  /**
+   * Move a file or folder to a new location
+   * @param sourcePath - Absolute path to the source file/folder
+   * @param destPath - Absolute path to the destination (including new name)
+   * @returns Promise with success or error result
+   */
+  moveFile: (sourcePath: string, destPath: string): Promise<MoveFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_MOVE, { sourcePath, destPath }),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to
