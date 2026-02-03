@@ -1,0 +1,19 @@
+diff --git a/node_modules/@electron-toolkit/utils/dist/index.cjs b/node_modules/@electron-toolkit/utils/dist/index.cjs
+index cc41c0d..25629b4 100644
+--- a/node_modules/@electron-toolkit/utils/dist/index.cjs
++++ b/node_modules/@electron-toolkit/utils/dist/index.cjs
+@@ -3,7 +3,13 @@
+ const electron = require('electron');
+ 
+ const is = {
+-  dev: !electron.app.isPackaged
++  get dev() {
++    try {
++      return !electron.app.isPackaged;
++    } catch {
++      return true;
++    }
++  }
+ };
+ 
+ const platform = {

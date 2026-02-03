@@ -24,11 +24,8 @@ interface StoreSchema {
   lastWorkspacePath: string | null
 }
 
-// Handle ESM/CJS interop for electron-store
-const Store = (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
-const store = new Store<StoreSchema>({
-  defaults: { lastWorkspacePath: null }
-})
+// Store instance - initialized in app.whenReady() to ensure Electron context is available
+let store: InstanceType<typeof ElectronStore<StoreSchema>>
 
 // Active file watcher (one per workspace)
 let activeWatcher: FileWatcher | null = null
@@ -71,6 +68,13 @@ function createWindow(): void {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  // Initialize electron-store after app is ready (required for Electron context)
+  const Store = (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
+  store = new Store<StoreSchema>({
+    name: 'maek-note-config',
+    defaults: { lastWorkspacePath: null }
+  })
+
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
 

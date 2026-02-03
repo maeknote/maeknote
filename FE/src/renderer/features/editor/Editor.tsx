@@ -1,58 +1,11 @@
-import { ChevronLast, ChevronFirst, FileText, X, Plus } from 'lucide-react'
+import { ChevronLast, ChevronFirst, FileText, Circle } from 'lucide-react'
 import { useLayout } from '@renderer/context'
-
-interface TabProps {
-  name: string
-  isActive?: boolean
-  onClose?: () => void
-}
-
-function Tab({ name, isActive = false, onClose }: TabProps) {
-  const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
-
-  if (isActive) {
-    return (
-      <div
-        className="relative flex items-center gap-1.5 px-3 py-1 bg-white rounded-t-md border-t border-x border-border-gray text-text-main cursor-default min-w-[100px] justify-center shadow-sm"
-        style={noDragStyle}
-      >
-        <FileText className="w-3.5 h-3.5 text-swiss-red" />
-        <span className="text-xs font-medium">{name}</span>
-        <button
-          onClick={onClose}
-          className="text-gray-400 hover:text-swiss-red cursor-pointer ml-0.5"
-          aria-label="Close tab"
-        >
-          <X className="w-3 h-3" />
-        </button>
-        {/* Active tab bottom line cover */}
-        <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-white z-10" />
-      </div>
-    )
-  }
-
-  return (
-    <div
-      className="flex items-center gap-1.5 px-3 py-1 text-muted-text hover:text-text-main cursor-pointer hover:bg-gray-50 rounded-t-md transition-colors"
-      style={noDragStyle}
-    >
-      <FileText className="w-3.5 h-3.5" />
-      <span className="text-xs font-normal">{name}</span>
-    </div>
-  )
-}
+import { EditorPane } from './components/EditorPane'
+import { useTestFile } from './hooks/useTestFile'
 
 export function Editor() {
   const { isLeftCollapsed, isRightCollapsed, toggleLeft, toggleRight } = useLayout()
-
-  // Placeholder content for testing
-  const longText = Array(50)
-    .fill(0)
-    .map(
-      (_, i) =>
-        `This is paragraph ${i + 1}. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.`
-    )
-    .join('\n\n')
+  const { content, isDirty, handleUpdate, handleSave } = useTestFile()
 
   const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
 
@@ -77,20 +30,28 @@ export function Editor() {
           </div>
         )}
 
-        {/* Tabs */}
-        <Tab name="math.md" isActive />
-        <Tab name="scratchpad.txt" />
-
-        {/* Add tab button */}
-        <button
-          className="w-6 h-6 flex items-center justify-center text-muted-text hover:text-swiss-red rounded hover:bg-gray-50 transition-colors ml-1"
+        {/* Current file tab (static for now) */}
+        <div
+          className="relative flex items-center gap-1.5 px-3 py-1 bg-white rounded-t-md border-t border-x border-border-gray text-text-main cursor-default min-w-[100px] justify-center shadow-sm"
           style={noDragStyle}
         >
-          <Plus className="w-4 h-4" />
-        </button>
+          <FileText className="w-3.5 h-3.5 text-swiss-red" />
+          <span className="text-xs font-medium">sample.md</span>
+          {/* Dirty indicator */}
+          {isDirty && (
+            <Circle className="w-2 h-2 fill-gray-400 text-gray-400 ml-0.5" />
+          )}
+          {/* Active tab bottom line cover */}
+          <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-white z-10" />
+        </div>
 
         {/* Spacer */}
         <div className="flex-1" />
+
+        {/* Save hint */}
+        <span className="text-xs text-muted-text" style={noDragStyle}>
+          ⌘S to save
+        </span>
 
         {/* Right collapsed area: open toggle */}
         {isRightCollapsed && (
@@ -108,14 +69,12 @@ export function Editor() {
       </div>
 
       {/* Editor content */}
-      <div className="flex-1 overflow-y-auto p-8 text-neutral-ink">
-        <div className="prose max-w-none">
-          {longText.split('\n\n').map((para, i) => (
-            <p key={i} className="mb-4">
-              {para}
-            </p>
-          ))}
-        </div>
+      <div className="flex-1 overflow-hidden">
+        <EditorPane
+          initialContent={content}
+          onUpdate={handleUpdate}
+          onSave={handleSave}
+        />
       </div>
     </div>
   )
