@@ -6,7 +6,11 @@ import type {
   FileChangeList,
   MoveFileResult,
   ReadFileResult,
-  WriteFileResult
+  WriteFileResult,
+  DeleteFileResult,
+  CopyFileResult,
+  CreateFileResult,
+  CreateFolderResult
 } from '../shared/types'
 
 /**
@@ -63,6 +67,14 @@ export interface MaekAPI {
    * Write content to a file (UTF-8)
    */
   writeFile: (filePath: string, content: string) => Promise<WriteFileResult>
+
+  deleteFile: (filePath: string) => Promise<DeleteFileResult>
+
+  copyFile: (sourcePath: string, destDir: string) => Promise<CopyFileResult>
+
+  createFile: (filePath: string) => Promise<CreateFileResult>
+
+  createFolder: (folderPath: string) => Promise<CreateFolderResult>
 }
 
 declare global {

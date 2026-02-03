@@ -16,7 +16,9 @@
 │  │  │                 │  │  ┌─────────────┐ ┌────────────────┐  │  │    │
 │  │  │ [Open Folder]   │  │  │FolderHighlight│ FileTree       │  │  │    │
 │  │  └────────┬────────┘  │  │ (overlay)   │ │  └─FileNode    │  │  │    │
-│  │           │           │  └─────────────┘ └────────────────┘  │  │    │
+│  │           │           │  └─────────────┘ │  (context menu)│  │  │    │
+│  │           │           │                  │  (inline edit) │  │  │    │
+│  │           │           │  ExplorerContextMenu (Portal)      │  │    │
 │  └───────────┼───────────┴──────────────────────────────────────┘  │    │
 │              │                                                       │    │
 │  ┌───────────▼───────────┐     ┌─────────────────────────────────┐  │    │
@@ -25,9 +27,12 @@
 │  │  │useOpenDirectory │  │◄───►│  │workspaceStore│ │dragStore │  │  │    │
 │  │  │useFileWatcher   │  │     │  │ - rootPath   │ │-isDragging│  │  │    │
 │  │  │useMoveFile      │  │     │  │ - files      │ │-dropTarget│  │  │    │
-│  │  └─────────────────┘  │     │  └─────────────┘ └───────────┘  │  │    │
-│  └───────────┬───────────┘     └─────────────────────────────────┘  │    │
-│              │                                                       │    │
+│  │  │useFileOperations│  │     │  └─────────────┘ └───────────┘  │  │    │
+│  │  │useExplorerShort │  │     │  ┌─────────────┐ ┌───────────┐  │  │    │
+│  │  │  cuts           │  │     │  │contextMenu │ │clipboard │  │  │    │
+│  │  └─────────────────┘  │     │  │  Store      │ │  Store   │  │  │    │
+│  └───────────┬───────────┘     │  └─────────────┘ └───────────┘  │  │    │
+│              │                  └─────────────────────────────────┘  │    │
 └──────────────┼───────────────────────────────────────────────────────┘    │
                │ IPC (window.api)                                           │
 ┌──────────────▼───────────────────────────────────────────────────────────┐
@@ -183,6 +188,37 @@ Flow when user drags and drops files/folders
      │  ◄─── UI updated │                    │                    │
 ```
 
+### 4. Context Menu Flow
+
+Flow when user right-clicks a file or folder
+
+```
+┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+│  User    │     │  FileNode    │     │contextMenuSt │     │  FileTree    │
+└────┬─────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
+     │                  │                    │                    │
+     │  Right-click     │                    │                    │
+     │ ────────────────►│                    │                    │
+     │                  │                    │                    │
+     │                  │ openMenu(pos,node) │                    │
+     │                  │ ──────────────────►│                    │
+     │                  │                    │                    │
+     │                  │                    │ ┌────────────────┐ │
+     │                  │                    │ │ ExplorerContext │ │
+     │                  │                    │ │ Menu (Portal)  │ │
+     │                  │                    │ └────────────────┘ │
+     │                  │                    │                    │
+     │  Click action    │                    │                    │
+     │ ────────────────────────────────────────────────────────►│
+     │                  │                    │                    │
+     │                  │                    │                    │ handleContextMenuAction()
+     │                  │                    │                    │ → useFileOperations()
+     │                  │                    │                    │ → window.api.*
+     │                  │                    │                    │
+     │                  │                    │ closeMenu()        │
+     │                  │                    │ ◄────────────────── │
+```
+
 ---
 
 ## State Management
@@ -198,16 +234,18 @@ Flow when user drags and drops files/folders
 │  rootPath: string | null        │  setWorkspace(result)                 │
 │  rootName: string               │  clearWorkspace()                     │
 │  files: FileNode[]              │  setSelectedFile(node)                │
-│  selectedFile: FileNode | null  │  applyFileChanges(changes)            │
+│  selectedFile: FileNode | null  │  setFileOpenIntent(intent)            │
+│  fileOpenIntent: Intent | null  │  applyFileChanges(changes)            │
 │  isLoading: boolean             │  setLoading(bool)                     │
 │  isRestoring: boolean           │  setRestoring(bool)                   │
 │  error: string | null           │  setError(msg)                        │
-│  lastChangeSeq: number          │                                       │
+│  lastChangeSeq: number          │  setFocusNodeId(id)                   │
+│  focusNodeId: string | null     │                                       │
 ├─────────────────────────────────┴───────────────────────────────────────┤
 │  Selector Hooks (optimized re-renders)                                   │
 │  ──────────────────────────────────────                                  │
 │  useFiles(), useRootPath(), useRootName(), useSelectedFile(),           │
-│  useWorkspaceRestoring(), useWorkspaceError()                           │
+│  useWorkspaceLoading(), useWorkspaceRestoring(), useWorkspaceError()    │
 └─────────────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -221,6 +259,25 @@ Flow when user drags and drops files/folders
 │                                 │  reset()                              │
 ├─────────────────────────────────┴───────────────────────────────────────┤
 │  DropTarget = { id, rowIndex, visibleDescendantCount, level }           │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                          contextMenuStore                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│  State                          │  Actions                              │
+│  ─────                          │  ───────                              │
+│  isOpen: boolean                │  openMenu(position, node)             │
+│  position: { x, y }            │  closeMenu()                          │
+│  targetNode: FileNode | null    │                                       │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                           clipboardStore                                 │
+├─────────────────────────────────────────────────────────────────────────┤
+│  State                          │  Actions                              │
+│  ─────                          │  ───────                              │
+│  copiedPath: string | null      │  setCopied(path, isDir)               │
+│  copiedIsDir: boolean           │  clearCopied()                        │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -250,11 +307,18 @@ FileNode[] (flat)                    TreeNode[] (nested)
 
 ```
 Explorer.tsx (Orchestrator)
-├── FolderSelector.tsx      # Folder selection dropdown
-├── TreeContainer.tsx       # Tree container + root drop highlight
-│   ├── FolderHighlight.tsx # Drop target visual feedback overlay
-│   └── FileTree.tsx        # react-arborist tree
-│       └── FileNode.tsx    # Individual node renderer
+├── FolderSelector.tsx            # Folder selection dropdown
+├── TreeContainer.tsx             # Tree container + root drop highlight
+│   ├── FolderHighlight.tsx       # Drop target visual feedback overlay
+│   └── FileTree.tsx              # react-arborist tree
+│       ├── FileNode.tsx          # Node renderer (context menu, inline edit)
+│       └── ExplorerContextMenu   # Right-click menu (Portal to body)
+│           ├── New File          # (folders only)
+│           ├── New Folder        # (folders only)
+│           ├── Copy              # ⌘C
+│           ├── Paste             # ⌘V
+│           ├── Rename            # Enter
+│           └── Move to Trash     # ⌘⌫
 ```
 
 ---
@@ -264,17 +328,36 @@ Explorer.tsx (Orchestrator)
 | File | Purpose |
 |------|---------|
 | `Explorer.tsx` | Main orchestrator, state restoration, layout |
-| `FileTree.tsx` | react-arborist wrapper, flat→nested conversion |
-| `FileNode.tsx` | Node renderer, drag handle, selection styles |
-| `FolderSelector.tsx` | Workspace selection dropdown |
-| `FolderHighlight.tsx` | Drop target overlay |
-| `TreeContainer.tsx` | Adaptive container |
-| `useOpenDirectory.ts` | Directory picker IPC wrapper |
-| `useFileWatcher.ts` | File change subscription lifecycle |
-| `useMoveFile.ts` | File move IPC + toast notifications |
-| `workspaceStore.ts` | Zustand - workspace state |
-| `dragStore.ts` | Zustand - drag state |
-| `surgicalUpdate.ts` | Efficient array updates (O(1) lookup, maintains sort) |
+| `components/FileTree.tsx` | react-arborist wrapper, flat→nested, all handlers |
+| `components/FileNode.tsx` | Node renderer, context menu, inline rename |
+| `components/FolderSelector.tsx` | Workspace selection dropdown |
+| `components/FolderHighlight.tsx` | Drop target overlay |
+| `components/TreeContainer.tsx` | Adaptive container |
+| `components/context-menu/ExplorerContextMenu.tsx` | Right-click context menu (Liquid Glass) |
+| `hooks/useOpenDirectory.ts` | Directory picker IPC wrapper |
+| `hooks/useFileWatcher.ts` | File change subscription lifecycle |
+| `hooks/useMoveFile.ts` | File move IPC + toast notifications |
+| `hooks/useFileOperations.ts` | File operations (copy, paste, rename, delete, create) |
+| `hooks/useExplorerShortcuts.ts` | Keyboard shortcuts (⌘C, ⌘V, Enter, ⌘⌫) |
+| `stores/workspaceStore.ts` | Zustand - workspace state |
+| `stores/dragStore.ts` | Zustand - drag state |
+| `stores/contextMenuStore.ts` | Zustand - context menu state |
+| `stores/clipboardStore.ts` | Zustand - clipboard for copy/paste |
+| `utils/surgicalUpdate.ts` | Efficient array updates (O(1) lookup, maintains sort) |
+| `styles/explorer.css` | Context menu Liquid Glass styling |
+
+---
+
+## Context Menu Actions
+
+| Action | Folders | Files | Shortcut | IPC Channel |
+|--------|:-------:|:-----:|----------|-------------|
+| New File | O | X | - | `fs:file:create` |
+| New Folder | O | X | - | `fs:folder:create` |
+| Copy | O | O | `⌘C` | (in-memory clipboard) |
+| Paste | O | O | `⌘V` | `fs:file:copy` |
+| Rename | O | O | `Enter` | `fs:file:move` |
+| Move to Trash | O | O | `⌘⌫` | `fs:file:delete` |
 
 ---
 
@@ -289,7 +372,11 @@ Explorer.tsx (Orchestrator)
 | `fs:watch:start` | R→M | Start file watcher |
 | `fs:watch:stop` | R→M | Stop file watcher |
 | `fs:changes` | M→R | Broadcast file changes |
-| `fs:file:move` | R→M | Move file/folder |
+| `fs:file:move` | R→M | Move/rename file or folder |
+| `fs:file:delete` | R→M | Delete file (move to trash) |
+| `fs:file:copy` | R→M | Copy file/folder |
+| `fs:file:create` | R→M | Create new file |
+| `fs:folder:create` | R→M | Create new folder |
 
 > R→M: Renderer to Main, M→R: Main to Renderer
 
@@ -303,6 +390,7 @@ Explorer.tsx (Orchestrator)
 | `react-virtualized-auto-sizer` | Responsive sizing |
 | `chokidar` | File system watching (Main) |
 | `zustand` | State management |
+| `lucide-react` | Context menu icons |
 
 ---
 

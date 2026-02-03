@@ -2,6 +2,8 @@ import { useEditor, EditorContent } from '@tiptap/react'
 import { useEffect, useCallback } from 'react'
 import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
+import { BubbleToolbar } from './bubble-toolbar'
+import { LinkHoverMenu } from './link-hover-menu'
 import type { EditorPaneProps } from '../types'
 import '../styles/editor.css'
 
@@ -71,6 +73,8 @@ export function EditorPane({ initialContent, onUpdate, onSave }: EditorPaneProps
   return (
     <div className="h-full overflow-y-auto">
       <EditorContent editor={editor} className="h-full" />
+      <BubbleToolbar editor={editor} />
+      <LinkHoverMenu editor={editor} />
       <TableOverlay editor={editor} />
     </div>
   )

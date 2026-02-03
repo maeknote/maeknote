@@ -185,3 +185,50 @@ export interface WriteFileRequest {
 export type WriteFileResult =
   | { success: true }
   | { success: false; error: string }
+
+// ========================================
+// File Delete Types
+// ========================================
+
+export interface DeleteFileRequest {
+  filePath: string
+}
+
+export type DeleteErrorCode = 'NOT_FOUND' | 'PERMISSION_DENIED' | 'UNKNOWN'
+
+export type DeleteFileResult =
+  | { success: true }
+  | { success: false; error: string; code: DeleteErrorCode }
+
+// ========================================
+// File Copy (Duplicate) Types
+// ========================================
+
+export interface CopyFileRequest {
+  sourcePath: string
+  destDir: string
+}
+
+export type CopyFileResult =
+  | { success: true; destPath: string }
+  | { success: false; error: string }
+
+// ========================================
+// File/Folder Create Types
+// ========================================
+
+export interface CreateFileRequest {
+  filePath: string
+}
+
+export type CreateFileResult =
+  | { success: true }
+  | { success: false; error: string }
+
+export interface CreateFolderRequest {
+  folderPath: string
+}
+
+export type CreateFolderResult =
+  | { success: true }
+  | { success: false; error: string }

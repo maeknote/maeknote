@@ -16,6 +16,10 @@ export const IPC_CHANNELS = {
   FILE_MOVE: 'fs:file:move',
   FILE_READ: 'fs:file:read',
   FILE_WRITE: 'fs:file:write',
+  FILE_DELETE: 'fs:file:delete',
+  FILE_COPY: 'fs:file:copy',
+  FILE_CREATE: 'fs:file:create',
+  FOLDER_CREATE: 'fs:folder:create',
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

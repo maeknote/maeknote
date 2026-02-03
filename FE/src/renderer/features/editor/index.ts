@@ -10,6 +10,9 @@ export { Breadcrumb } from './components/Breadcrumb'
 export { NewNoteMenu } from './components/NewNoteMenu'
 export { FilePicker } from './components/FilePicker'
 export { TableOverlay, RowGrip, ColumnGrip, TableAddButtons, TableContextMenu } from './components/table'
+export { BubbleToolbar } from './components/bubble-toolbar'
+export { LinkHoverMenu } from './components/link-hover-menu'
+export { SlashMenu } from './components/slash-menu'
 
 // Hooks
 export { useTestFile } from './hooks/useTestFile'
@@ -31,6 +34,7 @@ export {
   addRowToTable,
   addColumnToTable,
 } from './extensions/table'
+export { SlashCommand } from './extensions/slash-command'
 
 // Types
 export type {

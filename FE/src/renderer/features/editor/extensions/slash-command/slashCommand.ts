@@ -1,0 +1,168 @@
+import { Extension } from '@tiptap/core'
+import Suggestion from '@tiptap/suggestion'
+import { PluginKey } from '@tiptap/pm/state'
+import { createRoot, type Root } from 'react-dom/client'
+import { createElement } from 'react'
+import { computePosition, flip, offset, shift } from '@floating-ui/dom'
+import { SlashMenu } from '../../components/slash-menu'
+import {
+  filterSlashItems,
+  type SlashCommandItem,
+} from './slashCommandItems'
+import type { SuggestionProps, SuggestionKeyDownProps } from '@tiptap/suggestion'
+
+const slashCommandPluginKey = new PluginKey('slashCommand')
+
+function slashMenuRenderer() {
+  let root: Root | null = null
+  let container: HTMLDivElement | null = null
+  let selectedIndex = 0
+  let currentItems: SlashCommandItem[] = []
+  let currentCommand: ((props: SlashCommandItem) => void) | null = null
+  let isKeyboardNav = false
+
+  function renderMenu() {
+    if (!root) return
+    root.render(
+      createElement(SlashMenu, {
+        items: currentItems,
+        selectedIndex,
+        keyboardNav: isKeyboardNav,
+        onSelect: (index: number) => {
+          const item = currentItems[index]
+          if (item && currentCommand) {
+            currentCommand(item)
+          }
+        },
+        onHover: (index: number) => {
+          isKeyboardNav = false
+          selectedIndex = index
+          renderMenu()
+        },
+      }),
+    )
+  }
+
+  function updatePosition(props: SuggestionProps<SlashCommandItem>) {
+    if (!container || !props.clientRect) return
+
+    const getReferenceRect = props.clientRect
+    const virtualElement = {
+      getBoundingClientRect: () => getReferenceRect() ?? new DOMRect(),
+    }
+
+    computePosition(virtualElement, container, {
+      placement: 'bottom-start',
+      middleware: [offset(8), flip({ padding: 16 }), shift({ padding: 16 })],
+    }).then(({ x, y }) => {
+      if (container) {
+        container.style.left = `${x}px`
+        container.style.top = `${y}px`
+      }
+    })
+  }
+
+  return {
+    onStart(props: SuggestionProps<SlashCommandItem>) {
+      container = document.createElement('div')
+      container.style.position = 'fixed'
+      container.style.zIndex = '1100'
+      document.body.appendChild(container)
+      root = createRoot(container)
+
+      currentItems = props.items
+      currentCommand = props.command
+      selectedIndex = 0
+
+      renderMenu()
+      updatePosition(props)
+    },
+
+    onUpdate(props: SuggestionProps<SlashCommandItem>) {
+      currentItems = props.items
+      currentCommand = props.command
+      selectedIndex = 0
+
+      renderMenu()
+      updatePosition(props)
+    },
+
+    onKeyDown(props: SuggestionKeyDownProps) {
+      const { event } = props
+
+      if (event.key === 'ArrowUp') {
+        isKeyboardNav = true
+        selectedIndex = (selectedIndex - 1 + currentItems.length) % currentItems.length
+        renderMenu()
+        return true
+      }
+
+      if (event.key === 'ArrowDown') {
+        isKeyboardNav = true
+        selectedIndex = (selectedIndex + 1) % currentItems.length
+        renderMenu()
+        return true
+      }
+
+      if (event.key === 'Enter') {
+        const item = currentItems[selectedIndex]
+        if (item && currentCommand) {
+          currentCommand(item)
+        }
+        return true
+      }
+
+      return false
+    },
+
+    onExit() {
+      root?.unmount()
+      container?.remove()
+      root = null
+      container = null
+      currentItems = []
+      currentCommand = null
+      selectedIndex = 0
+    },
+  }
+}
+
+export const SlashCommand = Extension.create({
+  name: 'slashCommand',
+
+  addProseMirrorPlugins() {
+    return [
+      Suggestion<SlashCommandItem>({
+        editor: this.editor,
+        pluginKey: slashCommandPluginKey,
+        char: '/',
+        allowSpaces: false,
+        allowedPrefixes: [' '],
+        startOfLine: false,
+
+        allow: ({ state, range }) => {
+          const $from = state.doc.resolve(range.from)
+          const nodeType = $from.parent.type.name
+
+          // Don't trigger inside code blocks
+          if (nodeType === 'codeBlock') return false
+
+          // Check that '/' is at start of line or after whitespace
+          const slashOffset = range.from - $from.start()
+          if (slashOffset === 0) return true // start of node (line)
+          const charBefore = $from.parent.textContent[slashOffset - 1]
+          return charBefore === ' ' || charBefore === '\t' || charBefore === '\n'
+        },
+
+        items: ({ query }) => filterSlashItems(query),
+
+        command: ({ editor, range, props: item }) => {
+          editor.chain().focus().deleteRange(range).run()
+          item.command(editor)
+        },
+
+        render: () => slashMenuRenderer(),
+      }),
+    ]
+  },
+})

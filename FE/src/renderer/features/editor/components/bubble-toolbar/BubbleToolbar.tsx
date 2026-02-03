@@ -1,0 +1,117 @@
+import { useState, useCallback } from 'react'
+import { useEditorState, type Editor } from '@tiptap/react'
+import { BubbleMenu } from '@tiptap/react/menus'
+import { Bold, Italic, Strikethrough, Code, Link } from 'lucide-react'
+import { LinkInput } from './LinkInput'
+
+interface BubbleToolbarProps {
+  editor: Editor
+}
+
+export function BubbleToolbar({ editor }: BubbleToolbarProps) {
+  const [showLinkInput, setShowLinkInput] = useState(false)
+
+  // Subscribe to editor state so active marks update reactively on selection change
+  const activeStates = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({
+      bold: e.isActive('bold'),
+      italic: e.isActive('italic'),
+      strike: e.isActive('strike'),
+      code: e.isActive('code'),
+      link: e.isActive('link'),
+    }),
+  })
+
+  const shouldShow = useCallback(
+    ({ state, from }: { state: any; from: number }) => {
+      const { selection } = state
+      const { empty } = selection
+
+      // Don't show on empty selection
+      if (empty) return false
+
+      // Don't show for node selections (images, etc.)
+      if (selection.node) return false
+
+      // Don't show for cell selections (tables)
+      if (selection.constructor.name === 'CellSelection') return false
+
+      // Don't show inside code blocks
+      const $from = state.doc.resolve(from)
+      if ($from.parent.type.name === 'codeBlock') return false
+
+      return true
+    },
+    [],
+  )
+
+  const handleLinkClick = useCallback(() => {
+    if (activeStates?.link) {
+      editor.chain().focus().unsetLink().run()
+    } else {
+      setShowLinkInput(true)
+    }
+  }, [editor, activeStates?.link])
+
+  if (!activeStates) return null
+
+  return (
+    <BubbleMenu
+      editor={editor}
+      shouldShow={shouldShow}
+      options={{
+        placement: 'top',
+        offset: 8,
+        flip: { padding: 16 },
+        shift: { padding: 16 },
+        onHide: () => setShowLinkInput(false),
+      }}
+    >
+      <div className="maek-bubble-toolbar">
+        {showLinkInput ? (
+          <LinkInput editor={editor} onClose={() => setShowLinkInput(false)} />
+        ) : (
+          <>
+            <button
+              className={`maek-bubble-btn ${activeStates.bold ? 'active' : ''}`}
+              onClick={() => editor.chain().focus().toggleBold().run()}
+              aria-label="Bold"
+            >
+              <Bold />
+            </button>
+            <button
+              className={`maek-bubble-btn ${activeStates.italic ? 'active' : ''}`}
+              onClick={() => editor.chain().focus().toggleItalic().run()}
+              aria-label="Italic"
+            >
+              <Italic />
+            </button>
+            <button
+              className={`maek-bubble-btn ${activeStates.strike ? 'active' : ''}`}
+              onClick={() => editor.chain().focus().toggleStrike().run()}
+              aria-label="Strikethrough"
+            >
+              <Strikethrough />
+            </button>
+            <button
+              className={`maek-bubble-btn ${activeStates.code ? 'active' : ''}`}
+              onClick={() => editor.chain().focus().toggleCode().run()}
+              aria-label="Inline Code"
+            >
+              <Code />
+            </button>
+            <div className="maek-bubble-divider" />
+            <button
+              className={`maek-bubble-btn ${activeStates.link ? 'active' : ''}`}
+              onClick={handleLinkClick}
+              aria-label="Link"
+            >
+              <Link />
+            </button>
+          </>
+        )}
+      </div>
+    </BubbleMenu>
+  )
+}

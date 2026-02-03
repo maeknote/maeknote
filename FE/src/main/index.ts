@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join, basename } from 'path'
-import { existsSync } from 'fs'
-import { rename, readFile, writeFile } from 'fs/promises'
+import { existsSync, statSync } from 'fs'
+import { rename, readFile, writeFile, mkdir, copyFile as copyFileAsync, cp } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
@@ -20,7 +20,15 @@ import type {
   ReadFileRequest,
   ReadFileResult,
   WriteFileRequest,
-  WriteFileResult
+  WriteFileResult,
+  DeleteFileRequest,
+  DeleteFileResult,
+  CopyFileRequest,
+  CopyFileResult,
+  CreateFileRequest,
+  CreateFileResult,
+  CreateFolderRequest,
+  CreateFolderResult
 } from '../shared/types'
 
 // Store schema for session persistence
@@ -273,6 +281,112 @@ app.whenReady().then(() => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to write file',
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Delete file or folder (move to trash)
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_DELETE,
+    async (_, req: DeleteFileRequest): Promise<DeleteFileResult> => {
+      try {
+        const { filePath } = req
+        if (!existsSync(filePath)) {
+          return { success: false, error: 'File not found', code: 'NOT_FOUND' }
+        }
+        await shell.trashItem(filePath)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] file delete error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to delete',
+          code: 'UNKNOWN',
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Copy file or folder (duplicate with auto-naming)
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_COPY,
+    async (_, req: CopyFileRequest): Promise<CopyFileResult> => {
+      try {
+        const { sourcePath, destDir } = req
+        if (!existsSync(sourcePath)) {
+          return { success: false, error: 'Source not found' }
+        }
+
+        const sourceBase = basename(sourcePath)
+        const dotIndex = sourceBase.lastIndexOf('.')
+        const hasExt = dotIndex > 0
+        const nameWithoutExt = hasExt ? sourceBase.slice(0, dotIndex) : sourceBase
+        const ext = hasExt ? sourceBase.slice(dotIndex) : ''
+
+        // Generate unique name: "file copy.md", "file copy 2.md", etc.
+        let destPath = join(destDir, `${nameWithoutExt} copy${ext}`)
+        let counter = 2
+        while (existsSync(destPath)) {
+          destPath = join(destDir, `${nameWithoutExt} copy ${counter}${ext}`)
+          counter++
+        }
+
+        const stat = statSync(sourcePath)
+        if (stat.isDirectory()) {
+          await cp(sourcePath, destPath, { recursive: true })
+        } else {
+          await copyFileAsync(sourcePath, destPath)
+        }
+
+        return { success: true, destPath }
+      } catch (err) {
+        console.error('[IPC] file copy error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to copy',
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Create new file
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_CREATE,
+    async (_, req: CreateFileRequest): Promise<CreateFileResult> => {
+      try {
+        const { filePath } = req
+        if (existsSync(filePath)) {
+          return { success: false, error: 'File already exists' }
+        }
+        await writeFile(filePath, '', 'utf-8')
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] file create error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to create file',
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Create new folder
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDER_CREATE,
+    async (_, req: CreateFolderRequest): Promise<CreateFolderResult> => {
+      try {
+        const { folderPath } = req
+        if (existsSync(folderPath)) {
+          return { success: false, error: 'Folder already exists' }
+        }
+        await mkdir(folderPath, { recursive: false })
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] folder create error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to create folder',
         }
       }
     }

@@ -12,18 +12,23 @@
 │  ┌─────────────────────────────────────────────────────────────────┐    │
 │  │  Editor.tsx (Orchestrator)                                       │    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
-│  │  │ TabBar                                                       ││    │
-│  │  │  ┌─────┐ ┌─────┐ ┌─────┐                                    ││    │
-│  │  │  │ Tab │ │ Tab │ │ Tab │  (max 3 alive)                     ││    │
-│  │  │  └─────┘ └─────┘ └─────┘                                    ││    │
+│  │  │ TabBar + NewNoteMenu                                        ││    │
+│  │  │  ┌─────┐ ┌─────┐ ┌─────┐                                   ││    │
+│  │  │  │ Tab │ │ Tab │ │ Tab │  (preview / pinned)               ││    │
+│  │  │  └─────┘ └─────┘ └─────┘                                   ││    │
+│  │  └─────────────────────────────────────────────────────────────┘│    │
+│  │  ┌─────────────────────────────────────────────────────────────┐│    │
+│  │  │ TitleBar + Breadcrumb                                       ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
 │  │  │ EditorPane (Tiptap)                                         ││    │
 │  │  │  ┌──────────────┐ ┌────────────────────────────────────────┐││    │
 │  │  │  │BubbleToolbar │ │ Content Area                           │││    │
-│  │  │  │ (floating)   │ │  - Headings (H1-H3)                    │││    │
-│  │  │  └──────────────┘ │  - Tables (resizable)                  │││    │
-│  │  │                   │  - Code Blocks (syntax highlight)      │││    │
+│  │  │  │ + LinkInput  │ │  - Headings (H1-H3)                   │││    │
+│  │  │  └──────────────┘ │  - Tables (grip handles + context menu)│││    │
+│  │  │  ┌──────────────┐ │  - Code Blocks (syntax highlight)     │││    │
+│  │  │  │LinkHoverMenu │ │  - Task Lists (checklists)            │││    │
+│  │  │  └──────────────┘ │  - Slash Command Menu (/)             │││    │
 │  │  │                   └────────────────────────────────────────┘││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -31,12 +36,11 @@
 │  ┌───────────────────────┐     ┌─────────────────────────────────┐      │
 │  │        Hooks          │     │           Stores (Zustand)       │      │
 │  │  ┌─────────────────┐  │     │  ┌─────────────┐ ┌───────────┐  │      │
-│  │  │useEditorInstance│  │◄───►│  │  tabStore   │ │editorStore│  │      │
-│  │  │useTabManager    │  │     │  │ - tabs[]    │ │- editors  │  │      │
-│  │  │useFileOperations│  │     │  │ - activeTab │ │- hashes   │  │      │
-│  │  │useDirtyDetection│  │     │  └─────────────┘ └───────────┘  │      │
-│  │  └─────────────────┘  │     └─────────────────────────────────┘      │
-│  └───────────────────────┘                                               │
+│  │  │ useTabBridge    │  │◄───►│  │  tabStore   │ │tableStore │  │      │
+│  │  │ useTestFile     │  │     │  │ - tabs[]    │ │- menuState│  │      │
+│  │  └─────────────────┘  │     │  │ - activeTab │ │- grips    │  │      │
+│  │                       │     │  └─────────────┘ └───────────┘  │      │
+│  └───────────────────────┘     └─────────────────────────────────┘      │
 │              │ IPC (window.api)                                          │
 └──────────────┼───────────────────────────────────────────────────────────┘
                │
@@ -46,6 +50,7 @@
 │  │  IPC Handlers   │  │  fs/promises    │                                │
 │  │  - fs:file:read │  │  - readFile     │                                │
 │  │  - fs:file:write│  │  - writeFile    │                                │
+│  │  - fs:file:move │  │  - rename       │                                │
 │  └─────────────────┘  └─────────────────┘                                │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
@@ -58,46 +63,48 @@
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
-│  User    │     │     Explorer     │     │  workspaceStore │     │   tabStore   │
+│  User    │     │     Explorer     │     │  workspaceStore │     │  useTabBridge│
 └────┬─────┘     └────────┬─────────┘     └────────┬────────┘     └──────┬───────┘
      │                    │                        │                     │
      │  Click file        │                        │                     │
      │ ──────────────────►│                        │                     │
      │                    │                        │                     │
-     │                    │  setSelectedFile()     │                     │
+     │                    │ setFileOpenIntent()     │                     │
      │                    │ ──────────────────────►│                     │
      │                    │                        │                     │
      │                    │                        │  subscribe()        │
      │                    │                        │ ───────────────────►│
      │                    │                        │                     │
-     │                    │                        │                     │ openTab()
-     │                    │                        │                     │──────────►
-     │                    │                        │                     │
-     │                    │                        │                     │  IPC: readFile
+     │                    │                        │                     │ IPC: readFile
      │                    │                        │                     │──────────────►
      │                    │                        │                     │
      │                    │                        │                     │ ◄── content
      │                    │                        │                     │
+     │                    │                        │                     │ tabStore.openTab()
+     │                    │                        │                     │──────────►
+     │                    │                        │                     │
      │◄──────────────────── UI Update: Editor shows content ────────────────────────
 ```
 
-### 2. Tab Lifecycle Flow (Memory Management)
+### 2. Tab Lifecycle Flow (Preview / Pinned)
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
 │                           Tab States                                      │
 │                                                                          │
-│   ┌─────────────┐         ┌─────────────┐         ┌─────────────┐       │
-│   │   ALIVE     │ prune   │   ZOMBIE    │ activate│   ALIVE     │       │
-│   │ (3 max)     │────────►│ (destroyed) │────────►│ (restored)  │       │
-│   │             │         │             │         │             │       │
-│   │ • Editor    │         │ • No editor │         │ • New editor│       │
-│   │   instance  │         │ • Serialized│         │ • Restored  │       │
-│   │ • In memory │         │   content   │         │   content   │       │
-│   └─────────────┘         │ • Cursor pos│         │ • Cursor pos│       │
-│                           └─────────────┘         └─────────────┘       │
+│   ┌─────────────┐  dblclick  ┌─────────────┐                            │
+│   │   PREVIEW   │ ─────────►│   PINNED    │                            │
+│   │ (temporary) │  or edit   │ (permanent) │                            │
+│   │             │           │             │                            │
+│   │ • Replaced  │           │ • Stays in  │                            │
+│   │   by next   │           │   tab bar   │                            │
+│   │   preview   │           │ • Tracks    │                            │
+│   └─────────────┘           │   dirty     │                            │
+│                              │   state     │                            │
+│   Single-click: opens       └─────────────┘                            │
+│   as preview tab                                                        │
 │                                                                          │
-│   LRU Algorithm: Keep active + 2 most recent tabs alive                 │
+│   Double-click or edit: pins the tab                                    │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -105,54 +112,51 @@
 
 ```
 ┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   User   │     │  EditorPane  │     │   tabStore   │     │     IPC      │
+│   User   │     │  EditorPane  │     │  Editor.tsx  │     │     IPC      │
 └────┬─────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
      │                  │                    │                    │
      │  Cmd+S           │                    │                    │
      │─────────────────►│                    │                    │
      │                  │                    │                    │
-     │                  │ editor.getJSON()   │                    │
+     │                  │ getMarkdown()      │                    │
      │                  │────────────────────│                    │
      │                  │                    │                    │
-     │                  │ toMarkdown()       │                    │
-     │                  │────────────────────│                    │
+     │                  │ onSave(markdown)   │                    │
+     │                  │───────────────────►│                    │
      │                  │                    │                    │
-     │                  │ writeFile()        │                    │
-     │                  │───────────────────────────────────────►│
+     │                  │                    │ writeFile()        │
+     │                  │                    │───────────────────►│
      │                  │                    │                    │
      │                  │                    │ ◄─── success       │
      │                  │                    │                    │
-     │                  │ setDirty(false)    │                    │
-     │                  │───────────────────►│                    │
+     │                  │                    │ markSaved()        │
+     │                  │                    │──────────►         │
      │                  │                    │                    │
-     │◄─── Toast: "Saved" ───────────────────│                    │
 ```
 
 ### 4. Dirty Detection Flow
 
 ```
 ┌──────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   Tiptap     │     │useDirtyDetect│     │   tabStore   │     │    TabBar    │
+│   Tiptap     │     │  EditorPane  │     │   tabStore   │     │    TabBar    │
 └──────┬───────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
        │                    │                    │                    │
        │  onUpdate event    │                    │                    │
        │───────────────────►│                    │                    │
        │                    │                    │                    │
-       │                    │ computeHash()      │                    │
+       │                    │ getMarkdown()      │                    │
        │                    │────────────────────│                    │
        │                    │                    │                    │
-       │                    │ hash !== original? │                    │
-       │                    │────────────────────│                    │
-       │                    │                    │                    │
-       │                    │ setDirty(true)     │                    │
+       │                    │ updateContent()    │                    │
        │                    │───────────────────►│                    │
        │                    │                    │                    │
-       │                    │                    │  isDirty changed   │
+       │                    │                    │ content !==        │
+       │                    │                    │ savedContent?      │
        │                    │                    │───────────────────►│
        │                    │                    │                    │
        │                    │                    │    ┌───────────────┴───────┐
        │                    │                    │    │ Show dirty indicator  │
-       │                    │                    │    │ (red dot on tab)      │
+       │                    │                    │    │ (dot on tab)          │
        │                    │                    │    └───────────────────────┘
 ```
 
@@ -168,54 +172,52 @@
 ├─────────────────────────────────────────────────────────────────────────┤
 │  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
-│  tabs: TabMetadata[]            │  openTab(path, name)                  │
-│  activeTabId: string | null     │  closeTab(tabId)                      │
-│  tabOrder: string[]             │  activateTab(tabId)                   │
-│  maxAliveTabs: number (3)       │  setDirty(tabId, bool)                │
-│                                 │  updateCursor(tabId, pos)             │
-│                                 │  updateScroll(tabId, scrollY)         │
-│                                 │  saveSerializedContent(tabId, json)   │
+│  tabs: TabItem[]                │  openTab(id, name, parentName,        │
+│  activeTabId: string | null     │         content, isPreview)           │
+│                                 │  closeTab(id)                         │
+│                                 │  setActiveTab(id)                     │
+│                                 │  pinTab(id)                           │
+│                                 │  updateContent(id, content)           │
+│                                 │  markSaved(id, content)               │
+│                                 │  renameTab(oldId, newId, newName)     │
 │                                 │  reorderTabs(from, to)                │
-│                                 │  transitionToZombie(tabId)            │
-│                                 │  transitionToAlive(tabId)             │
+│                                 │  closeAllTabs()                       │
 ├─────────────────────────────────┴───────────────────────────────────────┤
-│  TabMetadata = {                                                         │
-│    id: string,             // file path as unique ID                    │
-│    filePath: string,       // absolute file path                        │
-│    fileName: string,       // display name                              │
-│    state: 'alive' | 'zombie',                                           │
-│    isDirty: boolean,       // unsaved changes indicator                 │
-│    cursorPosition?: { line: number, column: number },                   │
-│    scrollPosition?: number,                                             │
-│    serializedContent?: string,  // JSON string for zombie restoration   │
-│    lastAccessed: number         // timestamp for LRU                    │
+│  TabItem = {                                                             │
+│    id: string,             // absolute file path (unique ID)            │
+│    name: string,           // file name with extension                  │
+│    parentName: string,     // parent folder name (disambiguation)       │
+│    content: string,        // current editor content (markdown)         │
+│    savedContent: string,   // content at last save (dirty detection)    │
+│    isPreview: boolean,     // preview tab (replaced by next preview)    │
 │  }                                                                       │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Selector Hooks (optimized re-renders)                                   │
 │  ──────────────────────────────────────                                  │
-│  useTabs(), useActiveTabId(), useActiveTab(),                           │
-│  useAliveTabs(), useTabDirty(tabId)                                     │
+│  useTabs(), useActiveTabId(), useActiveTab(), useDuplicateNames()       │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### editorStore (Zustand)
+### tableStore (Zustand)
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                             editorStore                                  │
+│                             tableStore                                   │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
-│  editors: Map<tabId, Editor>    │  registerEditor(tabId, editor)        │
-│  contentHashes: Map<tabId, str> │  unregisterEditor(tabId)              │
-│                                 │  getEditor(tabId): Editor | undefined │
-│                                 │  setContentHash(tabId, hash)          │
-│                                 │  getContentHash(tabId): string        │
+│  menuOpen: boolean              │  openMenu(type, index, pos, tablePos) │
+│  menuType: 'row' | 'column'    │  closeMenu()                          │
+│  menuPosition: { x, y }        │  showGrips(tablePos, row, col)        │
+│  menuTargetIndex: number        │  hideGrips()                          │
+│  activeTablePos: number | null  │  setHoveredRow(index)                 │
+│  gripsVisible: boolean          │  setHoveredColumn(index)              │
+│  gripsTablePos: number | null   │  reset()                              │
+│  hoveredRowIndex: number | null │                                       │
+│  hoveredColumnIndex: number     │                                       │
 ├─────────────────────────────────┴───────────────────────────────────────┤
-│  Note: Editor instances are registered here for:                         │
-│  1. AI context extraction (getting current document content)            │
-│  2. Cross-component editor access                                        │
-│  3. Programmatic editor commands                                         │
+│  Note: Manages table UI state (grip handles, context menu, hover).      │
+│  Grips are shown on double-click; context menu on grip click.           │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -248,22 +250,25 @@ JSON Document (Tiptap)                    Markdown File (.md)
 
 ```
 Editor.tsx (Orchestrator)
-├── TabBar.tsx                 # Tab strip with add/close controls
-│   └── Tab.tsx                # Individual tab (active, dirty, zombie states)
-└── EditorPane.tsx             # Tiptap editor wrapper
-    ├── BubbleToolbar.tsx      # Floating toolbar on text selection
-    │   ├── Bold / Italic buttons
-    │   ├── Heading selectors (H1-H3)
-    │   └── Table insert button
-    ├── TableContextMenu.tsx   # Right-click menu for tables
-    │   ├── Add row above/below
-    │   ├── Add column left/right
-    │   ├── Delete row/column
-    │   └── Delete table
-    └── CodeBlockWrapper.tsx   # Enhanced code block
-        ├── Language selector dropdown
-        ├── Copy button
-        └── Syntax highlighted content
+├── TabBar.tsx                     # Tab strip with drag-drop reordering
+│   ├── Tab.tsx                    # Individual tab (preview, pinned, dirty states)
+│   └── NewNoteMenu.tsx            # Dropdown to create or open files
+├── TitleBar.tsx                   # Editable file name in editor header
+├── Breadcrumb.tsx                 # File path display
+├── FilePicker.tsx                 # Modal for opening existing files
+└── EditorPane.tsx                 # Tiptap editor wrapper
+    ├── BubbleToolbar.tsx          # Floating toolbar on text selection
+    │   ├── Bold / Italic / Strikethrough / Code buttons
+    │   ├── Link button → LinkInput.tsx (URL input)
+    │   └── Heading selectors (H1-H3)
+    ├── LinkHoverMenu.tsx          # Hover popup on links (URL + edit/unlink)
+    ├── TableOverlay.tsx           # Table controls container
+    │   ├── RowGrip.tsx            # Row handle (left side)
+    │   ├── ColumnGrip.tsx         # Column handle (top side)
+    │   ├── TableAddButtons.tsx    # Add row/column at edges
+    │   └── TableContextMenu.tsx   # Right-click menu (add/delete row/column)
+    └── SlashMenu.tsx              # Command palette (via SlashCommand extension)
+        └── SlashMenuItem.tsx      # Individual command (icon, title, description)
 ```
 
 ---
@@ -272,21 +277,38 @@ Editor.tsx (Orchestrator)
 
 | File | Purpose |
 |------|---------|
-| `Editor.tsx` | Main orchestrator, workspace integration, layout |
-| `TabBar.tsx` | Tab strip, reordering, add/close controls |
-| `Tab.tsx` | Individual tab renderer, dirty/active states |
-| `EditorPane.tsx` | Tiptap initialization, content rendering |
-| `BubbleToolbar.tsx` | Floating menu on selection |
-| `TableContextMenu.tsx` | Table row/column operations |
-| `CodeBlockWrapper.tsx` | Code block with language picker |
-| `useEditorInstance.ts` | Tiptap editor hook with extensions |
-| `useTabManager.ts` | Tab lifecycle (alive/zombie) orchestration |
-| `useDirtyDetection.ts` | Change tracking via content hash |
-| `useFileOperations.ts` | IPC wrapper for file read/write |
-| `useMarkdownSync.ts` | JSON ↔ Markdown serialization |
-| `tabStore.ts` | Zustand - tab metadata, dirty states |
-| `editorStore.ts` | Zustand - editor instance registry |
-| `contentHash.ts` | Hash computation for dirty detection |
+| `Editor.tsx` | Main orchestrator, tab bridge, save/rename handlers |
+| `components/TabBar.tsx` | Tab strip, drag-drop reordering, sidebar toggle |
+| `components/Tab.tsx` | Individual tab (preview badge, dirty indicator) |
+| `components/TitleBar.tsx` | Editable file name in editor header |
+| `components/Breadcrumb.tsx` | File path breadcrumb display |
+| `components/NewNoteMenu.tsx` | Dropdown menu to create or open files |
+| `components/FilePicker.tsx` | Modal for opening existing files |
+| `components/EditorPane.tsx` | Tiptap initialization, content rendering |
+| `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection |
+| `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
+| `components/link-hover-menu/LinkHoverMenu.tsx` | Link hover popup (edit/unlink) |
+| `components/slash-menu/SlashMenu.tsx` | Command palette menu |
+| `components/slash-menu/SlashMenuItem.tsx` | Individual command item |
+| `components/table/TableOverlay.tsx` | Table controls container |
+| `components/table/RowGrip.tsx` | Row resize/action handle |
+| `components/table/ColumnGrip.tsx` | Column resize/action handle |
+| `components/table/TableAddButtons.tsx` | Add row/column buttons |
+| `components/table/TableContextMenu.tsx` | Table context menu |
+| `hooks/useTabBridge.ts` | Explorer fileOpenIntent → tab system bridge |
+| `hooks/useTestFile.ts` | Development helper for test markdown file |
+| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle |
+| `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
+| `extensions/index.ts` | Extension registry (getEditorExtensions) |
+| `extensions/taskListInputRule.ts` | Custom input rule for task lists |
+| `extensions/slash-command/slashCommand.ts` | Slash command Tiptap extension |
+| `extensions/slash-command/slashCommandItems.ts` | Command definitions |
+| `extensions/table/MaekTable.ts` | Custom table extension |
+| `extensions/table/tableCommands.ts` | Table action commands |
+| `utils/displayName.ts` | File name formatting utilities |
+| `utils/fileIcons.ts` | File type icon mapping |
+| `styles/editor.css` | Editor CSS (tables, code blocks, menus, links) |
+| `types.ts` | TypeScript interfaces (TabItem, TableInfo, etc.) |
 
 ---
 
@@ -296,7 +318,7 @@ Editor.tsx (Orchestrator)
 |---------|-----------|---------|
 | `fs:file:read` | R→M | Read file content (returns string) |
 | `fs:file:write` | R→M | Write file content |
-| `fs:file:create` | R→M | Create new file in directory |
+| `fs:file:move` | R→M | Rename file (move to same dir with new name) |
 
 > R→M: Renderer to Main
 
@@ -306,15 +328,34 @@ Editor.tsx (Orchestrator)
 
 | Extension | Package | Configuration |
 |-----------|---------|---------------|
-| StarterKit | `@tiptap/starter-kit` | `heading: { levels: [1, 2, 3] }`, `codeBlock: false` |
-| Table | `@tiptap/extension-table` | `resizable: true` |
+| StarterKit | `@tiptap/starter-kit` | `heading: { levels: [1, 2, 3] }`, `codeBlock: false`, `dropcursor: false` |
+| Placeholder | `@tiptap/extension-placeholder` | `"Type '/' for commands..."` |
+| Markdown | `tiptap-markdown` | `html: false`, `transformPastedText: true` |
+| TaskList | `@tiptap/extension-task-list` | - |
+| TaskItem | `@tiptap/extension-task-item` | `nested: true` |
+| TaskListShortcut | Custom (`taskListInputRule.ts`) | Input rule for task list creation |
+| MaekTable | Custom (`table/MaekTable.ts`) | No manual column resize |
 | TableRow | `@tiptap/extension-table-row` | - |
 | TableHeader | `@tiptap/extension-table-header` | - |
 | TableCell | `@tiptap/extension-table-cell` | - |
-| CodeBlockLowlight | `@tiptap/extension-code-block-lowlight` | `lowlight` with common languages |
-| BubbleMenu | `@tiptap/extension-bubble-menu` | Show on selection |
-| Placeholder | `@tiptap/extension-placeholder` | `"Start writing..."` |
-| Markdown | `tiptap-markdown` | `html: false`, `tightLists: true` |
+| CodeBlockLowlight | `@tiptap/extension-code-block-lowlight` | `lowlight` with common languages, default: `plaintext` |
+| Link | `@tiptap/extension-link` | `openOnClick: false`, `autolink: true`, `linkOnPaste: true` |
+| SlashCommand | Custom (`slash-command/slashCommand.ts`) | Triggered by `/`, renders command palette |
+
+### Slash Command Items
+
+| Command | Description | Shortcut | Search Terms |
+|---------|-------------|----------|--------------|
+| Heading 1 | Large heading | # | h1, heading, title |
+| Heading 2 | Medium heading | ## | h2, heading, subtitle |
+| Heading 3 | Small heading | ### | h3, heading |
+| Bullet List | Unordered list | - | bullet, list, ul |
+| Ordered List | Numbered list | 1. | ordered, number, list, ol |
+| Task List | Checklist | [] | task, todo, checklist, checkbox |
+| Quote | Blockquote | > | quote, blockquote |
+| Table | 3x3 table | - | table, grid |
+| Code Block | Syntax highlighting | ``` | code, codeblock, pre |
+| Divider | Horizontal rule | --- | divider, hr, horizontal, rule, line |
 
 ---
 
@@ -325,13 +366,14 @@ Editor.tsx (Orchestrator)
 | `@tiptap/react` | React bindings for Tiptap |
 | `@tiptap/pm` | ProseMirror core (peer dependency) |
 | `@tiptap/starter-kit` | Essential nodes and marks |
-| `@tiptap/extension-table` | Table node support |
 | `@tiptap/extension-table-row` | Table row node |
 | `@tiptap/extension-table-header` | Table header cell |
 | `@tiptap/extension-table-cell` | Table cell node |
 | `@tiptap/extension-code-block-lowlight` | Syntax highlighted code blocks |
-| `@tiptap/extension-bubble-menu` | Floating selection menu |
 | `@tiptap/extension-placeholder` | Empty editor placeholder |
+| `@tiptap/extension-task-list` | Task list (checklist) support |
+| `@tiptap/extension-task-item` | Task list item node |
+| `@tiptap/extension-link` | Link handling |
 | `lowlight` | Syntax highlighting engine |
 | `tiptap-markdown` | Markdown import/export |
 | `zustand` | State management (already installed) |
@@ -343,44 +385,8 @@ Editor.tsx (Orchestrator)
 | File | Purpose |
 |------|---------|
 | `FE/src/main/index.ts` | IPC handlers for file operations |
-| `FE/src/preload/index.ts` | IPC bridge (readFile, writeFile) |
-| `FE/src/shared/types.ts` | ReadFileResult, WriteFileResult types |
-| `FE/src/shared/constants.ts` | FILE_READ, FILE_WRITE channels |
-| `FE/src/renderer/features/explorer/stores/workspaceStore.ts` | selectedFile subscription |
+| `FE/src/preload/index.ts` | IPC bridge (readFile, writeFile, moveFile) |
+| `FE/src/shared/types.ts` | ReadFileResult, WriteFileResult, MoveFileResult types |
+| `FE/src/shared/constants.ts` | FILE_READ, FILE_WRITE, FILE_MOVE channels |
+| `FE/src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription |
 | `FE/src/renderer/layouts/MainLayout.tsx` | Editor panel container |
-
----
-
-## Memory Optimization Strategy
-
-### Tab Lifecycle Rules
-
-1. **Maximum 3 Alive Tabs**: Only 3 Tiptap editor instances exist in memory at any time
-2. **LRU Eviction**: When opening a 4th tab, the least recently used (non-active) tab becomes zombie
-3. **Zombie State**: `editor.destroy()` called, only metadata and serialized content kept
-4. **Resurrection**: When zombie tab activated, new editor created with serialized content
-5. **Position Restoration**: Cursor position and scroll offset restored on resurrection
-
-### Memory Impact
-
-| State | Memory Usage | Description |
-|-------|--------------|-------------|
-| Alive | ~2-5 MB | Full ProseMirror/Tiptap instance |
-| Zombie | ~10-50 KB | JSON string + metadata only |
-
-### Implementation Notes
-
-```typescript
-// Zombie transition: save state before destroy
-const content = editor.getJSON()
-tabStore.saveSerializedContent(tabId, JSON.stringify(content))
-tabStore.updateCursor(tabId, editor.state.selection.anchor)
-editor.destroy()
-tabStore.transitionToZombie(tabId)
-
-// Resurrection: create new editor with saved state
-const content = JSON.parse(tabStore.getSerializedContent(tabId))
-const newEditor = new Editor({ content, extensions: [...] })
-editorStore.registerEditor(tabId, newEditor)
-tabStore.transitionToAlive(tabId)
-```

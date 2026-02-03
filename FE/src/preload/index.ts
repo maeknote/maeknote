@@ -8,7 +8,11 @@ import type {
   FileChangeList,
   MoveFileResult,
   ReadFileResult,
-  WriteFileResult
+  WriteFileResult,
+  DeleteFileResult,
+  CopyFileResult,
+  CreateFileResult,
+  CreateFolderResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -97,6 +101,18 @@ const api = {
    */
   writeFile: (filePath: string, content: string): Promise<WriteFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, { filePath, content }),
+
+  deleteFile: (filePath: string): Promise<DeleteFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_DELETE, { filePath }),
+
+  copyFile: (sourcePath: string, destDir: string): Promise<CopyFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_COPY, { sourcePath, destDir }),
+
+  createFile: (filePath: string): Promise<CreateFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_CREATE, { filePath }),
+
+  createFolder: (folderPath: string): Promise<CreateFolderResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FOLDER_CREATE, { folderPath }),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

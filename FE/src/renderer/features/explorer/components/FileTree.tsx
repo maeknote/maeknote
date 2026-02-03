@@ -1,10 +1,15 @@
 import { useMemo, useCallback, useRef, useEffect, type ReactElement } from 'react'
-import { Tree, type TreeApi, type MoveHandler, type NodeApi } from 'react-arborist'
+import { Tree, type TreeApi, type MoveHandler, type RenameHandler, type DeleteHandler, type NodeApi } from 'react-arborist'
 import { AutoSizer } from 'react-virtualized-auto-sizer'
 import { FileNode } from './FileNode'
 import { FolderHighlight } from './FolderHighlight'
+import { ExplorerContextMenu, type ContextMenuActionId } from './context-menu'
 import { useMoveFile } from '../hooks/useMoveFile'
+import { useFileOperations } from '../hooks/useFileOperations'
+import { useExplorerShortcuts } from '../hooks/useExplorerShortcuts'
 import { useWorkspaceStore } from '../stores/workspaceStore'
+import { useContextMenuStore } from '../stores/contextMenuStore'
+import { useClipboardStore } from '../stores/clipboardStore'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 
@@ -61,7 +66,12 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
 export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElement {
   const treeData = useMemo(() => buildTree(data), [data])
   const { moveFiles } = useMoveFile()
+  const { deleteFile, copyToClipboard, pasteFile, renameFile, createNewFile, createNewFolder } =
+    useFileOperations()
   const treeRef = useRef<TreeApi<TreeNode>>(null)
+
+  // Keyboard shortcuts
+  useExplorerShortcuts(treeRef)
 
   // Cross-feature: breadcrumb folder click → select & scroll in tree
   const focusNodeId = useWorkspaceStore((s) => s.focusNodeId)
@@ -117,6 +127,69 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     [data, moveFiles, rootPath]
   )
 
+  // Handle inline rename
+  const handleRename: RenameHandler<TreeNode> = useCallback(
+    async ({ id, name }) => {
+      await renameFile(id, name)
+    },
+    [renameFile]
+  )
+
+  // Handle delete via react-arborist
+  const handleDelete: DeleteHandler<TreeNode> = useCallback(
+    async ({ ids }) => {
+      for (const id of ids) {
+        await deleteFile(id)
+      }
+    },
+    [deleteFile]
+  )
+
+  // Context menu state
+  const contextMenuIsOpen = useContextMenuStore((s) => s.isOpen)
+  const contextMenuPosition = useContextMenuStore((s) => s.position)
+  const contextMenuTarget = useContextMenuStore((s) => s.targetNode)
+  const closeContextMenu = useContextMenuStore((s) => s.closeMenu)
+  const copiedPath = useClipboardStore((s) => s.copiedPath)
+
+  // Context menu action dispatcher
+  const handleContextMenuAction = useCallback(
+    async (actionId: ContextMenuActionId) => {
+      const targetNode = useContextMenuStore.getState().targetNode
+      if (!targetNode) return
+
+      switch (actionId) {
+        case 'copy':
+          copyToClipboard(targetNode.id, targetNode.isDir)
+          break
+        case 'paste': {
+          const destDir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
+          if (destDir) await pasteFile(destDir)
+          break
+        }
+        case 'rename': {
+          const treeNode = treeRef.current?.get(targetNode.id)
+          if (treeNode) treeNode.edit()
+          break
+        }
+        case 'delete':
+          await deleteFile(targetNode.id)
+          break
+        case 'newFile': {
+          const dir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
+          if (dir) await createNewFile(dir)
+          break
+        }
+        case 'newFolder': {
+          const dir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
+          if (dir) await createNewFolder(dir)
+          break
+        }
+      }
+    },
+    [copyToClipboard, pasteFile, deleteFile, createNewFile, createNewFolder, rootPath]
+  )
+
   // react-arborist internal root ID
   const ROOT_ID = '__REACT_ARBORIST_INTERNAL_ROOT__'
 
@@ -149,42 +222,57 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   )
 
   return (
-    <AutoSizer
-      renderProp={({ height, width }) => {
-        // AutoSizer may return undefined during initial render
-        if (!height || !width) return null
+    <>
+      <AutoSizer
+        renderProp={({ height, width }) => {
+          // AutoSizer may return undefined during initial render
+          if (!height || !width) return null
 
-        return (
-          <div className="relative" style={{ height, width }}>
-            {/* Folder drop zone highlight overlay */}
-            <FolderHighlight />
+          return (
+            <div className="relative" style={{ height, width }}>
+              {/* Folder drop zone highlight overlay */}
+              <FolderHighlight />
 
-            <Tree<TreeNode>
-              ref={treeRef}
-              data={treeData}
-              idAccessor="id"
-              openByDefault={false}
-              width={width}
-              height={height}
-              rowHeight={28}
-              indent={12}
-              overscanCount={5}
-              paddingBottom={100}
-              selection="multi"
-              onMove={handleMove}
-              disableDrop={handleDisableDrop}
-              renderCursor={() => null}
-              rowClassName="!outline-none !border-none"
-              onSelect={(nodes) => {
-                const selected = nodes[0]?.data ?? null
-                onSelect?.(selected)
-              }}
-            >
-              {FileNode}
-            </Tree>
-          </div>
-        )
-      }}
-    />
+              <Tree<TreeNode>
+                ref={treeRef}
+                data={treeData}
+                idAccessor="id"
+                openByDefault={false}
+                width={width}
+                height={height}
+                rowHeight={28}
+                indent={12}
+                overscanCount={5}
+                paddingBottom={100}
+                selection="multi"
+                onMove={handleMove}
+                onRename={handleRename}
+                onDelete={handleDelete}
+                disableDrop={handleDisableDrop}
+                renderCursor={() => null}
+                rowClassName="!outline-none !border-none"
+                onSelect={(nodes) => {
+                  const selected = nodes[0]?.data ?? null
+                  onSelect?.(selected)
+                }}
+              >
+                {FileNode}
+              </Tree>
+            </div>
+          )
+        }}
+      />
+
+      {/* Context menu */}
+      {contextMenuIsOpen && contextMenuTarget && (
+        <ExplorerContextMenu
+          position={contextMenuPosition}
+          isDir={contextMenuTarget.isDir}
+          hasCopied={copiedPath !== null}
+          onAction={handleContextMenuAction}
+          onClose={closeContextMenu}
+        />
+      )}
+    </>
   )
 }

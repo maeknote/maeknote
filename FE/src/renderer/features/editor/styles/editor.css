@@ -549,3 +549,411 @@
 .hljs-regexp {
   color: #d16969;
 }
+
+/* ===========================================
+   Link Styles
+   =========================================== */
+.ProseMirror a.maek-link {
+  color: #c04e3e;
+  text-decoration: underline;
+  text-decoration-color: rgba(192, 78, 62, 0.3);
+  text-underline-offset: 2px;
+  transition: text-decoration-color 150ms ease;
+  cursor: text;
+}
+
+.ProseMirror a.maek-link:hover {
+  text-decoration-color: rgba(192, 78, 62, 0.7);
+}
+
+/* ===========================================
+   Strikethrough
+   =========================================== */
+.ProseMirror s {
+  text-decoration: line-through;
+  color: #9ca3af;
+}
+
+/* ===========================================
+   Slash Command Menu (Liquid Glass)
+   =========================================== */
+.maek-slash-menu {
+  min-width: 240px;
+  max-width: 280px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: rgba(245, 244, 241, 0.28);
+  backdrop-filter: blur(28px) saturate(2);
+  -webkit-backdrop-filter: blur(28px) saturate(2);
+  border: 1px solid rgba(242, 241, 238, 0.4);
+  border-radius: 14px;
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15);
+  padding: 6px;
+  animation: menu-fade-in 150ms ease-out;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.maek-slash-menu::-webkit-scrollbar {
+  display: none;
+}
+
+.maek-slash-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 450;
+  color: #374151;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 120ms ease;
+  text-align: left;
+}
+
+.maek-slash-menu-item.selected {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.maek-slash-menu-item:hover:not(.selected) {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.maek-slash-menu.keyboard-nav .maek-slash-menu-item:hover:not(.selected) {
+  background: transparent;
+}
+
+.maek-slash-menu-item:active {
+  background: rgba(0, 0, 0, 0.1);
+  transform: scale(0.98);
+}
+
+.maek-slash-menu-item-icon {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.maek-slash-menu-item-icon svg {
+  width: 16px;
+  height: 16px;
+  opacity: 0.7;
+}
+
+.maek-slash-menu-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.maek-slash-menu-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+}
+
+.maek-slash-menu-item-description {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.maek-slash-menu-item-shortcut {
+  margin-left: auto;
+  font-size: 11px;
+  font-family: 'SF Mono', 'Menlo', 'Consolas', monospace;
+  color: #9ca3af;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+/* ===========================================
+   Bubble Toolbar (Liquid Glass)
+   =========================================== */
+.maek-bubble-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(245, 244, 241, 0.28);
+  backdrop-filter: blur(28px) saturate(2);
+  -webkit-backdrop-filter: blur(28px) saturate(2);
+  border: 1px solid rgba(242, 241, 238, 0.4);
+  border-radius: 10px;
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15);
+  padding: 4px;
+  animation: menu-fade-in 150ms ease-out;
+}
+
+.maek-bubble-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #374151;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.maek-bubble-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.maek-bubble-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.maek-bubble-btn.active {
+  background: rgba(0, 0, 0, 0.1);
+  color: #c04e3e;
+}
+
+.maek-bubble-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(0, 0, 0, 0.1);
+  margin: 0 2px;
+}
+
+/* Bubble menu link input */
+.maek-link-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+}
+
+.maek-link-input input {
+  width: 200px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.6);
+  outline: none;
+  color: #374151;
+}
+
+.maek-link-input input:focus {
+  border-color: rgba(0, 0, 0, 0.2);
+}
+
+.maek-link-input input::placeholder {
+  color: #9ca3af;
+}
+
+.maek-link-input-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.maek-link-input-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.maek-link-input-btn.confirm {
+  color: #6b7280;
+}
+
+.maek-link-input-btn.confirm:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.maek-link-input-btn.remove {
+  color: #dc2626;
+}
+
+.maek-link-input-btn.remove:hover {
+  background: rgba(220, 38, 38, 0.1);
+}
+
+/* ===========================================
+   Link Hover Menu (Liquid Glass)
+   =========================================== */
+.maek-link-hover-menu {
+  z-index: 1060;
+  background: rgba(245, 244, 241, 0.28);
+  backdrop-filter: blur(28px) saturate(2);
+  -webkit-backdrop-filter: blur(28px) saturate(2);
+  border: 1px solid rgba(242, 241, 238, 0.4);
+  border-radius: 10px;
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15);
+  padding: 6px 8px;
+  animation: menu-fade-in 150ms ease-out;
+}
+
+/* Preview mode */
+.maek-link-hover-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.maek-link-hover-url {
+  font-size: 12px;
+  color: #6b7280;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.maek-link-hover-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.maek-link-hover-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.maek-link-hover-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.maek-link-hover-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: #374151;
+}
+
+/* Edit mode */
+.maek-link-hover-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px;
+}
+
+.maek-link-hover-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.maek-link-hover-label {
+  font-size: 11px;
+  color: #9ca3af;
+  width: 30px;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.maek-link-hover-input {
+  width: 200px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.6);
+  outline: none;
+  color: #374151;
+}
+
+.maek-link-hover-input:focus {
+  border-color: rgba(0, 0, 0, 0.2);
+}
+
+.maek-link-hover-input::placeholder {
+  color: #9ca3af;
+}
+
+.maek-link-hover-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.maek-link-hover-btn.save {
+  color: #6b7280;
+}
+
+.maek-link-hover-btn.save:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: #374151;
+}
+
+.maek-link-hover-btn.cancel {
+  color: #9ca3af;
+}
+
+.maek-link-hover-btn.cancel:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: #6b7280;
+}
+
+/* ===========================================
+   Icon Button Tooltips
+   =========================================== */
+.maek-bubble-btn::after,
+.maek-link-hover-btn::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 450;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.75);
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.maek-bubble-btn:hover::after,
+.maek-link-hover-btn:hover::after {
+  opacity: 1;
+}

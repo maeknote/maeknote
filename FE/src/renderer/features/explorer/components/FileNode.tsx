@@ -5,6 +5,7 @@ import { cn } from '@renderer/lib/utils'
 import type { FileNode as FileNodeType } from '../types'
 import { useDragStore } from '../stores/dragStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
+import { useContextMenuStore } from '../stores/contextMenuStore'
 import { getDisplayName } from '../../editor/utils/displayName'
 
 /**
@@ -25,7 +26,7 @@ function countVisibleDescendants(
 }
 
 export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNodeType>) {
-  const { data, isOpen, isSelected, isFocused } = node
+  const { data, isOpen, isSelected, isFocused, isEditing } = node
   const { name, isDir } = data
 
   // Drag state from react-arborist
@@ -129,6 +130,17 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
     }
   }, [isDir, data, setFileOpenIntent])
 
+  // Context menu handler
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      node.tree.select(node)
+      useContextMenuStore.getState().openMenu({ x: e.clientX, y: e.clientY }, data)
+    },
+    [node, data]
+  )
+
   // Determine which icon to show
   const Icon = isDir ? (isOpen ? FolderOpen : Folder) : File
 
@@ -149,6 +161,52 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
 
     return result
   })()
+
+  // Inline rename mode
+  if (isEditing) {
+    return (
+      <div
+        ref={combinedRef}
+        style={computedStyle}
+        className="flex items-center h-7 px-2"
+      >
+        <span style={{ width: node.level * 12 }} className="shrink-0" />
+        <span className="w-4 h-4 flex items-center justify-center shrink-0">
+          {isDir && (
+            <ChevronRight
+              className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
+            />
+          )}
+        </span>
+        <Icon className="w-4 h-4 mr-2 shrink-0" />
+        <input
+          autoFocus
+          defaultValue={name}
+          className="flex-1 min-w-0 text-sm bg-white border border-swiss-red/50 rounded px-1 py-0 outline-none focus:border-swiss-red"
+          onFocus={(e) => {
+            // Select filename without extension for files
+            if (!isDir) {
+              const dotIndex = name.lastIndexOf('.')
+              e.target.setSelectionRange(0, dotIndex > 0 ? dotIndex : name.length)
+            } else {
+              e.target.select()
+            }
+          }}
+          onBlur={(e) => node.submit(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              node.submit(e.currentTarget.value)
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              node.reset()
+            }
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div
@@ -172,6 +230,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       )}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
+      onContextMenu={handleContextMenu}
     >
       {/* Indent spacer based on depth */}
       <span style={{ width: node.level * 12 }} className="shrink-0" />

@@ -21,7 +21,8 @@ maek-note/
 │       ├── shared/          # Types and constants for IPC
 │       └── renderer/        # React UI
 │           ├── features/    # Feature modules (see FE/docs/STRUCTURE.md for details)
-│           │   └── explorer/  # File tree sidebar
+│           │   ├── editor/    # Tiptap text editor + tab system
+│           │   └── explorer/  # File tree sidebar + context menu
 │           ├── layouts/     # MainLayout (3-column resizable)
 │           └── components/  # Shared UI components
 ├── BE/                      # Backend (FastAPI)
@@ -63,7 +64,9 @@ features/<feature>/
 ├── components/      # UI components
 ├── hooks/           # Custom hooks
 ├── stores/          # Zustand stores
-├── api/             # IPC wrappers
+├── extensions/      # Tiptap extensions (editor feature)
+├── utils/           # Feature-specific utilities
+├── styles/          # Feature-specific CSS
 └── index.ts         # Public API (barrel export)
 ```
 
@@ -89,9 +92,13 @@ Import features through barrel files only: `import { Explorer } from '@/features
 |------|---------|
 | `FE/src/main/index.ts` | Electron main process, IPC handlers |
 | `FE/src/preload/index.ts` | Security bridge, API exposure |
+| `FE/src/preload/index.d.ts` | MaekAPI interface type declarations |
 | `FE/src/shared/types.ts` | IPC communication types |
+| `FE/src/shared/constants.ts` | IPC channel name constants |
 | `FE/src/main/fs/fileSystem.ts` | Directory scanning |
 | `FE/src/renderer/layouts/MainLayout.tsx` | 3-column layout |
+| `FE/src/renderer/features/editor/README.md` | Editor feature documentation |
+| `FE/src/renderer/features/explorer/README.md` | Explorer feature documentation |
 
 ## Documentation
 

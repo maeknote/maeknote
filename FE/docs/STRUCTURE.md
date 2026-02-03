@@ -27,8 +27,8 @@ src/
 │                             # - Type definitions for IPC channels
 │
 ├── shared/                   # [Shared] Main + Renderer common code
-│   ├── types/                # - IPC interfaces, domain models
-│   └── constants/            # - IPC channel names
+│   ├── types.ts              # - IPC interfaces, domain models
+│   └── constants.ts          # - IPC channel names
 │                             # ⚠️ ONLY types/constants, NO logic
 │
 └── renderer/                 # [Renderer] React UI
@@ -64,22 +64,32 @@ src/
         │                     # ℹ️ Internal structure is FLEXIBLE
         │
         ├── editor/           # Tiptap editor feature
-        │   ├── components/   # - EditorCanvas, Toolbar, StatusBar
-        │   ├── extensions/   # - Custom Tiptap extensions
-        │   ├── hooks/        # - useEditorState, useAutoSave
-        │   ├── stores/       # - Zustand store
-        │   ├── api/          # - IPC wrappers (save, load)
+        │   ├── components/   # - EditorPane, TabBar, Tab, TitleBar, Breadcrumb
+        │   │   ├── bubble-toolbar/  # - BubbleToolbar, LinkInput
+        │   │   ├── link-hover-menu/ # - LinkHoverMenu
+        │   │   ├── slash-menu/      # - SlashMenu, SlashMenuItem
+        │   │   └── table/           # - TableOverlay, grips, context menu
+        │   ├── extensions/   # - Tiptap extensions (table, slash-command)
+        │   ├── hooks/        # - useTabBridge, useTestFile
+        │   ├── stores/       # - tabStore, tableStore
+        │   ├── utils/        # - displayName, fileIcons
+        │   ├── styles/       # - editor.css (Liquid Glass UI)
+        │   ├── README.md     # - Feature documentation
         │   └── index.ts      # - Public API (barrel export)
         │
         ├── explorer/         # Left sidebar file explorer
         │   ├── components/   # - FileTree, FileNode, FolderSelector...
-        │   ├── hooks/        # - useOpenDirectory, useFileWatcher, useMoveFile
-        │   ├── stores/       # - workspaceStore, dragStore
+        │   │   └── context-menu/  # - ExplorerContextMenu (Liquid Glass)
+        │   ├── hooks/        # - useOpenDirectory, useFileWatcher, useMoveFile,
+        │   │                 #   useFileOperations, useExplorerShortcuts
+        │   ├── stores/       # - workspaceStore, dragStore,
+        │   │                 #   contextMenuStore, clipboardStore
         │   ├── utils/        # - surgicalUpdate
+        │   ├── styles/       # - explorer.css (context menu styling)
         │   ├── README.md     # - Feature documentation
         │   └── index.ts      # - Public API
         │
-        └── ai-sidebar/       # Right gutter AI panel
+        └── ai-sidebar/       # Right gutter AI panel (planned)
             ├── components/   # - ContextPanel, ChatInput
             ├── hooks/        # - useContextRetrieval
             ├── stores/       # - Chat state
@@ -136,18 +146,58 @@ features/<feature-name>/
 
 Each feature includes a `README.md`. See that document for implementation details.
 
+### editor/
+
+> Tiptap-based text editor with tab system, rich text formatting, and slash commands
+
+```
+features/editor/
+├── Editor.tsx             # Main orchestrator
+├── components/            # EditorPane, TabBar, Tab, TitleBar, Breadcrumb,
+│   │                      # NewNoteMenu, FilePicker
+│   ├── bubble-toolbar/    # BubbleToolbar, LinkInput
+│   ├── link-hover-menu/   # LinkHoverMenu
+│   ├── slash-menu/        # SlashMenu, SlashMenuItem
+│   └── table/             # TableOverlay, grips, context menu, add buttons
+├── extensions/            # Tiptap extensions
+│   ├── table/             # MaekTable, tableCommands
+│   └── slash-command/     # SlashCommand, slashCommandItems
+├── hooks/                 # useTabBridge, useTestFile
+├── stores/                # tabStore, tableStore
+├── utils/                 # displayName, fileIcons
+├── styles/                # editor.css
+└── README.md              # Detailed documentation
+```
+
+**Key features:**
+- Multi-tab editing (preview/pinned tabs with drag-drop reordering)
+- Rich text: headings, bold, italic, strikethrough, code, links
+- Tables with grip handles, add/delete row/column, context menu
+- Syntax-highlighted code blocks (VS Code Dark+ theme)
+- Task lists (checklists) with nested support
+- Slash command palette (/) for inserting blocks
+- Bubble toolbar on text selection + link hover menu
+- Markdown serialization (tiptap-markdown)
+- Dirty detection (content vs. savedContent comparison)
+
+👉 **Implementation details**: [editor/README.md](../src/renderer/features/editor/README.md)
+
 ### explorer/
 
-> File tree sidebar: workspace management, real-time watching, drag-and-drop
+> File tree sidebar: workspace management, real-time watching, drag-and-drop, context menu
 
 ```
 features/explorer/
-├── Explorer.tsx          # Main orchestrator
-├── components/           # FileTree, FileNode, FolderSelector...
-├── hooks/                # useOpenDirectory, useFileWatcher, useMoveFile
-├── stores/               # workspaceStore, dragStore
-├── utils/                # surgicalUpdate (efficient array update)
-└── README.md             # Detailed documentation
+├── Explorer.tsx            # Main orchestrator
+├── components/             # FileTree, FileNode, FolderSelector...
+│   └── context-menu/       # ExplorerContextMenu (Liquid Glass)
+├── hooks/                  # useOpenDirectory, useFileWatcher, useMoveFile,
+│                           # useFileOperations, useExplorerShortcuts
+├── stores/                 # workspaceStore, dragStore,
+│                           # contextMenuStore, clipboardStore
+├── utils/                  # surgicalUpdate (efficient array update)
+├── styles/                 # explorer.css (context menu styling)
+└── README.md               # Detailed documentation
 ```
 
 **Key features:**
@@ -155,5 +205,8 @@ features/explorer/
 - Virtualized file tree (react-arborist)
 - Real-time file change detection (chokidar + EventDam)
 - Drag-and-drop file move
+- Right-click context menu (copy, paste, rename, delete, new file/folder)
+- Keyboard shortcuts (⌘C, ⌘V, Enter, ⌘⌫)
+- Inline rename with smart filename selection
 
 👉 **Implementation details**: [explorer/README.md](../src/renderer/features/explorer/README.md)

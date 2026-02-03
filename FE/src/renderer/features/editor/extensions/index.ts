@@ -8,8 +8,10 @@ import { TableHeader } from '@tiptap/extension-table-header'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
+import Link from '@tiptap/extension-link'
 import { MaekTable } from './table'
 import { TaskListShortcut } from './taskListInputRule'
+import { SlashCommand } from './slash-command'
 
 const lowlight = createLowlight(common)
 
@@ -21,7 +23,7 @@ export function getEditorExtensions() {
       dropcursor: false, // Disable default drop cursor (conflicts with tab/explorer drag)
     }),
     Placeholder.configure({
-      placeholder: 'Start writing...',
+      placeholder: "Type '/' for commands...",
     }),
     Markdown.configure({
       html: false,
@@ -44,5 +46,18 @@ export function getEditorExtensions() {
       defaultLanguage: 'plaintext',
       HTMLAttributes: { class: 'tiptap-code-block' },
     }),
+    // Link extension
+    Link.configure({
+      openOnClick: false,
+      autolink: true,
+      linkOnPaste: true,
+      HTMLAttributes: {
+        class: 'maek-link',
+        rel: 'noopener noreferrer',
+        target: null,
+      },
+    }),
+    // Slash command menu
+    SlashCommand,
   ]
 }
