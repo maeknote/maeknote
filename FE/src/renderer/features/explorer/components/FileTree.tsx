@@ -1,9 +1,10 @@
-import { useMemo, useCallback, type ReactElement } from 'react'
-import { Tree, type MoveHandler, type NodeApi } from 'react-arborist'
+import { useMemo, useCallback, useRef, useEffect, type ReactElement } from 'react'
+import { Tree, type TreeApi, type MoveHandler, type NodeApi } from 'react-arborist'
 import { AutoSizer } from 'react-virtualized-auto-sizer'
 import { FileNode } from './FileNode'
 import { FolderHighlight } from './FolderHighlight'
 import { useMoveFile } from '../hooks/useMoveFile'
+import { useWorkspaceStore } from '../stores/workspaceStore'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 
@@ -60,6 +61,25 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
 export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElement {
   const treeData = useMemo(() => buildTree(data), [data])
   const { moveFiles } = useMoveFile()
+  const treeRef = useRef<TreeApi<TreeNode>>(null)
+
+  // Cross-feature: breadcrumb folder click → select & scroll in tree
+  const focusNodeId = useWorkspaceStore((s) => s.focusNodeId)
+  const setFocusNodeId = useWorkspaceStore((s) => s.setFocusNodeId)
+
+  useEffect(() => {
+    if (!focusNodeId || !treeRef.current) return
+
+    const node = treeRef.current.get(focusNodeId)
+    if (node) {
+      node.openParents()
+      node.open()
+      treeRef.current.select(focusNodeId)
+      treeRef.current.scrollTo(focusNodeId)
+    }
+
+    setFocusNodeId(null)
+  }, [focusNodeId, setFocusNodeId])
 
   // Handle drag-and-drop move
   // parentId comes directly from react-arborist (via patched compute-drop.js)
@@ -140,6 +160,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             <FolderHighlight />
 
             <Tree<TreeNode>
+              ref={treeRef}
               data={treeData}
               idAccessor="id"
               openByDefault={false}

@@ -19,6 +19,22 @@ export interface EditorPaneProps {
 
 export type { Editor, JSONContent }
 
+// Tab types
+export interface TabItem {
+  /** Unique identifier - absolute file path */
+  id: string
+  /** File name (including extension) */
+  name: string
+  /** Parent folder name (for disambiguation when duplicate names exist) */
+  parentName: string
+  /** Current editor content */
+  content: string
+  /** Content at last save (for dirty detection) */
+  savedContent: string
+  /** Whether this is a preview (temporary) tab */
+  isPreview: boolean
+}
+
 // Table types
 export interface TableInfo {
   pos: number

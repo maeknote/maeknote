@@ -4,7 +4,9 @@ import type {
   LastWorkspaceResult,
   OpenWorkspacePathResult,
   FileChangeList,
-  MoveFileResult
+  MoveFileResult,
+  ReadFileResult,
+  WriteFileResult
 } from '../shared/types'
 
 /**
@@ -51,6 +53,16 @@ export interface MaekAPI {
    * Move a file or folder to a new location
    */
   moveFile: (sourcePath: string, destPath: string) => Promise<MoveFileResult>
+
+  /**
+   * Read a file's content as UTF-8 text
+   */
+  readFile: (filePath: string) => Promise<ReadFileResult>
+
+  /**
+   * Write content to a file (UTF-8)
+   */
+  writeFile: (filePath: string, content: string) => Promise<WriteFileResult>
 }
 
 declare global {

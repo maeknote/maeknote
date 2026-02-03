@@ -1,12 +1,15 @@
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Markdown } from 'tiptap-markdown'
+import TaskList from '@tiptap/extension-task-list'
+import TaskItem from '@tiptap/extension-task-item'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
 import { MaekTable } from './table'
+import { TaskListShortcut } from './taskListInputRule'
 
 const lowlight = createLowlight(common)
 
@@ -15,6 +18,7 @@ export function getEditorExtensions() {
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
       codeBlock: false, // Use CodeBlockLowlight instead
+      dropcursor: false, // Disable default drop cursor (conflicts with tab/explorer drag)
     }),
     Placeholder.configure({
       placeholder: 'Start writing...',
@@ -23,6 +27,12 @@ export function getEditorExtensions() {
       html: false,
       transformPastedText: true,
     }),
+    // Task list (checklist) extensions
+    TaskList,
+    TaskItem.configure({
+      nested: true,
+    }),
+    TaskListShortcut,
     // Table extensions (MAEK custom table with no manual resize)
     MaekTable,
     TableRow,

@@ -6,7 +6,9 @@ import type {
   LastWorkspaceResult,
   OpenWorkspacePathResult,
   FileChangeList,
-  MoveFileResult
+  MoveFileResult,
+  ReadFileResult,
+  WriteFileResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -78,6 +80,23 @@ const api = {
    */
   moveFile: (sourcePath: string, destPath: string): Promise<MoveFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_MOVE, { sourcePath, destPath }),
+
+  /**
+   * Read a file's content as UTF-8 text
+   * @param filePath - Absolute path to the file
+   * @returns Promise with file content or error
+   */
+  readFile: (filePath: string): Promise<ReadFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_READ, { filePath }),
+
+  /**
+   * Write content to a file (UTF-8)
+   * @param filePath - Absolute path to the file
+   * @param content - Text content to write
+   * @returns Promise with success or error result
+   */
+  writeFile: (filePath: string, content: string): Promise<WriteFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, { filePath, content }),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

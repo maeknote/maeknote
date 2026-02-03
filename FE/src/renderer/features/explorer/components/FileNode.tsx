@@ -4,6 +4,8 @@ import { ChevronRight, Folder, FolderOpen, File } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type { FileNode as FileNodeType } from '../types'
 import { useDragStore } from '../stores/dragStore'
+import { useWorkspaceStore } from '../stores/workspaceStore'
+import { getDisplayName } from '../../editor/utils/displayName'
 
 /**
  * Calculate the number of visible descendants for an open folder
@@ -105,6 +107,28 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
     setDropTarget
   ])
 
+  // File open intent handler
+  const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
+
+  const handleClick = useCallback(() => {
+    if (isDir) {
+      node.toggle()
+    } else {
+      // Extract parent folder name from the path
+      const parentPath = data.parent
+      const parentName = parentPath ? parentPath.split('/').pop() ?? '' : ''
+      setFileOpenIntent({ fileId: data.id, fileName: data.name, parentName, mode: 'preview' })
+    }
+  }, [isDir, node, data, setFileOpenIntent])
+
+  const handleDoubleClick = useCallback(() => {
+    if (!isDir) {
+      const parentPath = data.parent
+      const parentName = parentPath ? parentPath.split('/').pop() ?? '' : ''
+      setFileOpenIntent({ fileId: data.id, fileName: data.name, parentName, mode: 'pin' })
+    }
+  }, [isDir, data, setFileOpenIntent])
+
   // Determine which icon to show
   const Icon = isDir ? (isOpen ? FolderOpen : Folder) : File
 
@@ -146,7 +170,8 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
           !isSelected && 'text-neutral-ink hover:bg-black/5'
         ]
       )}
-      onClick={() => node.isInternal && node.toggle()}
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
     >
       {/* Indent spacer based on depth */}
       <span style={{ width: node.level * 12 }} className="shrink-0" />
@@ -164,7 +189,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       <Icon className="w-4 h-4 mr-2 shrink-0" />
 
       {/* File name */}
-      <span className="truncate">{name}</span>
+      <span className="truncate">{isDir ? name : getDisplayName(name)}</span>
     </div>
   )
 }

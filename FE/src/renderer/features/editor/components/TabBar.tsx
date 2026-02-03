@@ -1,0 +1,247 @@
+import { useCallback, useRef, useState, type DragEvent } from 'react'
+import { ChevronLast, ChevronFirst, Plus } from 'lucide-react'
+import { cn } from '@renderer/lib/utils'
+import { useTabs, useActiveTabId, useDuplicateNames, useTabStore } from '../stores/tabStore'
+import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
+import { Tab } from './Tab'
+import { NewNoteMenu } from './NewNoteMenu'
+import { FilePicker } from './FilePicker'
+
+interface TabBarProps {
+  isLeftCollapsed: boolean
+  isRightCollapsed: boolean
+  toggleLeft: () => void
+  toggleRight: () => void
+}
+
+const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+
+export async function createNewNote(): Promise<void> {
+  const { rootPath, files } = useWorkspaceStore.getState()
+  if (!rootPath) return
+
+  // Generate unique file name
+  const existingNames = new Set(
+    files.filter((f) => !f.isDir && f.parent === rootPath).map((f) => f.name)
+  )
+  let name = 'Untitled.md'
+  let counter = 1
+  while (existingNames.has(name)) {
+    name = `Untitled ${counter}.md`
+    counter++
+  }
+
+  const filePath = rootPath + '/' + name
+  const result = await window.api.writeFile(filePath, '')
+  if (result.success) {
+    useTabStore.getState().openTab(filePath, name, '', '', false)
+  }
+}
+
+export function TabBar({
+  isLeftCollapsed,
+  isRightCollapsed,
+  toggleLeft,
+  toggleRight,
+}: TabBarProps) {
+  const tabs = useTabs()
+  const activeTabId = useActiveTabId()
+  const duplicateNames = useDuplicateNames()
+
+  // Drag & Drop state
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [dropPosition, setDropPosition] = useState<number | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  // New note menu & file picker state
+  const [showMenu, setShowMenu] = useState(false)
+  const [showFilePicker, setShowFilePicker] = useState(false)
+  const plusButtonRef = useRef<HTMLButtonElement>(null)
+
+  const handleDragStart = useCallback((e: DragEvent, index: number) => {
+    setDragIndex(index)
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', String(index))
+  }, [])
+
+  const handleDragOver = useCallback((e: DragEvent, index: number) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    // Determine if cursor is on left or right half of the tab
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const midX = rect.left + rect.width / 2
+    setDropPosition(e.clientX < midX ? index : index + 1)
+  }, [])
+
+  const handleDragEnd = useCallback(() => {
+    setDragIndex(null)
+    setDropPosition(null)
+  }, [])
+
+  const handleDrop = useCallback(
+    (e: DragEvent) => {
+      e.preventDefault()
+      if (dragIndex !== null && dropPosition !== null) {
+        // Adjust target: removing the dragged item shifts indices after it
+        let target = dropPosition
+        if (dragIndex < target) target -= 1
+        if (dragIndex !== target) {
+          useTabStore.getState().reorderTabs(dragIndex, target)
+        }
+      }
+      setDragIndex(null)
+      setDropPosition(null)
+    },
+    [dragIndex, dropPosition]
+  )
+
+  const handleCreateNote = useCallback(() => {
+    createNewNote()
+  }, [])
+
+  const handleOpenFilePicker = useCallback(() => {
+    setShowFilePicker(true)
+  }, [])
+
+  return (
+    <div
+      className="h-[38px] flex items-end shrink-0 bg-fog-grey/50 relative w-full"
+      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+    >
+      {/* Bottom border line - absolutely positioned so active tab (z-10) paints over it */}
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-border-gray z-[1]" />
+
+      {/* Left collapsed area: space for Mac traffic lights + open toggle */}
+      {isLeftCollapsed && (
+        <div
+          className="flex items-center pl-[70px] pr-3 border-r border-border-gray h-full"
+          style={noDragStyle}
+        >
+          <button
+            onClick={toggleLeft}
+            className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-white/50 hover:bg-white/80 backdrop-blur-sm border border-black/5 shadow-[0_2px_5px_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(255,255,255,0.8)] hover:shadow-[0_4px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.9)] transition-all duration-300 ease-out text-neutral-ink/60 hover:text-neutral-ink"
+            aria-label="Open left sidebar"
+          >
+            <ChevronLast className="w-4 h-4 transition-transform duration-300 group-hover:scale-110" />
+          </button>
+        </div>
+      )}
+
+      {/* Scrollable tab area */}
+      <div
+        ref={scrollRef}
+        className="flex items-end flex-1 h-full overflow-x-auto tab-scroll-hide px-1 gap-0 min-w-0"
+        style={noDragStyle}
+      >
+        {tabs.map((tab, index) => {
+          const isActive = tab.id === activeTabId
+          const showDivider = shouldShowDivider(tabs, index, activeTabId)
+          const isDragging = dragIndex !== null
+          const showDropIndicator = isDragging && dropPosition === index && dropPosition !== dragIndex && dropPosition !== dragIndex + 1
+
+          return (
+            <div key={tab.id} className="flex items-end shrink-0">
+              {/* Vertical divider / drop indicator */}
+              {index > 0 && (
+                <div
+                  className={cn(
+                    'self-center mx-0 transition-all duration-150',
+                    showDropIndicator
+                      ? 'w-[2px] h-[24px] bg-swiss-red rounded-full'
+                      : 'w-px h-[16px] bg-border-gray',
+                    !showDropIndicator && !showDivider && 'opacity-0'
+                  )}
+                />
+              )}
+              <Tab
+                tab={tab}
+                isActive={isActive}
+                showParentName={duplicateNames.has(tab.name)}
+                index={index}
+                onDragStart={handleDragStart}
+                onDragOver={handleDragOver}
+                onDragEnd={handleDragEnd}
+                onDrop={handleDrop}
+              />
+            </div>
+          )
+        })}
+        {/* Drop indicator after last tab */}
+        {dragIndex !== null && dropPosition === tabs.length && dropPosition !== dragIndex + 1 && (
+          <div className="w-[2px] h-[24px] bg-swiss-red rounded-full self-center shrink-0" />
+        )}
+
+        {/* New note button - only shown when tabs exist */}
+        {tabs.length > 0 && (
+          <div className="relative shrink-0 flex items-center self-end mb-[3px] ml-1" style={noDragStyle}>
+            <button
+              ref={plusButtonRef}
+              onClick={() => setShowMenu((v) => !v)}
+              className="w-7 h-7 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors"
+              aria-label="New note"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+            {showMenu && (
+              <NewNoteMenu
+                onClose={() => setShowMenu(false)}
+                onCreateNote={handleCreateNote}
+                onOpenFilePicker={handleOpenFilePicker}
+                anchorRef={plusButtonRef}
+              />
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Save hint */}
+      <span
+        className="text-[11px] text-muted-text whitespace-nowrap px-3 pb-1 self-end shrink-0"
+        style={noDragStyle}
+      >
+        {'\u2318'}S to save
+      </span>
+
+      {/* Right collapsed area: open toggle */}
+      {isRightCollapsed && (
+        <div
+          className="flex items-center pl-3 border-l border-border-gray h-full"
+          style={noDragStyle}
+        >
+          <button
+            onClick={toggleRight}
+            className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-white/50 hover:bg-white/80 backdrop-blur-sm border border-black/5 shadow-[0_2px_5px_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(255,255,255,0.8)] hover:shadow-[0_4px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.9)] transition-all duration-300 ease-out text-neutral-ink/60 hover:text-neutral-ink"
+            aria-label="Open right sidebar"
+          >
+            <ChevronFirst className="w-4 h-4 transition-transform duration-300 group-hover:scale-110" />
+          </button>
+        </div>
+      )}
+
+      {/* File picker modal */}
+      {showFilePicker && <FilePicker onClose={() => setShowFilePicker(false)} />}
+    </div>
+  )
+}
+
+/**
+ * Determine whether to show a vertical divider before the tab at `index`.
+ * Dividers are hidden adjacent to the active tab.
+ */
+function shouldShowDivider(
+  tabs: { id: string }[],
+  index: number,
+  activeTabId: string | null
+): boolean {
+  if (index === 0) return false
+
+  const prevTab = tabs[index - 1]
+  const currentTab = tabs[index]
+
+  // Hide divider if either adjacent tab is active
+  if (prevTab.id === activeTabId || currentTab.id === activeTabId) {
+    return false
+  }
+
+  return true
+}

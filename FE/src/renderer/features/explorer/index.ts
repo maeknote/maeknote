@@ -9,6 +9,10 @@ export { FileNode } from './components/FileNode'
 // Hooks
 export { useOpenDirectory } from './hooks/useOpenDirectory'
 
+// Stores (for cross-feature communication)
+export { useWorkspaceStore } from './stores/workspaceStore'
+export type { FileOpenIntent } from './stores/workspaceStore'
+
 // Types
 export type { FileNode as FileNodeType } from './types'
 export type { ScanResult } from '@shared/types'

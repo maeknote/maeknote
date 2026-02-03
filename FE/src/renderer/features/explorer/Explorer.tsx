@@ -11,7 +11,6 @@ import {
   useFiles,
   useRootPath,
   useRootName,
-  useSelectedFile,
   useWorkspaceRestoring,
 } from './stores/workspaceStore'
 import type { FileNode } from './types'
@@ -24,7 +23,6 @@ export function Explorer() {
   const files = useFiles()
   const rootPath = useRootPath()
   const rootName = useRootName()
-  const selectedFile = useSelectedFile()
   const isRestoring = useWorkspaceRestoring()
 
   // Store actions
@@ -148,15 +146,6 @@ export function Explorer() {
           </>
         )}
       </TreeContainer>
-
-      {/* Path Display - Shows selected file/folder path or root folder path */}
-      {hasWorkspace && (
-        <div className="px-3 py-2 border-t border-gray-200 shrink-0">
-          <p className="text-xs text-muted-text truncate font-mono">
-            {selectedFile?.id ?? rootPath}
-          </p>
-        </div>
-      )}
     </div>
   )
 }

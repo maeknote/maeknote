@@ -1,10 +1,19 @@
+/* Tab bar scrollbar hide */
+.tab-scroll-hide {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+.tab-scroll-hide::-webkit-scrollbar {
+  display: none; /* Chrome/Safari/Webkit */
+}
+
 /* Editor base styles */
 .ProseMirror {
   outline: none;
   min-height: 100%;
   padding: 2rem;
   font-size: 1rem;
-  line-height: 1.75;
+  line-height: 1.6;
 }
 
 .ProseMirror:focus {
@@ -47,7 +56,7 @@
 
 /* Paragraphs */
 .ProseMirror p {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.5rem;
 }
 
 /* Lists */
@@ -61,12 +70,69 @@
   margin-bottom: 0.25rem;
 }
 
+.ProseMirror li > p {
+  margin-bottom: 0;
+}
+
 .ProseMirror ul {
   list-style-type: disc;
 }
 
 .ProseMirror ol {
   list-style-type: decimal;
+}
+
+/* ===========================================
+   Task List (Checklist) Styles
+   =========================================== */
+.ProseMirror ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+  margin-bottom: 0.75rem;
+}
+
+.ProseMirror ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.ProseMirror ul[data-type='taskList'] li > label {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  margin-top: 0.25rem;
+  user-select: none;
+}
+
+.ProseMirror ul[data-type='taskList'] li > label input[type='checkbox'] {
+  cursor: pointer;
+  accent-color: #dc2626;
+  width: 14px;
+  height: 14px;
+}
+
+.ProseMirror ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Remove extra paragraph margin inside task list items */
+.ProseMirror ul[data-type='taskList'] li > div > p {
+  margin-bottom: 0;
+}
+
+.ProseMirror ul[data-type='taskList'] li[data-checked='true'] > div > p {
+  text-decoration: line-through;
+  color: #9ca3af;
+}
+
+/* Nested task lists */
+.ProseMirror ul[data-type='taskList'] ul[data-type='taskList'] {
+  margin-top: 0.25rem;
+  margin-bottom: 0;
+  padding-left: 0.75rem;
 }
 
 /* Horizontal rule */

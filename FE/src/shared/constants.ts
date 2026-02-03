@@ -14,6 +14,8 @@ export const IPC_CHANNELS = {
   WATCH_STOP: 'fs:watch:stop',
   // File operations
   FILE_MOVE: 'fs:file:move',
+  FILE_READ: 'fs:file:read',
+  FILE_WRITE: 'fs:file:write',
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

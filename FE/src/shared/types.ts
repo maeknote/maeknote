@@ -152,3 +152,36 @@ export type MoveErrorCode =
 export type MoveFileResult =
   | { success: true }
   | { success: false; error: string; code: MoveErrorCode }
+
+// ========================================
+// File Read/Write Types
+// ========================================
+
+/**
+ * Request to read a file's content
+ */
+export interface ReadFileRequest {
+  filePath: string
+}
+
+/**
+ * Result of reading a file
+ */
+export type ReadFileResult =
+  | { success: true; content: string; filePath: string }
+  | { success: false; error: string }
+
+/**
+ * Request to write content to a file
+ */
+export interface WriteFileRequest {
+  filePath: string
+  content: string
+}
+
+/**
+ * Result of writing a file
+ */
+export type WriteFileResult =
+  | { success: true }
+  | { success: false; error: string }

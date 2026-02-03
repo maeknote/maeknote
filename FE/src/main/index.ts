@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join, basename } from 'path'
 import { existsSync } from 'fs'
-import { rename } from 'fs/promises'
+import { rename, readFile, writeFile } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
@@ -16,7 +16,11 @@ import type {
   OpenWorkspacePathResult,
   FileChangeList,
   MoveFileRequest,
-  MoveFileResult
+  MoveFileResult,
+  ReadFileRequest,
+  ReadFileResult,
+  WriteFileRequest,
+  WriteFileResult
 } from '../shared/types'
 
 // Store schema for session persistence
@@ -230,6 +234,45 @@ app.whenReady().then(() => {
           success: false,
           error: err instanceof Error ? err.message : '파일 이동 실패',
           code: 'UNKNOWN',
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Read file content
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_READ,
+    async (_, req: ReadFileRequest): Promise<ReadFileResult> => {
+      try {
+        const { filePath } = req
+        if (!existsSync(filePath)) {
+          return { success: false, error: 'File not found' }
+        }
+        const content = await readFile(filePath, 'utf-8')
+        return { success: true, content, filePath }
+      } catch (err) {
+        console.error('[IPC] file read error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to read file',
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Write file content
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_WRITE,
+    async (_, req: WriteFileRequest): Promise<WriteFileResult> => {
+      try {
+        const { filePath, content } = req
+        await writeFile(filePath, content, 'utf-8')
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] file write error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to write file',
         }
       }
     }

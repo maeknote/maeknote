@@ -6,12 +6,20 @@ import { subscribeWithSelector } from 'zustand/middleware'
 import type { FileNode, ScanResult, FileChangeList } from '@shared/types'
 import { applyChanges } from '../utils/surgicalUpdate'
 
+export interface FileOpenIntent {
+  fileId: string
+  fileName: string
+  parentName: string
+  mode: 'preview' | 'pin'
+}
+
 interface WorkspaceState {
   // Data
   rootPath: string | null
   rootName: string | null
   files: FileNode[]
   selectedFile: FileNode | null
+  fileOpenIntent: FileOpenIntent | null
 
   // Status
   isLoading: boolean
@@ -23,9 +31,14 @@ interface WorkspaceState {
   setWorkspace: (result: ScanResult) => void
   clearWorkspace: () => void
   setSelectedFile: (file: FileNode | null) => void
+  setFileOpenIntent: (intent: FileOpenIntent | null) => void
   setLoading: (loading: boolean) => void
   setRestoring: (restoring: boolean) => void
   setError: (error: string | null) => void
+
+  // Cross-feature: breadcrumb → tree focus
+  focusNodeId: string | null
+  setFocusNodeId: (id: string | null) => void
 
   // Surgical update action
   applyFileChanges: (changeList: FileChangeList) => void
@@ -38,10 +51,12 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     rootName: null,
     files: [],
     selectedFile: null,
+    fileOpenIntent: null,
     isLoading: false,
     isRestoring: true,
     error: null,
     lastChangeSeq: 0,
+    focusNodeId: null,
 
     setWorkspace: (result) =>
       set({
@@ -65,11 +80,15 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
     setSelectedFile: (file) => set({ selectedFile: file }),
 
+    setFileOpenIntent: (intent) => set({ fileOpenIntent: intent }),
+
     setLoading: (loading) => set({ isLoading: loading }),
 
     setRestoring: (restoring) => set({ isRestoring: restoring }),
 
     setError: (error) => set({ error }),
+
+    setFocusNodeId: (id) => set({ focusNodeId: id }),
 
     applyFileChanges: (changeList) => {
       const state = get()
