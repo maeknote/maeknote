@@ -1,0 +1,70 @@
+import { Plus, AtSign, ChevronDown, ArrowUp, Square } from 'lucide-react'
+import { Button } from '@renderer/components/ui/button'
+import { cn } from '@renderer/lib/utils'
+
+interface UtilityToolbarProps {
+  isStreaming: boolean
+  selectedModelLabel: string
+  hasInput: boolean
+  onSend: () => void
+  onStop: () => void
+  onOpenModelMenu: (anchorEl: HTMLButtonElement) => void
+}
+
+export function UtilityToolbar({
+  isStreaming,
+  selectedModelLabel,
+  hasInput,
+  onSend,
+  onStop,
+  onOpenModelMenu,
+}: UtilityToolbarProps) {
+  return (
+    <div className="flex items-center justify-between px-1 pt-1">
+      {/* Left: tools + model */}
+      <div className="flex items-center gap-0.5">
+        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Attach file">
+          <Plus className="w-4 h-4" />
+        </Button>
+        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Mention">
+          <AtSign className="w-4 h-4" />
+        </Button>
+
+        <button
+          className="flex items-center gap-1 px-2 py-1 text-xs text-muted-text rounded-md hover:bg-black/[0.04] transition-colors"
+          onClick={(e) => onOpenModelMenu(e.currentTarget)}
+        >
+          {selectedModelLabel}
+          <ChevronDown className="w-3 h-3" />
+        </button>
+      </div>
+
+      {/* Right: send / stop */}
+      <div>
+        {isStreaming ? (
+          <button
+            onClick={onStop}
+            className="flex items-center justify-center w-7 h-7 rounded-full bg-neutral-ink/10 text-neutral-ink hover:bg-neutral-ink/20 transition-colors"
+            aria-label="Stop"
+          >
+            <Square className="w-3 h-3" />
+          </button>
+        ) : (
+          <button
+            onClick={onSend}
+            disabled={!hasInput}
+            className={cn(
+              'flex items-center justify-center w-7 h-7 rounded-full transition-colors',
+              hasInput
+                ? 'bg-swiss-red text-white hover:bg-swiss-red/90'
+                : 'bg-neutral-ink/10 text-muted-text cursor-not-allowed'
+            )}
+            aria-label="Send"
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
