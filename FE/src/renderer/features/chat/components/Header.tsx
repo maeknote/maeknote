@@ -60,11 +60,11 @@ export function Header() {
       {/* Right: Panel toggle */}
       <button
         onClick={toggleRight}
-        className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-white/50 hover:bg-white/80 backdrop-blur-sm border border-black/5 shadow-[0_2px_5px_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(255,255,255,0.8)] hover:shadow-[0_4px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.9)] transition-all duration-300 ease-out text-neutral-ink/60 hover:text-neutral-ink"
+        className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         aria-label="Close right panel"
       >
-        <ChevronFirst className="w-4 h-4 rotate-180 transition-transform duration-300 group-hover:scale-110" />
+        <ChevronFirst className="w-4 h-4 rotate-180" />
       </button>
 
       {/* History popover */}

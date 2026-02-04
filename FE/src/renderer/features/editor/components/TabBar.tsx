@@ -114,7 +114,7 @@ export function TabBar({
       {/* Left collapsed area: space for Mac traffic lights + open toggle */}
       {isLeftCollapsed && (
         <div
-          className="flex items-center pl-[70px] pr-3 border-r border-border-gray h-full"
+          className="flex items-center pl-[78px] pr-3 h-full relative"
           style={noDragStyle}
         >
           <button
@@ -124,6 +124,7 @@ export function TabBar({
           >
             <ChevronLast className="w-4 h-4 transition-transform duration-300 group-hover:scale-110" />
           </button>
+          <div className="absolute right-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
         </div>
       )}
 
@@ -205,9 +206,10 @@ export function TabBar({
       {/* Right collapsed area: open toggle */}
       {isRightCollapsed && (
         <div
-          className="flex items-center pl-3 border-l border-border-gray h-full"
+          className="flex items-center pl-3 pr-3 h-full relative"
           style={noDragStyle}
         >
+          <div className="absolute left-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
           <button
             onClick={toggleRight}
             className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-white/50 hover:bg-white/80 backdrop-blur-sm border border-black/5 shadow-[0_2px_5px_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(255,255,255,0.8)] hover:shadow-[0_4px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.9)] transition-all duration-300 ease-out text-neutral-ink/60 hover:text-neutral-ink"
