@@ -5,7 +5,18 @@ import { useSettingsStore, useSettingsOpen, useActivePage } from '../stores/sett
 import { useApiKeys } from '../hooks/useApiKeys'
 import { SettingsSidebar } from './SettingsSidebar'
 import { GeneralPage } from './GeneralPage'
-import { ModelsPage } from './ModelsPage'
+import { IntelligencePage } from './IntelligencePage'
+import { DataPage } from './DataPage'
+import { KeybindingsPage } from './KeybindingsPage'
+import { AboutPage } from './AboutPage'
+
+const PAGE_TITLES: Record<string, string> = {
+  general: 'General',
+  intelligence: 'Intelligence',
+  data: 'Data',
+  keybindings: 'Keybindings',
+  about: 'About',
+}
 
 export function SettingsModal() {
   const isOpen = useSettingsOpen()
@@ -46,7 +57,7 @@ export function SettingsModal() {
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Header with close button */}
           <div className="flex items-center justify-between px-6 py-4 border-b border-white/30">
-            <h2 className="text-sm font-medium text-neutral-ink capitalize">{activePage}</h2>
+            <h2 className="text-sm font-medium text-neutral-ink">{PAGE_TITLES[activePage]}</h2>
             <button
               onClick={closeSettings}
               className="w-6 h-6 flex items-center justify-center rounded-full text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors"
@@ -59,7 +70,10 @@ export function SettingsModal() {
           {/* Page content */}
           <div className="flex-1 overflow-y-auto px-6 py-4">
             {activePage === 'general' && <GeneralPage />}
-            {activePage === 'models' && <ModelsPage />}
+            {activePage === 'intelligence' && <IntelligencePage />}
+            {activePage === 'data' && <DataPage />}
+            {activePage === 'keybindings' && <KeybindingsPage />}
+            {activePage === 'about' && <AboutPage />}
           </div>
         </div>
       </div>

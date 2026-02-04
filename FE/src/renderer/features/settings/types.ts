@@ -1,6 +1,6 @@
 import type { LLMProvider } from '@shared/types'
 
-export type SettingsPage = 'general' | 'models'
+export type SettingsPage = 'general' | 'intelligence' | 'data' | 'keybindings' | 'about'
 
 export interface ProviderConfig {
   id: LLMProvider

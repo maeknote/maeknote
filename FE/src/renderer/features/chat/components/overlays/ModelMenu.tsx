@@ -78,7 +78,7 @@ export function ModelMenu({ anchorEl, selectedModel, onSelect, onClose }: ModelM
         className="chat-menu-item"
         onClick={() => {
           onClose()
-          useSettingsStore.getState().openSettings('models')
+          useSettingsStore.getState().openSettings('intelligence')
         }}
       >
         <Settings className="w-3.5 h-3.5" />
