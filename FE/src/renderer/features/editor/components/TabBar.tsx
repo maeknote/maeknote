@@ -114,7 +114,7 @@ export function TabBar({
       {/* Left collapsed area: space for Mac traffic lights + open toggle */}
       {isLeftCollapsed && (
         <div
-          className="flex items-center pl-[78px] pr-3 h-full relative"
+          className="flex items-center pl-[82px] pr-[14px] h-full relative"
           style={noDragStyle}
         >
           <button
@@ -131,7 +131,7 @@ export function TabBar({
       {/* Scrollable tab area */}
       <div
         ref={scrollRef}
-        className="flex items-end flex-1 h-full overflow-x-auto tab-scroll-hide px-1 gap-0 min-w-0"
+        className="flex items-end flex-1 h-full overflow-x-auto tab-scroll-hide px-[14px] gap-0 min-w-0"
         style={noDragStyle}
       >
         {tabs.map((tab, index) => {
@@ -206,7 +206,7 @@ export function TabBar({
       {/* Right collapsed area: open toggle */}
       {isRightCollapsed && (
         <div
-          className="flex items-center pl-3 pr-3 h-full relative"
+          className="flex items-center pl-[14px] pr-[14px] h-full relative"
           style={noDragStyle}
         >
           <div className="absolute left-0 top-[7px] bottom-[5px] w-px bg-border-gray" />

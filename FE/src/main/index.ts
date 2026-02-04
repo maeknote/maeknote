@@ -28,12 +28,18 @@ import type {
   CreateFileRequest,
   CreateFileResult,
   CreateFolderRequest,
-  CreateFolderResult
+  CreateFolderResult,
+  GetApiKeysResult,
+  SetApiKeyRequest,
+  SetApiKeyResult,
+  DeleteApiKeyRequest,
+  DeleteApiKeyResult
 } from '../shared/types'
 
 // Store schema for session persistence
 interface StoreSchema {
   lastWorkspacePath: string | null
+  apiKeys: Partial<Record<string, string>>
 }
 
 // Store instance - initialized in app.whenReady() to ensure Electron context is available
@@ -84,7 +90,7 @@ app.whenReady().then(() => {
   const Store = (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
   store = new Store<StoreSchema>({
     name: 'maek-note-config',
-    defaults: { lastWorkspacePath: null }
+    defaults: { lastWorkspacePath: null, apiKeys: {} }
   })
 
   // Set app user model id for windows
@@ -388,6 +394,52 @@ app.whenReady().then(() => {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to create folder',
         }
+      }
+    }
+  )
+
+  // IPC Handler: Get all stored API keys
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_GET_API_KEYS,
+    (): GetApiKeysResult => {
+      try {
+        const keys = store.get('apiKeys', {})
+        return { success: true, keys }
+      } catch (err) {
+        console.error('[IPC] get API keys error:', err)
+        return { success: false, error: 'Failed to retrieve API keys' }
+      }
+    }
+  )
+
+  // IPC Handler: Set an API key for a provider
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_SET_API_KEY,
+    (_, req: SetApiKeyRequest): SetApiKeyResult => {
+      try {
+        const keys = store.get('apiKeys', {})
+        keys[req.provider] = req.apiKey
+        store.set('apiKeys', keys)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] set API key error:', err)
+        return { success: false, error: 'Failed to save API key' }
+      }
+    }
+  )
+
+  // IPC Handler: Delete an API key for a provider
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_DELETE_API_KEY,
+    (_, req: DeleteApiKeyRequest): DeleteApiKeyResult => {
+      try {
+        const keys = store.get('apiKeys', {})
+        delete keys[req.provider]
+        store.set('apiKeys', keys)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] delete API key error:', err)
+        return { success: false, error: 'Failed to delete API key' }
       }
     }
   )

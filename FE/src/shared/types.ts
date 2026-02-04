@@ -232,3 +232,32 @@ export interface CreateFolderRequest {
 export type CreateFolderResult =
   | { success: true }
   | { success: false; error: string }
+
+// ========================================
+// Settings Types
+// ========================================
+
+export type LLMProvider = 'anthropic' | 'openai' | 'groq' | 'cohere' | 'mistral' | 'google'
+
+export type ApiKeyMap = Partial<Record<LLMProvider, string>>
+
+export type GetApiKeysResult =
+  | { success: true; keys: ApiKeyMap }
+  | { success: false; error: string }
+
+export interface SetApiKeyRequest {
+  provider: LLMProvider
+  apiKey: string
+}
+
+export type SetApiKeyResult =
+  | { success: true }
+  | { success: false; error: string }
+
+export interface DeleteApiKeyRequest {
+  provider: LLMProvider
+}
+
+export type DeleteApiKeyResult =
+  | { success: true }
+  | { success: false; error: string }

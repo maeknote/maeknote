@@ -20,6 +20,10 @@ export const IPC_CHANNELS = {
   FILE_COPY: 'fs:file:copy',
   FILE_CREATE: 'fs:file:create',
   FOLDER_CREATE: 'fs:folder:create',
+  // Settings
+  SETTINGS_GET_API_KEYS: 'settings:getApiKeys',
+  SETTINGS_SET_API_KEY: 'settings:setApiKey',
+  SETTINGS_DELETE_API_KEY: 'settings:deleteApiKey',
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

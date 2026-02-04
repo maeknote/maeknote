@@ -12,7 +12,10 @@ import type {
   DeleteFileResult,
   CopyFileResult,
   CreateFileResult,
-  CreateFolderResult
+  CreateFolderResult,
+  GetApiKeysResult,
+  SetApiKeyResult,
+  DeleteApiKeyResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -113,6 +116,16 @@ const api = {
 
   createFolder: (folderPath: string): Promise<CreateFolderResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FOLDER_CREATE, { folderPath }),
+
+  // Settings
+  getApiKeys: (): Promise<GetApiKeysResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_API_KEYS),
+
+  setApiKey: (provider: string, apiKey: string): Promise<SetApiKeyResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SET_API_KEY, { provider, apiKey }),
+
+  deleteApiKey: (provider: string): Promise<DeleteApiKeyResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_DELETE_API_KEY, { provider }),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

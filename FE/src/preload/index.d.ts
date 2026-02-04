@@ -10,7 +10,10 @@ import type {
   DeleteFileResult,
   CopyFileResult,
   CreateFileResult,
-  CreateFolderResult
+  CreateFolderResult,
+  GetApiKeysResult,
+  SetApiKeyResult,
+  DeleteApiKeyResult
 } from '../shared/types'
 
 /**
@@ -75,6 +78,12 @@ export interface MaekAPI {
   createFile: (filePath: string) => Promise<CreateFileResult>
 
   createFolder: (folderPath: string) => Promise<CreateFolderResult>
+
+  getApiKeys: () => Promise<GetApiKeysResult>
+
+  setApiKey: (provider: string, apiKey: string) => Promise<SetApiKeyResult>
+
+  deleteApiKey: (provider: string) => Promise<DeleteApiKeyResult>
 }
 
 declare global {

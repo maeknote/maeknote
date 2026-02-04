@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ChevronFirst, FolderOpen, Loader2 } from 'lucide-react'
+import { ChevronFirst, FolderOpen, Loader2, Settings } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
@@ -13,6 +13,7 @@ import {
   useRootName,
   useWorkspaceRestoring,
 } from './stores/workspaceStore'
+import { useSettingsStore } from '../settings'
 import type { FileNode } from './types'
 
 export function Explorer() {
@@ -146,6 +147,17 @@ export function Explorer() {
           </>
         )}
       </TreeContainer>
+
+      {/* Footer - Settings */}
+      <div className="px-3 py-2 shrink-0 border-t border-gray-200/50">
+        <button
+          onClick={() => useSettingsStore.getState().openSettings()}
+          className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors"
+          aria-label="Open settings"
+        >
+          <Settings className="w-4 h-4" />
+        </button>
+      </div>
     </div>
   )
 }

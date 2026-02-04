@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Settings } from 'lucide-react'
 import { MODELS } from '../../stores/chatStore'
+import { useSettingsStore } from '../../../settings'
 import type { ModelId } from '../../types'
 
 interface ModelMenuProps {
@@ -73,7 +74,13 @@ export function ModelMenu({ anchorEl, selectedModel, onSelect, onClose }: ModelM
         </button>
       ))}
       <div className="chat-menu-separator" />
-      <button className="chat-menu-item" onClick={onClose}>
+      <button
+        className="chat-menu-item"
+        onClick={() => {
+          onClose()
+          useSettingsStore.getState().openSettings('models')
+        }}
+      >
         <Settings className="w-3.5 h-3.5" />
         <span>Settings...</span>
       </button>
