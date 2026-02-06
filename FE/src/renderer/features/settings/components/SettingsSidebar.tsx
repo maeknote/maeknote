@@ -1,10 +1,11 @@
-import { Palette, Brain, HardDrive, Keyboard, CircleHelp } from 'lucide-react'
+import { Palette, Type, Brain, HardDrive, Keyboard, CircleHelp } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useSettingsStore, useActivePage } from '../stores/settingsStore'
 import type { SettingsPage } from '../types'
 
 const MENU_ITEMS: { id: SettingsPage; label: string; icon: typeof Palette }[] = [
   { id: 'general', label: 'General', icon: Palette },
+  { id: 'editor', label: 'Editor', icon: Type },
   { id: 'intelligence', label: 'Intelligence', icon: Brain },
   { id: 'data', label: 'Data', icon: HardDrive },
   { id: 'keybindings', label: 'Keybindings', icon: Keyboard },

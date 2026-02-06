@@ -30,41 +30,6 @@ export function GeneralPage() {
           ))}
         </div>
       </section>
-
-      {/* Font Size */}
-      <section>
-        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Font Size</h3>
-        <div className="flex items-center gap-3">
-          <select
-            className="px-3 py-1.5 rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink outline-none"
-            defaultValue="14"
-            disabled
-          >
-            <option value="12">12px</option>
-            <option value="13">13px</option>
-            <option value="14">14px</option>
-            <option value="15">15px</option>
-            <option value="16">16px</option>
-          </select>
-          <span className="text-xs text-muted-text">Coming soon</span>
-        </div>
-      </section>
-
-      {/* Language */}
-      <section>
-        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Language</h3>
-        <div className="flex items-center gap-3">
-          <select
-            className="px-3 py-1.5 rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink outline-none"
-            defaultValue="en"
-            disabled
-          >
-            <option value="en">English</option>
-            <option value="ko">한국어</option>
-          </select>
-          <span className="text-xs text-muted-text">Coming soon</span>
-        </div>
-      </section>
     </div>
   )
 }
