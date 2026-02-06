@@ -1,5 +1,5 @@
 import { Plus, AtSign, ChevronDown, ArrowUp, Square } from 'lucide-react'
-import { Button } from '@renderer/components/ui/button'
+import { Button } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
 
 interface UtilityToolbarProps {

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useState } from 'react'
 import { Check, Settings } from 'lucide-react'
 import { MODELS } from '../../stores/chatStore'
 import { useSettingsStore } from '../../../settings'
+import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import type { ModelId } from '../../types'
 
 interface ModelMenuProps {
@@ -13,79 +13,45 @@ interface ModelMenuProps {
 }
 
 export function ModelMenu({ anchorEl, selectedModel, onSelect, onClose }: ModelMenuProps) {
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
 
   // Calculate position from anchor (above the trigger)
   useEffect(() => {
     const rect = anchorEl.getBoundingClientRect()
+    // Estimate menu height (approx 40px per item + padding)
+    const estimatedHeight = (MODELS.length + 1) * 40 + 20
     setPosition({
-      left: rect.left,
-      top: rect.top - 8, // 8px gap above trigger
+      x: rect.left,
+      y: Math.max(8, rect.top - estimatedHeight - 8),
     })
   }, [anchorEl])
 
-  // Viewport boundary adjustment
-  useEffect(() => {
-    if (menuRef.current) {
-      const rect = menuRef.current.getBoundingClientRect()
-      // Adjust: place menu above the anchor
-      const top = position.top - rect.height
-      menuRef.current.style.top = `${Math.max(8, top)}px`
-
-      if (rect.right > window.innerWidth) {
-        menuRef.current.style.left = `${position.left - rect.width + anchorEl.offsetWidth}px`
-      }
-    }
-  }, [position, anchorEl])
-
-  // Close on outside click and Escape
-  useEffect(() => {
-    const handleMouseDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose()
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('mousedown', handleMouseDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [onClose])
-
-  const menu = (
-    <div
-      ref={menuRef}
-      className="chat-popover"
-      style={{ left: position.left, top: position.top, minWidth: 200 }}
+  return (
+    <FloatingMenu
+      isOpen={!!position}
+      position={position}
+      onClose={onClose}
+      minWidth={200}
+      offset={0}
     >
       {MODELS.map((model) => (
-        <button
+        <MenuItem
           key={model.id}
-          className={`chat-menu-item ${selectedModel === model.id ? 'selected' : ''}`}
+          label={model.label}
+          selected={selectedModel === model.id}
           onClick={() => onSelect(model.id)}
-        >
-          <span style={{ flex: 1 }}>{model.label}</span>
-          {selectedModel === model.id && <Check className="w-3.5 h-3.5" />}
-        </button>
+          icon={selectedModel === model.id ? <Check className="w-3.5 h-3.5" /> : undefined}
+        />
       ))}
-      <div className="chat-menu-separator" />
-      <button
-        className="chat-menu-item"
+      <MenuSeparator />
+      <MenuItem
+        icon={<Settings className="w-3.5 h-3.5" />}
+        label="Settings..."
         onClick={() => {
           onClose()
           useSettingsStore.getState().openSettings('intelligence')
         }}
-      >
-        <Settings className="w-3.5 h-3.5" />
-        <span>Settings...</span>
-      </button>
-    </div>
+      />
+    </FloatingMenu>
   )
-
-  return createPortal(menu, document.body)
 }

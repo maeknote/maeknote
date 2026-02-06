@@ -7,7 +7,7 @@
 ## 1. Global Principles
 
 - **Locality**: Everything for a feature lives in that feature's folder (UI, state, hooks, services, IPC wrappers).
-- **Unidirectional Flow**: `shared` → `lib` → `features` → `app` → `main.tsx`. Never import backwards.
+- **Unidirectional Flow**: `shared` → `lib` → `features` → `layouts` → `app` → `main.tsx`. Never import backwards.
 - **Feature Isolation**: Import features only through `index.ts` barrel files, never internal paths.
 - **Promote on Reuse**: Start in feature folder. Move to `components/` or `lib/` only when 2+ features need it.
 - **Flat Renderer**: No nested `src/` inside `renderer/`.
@@ -41,14 +41,13 @@ src/
     │   ├── providers/        # - Theme, Auth, QueryClient providers
     │   └── router/           # - Routing logic (if needed)
     │
-    ├── assets/               # [Static] Images, fonts, global CSS
-    │   ├── main.css          # - Tailwind imports
-    │   └── base.css          # - CSS variables, resets
+    ├── assets/               # [Static] Images, fonts, icons (empty)
     │
-    ├── components/           # [Shared UI] Reusable dumb components
-    │   ├── ui/               # - shadcn/ui atomic elements
-    │   │                     # - Button, Panel, PanelToggle, etc.
-    │   └── icons/            # - Custom SVG icons
+    ├── shared/               # [Design System] Tokens & shared components
+    │   ├── design/           # - Design tokens and CSS
+    │   │   ├── tokens/       # - TypeScript: colors, typography, effects
+    │   │   └── css/          # - CSS: variables, effects, global styles
+    │   └── components/       # - Shared UI: Button, Header, Toast, etc.
     │                         # ℹ️ Only components used by 2+ features
     │
     ├── lib/                  # [Utils] Framework-agnostic helpers

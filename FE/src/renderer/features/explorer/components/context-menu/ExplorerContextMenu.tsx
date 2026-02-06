@@ -1,10 +1,8 @@
 // ExplorerContextMenu - Right-click context menu for file tree nodes (Liquid Glass)
 
-import { useEffect, useRef, type ReactElement } from 'react'
-import { createPortal } from 'react-dom'
+import type { ReactElement } from 'react'
 import { Copy, ClipboardPaste, Pencil, Trash2, FilePlus, FolderPlus } from 'lucide-react'
-import { cn } from '@renderer/lib/utils'
-import '../../styles/explorer.css'
+import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 
 export type ContextMenuActionId =
   | 'copy'
@@ -39,39 +37,6 @@ export function ExplorerContextMenu({
   onAction,
   onClose,
 }: ExplorerContextMenuProps): ReactElement {
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  // Close on outside click and Escape
-  useEffect(() => {
-    const handleMouseDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose()
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('mousedown', handleMouseDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [onClose])
-
-  // Viewport boundary adjustment
-  useEffect(() => {
-    if (menuRef.current) {
-      const rect = menuRef.current.getBoundingClientRect()
-      if (rect.right > window.innerWidth) {
-        menuRef.current.style.left = `${position.x - rect.width}px`
-      }
-      if (rect.bottom > window.innerHeight) {
-        menuRef.current.style.top = `${position.y - rect.height}px`
-      }
-    }
-  }, [position])
-
   const actions: MenuAction[] = [
     ...(isDir
       ? [
@@ -119,39 +84,29 @@ export function ExplorerContextMenu({
     },
   ]
 
-  const menu = (
-    <div
-      ref={menuRef}
-      className="maek-explorer-context-menu"
-      style={{ left: position.x, top: position.y }}
+  return (
+    <FloatingMenu
+      isOpen={true}
+      position={position}
+      onClose={onClose}
+      offset={0}
     >
       {actions.map((action) => (
         <div key={action.id}>
-          {action.separator && <div className="maek-explorer-menu-separator" />}
-          <button
-            className={cn(
-              'maek-explorer-menu-item',
-              action.disabled && 'disabled',
-              action.destructive && 'delete-action'
-            )}
-            onClick={() => {
-              if (!action.disabled) {
-                onAction(action.id)
-                onClose()
-              }
-            }}
+          {action.separator && <MenuSeparator />}
+          <MenuItem
+            icon={action.icon}
+            label={action.label}
+            shortcut={action.shortcut || undefined}
             disabled={action.disabled}
-          >
-            {action.icon}
-            <span style={{ flex: 1 }}>{action.label}</span>
-            {action.shortcut && (
-              <span className="maek-explorer-menu-shortcut">{action.shortcut}</span>
-            )}
-          </button>
+            destructive={action.destructive}
+            onClick={() => {
+              onAction(action.id)
+              onClose()
+            }}
+          />
         </div>
       ))}
-    </div>
+    </FloatingMenu>
   )
-
-  return createPortal(menu, document.body)
 }

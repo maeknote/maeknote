@@ -20,11 +20,13 @@ maek-note/
 │       ├── preload/         # IPC bridge (security layer)
 │       ├── shared/          # Types and constants for IPC
 │       └── renderer/        # React UI
+│           ├── shared/      # Design system & shared components
+│           │   ├── design/    # Design tokens (colors, typography, effects)
+│           │   └── components/# Shared UI components (Button, Toast, etc.)
 │           ├── features/    # Feature modules (see FE/docs/STRUCTURE.md for details)
 │           │   ├── editor/    # Tiptap text editor + tab system
 │           │   └── explorer/  # File tree sidebar + context menu
-│           ├── layouts/     # MainLayout (3-column resizable)
-│           └── components/  # Shared UI components
+│           └── layouts/     # MainLayout (3-column resizable)
 ├── BE/                      # Backend (FastAPI)
 │   └── main.py              # Server entry point
 └── docs/                    # Architecture documentation
@@ -97,6 +99,8 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `FE/src/shared/constants.ts` | IPC channel name constants |
 | `FE/src/main/fs/fileSystem.ts` | Directory scanning |
 | `FE/src/renderer/layouts/MainLayout.tsx` | 3-column layout |
+| `FE/src/renderer/shared/design/index.ts` | Design system tokens export |
+| `FE/src/renderer/shared/components/index.ts` | Shared UI components export |
 | `FE/src/renderer/features/editor/README.md` | Editor feature documentation |
 | `FE/src/renderer/features/explorer/README.md` | Explorer feature documentation |
 

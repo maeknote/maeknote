@@ -1,6 +1,5 @@
 import { type ReactNode } from 'react'
-import { ResizablePanelGroup, ResizablePanel } from '../components/ui/resizable'
-import { ResizableSidebar } from '../components/layout/resizable-sidebar'
+import { ResizablePanelGroup, ResizablePanel, ResizableSidebar } from '../shared/components'
 import { LayoutProvider, useLayout } from '../context'
 
 interface MainLayoutProps {

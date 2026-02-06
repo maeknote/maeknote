@@ -1,0 +1,198 @@
+/**
+ * Design System - Effect Classes
+ *
+ * Reusable CSS classes for common visual effects.
+ * These consolidate duplicated styles from editor.css, chat.css, explorer.css.
+ */
+
+/* ========== Glass Surface Effect ========== */
+/* Primary liquid glass effect used for menus, popovers, and overlays */
+.glass-surface {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--glass-shadow), var(--glass-shadow-inset);
+}
+
+/* Glass panel with texture overlay (for larger panels) */
+.glass-panel {
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow-panel);
+}
+
+.glass-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  z-index: 1;
+}
+
+.glass-panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.95) 18%,
+    rgba(255, 255, 255, 0.95) 50%,
+    rgba(255, 255, 255, 0.95) 82%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+.glass-panel-inner {
+  box-shadow: var(--shadow-glass-inner);
+}
+
+/* ========== Menu Components ========== */
+/* Base menu container */
+.menu-container {
+  min-width: 180px;
+  padding: 6px;
+}
+
+/* Menu item - common style for all menu items */
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--color-neutral-ink);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: left;
+  outline: none;
+}
+
+.menu-item:hover:not(.disabled):not(:disabled) {
+  background: var(--color-hover);
+}
+
+.menu-item:active:not(.disabled):not(:disabled) {
+  background: var(--color-active);
+  transform: scale(0.98);
+}
+
+.menu-item.selected {
+  color: var(--color-swiss-red);
+}
+
+.menu-item.destructive {
+  color: var(--color-destructive);
+}
+
+.menu-item.destructive:hover:not(.disabled):not(:disabled) {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.menu-item.disabled,
+.menu-item:disabled {
+  color: var(--color-text-tertiary);
+  cursor: not-allowed;
+}
+
+.menu-item-icon {
+  width: 16px;
+  height: 16px;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.menu-item-label {
+  flex: 1;
+}
+
+.menu-item-shortcut {
+  font-size: 11px;
+  color: var(--color-muted-text);
+  opacity: 0.7;
+}
+
+/* Menu separator */
+.menu-separator {
+  height: 1px;
+  background: var(--color-border-subtle);
+  margin: 4px 6px;
+}
+
+/* ========== Animations ========== */
+@keyframes menu-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cursor-blink {
+  0%, 50% { opacity: 0.7; }
+  51%, 100% { opacity: 0; }
+}
+
+/* Animation utility classes */
+.animate-menu-in {
+  animation: menu-fade-in 150ms ease-out;
+}
+
+.animate-fade-in {
+  animation: fade-in 150ms ease-out;
+}
+
+.animate-slide-up {
+  animation: slide-up 150ms ease-out;
+}
+
+/* ========== Focus States ========== */
+/* Remove all focus rings globally (per DESIGN_GUIDE.md) */
+:focus-visible {
+  outline: none !important;
+}
+
+/* Custom focus indicator using swiss-red */
+.focus-ring-red:focus-visible {
+  outline: 2px solid var(--color-swiss-red) !important;
+  outline-offset: -2px;
+}
+
+/* Subtle background focus indicator */
+.focus-bg:focus-visible {
+  background: var(--color-hover);
+}

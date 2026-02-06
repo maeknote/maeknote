@@ -1,7 +1,7 @@
 // useMoveFile - Hook for moving files and folders via IPC
 
 import { useState, useCallback } from 'react'
-import { useToast } from '../../../components/Toast'
+import { useToast } from '@renderer/shared/components'
 
 interface MoveItem {
   sourcePath: string

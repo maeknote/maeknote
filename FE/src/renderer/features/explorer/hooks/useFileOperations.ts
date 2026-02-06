@@ -1,7 +1,7 @@
 // useFileOperations - Hook for file context menu operations via IPC
 
 import { useCallback } from 'react'
-import { useToast } from '../../../components/Toast'
+import { useToast } from '@renderer/shared/components'
 import { useClipboardStore } from '../stores/clipboardStore'
 import { dirname, join } from '../../../lib/pathUtils'
 

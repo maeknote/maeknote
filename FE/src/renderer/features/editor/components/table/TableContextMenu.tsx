@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
 import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Trash2 } from 'lucide-react'
+import { FloatingMenu, MenuItem } from '@renderer/shared/components'
 import type { TableMenuAction } from '../../types'
 
 interface TableContextMenuProps {
@@ -11,7 +11,7 @@ interface TableContextMenuProps {
   isHeader?: boolean
 }
 
-interface MenuItem {
+interface MenuItemDef {
   label: string
   action: TableMenuAction
   icon: React.ReactNode
@@ -28,48 +28,8 @@ export function TableContextMenu({
 }: TableContextMenuProps) {
   // targetIndex is passed for context but action handler uses it via parent
   void _targetIndex
-  const menuRef = useRef<HTMLDivElement>(null)
 
-  // Close on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose()
-      }
-    }
-
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose()
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleEscape)
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleEscape)
-    }
-  }, [onClose])
-
-  // Adjust position to keep menu in viewport
-  useEffect(() => {
-    if (menuRef.current) {
-      const rect = menuRef.current.getBoundingClientRect()
-      const viewportWidth = window.innerWidth
-      const viewportHeight = window.innerHeight
-
-      if (rect.right > viewportWidth) {
-        menuRef.current.style.left = `${position.x - rect.width}px`
-      }
-      if (rect.bottom > viewportHeight) {
-        menuRef.current.style.top = `${position.y - rect.height - 8}px`
-      }
-    }
-  }, [position])
-
-  const rowMenuItems: MenuItem[] = [
+  const rowMenuItems: MenuItemDef[] = [
     {
       label: 'Add Row Above',
       action: 'addRowAbove',
@@ -88,7 +48,7 @@ export function TableContextMenu({
     },
   ]
 
-  const columnMenuItems: MenuItem[] = [
+  const columnMenuItems: MenuItemDef[] = [
     {
       label: 'Add Column Left',
       action: 'addColumnLeft',
@@ -108,35 +68,29 @@ export function TableContextMenu({
 
   const menuItems = type === 'row' ? rowMenuItems : columnMenuItems
 
-  const handleItemClick = (item: MenuItem) => {
-    if (item.disabled) return
-    onAction(item.action)
-    onClose()
-  }
-
   const isDeleteAction = (action: TableMenuAction) =>
     action === 'deleteRow' || action === 'deleteColumn'
 
   return (
-    <div
-      ref={menuRef}
-      className="maek-table-context-menu"
-      style={{
-        left: position.x,
-        top: position.y,
-      }}
+    <FloatingMenu
+      isOpen={true}
+      position={position}
+      onClose={onClose}
+      offset={0}
     >
       {menuItems.map((item) => (
-        <button
+        <MenuItem
           key={item.action}
-          className={`maek-table-menu-item ${item.disabled ? 'disabled' : ''} ${isDeleteAction(item.action) ? 'delete-action' : ''}`}
-          onClick={() => handleItemClick(item)}
+          icon={item.icon}
+          label={item.label}
           disabled={item.disabled}
-        >
-          {item.icon}
-          <span>{item.label}</span>
-        </button>
+          destructive={isDeleteAction(item.action)}
+          onClick={() => {
+            onAction(item.action)
+            onClose()
+          }}
+        />
       ))}
-    </div>
+    </FloatingMenu>
   )
 }

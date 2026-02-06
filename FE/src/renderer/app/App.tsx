@@ -2,7 +2,7 @@ import { MainLayout } from '../layouts/MainLayout'
 import { Explorer } from '../features/explorer'
 import { Editor } from '../features/editor'
 import { ChatPanel } from '../features/chat'
-import { ToastProvider, ToastContainer } from '../components/Toast'
+import { ToastProvider, ToastContainer } from '../shared/components'
 import { SettingsModal } from '../features/settings'
 
 function App() {

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { useSessions, useSessionStore, useSearchQuery } from '../../stores/sessionStore'
+import { FloatingMenu, MenuSeparator } from '@renderer/shared/components'
 
 interface HistoryPopoverProps {
   anchorEl: HTMLElement
@@ -21,8 +21,7 @@ function formatRelativeTime(timestamp: number): string {
 }
 
 export function HistoryPopover({ anchorEl, onSelectSession, onClose }: HistoryPopoverProps) {
-  const popoverRef = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
 
   const sessions = useSessions()
   const searchQuery = useSearchQuery()
@@ -36,47 +35,17 @@ export function HistoryPopover({ anchorEl, onSelectSession, onClose }: HistoryPo
   useEffect(() => {
     const rect = anchorEl.getBoundingClientRect()
     setPosition({
-      left: rect.left,
-      top: rect.bottom + 4,
+      x: rect.left,
+      y: rect.bottom,
     })
   }, [anchorEl])
 
-  // Viewport boundary adjustment
-  useEffect(() => {
-    if (popoverRef.current) {
-      const rect = popoverRef.current.getBoundingClientRect()
-      if (rect.bottom > window.innerHeight) {
-        popoverRef.current.style.top = `${position.top - rect.height - anchorEl.offsetHeight - 8}px`
-      }
-      if (rect.right > window.innerWidth) {
-        popoverRef.current.style.left = `${window.innerWidth - rect.width - 8}px`
-      }
-    }
-  }, [position, anchorEl])
-
-  // Close on outside click and Escape
-  useEffect(() => {
-    const handleMouseDown = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        onClose()
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('mousedown', handleMouseDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [onClose])
-
-  const popover = (
-    <div
-      ref={popoverRef}
-      className="chat-popover"
-      style={{ left: position.left, top: position.top, minWidth: 260 }}
+  return (
+    <FloatingMenu
+      isOpen={!!position}
+      position={position}
+      onClose={onClose}
+      minWidth={260}
     >
       {/* Search bar */}
       <div className="flex items-center gap-2 px-2 py-1.5 mb-1">
@@ -90,7 +59,7 @@ export function HistoryPopover({ anchorEl, onSelectSession, onClose }: HistoryPo
           autoFocus
         />
       </div>
-      <div className="chat-menu-separator" />
+      <MenuSeparator />
 
       {/* Session list */}
       <div className="max-h-[240px] overflow-y-auto chat-scroll-hide">
@@ -100,7 +69,7 @@ export function HistoryPopover({ anchorEl, onSelectSession, onClose }: HistoryPo
           filteredSessions.map((session) => (
             <button
               key={session.id}
-              className="chat-menu-item"
+              className="menu-item"
               onClick={() => {
                 onSelectSession(session.id)
                 onClose()
@@ -114,8 +83,6 @@ export function HistoryPopover({ anchorEl, onSelectSession, onClose }: HistoryPo
           ))
         )}
       </div>
-    </div>
+    </FloatingMenu>
   )
-
-  return createPortal(popover, document.body)
 }

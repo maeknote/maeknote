@@ -25,4 +25,3 @@ export function Header({ children, className }: HeaderProps) {
     </div>
   )
 }
-

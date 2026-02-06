@@ -1,7 +1,7 @@
 import { forwardRef, type ReactNode } from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import * as ResizablePrimitive from 'react-resizable-panels'
-import { ResizableHandle } from '../ui/resizable'
+import { ResizableHandle } from './Resizable'
 import { cn } from '@renderer/lib/utils'
 
 interface ResizableSidebarProps {
