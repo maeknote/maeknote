@@ -1,16 +1,12 @@
-import { Monitor, Sun, Moon, Settings2 } from 'lucide-react'
+import { useState, useRef } from 'react'
+import { ChevronDown, Settings2 } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useToast } from '@renderer/shared/components/Toast'
+import { FloatingMenu, MenuItem } from '@renderer/shared/components'
 import { useSettingsStore, useAppSettings } from '../stores/settingsStore'
-import type { ThemeMode, KeyColor } from '../types'
+import { applyKeyColor } from '../hooks/useInitializeSettings'
+import type { KeyColor } from '../types'
 import { KEY_COLOR_PRESETS } from '../types'
-
-// Theme options
-const THEME_OPTIONS: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
-  { id: 'light', label: 'Light', icon: Sun },
-  { id: 'dark', label: 'Dark', icon: Moon },
-  { id: 'system', label: 'System', icon: Monitor },
-]
 
 // Keybindings reference
 const KEYBINDINGS = [
@@ -44,69 +40,109 @@ const KEYBINDINGS = [
 
 export function GeneralPage() {
   const appSettings = useAppSettings()
-  const updateTheme = useSettingsStore((s) => s.updateTheme)
   const updateKeyColor = useSettingsStore((s) => s.updateKeyColor)
   const { showToast } = useToast()
 
-  const handleThemeChange = (theme: ThemeMode) => {
-    updateTheme(theme)
-    // Apply theme immediately
-    applyTheme(theme)
-    // TODO: Persist to electron-store via IPC
+  // Key Color dropdown state
+  const [isColorMenuOpen, setIsColorMenuOpen] = useState(false)
+  const [colorMenuPosition, setColorMenuPosition] = useState<{ x: number; y: number } | null>(null)
+  const colorButtonRef = useRef<HTMLButtonElement>(null)
+
+  const handleThemeClick = (): void => {
+    showToast('Dark mode coming soon', 'info')
   }
 
-  const handleKeyColorChange = (color: KeyColor) => {
+  const handleKeyColorChange = async (color: KeyColor): Promise<void> => {
     updateKeyColor(color)
-    // Apply key color immediately
     applyKeyColor(color)
-    // TODO: Persist to electron-store via IPC
+    await window.api.setAppSettings({ keyColor: color })
+    setIsColorMenuOpen(false)
   }
+
+  const handleColorButtonClick = (): void => {
+    if (colorButtonRef.current) {
+      const rect = colorButtonRef.current.getBoundingClientRect()
+      setColorMenuPosition({ x: rect.right - 160, y: rect.bottom })
+      setIsColorMenuOpen(true)
+    }
+  }
+
+  const selectedColorPreset = KEY_COLOR_PRESETS.find((p) => p.id === appSettings.keyColor)
 
   return (
     <div className="space-y-8">
-      {/* Theme Section */}
+      {/* Appearance Section */}
       <section>
-        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Theme</h3>
-        <div className="flex gap-2">
-          {THEME_OPTIONS.map(({ id, label, icon: Icon }) => (
+        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-4">Appearance</h3>
+        <div className="space-y-4">
+          {/* Theme */}
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-neutral-ink">Theme</span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleThemeClick}
+                className={cn(
+                  'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[140px]',
+                  'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
+                  'outline-none transition-colors opacity-50 cursor-not-allowed'
+                )}
+                disabled
+              >
+                <span>Light</span>
+                <ChevronDown className="w-4 h-4 text-muted-text" />
+              </button>
+              <span className="text-xs text-muted-text">Coming soon</span>
+            </div>
+          </div>
+
+          {/* Key Color */}
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-neutral-ink">Key Color</span>
             <button
-              key={id}
-              onClick={() => handleThemeChange(id)}
+              ref={colorButtonRef}
+              onClick={handleColorButtonClick}
               className={cn(
-                'flex items-center gap-2 px-3 py-2 rounded-lg text-sm border transition-colors',
-                appSettings.theme === id
-                  ? 'border-neutral-ink/20 bg-black/[0.04] text-neutral-ink font-medium'
-                  : 'border-transparent text-muted-text hover:bg-black/[0.03] hover:text-neutral-ink'
+                'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[140px]',
+                'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
+                'outline-none transition-colors hover:bg-white/70 cursor-pointer'
               )}
             >
-              <Icon className="w-4 h-4" />
-              {label}
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-4 h-4 rounded-full border border-black/10"
+                  style={{ backgroundColor: selectedColorPreset?.value }}
+                />
+                <span>{selectedColorPreset?.label}</span>
+              </div>
+              <ChevronDown className={cn('w-4 h-4 text-muted-text transition-transform', isColorMenuOpen && 'rotate-180')} />
             </button>
-          ))}
+          </div>
         </div>
       </section>
 
-      {/* Key Color Section */}
-      <section>
-        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Accent Color</h3>
-        <div className="flex gap-2">
-          {KEY_COLOR_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              onClick={() => handleKeyColorChange(preset.id)}
-              className={cn(
-                'w-8 h-8 rounded-full border-2 transition-all',
-                appSettings.keyColor === preset.id
-                  ? 'border-neutral-ink scale-110'
-                  : 'border-transparent hover:scale-105'
-              )}
-              style={{ backgroundColor: preset.value }}
-              title={preset.label}
-              aria-label={`Select ${preset.label} accent color`}
-            />
-          ))}
-        </div>
-      </section>
+      {/* Key Color FloatingMenu */}
+      <FloatingMenu
+        isOpen={isColorMenuOpen}
+        position={colorMenuPosition}
+        onClose={() => setIsColorMenuOpen(false)}
+        anchorRef={colorButtonRef}
+        minWidth={160}
+      >
+        {KEY_COLOR_PRESETS.map((preset) => (
+          <MenuItem
+            key={preset.id}
+            icon={
+              <span
+                className="w-4 h-4 rounded-full border border-black/10"
+                style={{ backgroundColor: preset.value }}
+              />
+            }
+            label={preset.label}
+            selected={appSettings.keyColor === preset.id}
+            onClick={() => handleKeyColorChange(preset.id)}
+          />
+        ))}
+      </FloatingMenu>
 
       {/* Divider */}
       <hr className="border-black/5" />
@@ -210,24 +246,4 @@ export function GeneralPage() {
       </section>
     </div>
   )
-}
-
-// Helper function to apply theme
-function applyTheme(theme: ThemeMode) {
-  const root = document.documentElement
-  const isDark =
-    theme === 'dark' ||
-    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-
-  root.classList.toggle('dark', isDark)
-}
-
-// Helper function to apply key color
-function applyKeyColor(colorId: KeyColor) {
-  const preset = KEY_COLOR_PRESETS.find((p) => p.id === colorId)
-  if (!preset) return
-
-  const root = document.documentElement
-  root.style.setProperty('--color-swiss-red', preset.value)
-  root.style.setProperty('--color-swiss-red-hover', preset.hoverValue)
 }

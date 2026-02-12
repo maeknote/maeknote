@@ -149,11 +149,11 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
   const computedStyle = (() => {
     let result = { ...style }
 
-    // Keyboard focus - red outline (overrides browser's yellow)
+    // Keyboard focus - accent color outline (overrides browser's yellow)
     if (isFocused && !isSelected) {
       result = {
         ...result,
-        outline: '2px solid rgba(192, 78, 62, 0.6)',
+        outline: '2px solid color-mix(in srgb, var(--color-swiss-red) 60%, transparent)',
         outlineOffset: '-2px',
         borderRadius: '4px',
       }

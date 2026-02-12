@@ -3,7 +3,7 @@
   --bg-color: #FFFFFF;       /* Paper White */
   --text-primary: #171717;   /* Neutral Ink */
   --text-secondary: #6B7280; /* Muted Text */
-  --accent-color: #C04E3E;   /* Swiss Red */
+  --accent-color: var(--color-swiss-red);   /* Swiss Red - uses dynamic variable */
   --font-main: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 

@@ -58,10 +58,14 @@ export function TreeContainer({ children, className }: TreeContainerProps): Reac
         'overflow-hidden',
         // Position relative for shadow overlay
         'relative',
-        // Root drop highlighting - consistent with folder highlighting style
-        isRootDrop && 'border-l-2 border-l-[rgba(192,78,62,0.5)] bg-[rgba(192,78,62,0.08)]',
+        // Root drop highlighting border
+        isRootDrop && 'border-l-2',
         className
       )}
+      style={isRootDrop ? {
+        borderLeftColor: 'color-mix(in srgb, var(--color-swiss-red) 50%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--color-swiss-red) 8%, transparent)'
+      } : undefined}
     >
       {/* Inner wrapper provides height context for Tree component */}
       <div className="h-full w-full">{children}</div>

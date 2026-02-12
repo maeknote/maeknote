@@ -268,7 +268,7 @@ export type DeleteApiKeyResult =
 
 export interface AppSettingsData {
   theme: 'light' | 'dark' | 'system'
-  keyColor: string
+  keyColor: 'red' | 'blue' | 'green' | 'purple' | 'orange' | 'pink'
   editor: {
     fontFamily: string
     fontSize: number
