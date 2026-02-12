@@ -1,5 +1,5 @@
 import { FolderOpen, Github, Upload, Plus, X, FileText } from 'lucide-react'
-import { useSettingsStore, useWorkspaceFolders } from '../stores/settingsStore'
+import { useSettingsStore, useMaekWorkspaces } from '../stores/settingsStore'
 
 // Import source options
 const IMPORT_SOURCES = [
@@ -10,31 +10,39 @@ const IMPORT_SOURCES = [
 ]
 
 export function DataPage() {
-  const workspaceFolders = useWorkspaceFolders()
-  const addWorkspaceFolder = useSettingsStore((s) => s.addWorkspaceFolder)
-  const removeWorkspaceFolder = useSettingsStore((s) => s.removeWorkspaceFolder)
+  const maekWorkspaces = useMaekWorkspaces()
+  const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
+  const removeMaekWorkspace = useSettingsStore((s) => s.removeMaekWorkspace)
 
   const handleAddFolder = async () => {
     try {
       const result = await window.api.openDirectory()
       if (result.success) {
-        addWorkspaceFolder(result.data.rootPath)
-        // TODO: Persist to electron-store via IPC
+        const { rootPath } = result.data
+        // Initialize .maek folder
+        const initResult = await window.api.initMaek(rootPath)
+        if (initResult.success) {
+          const workspace = { path: rootPath, name: initResult.config.name }
+          // Persist to electron-store
+          await window.api.registerWorkspace(workspace)
+          // Update local state
+          addMaekWorkspace(workspace)
+        }
       }
     } catch (error) {
       console.error('Failed to open directory:', error)
     }
   }
 
-  const handleRemoveFolder = (folderPath: string) => {
-    removeWorkspaceFolder(folderPath)
-    // TODO: Persist to electron-store via IPC
-  }
-
-  // Extract folder name from path
-  const getFolderName = (path: string) => {
-    const parts = path.split('/')
-    return parts[parts.length - 1] || path
+  const handleRemoveFolder = async (folderPath: string) => {
+    try {
+      // Persist to electron-store
+      await window.api.unregisterWorkspace(folderPath)
+      // Update local state
+      removeMaekWorkspace(folderPath)
+    } catch (error) {
+      console.error('Failed to remove workspace:', error)
+    }
   }
 
   return (
@@ -45,20 +53,20 @@ export function DataPage() {
 
         <div className="space-y-2">
           {/* Folder List */}
-          {workspaceFolders.map((folder) => (
+          {maekWorkspaces.map((workspace) => (
             <div
-              key={folder}
+              key={workspace.path}
               className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-black/5 bg-white/40 group"
             >
               <FolderOpen className="w-4 h-4 text-muted-text shrink-0" />
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-neutral-ink truncate">{getFolderName(folder)}</p>
-                <p className="text-xs text-muted-text truncate">{folder}</p>
+                <p className="text-sm text-neutral-ink truncate">{workspace.name}</p>
+                <p className="text-xs text-muted-text truncate">{workspace.path}</p>
               </div>
               <button
-                onClick={() => handleRemoveFolder(folder)}
+                onClick={() => handleRemoveFolder(workspace.path)}
                 className="w-6 h-6 flex items-center justify-center rounded-full text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors opacity-0 group-hover:opacity-100"
-                aria-label={`Remove ${getFolderName(folder)}`}
+                aria-label={`Remove ${workspace.name}`}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -66,7 +74,7 @@ export function DataPage() {
           ))}
 
           {/* Empty State */}
-          {workspaceFolders.length === 0 && (
+          {maekWorkspaces.length === 0 && (
             <div className="flex items-center gap-3 px-3 py-4 rounded-lg border border-dashed border-black/10 bg-white/20">
               <FileText className="w-4 h-4 text-muted-text/50 shrink-0" />
               <p className="text-sm text-muted-text">

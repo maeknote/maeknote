@@ -1,57 +1,61 @@
-import { useState, useRef, useEffect } from 'react'
-import { Folder as FolderIcon, FolderOpen, ChevronsUpDown, FolderPlus } from 'lucide-react'
+import { useState, useRef } from 'react'
+import { Folder as FolderIcon, FolderOpen, ChevronsUpDown, FolderPlus, Check } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
+import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
+import type { MaekWorkspace } from '@shared/types'
 
 interface FolderSelectorProps {
   /** Currently open folder name, or null if none */
   currentFolderName: string | null
+  /** Currently open folder path, or null if none */
+  currentFolderPath: string | null
+  /** List of registered workspaces */
+  workspaces: MaekWorkspace[]
   /** Callback to trigger folder open dialog */
   onOpenFolder: () => void
+  /** Callback when a workspace is selected from the list */
+  onSelectWorkspace: (workspace: MaekWorkspace) => void
   /** True while opening/scanning a folder */
   isLoading: boolean
 }
 
 export function FolderSelector({
   currentFolderName,
+  currentFolderPath,
+  workspaces,
   onOpenFolder,
+  onSelectWorkspace,
   isLoading,
 }: FolderSelectorProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const dropdownRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
 
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-      }
-    }
-
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-    }
-  }, [isOpen])
-
-  // Close dropdown when loading starts (folder is being opened)
-  useEffect(() => {
-    if (isLoading) {
-      setIsOpen(false)
-    }
-  }, [isLoading])
+  const handleClose = () => setIsOpen(false)
 
   const handleOpenFolderClick = () => {
-    setIsOpen(false)
+    handleClose()
     onOpenFolder()
   }
 
+  const handleWorkspaceClick = (workspace: MaekWorkspace) => {
+    handleClose()
+    if (workspace.path !== currentFolderPath) {
+      onSelectWorkspace(workspace)
+    }
+  }
+
+  // Calculate menu position based on button
+  const getMenuPosition = () => {
+    if (!buttonRef.current) return null
+    const rect = buttonRef.current.getBoundingClientRect()
+    return { x: rect.left, y: rect.bottom }
+  }
+
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative">
       {/* Trigger Button */}
       <button
+        ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
         disabled={isLoading}
         className={cn(
@@ -84,28 +88,43 @@ export function FolderSelector({
       </button>
 
       {/* Dropdown Menu */}
-      {isOpen && (
-        <div
-          className={cn(
-            'absolute top-full left-0 right-0 mt-1 z-50',
-            'bg-white rounded-lg shadow-lg border border-gray-200',
-            'py-1 overflow-hidden'
-          )}
-        >
-          {/* Open Folder Option */}
-          <button
-            onClick={handleOpenFolderClick}
-            className={cn(
-              'flex items-center gap-2 px-3 py-2 w-full',
-              'text-sm text-muted-text hover:bg-black/5 transition-colors',
-              'focus:outline-none focus:bg-black/5'
-            )}
-          >
-            <FolderPlus className="w-4 h-4 shrink-0" />
-            <span>Open Folder...</span>
-          </button>
-        </div>
-      )}
+      <FloatingMenu
+        isOpen={isOpen}
+        position={getMenuPosition()}
+        onClose={handleClose}
+        anchorRef={buttonRef}
+        minWidth={200}
+      >
+        {/* Workspace List */}
+        {workspaces.map((workspace) => {
+          const isActive = workspace.path === currentFolderPath
+          return (
+            <MenuItem
+              key={workspace.path}
+              icon={
+                isActive ? (
+                  <Check className="w-4 h-4 text-swiss-red" />
+                ) : (
+                  <FolderIcon className="w-4 h-4" />
+                )
+              }
+              label={workspace.name}
+              selected={isActive}
+              onClick={() => handleWorkspaceClick(workspace)}
+            />
+          )
+        })}
+
+        {/* Divider (only if there are workspaces) */}
+        {workspaces.length > 0 && <MenuSeparator />}
+
+        {/* Open Folder Option */}
+        <MenuItem
+          icon={<FolderPlus className="w-4 h-4" />}
+          label="Open Folder..."
+          onClick={handleOpenFolderClick}
+        />
+      </FloatingMenu>
     </div>
   )
 }

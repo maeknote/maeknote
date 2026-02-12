@@ -287,9 +287,66 @@ export type SetAppSettingsResult =
   | { success: false; error: string }
 
 // ========================================
-// Workspace Folders Types
+// .maek Workspace Types
 // ========================================
 
+/** Current version of .maek/config.json schema */
+export const MAEK_CONFIG_VERSION = 1
+
+/** Workspace metadata stored in electron-store registry */
+export interface MaekWorkspace {
+  /** Absolute path to workspace root */
+  path: string
+  /** Display name (folder name by default) */
+  name: string
+}
+
+/** Workspace-specific config stored in .maek/config.json */
+export interface MaekWorkspaceConfig {
+  /** Schema version for future migrations */
+  version: number
+  /** Workspace display name */
+  name: string
+  /** Timestamp when .maek was created */
+  createdAt: number
+  /** Optional description */
+  description?: string
+}
+
+/** Request to initialize .maek folder */
+export interface MaekInitRequest {
+  workspacePath: string
+}
+
+/** Result of .maek initialization */
+export type MaekInitResult =
+  | { success: true; config: MaekWorkspaceConfig; created: boolean }
+  | { success: false; error: string }
+
+/** Get all registered workspaces */
+export type GetWorkspacesResult =
+  | { success: true; workspaces: MaekWorkspace[] }
+  | { success: false; error: string }
+
+/** Register a workspace */
+export interface RegisterWorkspaceRequest {
+  workspace: MaekWorkspace
+}
+
+export type RegisterWorkspaceResult =
+  | { success: true }
+  | { success: false; error: string }
+
+/** Unregister a workspace */
+export interface UnregisterWorkspaceRequest {
+  path: string
+}
+
+export type UnregisterWorkspaceResult =
+  | { success: true }
+  | { success: false; error: string }
+
+// Legacy types (for migration compatibility)
 export type GetWorkspaceFoldersResult =
   | { success: true; folders: string[] }
   | { success: false; error: string }

@@ -13,8 +13,9 @@ import {
   useRootName,
   useWorkspaceRestoring,
 } from './stores/workspaceStore'
-import { useSettingsStore } from '../settings'
+import { useSettingsStore, useMaekWorkspaces } from '../settings'
 import type { FileNode } from './types'
+import type { MaekWorkspace } from '@shared/types'
 
 export function Explorer() {
   const { toggleLeft } = useLayout()
@@ -25,6 +26,7 @@ export function Explorer() {
   const rootPath = useRootPath()
   const rootName = useRootName()
   const isRestoring = useWorkspaceRestoring()
+  const maekWorkspaces = useMaekWorkspaces()
 
   // Store actions
   const setWorkspace = useWorkspaceStore((s) => s.setWorkspace)
@@ -43,6 +45,14 @@ export function Explorer() {
         if (valid && path) {
           const result = await window.api.openWorkspacePath(path)
           if (result.success) {
+            // Initialize .maek folder and register workspace
+            const initResult = await window.api.initMaek(path)
+            if (initResult.success) {
+              await window.api.registerWorkspace({
+                path,
+                name: initResult.config.name,
+              })
+            }
             setWorkspace(result.data)
           }
         }
@@ -59,7 +69,27 @@ export function Explorer() {
   const handleOpenFolder = async () => {
     const result = await openDirectory()
     if (result) {
+      // Initialize .maek folder and register workspace
+      const initResult = await window.api.initMaek(result.rootPath)
+      if (initResult.success) {
+        await window.api.registerWorkspace({
+          path: result.rootPath,
+          name: initResult.config.name,
+        })
+      }
       setWorkspace(result)
+    }
+  }
+
+  const handleSelectWorkspace = async (workspace: MaekWorkspace) => {
+    try {
+      const result = await window.api.openWorkspacePath(workspace.path)
+      if (result.success) {
+        setWorkspace(result.data)
+        await window.api.setLastWorkspace(workspace.path)
+      }
+    } catch (err) {
+      console.error('Failed to open workspace:', err)
     }
   }
 
@@ -92,7 +122,10 @@ export function Explorer() {
       <div className="px-3 py-2 shrink-0">
         <FolderSelector
           currentFolderName={rootName}
+          currentFolderPath={rootPath}
+          workspaces={maekWorkspaces}
           onOpenFolder={handleOpenFolder}
+          onSelectWorkspace={handleSelectWorkspace}
           isLoading={isLoading}
         />
       </div>

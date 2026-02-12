@@ -22,6 +22,8 @@ export function applyKeyColor(colorId: KeyColor): void {
 export function useInitializeSettings(): void {
   const setAppSettings = useSettingsStore((s) => s.setAppSettings)
   const setLoadingSettings = useSettingsStore((s) => s.setLoadingSettings)
+  const setMaekWorkspaces = useSettingsStore((s) => s.setMaekWorkspaces)
+  const setLoadingWorkspaces = useSettingsStore((s) => s.setLoadingWorkspaces)
 
   useEffect(() => {
     async function loadSettings(): Promise<void> {
@@ -38,6 +40,22 @@ export function useInitializeSettings(): void {
         setLoadingSettings(false)
       }
     }
+
+    async function loadWorkspaces(): Promise<void> {
+      setLoadingWorkspaces(true)
+      try {
+        const result = await window.api.getWorkspaces()
+        if (result.success) {
+          setMaekWorkspaces(result.workspaces)
+        }
+      } catch (err) {
+        console.error('Failed to load workspaces:', err)
+      } finally {
+        setLoadingWorkspaces(false)
+      }
+    }
+
     loadSettings()
-  }, [setAppSettings, setLoadingSettings])
+    loadWorkspaces()
+  }, [setAppSettings, setLoadingSettings, setMaekWorkspaces, setLoadingWorkspaces])
 }

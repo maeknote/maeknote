@@ -27,10 +27,16 @@ export const IPC_CHANNELS = {
   // Settings - App Settings
   SETTINGS_GET_APP_SETTINGS: 'settings:getAppSettings',
   SETTINGS_SET_APP_SETTINGS: 'settings:setAppSettings',
-  // Settings - Workspace Folders
+  // Settings - Workspace Folders (legacy)
   SETTINGS_GET_WORKSPACE_FOLDERS: 'settings:getWorkspaceFolders',
   SETTINGS_ADD_WORKSPACE_FOLDER: 'settings:addWorkspaceFolder',
   SETTINGS_REMOVE_WORKSPACE_FOLDER: 'settings:removeWorkspaceFolder',
+  // .maek folder management
+  MAEK_INIT: 'maek:init',
+  // Workspace registry
+  WORKSPACE_GET_ALL: 'workspace:getAll',
+  WORKSPACE_REGISTER: 'workspace:register',
+  WORKSPACE_UNREGISTER: 'workspace:unregister',
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

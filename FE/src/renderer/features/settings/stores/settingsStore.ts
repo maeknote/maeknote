@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { SettingsPage, AppSettings, ThemeMode, KeyColor, EditorSettings } from '../types'
 import { DEFAULT_APP_SETTINGS } from '../types'
-import type { ApiKeyMap } from '@shared/types'
+import type { ApiKeyMap, MaekWorkspace } from '@shared/types'
 
 interface SettingsState {
   // Modal state
@@ -17,9 +17,9 @@ interface SettingsState {
   appSettings: AppSettings
   isLoadingSettings: boolean
 
-  // Workspace folders
-  workspaceFolders: string[]
-  isLoadingFolders: boolean
+  // Maek workspaces
+  maekWorkspaces: MaekWorkspace[]
+  isLoadingWorkspaces: boolean
 
   // Modal actions
   openSettings: (page?: SettingsPage) => void
@@ -41,11 +41,11 @@ interface SettingsState {
   toggleModelEnabled: (modelId: string) => void
   setLoadingSettings: (loading: boolean) => void
 
-  // Workspace folder actions (new)
-  setWorkspaceFolders: (folders: string[]) => void
-  addWorkspaceFolder: (folder: string) => void
-  removeWorkspaceFolder: (folder: string) => void
-  setLoadingFolders: (loading: boolean) => void
+  // Maek workspace actions
+  setMaekWorkspaces: (workspaces: MaekWorkspace[]) => void
+  addMaekWorkspace: (workspace: MaekWorkspace) => void
+  removeMaekWorkspace: (path: string) => void
+  setLoadingWorkspaces: (loading: boolean) => void
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -57,8 +57,8 @@ export const useSettingsStore = create<SettingsState>()(
     isLoadingKeys: false,
     appSettings: DEFAULT_APP_SETTINGS,
     isLoadingSettings: false,
-    workspaceFolders: [],
-    isLoadingFolders: false,
+    maekWorkspaces: [],
+    isLoadingWorkspaces: false,
 
     // Modal actions
     openSettings: (page?: SettingsPage) => set({ isOpen: true, activePage: page ?? 'general' }),
@@ -102,19 +102,19 @@ export const useSettingsStore = create<SettingsState>()(
       }),
     setLoadingSettings: (loading) => set({ isLoadingSettings: loading }),
 
-    // Workspace folder actions
-    setWorkspaceFolders: (folders) => set({ workspaceFolders: folders }),
-    addWorkspaceFolder: (folder) =>
+    // Maek workspace actions
+    setMaekWorkspaces: (workspaces) => set({ maekWorkspaces: workspaces }),
+    addMaekWorkspace: (workspace) =>
       set((s) => ({
-        workspaceFolders: s.workspaceFolders.includes(folder)
-          ? s.workspaceFolders
-          : [...s.workspaceFolders, folder],
+        maekWorkspaces: s.maekWorkspaces.some((w) => w.path === workspace.path)
+          ? s.maekWorkspaces
+          : [...s.maekWorkspaces, workspace],
       })),
-    removeWorkspaceFolder: (folder) =>
+    removeMaekWorkspace: (path) =>
       set((s) => ({
-        workspaceFolders: s.workspaceFolders.filter((f) => f !== folder),
+        maekWorkspaces: s.maekWorkspaces.filter((w) => w.path !== path),
       })),
-    setLoadingFolders: (loading) => set({ isLoadingFolders: loading }),
+    setLoadingWorkspaces: (loading) => set({ isLoadingWorkspaces: loading }),
   }))
 )
 
@@ -124,4 +124,4 @@ export const useActivePage = (): SettingsPage => useSettingsStore((s) => s.activ
 export const useApiKeys = (): ApiKeyMap => useSettingsStore((s) => s.apiKeys)
 export const useIsLoadingKeys = (): boolean => useSettingsStore((s) => s.isLoadingKeys)
 export const useAppSettings = (): AppSettings => useSettingsStore((s) => s.appSettings)
-export const useWorkspaceFolders = (): string[] => useSettingsStore((s) => s.workspaceFolders)
+export const useMaekWorkspaces = (): MaekWorkspace[] => useSettingsStore((s) => s.maekWorkspaces)

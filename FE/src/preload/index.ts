@@ -21,7 +21,12 @@ import type {
   SetAppSettingsResult,
   GetWorkspaceFoldersResult,
   AddWorkspaceFolderResult,
-  RemoveWorkspaceFolderResult
+  RemoveWorkspaceFolderResult,
+  MaekWorkspace,
+  MaekInitResult,
+  GetWorkspacesResult,
+  RegisterWorkspaceResult,
+  UnregisterWorkspaceResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -140,7 +145,7 @@ const api = {
   setAppSettings: (settings: Partial<AppSettingsData>): Promise<SetAppSettingsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SET_APP_SETTINGS, settings),
 
-  // Settings - Workspace Folders
+  // Settings - Workspace Folders (legacy)
   getWorkspaceFolders: (): Promise<GetWorkspaceFoldersResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_WORKSPACE_FOLDERS),
 
@@ -149,6 +154,19 @@ const api = {
 
   removeWorkspaceFolder: (folderPath: string): Promise<RemoveWorkspaceFolderResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_REMOVE_WORKSPACE_FOLDER, { folderPath }),
+
+  // .maek Workspace Management
+  initMaek: (workspacePath: string): Promise<MaekInitResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MAEK_INIT, { workspacePath }),
+
+  getWorkspaces: (): Promise<GetWorkspacesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_ALL),
+
+  registerWorkspace: (workspace: MaekWorkspace): Promise<RegisterWorkspaceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_REGISTER, { workspace }),
+
+  unregisterWorkspace: (path: string): Promise<UnregisterWorkspaceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_UNREGISTER, { path }),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

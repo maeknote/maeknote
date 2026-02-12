@@ -19,7 +19,12 @@ import type {
   SetAppSettingsResult,
   GetWorkspaceFoldersResult,
   AddWorkspaceFolderResult,
-  RemoveWorkspaceFolderResult
+  RemoveWorkspaceFolderResult,
+  MaekWorkspace,
+  MaekInitResult,
+  GetWorkspacesResult,
+  RegisterWorkspaceResult,
+  UnregisterWorkspaceResult
 } from '../shared/types'
 
 /**
@@ -94,10 +99,16 @@ export interface MaekAPI {
   getAppSettings: () => Promise<GetAppSettingsResult>
   setAppSettings: (settings: Partial<AppSettingsData>) => Promise<SetAppSettingsResult>
 
-  // Settings - Workspace Folders
+  // Settings - Workspace Folders (legacy)
   getWorkspaceFolders: () => Promise<GetWorkspaceFoldersResult>
   addWorkspaceFolder: (folderPath: string) => Promise<AddWorkspaceFolderResult>
   removeWorkspaceFolder: (folderPath: string) => Promise<RemoveWorkspaceFolderResult>
+
+  // .maek Workspace Management
+  initMaek: (workspacePath: string) => Promise<MaekInitResult>
+  getWorkspaces: () => Promise<GetWorkspacesResult>
+  registerWorkspace: (workspace: MaekWorkspace) => Promise<RegisterWorkspaceResult>
+  unregisterWorkspace: (path: string) => Promise<UnregisterWorkspaceResult>
 }
 
 declare global {

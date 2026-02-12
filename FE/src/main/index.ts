@@ -41,8 +41,17 @@ import type {
   AddWorkspaceFolderRequest,
   AddWorkspaceFolderResult,
   RemoveWorkspaceFolderRequest,
-  RemoveWorkspaceFolderResult
+  RemoveWorkspaceFolderResult,
+  MaekWorkspace,
+  MaekInitRequest,
+  MaekInitResult,
+  GetWorkspacesResult,
+  RegisterWorkspaceRequest,
+  RegisterWorkspaceResult,
+  UnregisterWorkspaceRequest,
+  UnregisterWorkspaceResult
 } from '../shared/types'
+import { initMaek } from './maek/maekManager'
 
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
@@ -62,7 +71,8 @@ interface StoreSchema {
   lastWorkspacePath: string | null
   apiKeys: Partial<Record<string, string>>
   appSettings: AppSettingsData
-  workspaceFolders: string[]
+  workspaceFolders: string[] // Legacy, will be migrated
+  maekWorkspaces: MaekWorkspace[]
 }
 
 // Store instance - initialized in app.whenReady() to ensure Electron context is available
@@ -117,9 +127,25 @@ app.whenReady().then(() => {
       lastWorkspacePath: null,
       apiKeys: {},
       appSettings: DEFAULT_APP_SETTINGS,
-      workspaceFolders: []
+      workspaceFolders: [],
+      maekWorkspaces: []
     }
   })
+
+  // Migration: workspaceFolders (string[]) → maekWorkspaces (MaekWorkspace[])
+  const oldFolders = store.get('workspaceFolders')
+  if (Array.isArray(oldFolders) && oldFolders.length > 0) {
+    const existingWorkspaces = store.get('maekWorkspaces', [])
+    if (existingWorkspaces.length === 0) {
+      const migrated: MaekWorkspace[] = oldFolders.map((path) => ({
+        path,
+        name: basename(path),
+      }))
+      store.set('maekWorkspaces', migrated)
+      store.set('workspaceFolders', [])
+      console.log(`[Migration] Migrated ${oldFolders.length} workspace folders`)
+    }
+  }
 
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
@@ -546,6 +572,80 @@ app.whenReady().then(() => {
       } catch (err) {
         console.error('[IPC] remove workspace folder error:', err)
         return { success: false, error: 'Failed to remove workspace folder' }
+      }
+    }
+  )
+
+  // ========================================
+  // .maek Workspace Management IPC Handlers
+  // ========================================
+
+  // IPC Handler: Initialize .maek folder
+  ipcMain.handle(
+    IPC_CHANNELS.MAEK_INIT,
+    async (_, req: MaekInitRequest): Promise<MaekInitResult> => {
+      try {
+        const { workspacePath } = req
+        if (!existsSync(workspacePath)) {
+          return { success: false, error: 'Workspace path does not exist' }
+        }
+        const { config, created } = await initMaek(workspacePath)
+        return { success: true, config, created }
+      } catch (err) {
+        console.error('[IPC] maek init error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to initialize .maek folder',
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Get all registered workspaces
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_GET_ALL,
+    (): GetWorkspacesResult => {
+      try {
+        const workspaces = store.get('maekWorkspaces', [])
+        return { success: true, workspaces }
+      } catch (err) {
+        console.error('[IPC] get workspaces error:', err)
+        return { success: false, error: 'Failed to retrieve workspaces' }
+      }
+    }
+  )
+
+  // IPC Handler: Register a workspace
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_REGISTER,
+    (_, req: RegisterWorkspaceRequest): RegisterWorkspaceResult => {
+      try {
+        const workspaces = store.get('maekWorkspaces', [])
+        const existing = workspaces.find((w) => w.path === req.workspace.path)
+        if (!existing) {
+          workspaces.push(req.workspace)
+          store.set('maekWorkspaces', workspaces)
+        }
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] register workspace error:', err)
+        return { success: false, error: 'Failed to register workspace' }
+      }
+    }
+  )
+
+  // IPC Handler: Unregister a workspace
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_UNREGISTER,
+    (_, req: UnregisterWorkspaceRequest): UnregisterWorkspaceResult => {
+      try {
+        const workspaces = store.get('maekWorkspaces', [])
+        const updated = workspaces.filter((w) => w.path !== req.path)
+        store.set('maekWorkspaces', updated)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] unregister workspace error:', err)
+        return { success: false, error: 'Failed to unregister workspace' }
       }
     }
   )
