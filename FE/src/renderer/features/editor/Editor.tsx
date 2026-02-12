@@ -108,14 +108,14 @@ function EmptyState({ onCreateNote, onOpenExisting }: EmptyStateProps) {
       <div className="flex flex-col items-center gap-1">
         <button
           onClick={onCreateNote}
-          className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-ink hover:text-swiss-red transition-colors"
+          className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-ink hover:text-maek-red transition-colors"
         >
           <FilePlus className="w-4 h-4" />
           New Note
         </button>
         <button
           onClick={onOpenExisting}
-          className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-ink hover:text-swiss-red transition-colors"
+          className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-ink hover:text-maek-red transition-colors"
         >
           <FolderOpen className="w-4 h-4" />
           Open Existing Note

@@ -17,7 +17,7 @@ export interface KeyColorConfig {
 }
 
 export const KEY_COLOR_PRESETS: KeyColorConfig[] = [
-  { id: 'red', label: 'Swiss Red', value: '#C04E3E', hoverValue: '#A3392F' },
+  { id: 'red', label: 'Maek Red', value: '#C04E3E', hoverValue: '#A3392F' },
   { id: 'blue', label: 'Blue', value: '#3E6BC0', hoverValue: '#2F52A3' },
   { id: 'green', label: 'Green', value: '#3E8C5C', hoverValue: '#2F7349' },
   { id: 'purple', label: 'Purple', value: '#6B3EC0', hoverValue: '#522FA3' },
@@ -108,15 +108,6 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
   // Google
   { id: 'gemini-2.0-flash', provider: 'google', label: 'Gemini 2.0 Flash' },
   { id: 'gemini-2.0-pro', provider: 'google', label: 'Gemini 2.0 Pro' },
-  // Groq
-  { id: 'llama-3.3-70b', provider: 'groq', label: 'Llama 3.3 70B' },
-  { id: 'mixtral-8x7b', provider: 'groq', label: 'Mixtral 8x7B' },
-  // Mistral
-  { id: 'mistral-large', provider: 'mistral', label: 'Mistral Large' },
-  { id: 'mistral-medium', provider: 'mistral', label: 'Mistral Medium' },
-  // Cohere
-  { id: 'command-r-plus', provider: 'cohere', label: 'Command R+' },
-  { id: 'command-r', provider: 'cohere', label: 'Command R' },
 ]
 
 // Provider configuration for API key input

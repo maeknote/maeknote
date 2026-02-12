@@ -56,7 +56,7 @@ export function UtilityToolbar({
             className={cn(
               'flex items-center justify-center w-7 h-7 rounded-full transition-colors',
               hasInput
-                ? 'bg-swiss-red text-white hover:bg-swiss-red/90'
+                ? 'bg-maek-red text-white hover:bg-maek-red/90'
                 : 'bg-neutral-ink/10 text-muted-text cursor-not-allowed'
             )}
             aria-label="Send"

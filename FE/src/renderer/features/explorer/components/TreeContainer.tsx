@@ -63,8 +63,8 @@ export function TreeContainer({ children, className }: TreeContainerProps): Reac
         className
       )}
       style={isRootDrop ? {
-        borderLeftColor: 'color-mix(in srgb, var(--color-swiss-red) 50%, transparent)',
-        backgroundColor: 'color-mix(in srgb, var(--color-swiss-red) 8%, transparent)'
+        borderLeftColor: 'color-mix(in srgb, var(--color-maek-red) 50%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--color-maek-red) 8%, transparent)'
       } : undefined}
     >
       {/* Inner wrapper provides height context for Tree component */}

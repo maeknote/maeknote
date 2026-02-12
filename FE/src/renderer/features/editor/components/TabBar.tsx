@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type DragEvent } from 'react'
-import { ChevronLast, ChevronFirst, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
+import { PanelIcon } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
 import { useTabs, useActiveTabId, useDuplicateNames, useTabStore } from '../stores/tabStore'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
@@ -120,7 +121,7 @@ export function TabBar({
             style={noDragStyle}
             aria-label="Open left sidebar"
           >
-            <ChevronLast className="w-4 h-4 transition-transform duration-300 group-hover:scale-110" />
+            <PanelIcon side="left" isExpanded={false} size={16} className="transition-transform duration-300 group-hover:scale-110" />
           </button>
           <div className="absolute right-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
         </div>
@@ -145,7 +146,7 @@ export function TabBar({
                   className={cn(
                     'self-center mx-0 transition-all duration-150',
                     showDropIndicator
-                      ? 'w-[2px] h-[24px] bg-swiss-red rounded-full'
+                      ? 'w-[2px] h-[24px] bg-maek-red rounded-full'
                       : 'w-px h-[16px] bg-border-gray',
                     !showDropIndicator && !showDivider && 'opacity-0'
                   )}
@@ -166,7 +167,7 @@ export function TabBar({
         })}
         {/* Drop indicator after last tab */}
         {dragIndex !== null && dropPosition === tabs.length && dropPosition !== dragIndex + 1 && (
-          <div className="w-[2px] h-[24px] bg-swiss-red rounded-full self-center shrink-0" />
+          <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
         )}
 
         {/* New note button - only shown when tabs exist */}
@@ -207,7 +208,7 @@ export function TabBar({
             style={noDragStyle}
             aria-label="Open right sidebar"
           >
-            <ChevronFirst className="w-4 h-4 transition-transform duration-300 group-hover:scale-110" />
+            <PanelIcon side="right" isExpanded={false} size={16} className="transition-transform duration-300 group-hover:scale-110" />
           </button>
         </div>
       )}

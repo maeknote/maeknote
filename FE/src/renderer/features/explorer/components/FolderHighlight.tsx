@@ -38,8 +38,8 @@ export function FolderHighlight(): ReactElement | null {
         left,
         right: PADDING_LEFT,
         height,
-        backgroundColor: 'color-mix(in srgb, var(--color-swiss-red) 8%, transparent)',
-        borderLeft: '2px solid color-mix(in srgb, var(--color-swiss-red) 50%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--color-maek-red) 8%, transparent)',
+        borderLeft: '2px solid color-mix(in srgb, var(--color-maek-red) 50%, transparent)',
         borderRadius: '2px'
       }}
     />

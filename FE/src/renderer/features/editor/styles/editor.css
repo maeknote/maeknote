@@ -470,16 +470,16 @@
    Link Styles
    =========================================== */
 .ProseMirror a.maek-link {
-  color: var(--color-swiss-red);
+  color: var(--color-maek-red);
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--color-swiss-red) 30%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--color-maek-red) 30%, transparent);
   text-underline-offset: 2px;
   transition: text-decoration-color 150ms ease;
   cursor: text;
 }
 
 .ProseMirror a.maek-link:hover {
-  text-decoration-color: color-mix(in srgb, var(--color-swiss-red) 70%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--color-maek-red) 70%, transparent);
 }
 
 /* ===========================================
@@ -643,7 +643,7 @@
 
 .maek-bubble-btn.active {
   background: rgba(0, 0, 0, 0.1);
-  color: var(--color-swiss-red);
+  color: var(--color-maek-red);
 }
 
 .maek-bubble-divider {

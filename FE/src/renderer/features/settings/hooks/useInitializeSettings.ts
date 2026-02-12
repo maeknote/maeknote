@@ -18,8 +18,8 @@ export function applyKeyColor(colorId: KeyColor): void {
   if (!preset) return
 
   const root = document.documentElement
-  root.style.setProperty('--color-swiss-red', preset.value)
-  root.style.setProperty('--color-swiss-red-hover', preset.hoverValue)
+  root.style.setProperty('--color-maek-red', preset.value)
+  root.style.setProperty('--color-maek-red-hover', preset.hoverValue)
 }
 
 /**

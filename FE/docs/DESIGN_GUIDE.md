@@ -40,7 +40,7 @@ const fontStack = typography.fontFamily.sans
 ```css
 /* Using CSS variables */
 .my-element {
-  color: var(--color-swiss-red);
+  color: var(--color-maek-red);
   background: var(--glass-bg);
   box-shadow: var(--shadow-floating);
 }
@@ -48,7 +48,7 @@ const fontStack = typography.fontFamily.sans
 
 ```tsx
 /* Using Tailwind classes */
-<div className="text-swiss-red bg-warm-vellum shadow-floating" />
+<div className="text-maek-red bg-warm-vellum shadow-floating" />
 ```
 
 ### Glass Surface Effect
@@ -95,7 +95,7 @@ Or use CSS classes directly:
 ### Accent
 | Usage | Color | CSS Variable |
 |-------|-------|--------------|
-| Highlight/Action | `#C04E3E` | `--color-swiss-red` |
+| Highlight/Action | `#C04E3E` | `--color-maek-red` |
 | Destructive | `#dc2626` | `--color-destructive` |
 
 ## Typography
@@ -135,7 +135,7 @@ Or use CSS classes directly:
 * **No focus ring** — All interactive elements have `outline: none` on focus
 * Do NOT use Tailwind `ring-*` or `focus-visible:ring-*` utilities
 * For keyboard navigation, use subtle background: `bg-black/[0.06]`
-* For tree items, use swiss-red outline: `outline: 2px solid var(--color-swiss-red)`
+* For tree items, use maek-red outline: `outline: 2px solid var(--color-maek-red)`
 
 ## Adding New Tokens
 

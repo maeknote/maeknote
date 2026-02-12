@@ -57,7 +57,7 @@ export function FolderSelector({
         className={cn(
           'flex items-center gap-2 px-3 py-2 w-full min-w-0',
           'text-sm rounded-lg transition-colors',
-          'focus:outline-none focus:ring-2 focus:ring-swiss-red/20',
+          'focus:outline-none focus:ring-2 focus:ring-maek-red/20',
           isLoading
             ? 'text-muted-text/50 cursor-not-allowed'
             : 'text-muted-text hover:bg-black/5'
@@ -65,7 +65,7 @@ export function FolderSelector({
       >
         {/* Icon */}
         {currentFolderName ? (
-          <FolderOpen className="w-4 h-4 shrink-0 text-swiss-red" />
+          <FolderOpen className="w-4 h-4 shrink-0 text-maek-red" />
         ) : (
           <FolderIcon className="w-4 h-4 shrink-0" />
         )}
