@@ -5,18 +5,14 @@ import { useSettingsStore, useSettingsOpen, useActivePage } from '../stores/sett
 import { useApiKeys } from '../hooks/useApiKeys'
 import { SettingsSidebar } from './SettingsSidebar'
 import { GeneralPage } from './GeneralPage'
-import { EditorPage } from './EditorPage'
 import { IntelligencePage } from './IntelligencePage'
 import { DataPage } from './DataPage'
-import { KeybindingsPage } from './KeybindingsPage'
 import { AboutPage } from './AboutPage'
 
 const PAGE_TITLES: Record<string, string> = {
   general: 'General',
-  editor: 'Editor',
   intelligence: 'Intelligence',
   data: 'Data',
-  keybindings: 'Keybindings',
   about: 'About',
 }
 
@@ -72,10 +68,8 @@ export function SettingsModal() {
           {/* Page content */}
           <div className="flex-1 overflow-y-auto px-6 py-4">
             {activePage === 'general' && <GeneralPage />}
-            {activePage === 'editor' && <EditorPage />}
             {activePage === 'intelligence' && <IntelligencePage />}
             {activePage === 'data' && <DataPage />}
-            {activePage === 'keybindings' && <KeybindingsPage />}
             {activePage === 'about' && <AboutPage />}
           </div>
         </div>

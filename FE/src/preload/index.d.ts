@@ -13,7 +13,13 @@ import type {
   CreateFolderResult,
   GetApiKeysResult,
   SetApiKeyResult,
-  DeleteApiKeyResult
+  DeleteApiKeyResult,
+  AppSettingsData,
+  GetAppSettingsResult,
+  SetAppSettingsResult,
+  GetWorkspaceFoldersResult,
+  AddWorkspaceFolderResult,
+  RemoveWorkspaceFolderResult
 } from '../shared/types'
 
 /**
@@ -79,11 +85,19 @@ export interface MaekAPI {
 
   createFolder: (folderPath: string) => Promise<CreateFolderResult>
 
+  // Settings - API Keys
   getApiKeys: () => Promise<GetApiKeysResult>
-
   setApiKey: (provider: string, apiKey: string) => Promise<SetApiKeyResult>
-
   deleteApiKey: (provider: string) => Promise<DeleteApiKeyResult>
+
+  // Settings - App Settings
+  getAppSettings: () => Promise<GetAppSettingsResult>
+  setAppSettings: (settings: Partial<AppSettingsData>) => Promise<SetAppSettingsResult>
+
+  // Settings - Workspace Folders
+  getWorkspaceFolders: () => Promise<GetWorkspaceFoldersResult>
+  addWorkspaceFolder: (folderPath: string) => Promise<AddWorkspaceFolderResult>
+  removeWorkspaceFolder: (folderPath: string) => Promise<RemoveWorkspaceFolderResult>
 }
 
 declare global {

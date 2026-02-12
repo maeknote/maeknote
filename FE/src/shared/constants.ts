@@ -20,10 +20,17 @@ export const IPC_CHANNELS = {
   FILE_COPY: 'fs:file:copy',
   FILE_CREATE: 'fs:file:create',
   FOLDER_CREATE: 'fs:folder:create',
-  // Settings
+  // Settings - API Keys
   SETTINGS_GET_API_KEYS: 'settings:getApiKeys',
   SETTINGS_SET_API_KEY: 'settings:setApiKey',
   SETTINGS_DELETE_API_KEY: 'settings:deleteApiKey',
+  // Settings - App Settings
+  SETTINGS_GET_APP_SETTINGS: 'settings:getAppSettings',
+  SETTINGS_SET_APP_SETTINGS: 'settings:setAppSettings',
+  // Settings - Workspace Folders
+  SETTINGS_GET_WORKSPACE_FOLDERS: 'settings:getWorkspaceFolders',
+  SETTINGS_ADD_WORKSPACE_FOLDER: 'settings:addWorkspaceFolder',
+  SETTINGS_REMOVE_WORKSPACE_FOLDER: 'settings:removeWorkspaceFolder',
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

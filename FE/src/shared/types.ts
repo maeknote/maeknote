@@ -261,3 +261,51 @@ export interface DeleteApiKeyRequest {
 export type DeleteApiKeyResult =
   | { success: true }
   | { success: false; error: string }
+
+// ========================================
+// App Settings Types
+// ========================================
+
+export interface AppSettingsData {
+  theme: 'light' | 'dark' | 'system'
+  keyColor: string
+  editor: {
+    fontFamily: string
+    fontSize: number
+    lineSpacing: number
+  }
+  defaultModel: string | null
+  enabledModels: string[]
+}
+
+export type GetAppSettingsResult =
+  | { success: true; settings: AppSettingsData }
+  | { success: false; error: string }
+
+export type SetAppSettingsResult =
+  | { success: true }
+  | { success: false; error: string }
+
+// ========================================
+// Workspace Folders Types
+// ========================================
+
+export type GetWorkspaceFoldersResult =
+  | { success: true; folders: string[] }
+  | { success: false; error: string }
+
+export interface AddWorkspaceFolderRequest {
+  folderPath: string
+}
+
+export type AddWorkspaceFolderResult =
+  | { success: true }
+  | { success: false; error: string }
+
+export interface RemoveWorkspaceFolderRequest {
+  folderPath: string
+}
+
+export type RemoveWorkspaceFolderResult =
+  | { success: true }
+  | { success: false; error: string }

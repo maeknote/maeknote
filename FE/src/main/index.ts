@@ -33,13 +33,36 @@ import type {
   SetApiKeyRequest,
   SetApiKeyResult,
   DeleteApiKeyRequest,
-  DeleteApiKeyResult
+  DeleteApiKeyResult,
+  AppSettingsData,
+  GetAppSettingsResult,
+  SetAppSettingsResult,
+  GetWorkspaceFoldersResult,
+  AddWorkspaceFolderRequest,
+  AddWorkspaceFolderResult,
+  RemoveWorkspaceFolderRequest,
+  RemoveWorkspaceFolderResult
 } from '../shared/types'
+
+// Default app settings
+const DEFAULT_APP_SETTINGS: AppSettingsData = {
+  theme: 'system',
+  keyColor: 'red',
+  editor: {
+    fontFamily: 'Inter',
+    fontSize: 14,
+    lineSpacing: 1.5,
+  },
+  defaultModel: null,
+  enabledModels: [],
+}
 
 // Store schema for session persistence
 interface StoreSchema {
   lastWorkspacePath: string | null
   apiKeys: Partial<Record<string, string>>
+  appSettings: AppSettingsData
+  workspaceFolders: string[]
 }
 
 // Store instance - initialized in app.whenReady() to ensure Electron context is available
@@ -90,7 +113,12 @@ app.whenReady().then(() => {
   const Store = (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
   store = new Store<StoreSchema>({
     name: 'maek-note-config',
-    defaults: { lastWorkspacePath: null, apiKeys: {} }
+    defaults: {
+      lastWorkspacePath: null,
+      apiKeys: {},
+      appSettings: DEFAULT_APP_SETTINGS,
+      workspaceFolders: []
+    }
   })
 
   // Set app user model id for windows
@@ -440,6 +468,84 @@ app.whenReady().then(() => {
       } catch (err) {
         console.error('[IPC] delete API key error:', err)
         return { success: false, error: 'Failed to delete API key' }
+      }
+    }
+  )
+
+  // IPC Handler: Get app settings
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_GET_APP_SETTINGS,
+    (): GetAppSettingsResult => {
+      try {
+        const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
+        return { success: true, settings }
+      } catch (err) {
+        console.error('[IPC] get app settings error:', err)
+        return { success: false, error: 'Failed to retrieve app settings' }
+      }
+    }
+  )
+
+  // IPC Handler: Set app settings
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_SET_APP_SETTINGS,
+    (_, settings: Partial<AppSettingsData>): SetAppSettingsResult => {
+      try {
+        const current = store.get('appSettings', DEFAULT_APP_SETTINGS)
+        const updated = { ...current, ...settings }
+        store.set('appSettings', updated)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] set app settings error:', err)
+        return { success: false, error: 'Failed to save app settings' }
+      }
+    }
+  )
+
+  // IPC Handler: Get workspace folders
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_GET_WORKSPACE_FOLDERS,
+    (): GetWorkspaceFoldersResult => {
+      try {
+        const folders = store.get('workspaceFolders', [])
+        return { success: true, folders }
+      } catch (err) {
+        console.error('[IPC] get workspace folders error:', err)
+        return { success: false, error: 'Failed to retrieve workspace folders' }
+      }
+    }
+  )
+
+  // IPC Handler: Add workspace folder
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_ADD_WORKSPACE_FOLDER,
+    (_, req: AddWorkspaceFolderRequest): AddWorkspaceFolderResult => {
+      try {
+        const folders = store.get('workspaceFolders', [])
+        if (!folders.includes(req.folderPath)) {
+          folders.push(req.folderPath)
+          store.set('workspaceFolders', folders)
+        }
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] add workspace folder error:', err)
+        return { success: false, error: 'Failed to add workspace folder' }
+      }
+    }
+  )
+
+  // IPC Handler: Remove workspace folder
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_REMOVE_WORKSPACE_FOLDER,
+    (_, req: RemoveWorkspaceFolderRequest): RemoveWorkspaceFolderResult => {
+      try {
+        const folders = store.get('workspaceFolders', [])
+        const updated = folders.filter((f) => f !== req.folderPath)
+        store.set('workspaceFolders', updated)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] remove workspace folder error:', err)
+        return { success: false, error: 'Failed to remove workspace folder' }
       }
     }
   )

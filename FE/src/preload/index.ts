@@ -15,7 +15,13 @@ import type {
   CreateFolderResult,
   GetApiKeysResult,
   SetApiKeyResult,
-  DeleteApiKeyResult
+  DeleteApiKeyResult,
+  AppSettingsData,
+  GetAppSettingsResult,
+  SetAppSettingsResult,
+  GetWorkspaceFoldersResult,
+  AddWorkspaceFolderResult,
+  RemoveWorkspaceFolderResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -117,7 +123,7 @@ const api = {
   createFolder: (folderPath: string): Promise<CreateFolderResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FOLDER_CREATE, { folderPath }),
 
-  // Settings
+  // Settings - API Keys
   getApiKeys: (): Promise<GetApiKeysResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_API_KEYS),
 
@@ -126,6 +132,23 @@ const api = {
 
   deleteApiKey: (provider: string): Promise<DeleteApiKeyResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_DELETE_API_KEY, { provider }),
+
+  // Settings - App Settings
+  getAppSettings: (): Promise<GetAppSettingsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_APP_SETTINGS),
+
+  setAppSettings: (settings: Partial<AppSettingsData>): Promise<SetAppSettingsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SET_APP_SETTINGS, settings),
+
+  // Settings - Workspace Folders
+  getWorkspaceFolders: (): Promise<GetWorkspaceFoldersResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_WORKSPACE_FOLDERS),
+
+  addWorkspaceFolder: (folderPath: string): Promise<AddWorkspaceFolderResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_ADD_WORKSPACE_FOLDER, { folderPath }),
+
+  removeWorkspaceFolder: (folderPath: string): Promise<RemoveWorkspaceFolderResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_REMOVE_WORKSPACE_FOLDER, { folderPath }),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to
