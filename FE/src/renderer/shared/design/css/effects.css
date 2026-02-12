@@ -93,7 +93,7 @@
 }
 
 .menu-item.selected {
-  color: var(--color-swiss-red);
+  color: var(--color-maek-red);
 }
 
 .menu-item.destructive {
@@ -186,13 +186,209 @@
   outline: none !important;
 }
 
-/* Custom focus indicator using swiss-red */
+/* Custom focus indicator using maek-red */
 .focus-ring-red:focus-visible {
-  outline: 2px solid var(--color-swiss-red) !important;
+  outline: 2px solid var(--color-maek-red) !important;
   outline-offset: -2px;
 }
 
 /* Subtle background focus indicator */
 .focus-bg:focus-visible {
   background: var(--color-hover);
+}
+
+/* ========== Settings Slider ========== */
+/* Custom range input for settings (font size, line spacing) */
+.settings-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.settings-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--color-maek-red);
+  border-radius: 50%;
+  cursor: grab;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+
+.settings-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.settings-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.1);
+}
+
+.settings-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--color-maek-red);
+  border: none;
+  border-radius: 50%;
+  cursor: grab;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+
+.settings-slider::-moz-range-thumb:hover {
+  transform: scale(1.15);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.settings-slider::-moz-range-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.1);
+}
+
+.settings-slider::-moz-range-track {
+  height: 4px;
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 2px;
+}
+
+/* Stepper buttons for precise value control */
+.settings-stepper-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 14px;
+  background: transparent;
+  border: none;
+  color: var(--color-muted-text);
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+  border-radius: 3px;
+}
+
+.settings-stepper-btn:hover:not(:disabled) {
+  color: var(--color-neutral-ink);
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.settings-stepper-btn:active:not(:disabled) {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.settings-stepper-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* ========== Toggle Switch ========== */
+/* Custom toggle switch for settings (model enable/disable) */
+.toggle-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+  flex-shrink: 0;
+}
+
+.toggle-switch.active {
+  background: var(--color-maek-red);
+}
+
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  transition: transform 150ms ease;
+}
+
+.toggle-switch.active::after {
+  transform: translateX(16px);
+}
+
+.toggle-switch.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ========== Accordion Card ========== */
+/* Collapsible card for provider settings */
+.accordion-card {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-paper-white);
+  overflow: hidden;
+  transition: box-shadow 150ms ease;
+}
+
+.accordion-card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.accordion-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease;
+}
+
+.accordion-card-header:hover {
+  background: rgba(0, 0, 0, 0.02);
+}
+
+.accordion-card-content {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* ========== Checkbox ========== */
+/* Custom checkbox for model selection */
+.model-checkbox {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 120ms ease;
+  flex-shrink: 0;
+}
+
+.model-checkbox.checked {
+  background: var(--color-maek-red);
+  border-color: var(--color-maek-red);
+}
+
+.model-checkbox.checked::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  width: 4px;
+  height: 8px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.model-checkbox.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }

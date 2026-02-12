@@ -20,7 +20,7 @@ export default {
           foreground: 'hsl(var(--accent-foreground))',
         },
         primary: {
-          DEFAULT: 'var(--color-swiss-red)',
+          DEFAULT: 'var(--color-maek-red)',
           foreground: '#FFFFFF',
         },
         input: 'hsl(var(--input))',
@@ -34,7 +34,7 @@ export default {
         'neutral-ink': 'var(--color-neutral-ink)',
         'muted-text': 'var(--color-muted-text)',
         'structure-line': 'var(--color-structure-line)',
-        'swiss-red': 'var(--color-swiss-red)',
+        'maek-red': 'var(--color-maek-red)',
         'text-main': '#161312',
         'border-gray': 'var(--color-border-light)',
       },

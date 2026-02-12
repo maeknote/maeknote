@@ -19,8 +19,8 @@
   --color-text-tertiary: #9ca3af;
 
   /* ========== Colors - Accent ========== */
-  --color-swiss-red: #C04E3E;
-  --color-swiss-red-hover: #b91c1c;
+  --color-maek-red: #C04E3E;
+  --color-maek-red-hover: #b91c1c;
   --color-destructive: #dc2626;
 
   /* ========== Colors - Border ========== */
@@ -120,7 +120,7 @@ body {
 }
 
 /* ========== React Arborist / Tree Overrides ========== */
-/* Remove default focus outlines from tree items - use swiss-red for feedback */
+/* Remove default focus outlines from tree items - use maek-red for feedback */
 [role="treeitem"] {
   outline: none !important;
   border: none !important;
@@ -139,17 +139,17 @@ body {
   outline: none !important;
 }
 
-/* Custom focus indicator for keyboard navigation (swiss-red) */
+/* Custom focus indicator for keyboard navigation (maek-red) */
 [role="treeitem"][data-focused="true"],
 [role="treeitem"].focused {
-  outline: 2px solid var(--color-swiss-red) !important;
+  outline: 2px solid var(--color-maek-red) !important;
   outline-offset: -2px;
   border-radius: 4px;
 }
 
-/* Ensure all borders use swiss-red if needed */
+/* Ensure all borders use maek-red if needed */
 [data-drop-target="true"],
 [aria-selected="true"] {
-  outline-color: var(--color-swiss-red) !important;
-  border-color: var(--color-swiss-red) !important;
+  outline-color: var(--color-maek-red) !important;
+  border-color: var(--color-maek-red) !important;
 }

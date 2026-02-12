@@ -153,7 +153,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
     if (isFocused && !isSelected) {
       result = {
         ...result,
-        outline: '2px solid color-mix(in srgb, var(--color-swiss-red) 60%, transparent)',
+        outline: '2px solid color-mix(in srgb, var(--color-maek-red) 60%, transparent)',
         outlineOffset: '-2px',
         borderRadius: '4px',
       }
@@ -182,7 +182,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
         <input
           autoFocus
           defaultValue={name}
-          className="flex-1 min-w-0 text-sm bg-white border border-swiss-red/50 rounded px-1 py-0 outline-none focus:border-swiss-red"
+          className="flex-1 min-w-0 text-sm bg-white border border-maek-red/50 rounded px-1 py-0 outline-none focus:border-maek-red"
           onFocus={(e) => {
             // Select filename without extension for files
             if (!isDir) {
@@ -223,7 +223,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
         // 2. Default state
         !isDragging && [
           // Selected
-          isSelected && 'bg-swiss-red/10 text-swiss-red',
+          isSelected && 'bg-maek-red/10 text-maek-red',
           // Not selected
           !isSelected && 'text-neutral-ink hover:bg-black/5'
         ]

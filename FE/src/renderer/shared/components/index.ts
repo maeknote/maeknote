@@ -8,6 +8,7 @@
 // UI Components
 export { Button, buttonVariants, type ButtonProps } from './Button'
 export { Header } from './Header'
+export { PanelIcon } from './PanelIcon'
 export { SidebarToggle } from './SidebarToggle'
 
 // Menu Components

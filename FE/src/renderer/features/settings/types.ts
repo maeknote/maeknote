@@ -17,7 +17,7 @@ export interface KeyColorConfig {
 }
 
 export const KEY_COLOR_PRESETS: KeyColorConfig[] = [
-  { id: 'red', label: 'Swiss Red', value: '#C04E3E', hoverValue: '#A3392F' },
+  { id: 'red', label: 'Maek Red', value: '#C04E3E', hoverValue: '#A3392F' },
   { id: 'blue', label: 'Blue', value: '#3E6BC0', hoverValue: '#2F52A3' },
   { id: 'green', label: 'Green', value: '#3E8C5C', hoverValue: '#2F7349' },
   { id: 'purple', label: 'Purple', value: '#6B3EC0', hoverValue: '#522FA3' },
@@ -25,15 +25,50 @@ export const KEY_COLOR_PRESETS: KeyColorConfig[] = [
   { id: 'pink', label: 'Pink', value: '#C03E7A', hoverValue: '#A32F61' },
 ]
 
-// Editor settings
+// ===== Font Family =====
+export type FontFamily = 'inter' | 'georgia' | 'merriweather' | 'source-sans' | 'fira-code'
+
+export interface FontPreset {
+  id: FontFamily
+  label: string
+  value: string
+}
+
+export const FONT_PRESETS: FontPreset[] = [
+  { id: 'inter', label: 'Inter', value: 'Inter, Pretendard, -apple-system, sans-serif' },
+  { id: 'georgia', label: 'Georgia', value: 'Georgia, "Times New Roman", serif' },
+  { id: 'merriweather', label: 'Merriweather', value: 'Merriweather, Georgia, serif' },
+  { id: 'source-sans', label: 'Source Sans', value: '"Source Sans Pro", "Source Sans 3", sans-serif' },
+  { id: 'fira-code', label: 'Fira Code', value: '"Fira Code", "SF Mono", Consolas, monospace' },
+]
+
+// ===== Font Size =====
+// Range: 10-20px with 0.1 step
+export type FontSize = number
+
+export const FONT_SIZE_MIN = 10
+export const FONT_SIZE_MAX = 20
+export const FONT_SIZE_STEP = 0.1
+export const FONT_SIZE_DEFAULT = 14
+
+// ===== Line Spacing =====
+// Range: 1.0-2.0 with 0.1 step
+export type LineSpacing = number
+
+export const LINE_SPACING_MIN = 1.0
+export const LINE_SPACING_MAX = 2.0
+export const LINE_SPACING_STEP = 0.1
+export const LINE_SPACING_DEFAULT = 1.5
+
+// ===== Editor Settings =====
 export interface EditorSettings {
-  fontFamily: string
-  fontSize: number
-  lineSpacing: number
+  fontFamily: FontFamily
+  fontSize: FontSize
+  lineSpacing: LineSpacing
 }
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
-  fontFamily: 'Inter',
+  fontFamily: 'inter',
   fontSize: 14,
   lineSpacing: 1.5,
 }
@@ -73,15 +108,6 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
   // Google
   { id: 'gemini-2.0-flash', provider: 'google', label: 'Gemini 2.0 Flash' },
   { id: 'gemini-2.0-pro', provider: 'google', label: 'Gemini 2.0 Pro' },
-  // Groq
-  { id: 'llama-3.3-70b', provider: 'groq', label: 'Llama 3.3 70B' },
-  { id: 'mixtral-8x7b', provider: 'groq', label: 'Mixtral 8x7B' },
-  // Mistral
-  { id: 'mistral-large', provider: 'mistral', label: 'Mistral Large' },
-  { id: 'mistral-medium', provider: 'mistral', label: 'Mistral Medium' },
-  // Cohere
-  { id: 'command-r-plus', provider: 'cohere', label: 'Command R+' },
-  { id: 'command-r', provider: 'cohere', label: 'Command R' },
 ]
 
 // Provider configuration for API key input

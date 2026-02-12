@@ -40,7 +40,7 @@ const fontStack = typography.fontFamily.sans
 ```css
 /* Using CSS variables */
 .my-element {
-  color: var(--color-swiss-red);
+  color: var(--color-maek-red);
   background: var(--glass-bg);
   box-shadow: var(--shadow-floating);
 }
@@ -48,7 +48,7 @@ const fontStack = typography.fontFamily.sans
 
 ```tsx
 /* Using Tailwind classes */
-<div className="text-swiss-red bg-warm-vellum shadow-floating" />
+<div className="text-maek-red bg-warm-vellum shadow-floating" />
 ```
 
 ### Glass Surface Effect
@@ -98,7 +98,7 @@ The accent color is user-configurable via Settings > General > Key Color.
 
 | Color Name | Default Value | CSS Variable |
 |------------|---------------|--------------|
-| Swiss Red (default) | `#C04E3E` | `--color-swiss-red` |
+| Maek Red (default) | `#C04E3E` | `--color-maek-red` |
 | Blue | `#3E6BC0` | `--color-swiss-red` |
 | Green | `#3E8C5C` | `--color-swiss-red` |
 | Purple | `#6B3EC0` | `--color-swiss-red` |
@@ -110,6 +110,7 @@ The `--color-swiss-red` CSS variable is updated dynamically at runtime via `appl
 | Usage | CSS Variable |
 |-------|--------------|
 | Destructive | `--color-destructive` (`#dc2626`) |
+
 
 ## Typography
 
@@ -148,7 +149,7 @@ The `--color-swiss-red` CSS variable is updated dynamically at runtime via `appl
 * **No focus ring** — All interactive elements have `outline: none` on focus
 * Do NOT use Tailwind `ring-*` or `focus-visible:ring-*` utilities
 * For keyboard navigation, use subtle background: `bg-black/[0.06]`
-* For tree items, use swiss-red outline: `outline: 2px solid var(--color-swiss-red)`
+* For tree items, use maek-red outline: `outline: 2px solid var(--color-maek-red)`
 
 ## Adding New Tokens
 

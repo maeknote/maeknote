@@ -25,7 +25,7 @@ export const colors = {
 
   // Accent colors
   accent: {
-    red: '#C04E3E', // Swiss red - primary accent
+    red: '#C04E3E', // Maek red - primary accent
     redHover: '#b91c1c', // Darker red for hover states
     destructive: '#dc2626', // Destructive actions
   },

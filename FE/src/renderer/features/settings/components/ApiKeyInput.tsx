@@ -81,7 +81,7 @@ export function ApiKeyInput({ provider }: ApiKeyInputProps) {
             </button>
             <button
               onClick={handleDelete}
-              className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-swiss-red hover:bg-red-50 transition-colors shrink-0"
+              className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-maek-red hover:bg-red-50 transition-colors shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -112,7 +112,7 @@ export function ApiKeyInput({ provider }: ApiKeyInputProps) {
               <button
                 onClick={handleSave}
                 disabled={isSaving}
-                className="px-3 py-1 text-xs bg-swiss-red text-white rounded-lg hover:bg-swiss-red/90 transition-colors disabled:opacity-50"
+                className="px-3 py-1 text-xs bg-maek-red text-white rounded-lg hover:bg-maek-red/90 transition-colors disabled:opacity-50"
               >
                 {isSaving ? 'Saving...' : 'Save'}
               </button>

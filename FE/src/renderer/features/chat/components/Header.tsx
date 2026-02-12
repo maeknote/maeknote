@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback } from 'react'
-import { ChevronDown, SquarePen, ChevronFirst } from 'lucide-react'
+import { ChevronDown, SquarePen } from 'lucide-react'
+import { PanelIcon } from '@renderer/shared/components'
 import { useChatStore } from '../stores/chatStore'
 import { useSessionStore, useActiveSession } from '../stores/sessionStore'
 import { useLayout } from '@renderer/context'
@@ -64,7 +65,7 @@ export function Header() {
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         aria-label="Close right panel"
       >
-        <ChevronFirst className="w-4 h-4 rotate-180" />
+        <PanelIcon side="right" isExpanded={true} size={16} />
       </button>
 
       {/* History popover */}

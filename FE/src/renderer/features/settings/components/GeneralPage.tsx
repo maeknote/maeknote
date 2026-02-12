@@ -1,12 +1,21 @@
 import { useState, useRef } from 'react'
-import { ChevronDown, Settings2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Settings2, Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useToast } from '@renderer/shared/components/Toast'
-import { FloatingMenu, MenuItem } from '@renderer/shared/components'
+import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { useSettingsStore, useAppSettings } from '../stores/settingsStore'
-import { applyKeyColor } from '../hooks/useInitializeSettings'
-import type { KeyColor } from '../types'
-import { KEY_COLOR_PRESETS } from '../types'
+import { applyKeyColor, applyFontFamily, applyFontSize, applyLineSpacing } from '../hooks/useInitializeSettings'
+import type { KeyColor, FontFamily } from '../types'
+import {
+  KEY_COLOR_PRESETS,
+  FONT_PRESETS,
+  FONT_SIZE_MIN,
+  FONT_SIZE_MAX,
+  FONT_SIZE_STEP,
+  LINE_SPACING_MIN,
+  LINE_SPACING_MAX,
+  LINE_SPACING_STEP,
+} from '../types'
 
 // Keybindings reference
 const KEYBINDINGS = [
@@ -41,12 +50,18 @@ const KEYBINDINGS = [
 export function GeneralPage() {
   const appSettings = useAppSettings()
   const updateKeyColor = useSettingsStore((s) => s.updateKeyColor)
+  const updateEditorSettings = useSettingsStore((s) => s.updateEditorSettings)
   const { showToast } = useToast()
 
   // Key Color dropdown state
   const [isColorMenuOpen, setIsColorMenuOpen] = useState(false)
   const [colorMenuPosition, setColorMenuPosition] = useState<{ x: number; y: number } | null>(null)
   const colorButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Font menu state
+  const [isFontMenuOpen, setIsFontMenuOpen] = useState(false)
+  const [fontMenuPosition, setFontMenuPosition] = useState<{ x: number; y: number } | null>(null)
+  const fontButtonRef = useRef<HTMLButtonElement>(null)
 
   const handleThemeClick = (): void => {
     showToast('Dark mode coming soon', 'info')
@@ -67,7 +82,68 @@ export function GeneralPage() {
     }
   }
 
+  // === Font Handlers ===
+  const handleFontChange = async (fontId: FontFamily): Promise<void> => {
+    updateEditorSettings({ fontFamily: fontId })
+    applyFontFamily(fontId)
+    await window.api.setAppSettings({ editor: { ...appSettings.editor, fontFamily: fontId } })
+    setIsFontMenuOpen(false)
+  }
+
+  const handleFontButtonClick = (): void => {
+    if (fontButtonRef.current) {
+      const rect = fontButtonRef.current.getBoundingClientRect()
+      setFontMenuPosition({ x: rect.right - 180, y: rect.bottom })
+      setIsFontMenuOpen(true)
+    }
+  }
+
+  const handleAddCustomFont = (): void => {
+    showToast('Custom fonts coming soon', 'info')
+    setIsFontMenuOpen(false)
+  }
+
+  // === Size Handlers ===
+  const handleSizeSliderChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    const size = parseFloat(e.target.value)
+    updateEditorSettings({ fontSize: size })
+    applyFontSize(size)
+  }
+
+  const handleSizeSliderCommit = async (): Promise<void> => {
+    await window.api.setAppSettings({ editor: { ...appSettings.editor, fontSize: appSettings.editor.fontSize } })
+  }
+
+  const handleSizeStep = async (delta: number): Promise<void> => {
+    const newSize = Math.round((appSettings.editor.fontSize + delta) * 10) / 10
+    const clampedSize = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, newSize))
+    updateEditorSettings({ fontSize: clampedSize })
+    applyFontSize(clampedSize)
+    await window.api.setAppSettings({ editor: { ...appSettings.editor, fontSize: clampedSize } })
+  }
+
+  // === Line Spacing Handlers ===
+  const handleSpacingSliderChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    const spacing = parseFloat(e.target.value)
+    updateEditorSettings({ lineSpacing: spacing })
+    applyLineSpacing(spacing)
+  }
+
+  const handleSpacingSliderCommit = async (): Promise<void> => {
+    await window.api.setAppSettings({ editor: { ...appSettings.editor, lineSpacing: appSettings.editor.lineSpacing } })
+  }
+
+  const handleSpacingStep = async (delta: number): Promise<void> => {
+    const newSpacing = Math.round((appSettings.editor.lineSpacing + delta) * 10) / 10
+    const clampedSpacing = Math.max(LINE_SPACING_MIN, Math.min(LINE_SPACING_MAX, newSpacing))
+    updateEditorSettings({ lineSpacing: clampedSpacing })
+    applyLineSpacing(clampedSpacing)
+    await window.api.setAppSettings({ editor: { ...appSettings.editor, lineSpacing: clampedSpacing } })
+  }
+
+  // Preset lookups
   const selectedColorPreset = KEY_COLOR_PRESETS.find((p) => p.id === appSettings.keyColor)
+  const selectedFontPreset = FONT_PRESETS.find((p) => p.id === appSettings.editor.fontFamily)
 
   return (
     <div className="space-y-8">
@@ -78,21 +154,17 @@ export function GeneralPage() {
           {/* Theme */}
           <div className="flex items-center justify-between">
             <span className="text-sm text-neutral-ink">Theme</span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleThemeClick}
-                className={cn(
-                  'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[140px]',
-                  'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
-                  'outline-none transition-colors opacity-50 cursor-not-allowed'
-                )}
-                disabled
-              >
-                <span>Light</span>
-                <ChevronDown className="w-4 h-4 text-muted-text" />
-              </button>
-              <span className="text-xs text-muted-text">Coming soon</span>
-            </div>
+            <button
+              onClick={handleThemeClick}
+              className={cn(
+                'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[140px]',
+                'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
+                'outline-none transition-colors hover:bg-white/70 cursor-pointer'
+              )}
+            >
+              <span>System</span>
+              <ChevronDown className="w-4 h-4 text-muted-text" />
+            </button>
           </div>
 
           {/* Key Color */}
@@ -133,8 +205,14 @@ export function GeneralPage() {
             key={preset.id}
             icon={
               <span
-                className="w-4 h-4 rounded-full border border-black/10"
-                style={{ backgroundColor: preset.value }}
+                style={{
+                  display: 'block',
+                  width: '6px',
+                  height: '16px',
+                  backgroundColor: preset.value,
+                  borderRadius: '2px',
+                  flexShrink: 0,
+                }}
               />
             }
             label={preset.label}
@@ -154,61 +232,125 @@ export function GeneralPage() {
           {/* Font Family */}
           <div className="flex items-center justify-between">
             <span className="text-sm text-neutral-ink">Font</span>
-            <div className="flex items-center gap-2">
-              <select
-                className="px-3 py-1.5 rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink outline-none opacity-50 cursor-not-allowed"
-                value={appSettings.editor.fontFamily}
-                disabled
-              >
-                <option value="Inter">Inter</option>
-                <option value="JetBrains Mono">JetBrains Mono</option>
-                <option value="Georgia">Georgia</option>
-                <option value="Merriweather">Merriweather</option>
-                <option value="Source Sans Pro">Source Sans Pro</option>
-              </select>
-              <span className="text-xs text-muted-text">Coming soon</span>
-            </div>
+            <button
+              ref={fontButtonRef}
+              onClick={handleFontButtonClick}
+              className={cn(
+                'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[160px]',
+                'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
+                'outline-none transition-colors hover:bg-white/70 cursor-pointer'
+              )}
+              style={{ fontFamily: selectedFontPreset?.value }}
+            >
+              <span>{selectedFontPreset?.label ?? 'Inter'}</span>
+              <ChevronDown className={cn('w-4 h-4 text-muted-text transition-transform', isFontMenuOpen && 'rotate-180')} />
+            </button>
           </div>
 
-          {/* Font Size */}
-          <div className="flex items-center justify-between">
+          {/* Font Size - Slider with steppers */}
+          <div className="flex items-center justify-between gap-4">
             <span className="text-sm text-neutral-ink">Size</span>
-            <div className="flex items-center gap-2">
-              <select
-                className="px-3 py-1.5 rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink outline-none opacity-50 cursor-not-allowed"
+            <div className="flex items-center gap-2 flex-1 max-w-[240px]">
+              <input
+                type="range"
+                min={FONT_SIZE_MIN}
+                max={FONT_SIZE_MAX}
+                step={FONT_SIZE_STEP}
                 value={appSettings.editor.fontSize}
-                disabled
-              >
-                <option value={12}>12px</option>
-                <option value={13}>13px</option>
-                <option value={14}>14px</option>
-                <option value={15}>15px</option>
-                <option value={16}>16px</option>
-              </select>
-              <span className="text-xs text-muted-text">Coming soon</span>
+                onChange={handleSizeSliderChange}
+                onMouseUp={handleSizeSliderCommit}
+                onTouchEnd={handleSizeSliderCommit}
+                className="settings-slider flex-1"
+              />
+              <span className="text-sm text-muted-text w-14 text-right tabular-nums">
+                {appSettings.editor.fontSize.toFixed(1)}px
+              </span>
+              <div className="flex flex-col">
+                <button
+                  onClick={() => handleSizeStep(FONT_SIZE_STEP)}
+                  disabled={appSettings.editor.fontSize >= FONT_SIZE_MAX}
+                  className="settings-stepper-btn"
+                  aria-label="Increase font size"
+                >
+                  <ChevronUp className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={() => handleSizeStep(-FONT_SIZE_STEP)}
+                  disabled={appSettings.editor.fontSize <= FONT_SIZE_MIN}
+                  className="settings-stepper-btn"
+                  aria-label="Decrease font size"
+                >
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Line Spacing */}
-          <div className="flex items-center justify-between">
+          {/* Line Spacing - Slider with steppers */}
+          <div className="flex items-center justify-between gap-4">
             <span className="text-sm text-neutral-ink">Line Spacing</span>
-            <div className="flex items-center gap-2">
-              <select
-                className="px-3 py-1.5 rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink outline-none opacity-50 cursor-not-allowed"
+            <div className="flex items-center gap-2 flex-1 max-w-[240px]">
+              <input
+                type="range"
+                min={LINE_SPACING_MIN}
+                max={LINE_SPACING_MAX}
+                step={LINE_SPACING_STEP}
                 value={appSettings.editor.lineSpacing}
-                disabled
-              >
-                <option value={1.0}>1.0</option>
-                <option value={1.25}>1.25</option>
-                <option value={1.5}>1.5</option>
-                <option value={1.75}>1.75</option>
-                <option value={2.0}>2.0</option>
-              </select>
-              <span className="text-xs text-muted-text">Coming soon</span>
+                onChange={handleSpacingSliderChange}
+                onMouseUp={handleSpacingSliderCommit}
+                onTouchEnd={handleSpacingSliderCommit}
+                className="settings-slider flex-1"
+              />
+              <span className="text-sm text-muted-text w-14 text-right tabular-nums">
+                {appSettings.editor.lineSpacing.toFixed(1)}
+              </span>
+              <div className="flex flex-col">
+                <button
+                  onClick={() => handleSpacingStep(LINE_SPACING_STEP)}
+                  disabled={appSettings.editor.lineSpacing >= LINE_SPACING_MAX}
+                  className="settings-stepper-btn"
+                  aria-label="Increase line spacing"
+                >
+                  <ChevronUp className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={() => handleSpacingStep(-LINE_SPACING_STEP)}
+                  disabled={appSettings.editor.lineSpacing <= LINE_SPACING_MIN}
+                  className="settings-stepper-btn"
+                  aria-label="Decrease line spacing"
+                >
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Font FloatingMenu */}
+      <FloatingMenu
+        isOpen={isFontMenuOpen}
+        position={fontMenuPosition}
+        onClose={() => setIsFontMenuOpen(false)}
+        anchorRef={fontButtonRef}
+        minWidth={180}
+      >
+        {FONT_PRESETS.map((preset) => (
+          <MenuItem
+            key={preset.id}
+            label={preset.label}
+            labelStyle={{ fontFamily: preset.value }}
+            selected={appSettings.editor.fontFamily === preset.id}
+            onClick={() => handleFontChange(preset.id)}
+          />
+        ))}
+        <MenuSeparator />
+        <MenuItem
+          icon={<Plus className="w-4 h-4" />}
+          label="Add Custom..."
+          onClick={handleAddCustomFont}
+        />
+      </FloatingMenu>
 
       {/* Divider */}
       <hr className="border-black/5" />

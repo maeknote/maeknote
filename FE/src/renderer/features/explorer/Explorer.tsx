@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { ChevronFirst, FolderOpen, Loader2, Settings } from 'lucide-react'
+import { FolderOpen, Loader2, Settings } from 'lucide-react'
+import { PanelIcon } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
@@ -114,7 +115,7 @@ export function Explorer() {
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           aria-label="Close sidebar"
         >
-          <ChevronFirst className="w-4 h-4" />
+          <PanelIcon side="left" isExpanded={true} size={16} />
         </button>
       </div>
 
@@ -146,7 +147,7 @@ export function Explorer() {
             <p className="text-sm text-red-500 text-center">{error}</p>
             <button
               onClick={handleOpenFolder}
-              className="mt-2 text-sm text-swiss-red hover:underline"
+              className="mt-2 text-sm text-maek-red hover:underline"
             >
               Try again
             </button>
@@ -160,7 +161,7 @@ export function Explorer() {
             <p className="text-sm text-center mb-3">No folder open</p>
             <button
               onClick={handleOpenFolder}
-              className="px-4 py-2 text-sm bg-swiss-red text-white rounded-lg hover:bg-swiss-red/90 transition-colors"
+              className="px-4 py-2 text-sm bg-maek-red text-white rounded-lg hover:bg-maek-red/90 transition-colors"
             >
               Open Folder
             </button>
