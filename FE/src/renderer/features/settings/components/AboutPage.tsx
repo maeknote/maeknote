@@ -4,8 +4,8 @@ const LINKS = [
   {
     icon: Globe,
     label: 'Website',
-    description: 'maek.ai',
-    href: 'https://maek.ai',
+    description: 'maeknote.com',
+    href: 'https://maeknote.com',
   },
   {
     icon: Github,
@@ -34,7 +34,6 @@ export function AboutPage() {
       <section className="text-center py-4">
         <h3 className="text-lg font-semibold text-neutral-ink">Maek Note</h3>
         <p className="text-xs text-muted-text mt-1">Version 0.1.0</p>
-        <p className="text-sm text-muted-text mt-2">AI-Native Context Engine</p>
       </section>
 
       {/* Links */}
