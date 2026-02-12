@@ -12,8 +12,9 @@
   outline: none;
   min-height: 100%;
   padding: 2rem;
-  font-size: 1rem;
-  line-height: 1.6;
+  font-family: var(--font-editor, var(--font-sans));
+  font-size: var(--font-editor-size, 1rem);
+  line-height: var(--line-spacing-editor, 1.6);
 }
 
 .ProseMirror:focus {

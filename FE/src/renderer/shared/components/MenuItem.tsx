@@ -24,6 +24,8 @@ export interface MenuItemProps extends Omit<ButtonHTMLAttributes<HTMLButtonEleme
   destructive?: boolean
   /** Whether this item is currently selected */
   selected?: boolean
+  /** Custom style for label (e.g., font-family preview) */
+  labelStyle?: React.CSSProperties
 }
 
 /**
@@ -51,6 +53,7 @@ export const MenuItem = forwardRef<HTMLButtonElement, MenuItemProps>(
       disabled = false,
       className,
       onClick,
+      labelStyle,
       ...props
     },
     ref
@@ -76,12 +79,12 @@ export const MenuItem = forwardRef<HTMLButtonElement, MenuItemProps>(
         {description ? (
           // Slash menu style: title + description stacked
           <div className="flex flex-col items-start flex-1 min-w-0">
-            <span className="menu-item-label truncate">{label}</span>
+            <span className="menu-item-label truncate" style={labelStyle}>{label}</span>
             <span className="text-[11px] text-muted-text opacity-70 truncate">{description}</span>
           </div>
         ) : (
           // Standard style: just label
-          <span className="menu-item-label flex-1">{label}</span>
+          <span className="menu-item-label flex-1" style={labelStyle}>{label}</span>
         )}
 
         {shortcut && <span className="menu-item-shortcut">{shortcut}</span>}

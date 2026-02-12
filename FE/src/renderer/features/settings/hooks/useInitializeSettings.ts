@@ -1,7 +1,14 @@
 import { useEffect } from 'react'
 import { useSettingsStore } from '../stores/settingsStore'
-import type { KeyColor } from '../types'
-import { KEY_COLOR_PRESETS } from '../types'
+import type { KeyColor, FontFamily } from '../types'
+import {
+  KEY_COLOR_PRESETS,
+  FONT_PRESETS,
+  FONT_SIZE_MIN,
+  FONT_SIZE_MAX,
+  LINE_SPACING_MIN,
+  LINE_SPACING_MAX,
+} from '../types'
 
 /**
  * Apply key color to CSS variables
@@ -13,6 +20,44 @@ export function applyKeyColor(colorId: KeyColor): void {
   const root = document.documentElement
   root.style.setProperty('--color-swiss-red', preset.value)
   root.style.setProperty('--color-swiss-red-hover', preset.hoverValue)
+}
+
+/**
+ * Apply font family to CSS variables
+ * Accepts string for compatibility with IPC data
+ */
+export function applyFontFamily(fontId: FontFamily | string): void {
+  const preset = FONT_PRESETS.find((p) => p.id === fontId)
+  if (!preset) return
+  document.documentElement.style.setProperty('--font-editor', preset.value)
+}
+
+/**
+ * Apply font size to CSS variables
+ * Validates within allowed range (12-18px)
+ */
+export function applyFontSize(size: number): void {
+  const clampedSize = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, size))
+  document.documentElement.style.setProperty('--font-editor-size', `${clampedSize}px`)
+}
+
+/**
+ * Apply line spacing to CSS variables
+ * Validates within allowed range (1.0-2.0)
+ */
+export function applyLineSpacing(spacing: number): void {
+  const clampedSpacing = Math.max(LINE_SPACING_MIN, Math.min(LINE_SPACING_MAX, spacing))
+  document.documentElement.style.setProperty('--line-spacing-editor', String(clampedSpacing))
+}
+
+/**
+ * Apply all editor settings (used during initialization)
+ * Accepts IPC-compatible types
+ */
+export function applyEditorSettings(settings: { fontFamily: string; fontSize: number; lineSpacing: number }): void {
+  applyFontFamily(settings.fontFamily)
+  applyFontSize(settings.fontSize)
+  applyLineSpacing(settings.lineSpacing)
 }
 
 /**
@@ -29,8 +74,18 @@ export function useInitializeSettings(): void {
       try {
         const result = await window.api.getAppSettings()
         if (result.success) {
-          setAppSettings(result.settings)
-          applyKeyColor(result.settings.keyColor)
+          // Cast fontFamily to local type, fontSize and lineSpacing are already numbers
+          const settings = result.settings
+          setAppSettings({
+            ...settings,
+            editor: {
+              fontFamily: settings.editor.fontFamily as FontFamily,
+              fontSize: settings.editor.fontSize,
+              lineSpacing: settings.editor.lineSpacing,
+            },
+          })
+          applyKeyColor(settings.keyColor)
+          applyEditorSettings(settings.editor)
         }
       } catch (err) {
         console.error('Failed to load app settings:', err)
