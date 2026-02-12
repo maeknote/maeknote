@@ -58,10 +58,17 @@ last_modified: 2024-05-20
 
 ### B. `.maek` Folder (Hidden Structure)
 
-* **Role:** Stores the "Connective Tissue" that Markdown cannot express.
+* **Role:** Stores workspace configuration and the "Connective Tissue" that Markdown cannot express.
+* **Location:** Created in each workspace root folder when opened.
 * **Contents:**
-1. **`maek.vec`:** Local embeddings of user files. (Keeps search fast & cheap).
-2. **`structure.json`:** The "Knowledge Graph." Maps connections between files (backlinks, folder hierarchy) to assist the Agent.
+1. **`config.json`:** Workspace metadata (version, name, createdAt). Managed by `maekManager.ts`.
+2. **`structure.json`:** The "Knowledge Graph." Maps connections between files (backlinks, folder hierarchy) to assist the Agent. (Planned)
+3. **`maek.vec`:** Local embeddings of user files. (Keeps search fast & cheap). (Planned)
+
+**Workspace Registry:**
+- All opened workspaces are registered in `electron-store` (`maekWorkspaces` array).
+- Each workspace entry contains `{ path, name }`.
+- Managed via IPC: `workspace:register`, `workspace:unregister`, `workspace:getAll`.
 
 
 

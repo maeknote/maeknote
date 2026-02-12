@@ -92,11 +92,24 @@ Or use CSS classes directly:
 | Secondary | `#6B7280` | `--color-muted-text` |
 | Placeholder | `#9ca3af` | `--color-text-tertiary` |
 
-### Accent
-| Usage | Color | CSS Variable |
-|-------|-------|--------------|
-| Highlight/Action | `#C04E3E` | `--color-swiss-red` |
-| Destructive | `#dc2626` | `--color-destructive` |
+### Accent (Dynamic Key Color)
+
+The accent color is user-configurable via Settings > General > Key Color.
+
+| Color Name | Default Value | CSS Variable |
+|------------|---------------|--------------|
+| Swiss Red (default) | `#C04E3E` | `--color-swiss-red` |
+| Blue | `#3E6BC0` | `--color-swiss-red` |
+| Green | `#3E8C5C` | `--color-swiss-red` |
+| Purple | `#6B3EC0` | `--color-swiss-red` |
+| Orange | `#C07A3E` | `--color-swiss-red` |
+| Pink | `#C03E7A` | `--color-swiss-red` |
+
+The `--color-swiss-red` CSS variable is updated dynamically at runtime via `applyKeyColor()` in the settings feature. Always use this variable for accent colors to support user customization.
+
+| Usage | CSS Variable |
+|-------|--------------|
+| Destructive | `--color-destructive` (`#dc2626`) |
 
 ## Typography
 

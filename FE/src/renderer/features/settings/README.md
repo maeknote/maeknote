@@ -9,16 +9,17 @@ features/settings/
 ├── components/
 │   ├── SettingsModal.tsx      # Portal-based full-screen overlay modal
 │   ├── SettingsSidebar.tsx    # Left sidebar navigation (4 pages)
-│   ├── GeneralPage.tsx        # Appearance: theme, font size, language
-│   ├── IntelligencePage.tsx   # API keys, default model, usage
-│   ├── DataPage.tsx           # Workspace, GitHub, import/export
-│   ├── KeybindingsPage.tsx    # Keyboard shortcuts (display only)
+│   ├── GeneralPage.tsx        # Appearance, editor, keybindings
+│   ├── IntelligencePage.tsx   # API keys, model selection and management
+│   ├── DataPage.tsx           # Workspace folders, GitHub, import
+│   ├── AboutPage.tsx          # App info and links
 │   └── ApiKeyInput.tsx        # Per-provider API key input row
 ├── hooks/
-│   └── useApiKeys.ts          # Load/save/delete API keys via IPC
+│   ├── useApiKeys.ts          # Load/save/delete API keys via IPC
+│   └── useInitializeSettings.ts # Load settings on app startup
 ├── stores/
-│   └── settingsStore.ts       # Modal state + API keys (Zustand)
-├── types.ts                   # SettingsPage, ProviderConfig
+│   └── settingsStore.ts       # Modal state, API keys, app settings (Zustand)
+├── types.ts                   # SettingsPage, ProviderConfig, AppSettings, KeyColor
 ├── README.md
 └── index.ts                   # Public API
 ```
@@ -27,10 +28,32 @@ features/settings/
 
 | Page | Description |
 |------|-------------|
-| General | Appearance settings (theme, font size, language) |
-| Intelligence | LLM API key management, default model, usage tracking |
-| Data | Workspace/folder management, GitHub connection, import/export |
-| Keybindings | Keyboard shortcut reference (display only) |
+| General | Appearance (theme, key color), editor settings (font, size, spacing), keybindings reference |
+| Intelligence | LLM API key management, model enable/disable, default model selection |
+| Data | Workspace folder management (.maek), GitHub connection, import options |
+| About | App version, website/GitHub links |
+
+## State
+
+### App Settings (persisted via electron-store)
+
+| Setting | Description |
+|---------|-------------|
+| `theme` | Light/Dark/System (dark mode coming soon) |
+| `keyColor` | Accent color: red, blue, green, purple, orange, pink |
+| `editor.fontFamily` | Editor font (coming soon) |
+| `editor.fontSize` | Editor font size (coming soon) |
+| `editor.lineSpacing` | Editor line height (coming soon) |
+| `defaultModel` | Default LLM model ID |
+| `enabledModels` | List of enabled model IDs |
+
+### Workspace Management
+
+The settings feature manages `.maek` workspace folders:
+- Workspaces are registered in `electron-store`
+- Each workspace has a `.maek/config.json` with metadata
+- Supports adding/removing workspace folders from Data page
+- Workspace list shown in Explorer folder selector
 
 ## IPC Channels
 
@@ -39,7 +62,31 @@ features/settings/
 | `settings:getApiKeys` | Load all stored API keys |
 | `settings:setApiKey` | Save API key for a provider |
 | `settings:deleteApiKey` | Remove API key for a provider |
+| `settings:getAppSettings` | Load app settings |
+| `settings:setAppSettings` | Save app settings (partial update) |
+| `workspace:getAll` | Get all registered workspaces |
+| `workspace:register` | Register a new workspace |
+| `workspace:unregister` | Remove a workspace from registry |
+| `maek:init` | Initialize `.maek` folder in a workspace |
+
+## Key Color System
+
+The app supports dynamic accent colors via CSS variables:
+- Settings store updates `--color-swiss-red` CSS variable
+- Applied on startup via `useInitializeSettings` hook
+- Available colors: Swiss Red, Blue, Green, Purple, Orange, Pink
 
 ## Providers
 
 Anthropic, OpenAI, Google, Groq, Mistral, Cohere
+
+## Available Models
+
+| Provider | Models |
+|----------|--------|
+| Anthropic | Claude 4 Opus, Claude 4 Sonnet, Claude 4 Haiku |
+| OpenAI | GPT-4o, GPT-4o Mini |
+| Google | Gemini 2.0 Flash, Gemini 2.0 Pro |
+| Groq | Llama 3.3 70B, Mixtral 8x7B |
+| Mistral | Mistral Large, Mistral Medium |
+| Cohere | Command R+, Command R |

@@ -88,6 +88,14 @@ src/
         │   ├── README.md     # - Feature documentation
         │   └── index.ts      # - Public API
         │
+        ├── settings/         # Application settings modal
+        │   ├── components/   # - SettingsModal, pages (General, Intelligence, Data, About)
+        │   ├── hooks/        # - useApiKeys, useInitializeSettings
+        │   ├── stores/       # - settingsStore (modal state, API keys, app settings)
+        │   ├── types.ts      # - SettingsPage, AppSettings, KeyColor, ModelConfig
+        │   ├── README.md     # - Feature documentation
+        │   └── index.ts      # - Public API
+        │
         └── ai-sidebar/       # Right gutter AI panel (planned)
             ├── components/   # - ContextPanel, ChatInput
             ├── hooks/        # - useContextRetrieval
@@ -209,3 +217,32 @@ features/explorer/
 - Inline rename with smart filename selection
 
 👉 **Implementation details**: [explorer/README.md](../src/renderer/features/explorer/README.md)
+
+### settings/
+
+> Application settings modal with persistent configuration
+
+```
+features/settings/
+├── components/            # SettingsModal, SettingsSidebar, page components
+│   ├── GeneralPage.tsx    # Appearance, editor settings, keybindings
+│   ├── IntelligencePage.tsx # API keys, model management
+│   ├── DataPage.tsx       # Workspace folder management
+│   ├── AboutPage.tsx      # App info and links
+│   └── ApiKeyInput.tsx    # Per-provider API key input
+├── hooks/                 # useApiKeys, useInitializeSettings
+├── stores/                # settingsStore (modal, API keys, app settings)
+├── types.ts               # AppSettings, KeyColor, SettingsPage, ModelConfig
+└── README.md              # Detailed documentation
+```
+
+**Key features:**
+- 4-page navigation: General, Intelligence, Data, About
+- App settings persistence via electron-store
+- Dynamic key color customization (6 accent colors)
+- LLM API key management for 6 providers
+- Model enable/disable and default model selection
+- Workspace folder management with `.maek` initialization
+- Keybindings reference (read-only)
+
+👉 **Implementation details**: [settings/README.md](../src/renderer/features/settings/README.md)
