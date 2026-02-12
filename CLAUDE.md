@@ -106,13 +106,13 @@ Import features through barrel files only: `import { Explorer } from '@/features
 
 ## UI Component Rules
 
-> **CRITICAL**: 새 UI 컴포넌트를 만들기 전에 반드시 기존 컴포넌트를 먼저 확인하라.
+> **CRITICAL**: Before creating any new UI component, you must first check the existing components.
 
 ### Before Creating Any UI Component
 
-1. **먼저 확인**: `FE/src/renderer/shared/components/index.ts` 에서 기존 컴포넌트 확인
-2. **디자인 가이드 참조**: `FE/docs/DESIGN_GUIDE.md` 에서 스타일링 규칙 확인
-3. **CSS 효과 클래스 사용**: `FE/src/renderer/shared/design/css/effects.css` 의 클래스 활용
+1. **Check existing components first**: Review `FE/src/renderer/shared/components/index.ts` for existing components before adding a new one.
+2. **Follow the design guide**: Consult `FE/docs/DESIGN_GUIDE.md` for styling rules and patterns.
+3. **Use shared CSS effect classes**: Reuse classes from `FE/src/renderer/shared/design/css/effects.css` for visual effects.
 
 ## Documentation
 

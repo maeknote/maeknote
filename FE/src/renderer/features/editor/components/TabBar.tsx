@@ -113,13 +113,11 @@ export function TabBar({
 
       {/* Left collapsed area: space for Mac traffic lights + open toggle */}
       {isLeftCollapsed && (
-        <div
-          className="flex items-center pl-[82px] pr-[14px] h-full relative"
-          style={noDragStyle}
-        >
+        <div className="flex items-center pl-[82px] pr-[14px] h-full relative">
           <button
             onClick={toggleLeft}
             className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-white/50 hover:bg-white/80 backdrop-blur-sm border border-black/5 shadow-[0_2px_5px_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(255,255,255,0.8)] hover:shadow-[0_4px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.9)] transition-all duration-300 ease-out text-neutral-ink/60 hover:text-neutral-ink"
+            style={noDragStyle}
             aria-label="Open left sidebar"
           >
             <ChevronLast className="w-4 h-4 transition-transform duration-300 group-hover:scale-110" />
@@ -128,11 +126,10 @@ export function TabBar({
         </div>
       )}
 
-      {/* Scrollable tab area */}
+      {/* Scrollable tab area - container allows drag, individual Tabs have no-drag */}
       <div
         ref={scrollRef}
         className="flex items-end flex-1 h-full overflow-x-auto tab-scroll-hide px-[14px] gap-0 min-w-0"
-        style={noDragStyle}
       >
         {tabs.map((tab, index) => {
           const isActive = tab.id === activeTabId
@@ -196,23 +193,18 @@ export function TabBar({
       </div>
 
       {/* Save hint */}
-      <span
-        className="text-[11px] text-muted-text whitespace-nowrap px-3 pb-1 self-end shrink-0"
-        style={noDragStyle}
-      >
+      <span className="text-[11px] text-muted-text whitespace-nowrap px-3 pb-1 self-end shrink-0">
         {'\u2318'}S to save
       </span>
 
       {/* Right collapsed area: open toggle */}
       {isRightCollapsed && (
-        <div
-          className="flex items-center pl-[14px] pr-[14px] h-full relative"
-          style={noDragStyle}
-        >
+        <div className="flex items-center pl-[14px] pr-[14px] h-full relative">
           <div className="absolute left-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
           <button
             onClick={toggleRight}
             className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-white/50 hover:bg-white/80 backdrop-blur-sm border border-black/5 shadow-[0_2px_5px_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(255,255,255,0.8)] hover:shadow-[0_4px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.9)] transition-all duration-300 ease-out text-neutral-ink/60 hover:text-neutral-ink"
+            style={noDragStyle}
             aria-label="Open right sidebar"
           >
             <ChevronFirst className="w-4 h-4 transition-transform duration-300 group-hover:scale-110" />
