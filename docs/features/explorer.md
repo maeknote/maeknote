@@ -1,235 +1,234 @@
-# Explorer Feature
+# 익스플로러 기능
 
-> Detailed implementation documentation for the file tree sidebar
+> 파일 트리 사이드바의 상세 구현 문서
 
 ---
 
-## System Overview
+## 시스템 개요
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                              Renderer Process                            │
+│                              Renderer 프로세스                            │
 │  ┌─────────────────────────────────────────────────────────────────┐    │
-│  │  Explorer.tsx (Orchestrator)                                     │    │
+│  │  Explorer.tsx (오케스트레이터)                                    │    │
 │  │  ┌─────────────────┐  ┌──────────────────────────────────────┐  │    │
 │  │  │ FolderSelector  │  │ TreeContainer                        │  │    │
 │  │  │                 │  │  ┌─────────────┐ ┌────────────────┐  │  │    │
-│  │  │ [Open Folder]   │  │  │FolderHighlight│ FileTree       │  │  │    │
-│  │  └────────┬────────┘  │  │ (overlay)   │ │  └─FileNode    │  │  │    │
-│  │           │           │  └─────────────┘ │  (context menu)│  │  │    │
-│  │           │           │                  │  (inline edit) │  │  │    │
-│  │           │           │  ExplorerContextMenu (Portal)      │  │    │
+│  │  │ [폴더 열기]      │  │  │FolderHighlight│ FileTree       │  │    │
+│  │  └────────┬────────┘  │  │ (오버레이)   │ │  └─FileNode    │  │    │
+│  │           │           │  └─────────────┘ │  (컨텍스트 메뉴)│  │    │
+│  │           │           │                  │  (인라인 편집)  │  │    │
+│  │           │           │  ExplorerContextMenu (Portal)      │    │
 │  └───────────┼───────────┴──────────────────────────────────────┘  │    │
 │              │                                                       │    │
 │  ┌───────────▼───────────┐     ┌─────────────────────────────────┐  │    │
-│  │        Hooks          │     │           Stores (Zustand)       │  │    │
+│  │          훅           │     │         스토어 (Zustand)          │  │    │
 │  │  ┌─────────────────┐  │     │  ┌─────────────┐ ┌───────────┐  │  │    │
-│  │  │useOpenDirectory │  │◄───►│  │workspaceStore│ │dragStore │  │  │    │
-│  │  │useFileWatcher   │  │     │  │ - rootPath   │ │-isDragging│  │  │    │
-│  │  │useMoveFile      │  │     │  │ - files      │ │-dropTarget│  │  │    │
-│  │  │useFileOperations│  │     │  └─────────────┘ └───────────┘  │  │    │
-│  │  │useExplorerShort │  │     │  ┌─────────────┐ ┌───────────┐  │  │    │
-│  │  │  cuts           │  │     │  │contextMenu │ │clipboard │  │  │    │
-│  │  └─────────────────┘  │     │  │  Store      │ │  Store   │  │  │    │
-│  └───────────┬───────────┘     │  └─────────────┘ └───────────┘  │  │    │
-│              │                  └─────────────────────────────────┘  │    │
+│  │  │useOpenDirectory │  │<--->│  │workspaceStore│ │dragStore │  │    │
+│  │  │useFileWatcher   │  │     │  │ - rootPath   │ │-isDragging│  │    │
+│  │  │useMoveFile      │  │     │  │ - files      │ │-dropTarget│  │    │
+│  │  │useFileOperations│  │     │  └─────────────┘ └───────────┘  │    │
+│  │  │useExplorerShort │  │     │  ┌─────────────┐ ┌───────────┐  │    │
+│  │  │  cuts           │  │     │  │contextMenu │ │clipboard │  │    │
+│  │  └─────────────────┘  │     │  │  Store      │ │  Store   │  │    │
+│  └───────────┬───────────┘     │  └─────────────┘ └───────────┘  │    │
+│              │                  └─────────────────────────────────┘    │
 └──────────────┼───────────────────────────────────────────────────────┘    │
                │ IPC (window.api)                                           │
 ┌──────────────▼───────────────────────────────────────────────────────────┐
-│                              Main Process                                 │
+│                              Main 프로세스                                 │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────────┐   │
-│  │  IPC Handlers   │  │  fileWatcher.ts │  │  moveValidation.ts      │   │
+│  │  IPC 핸들러      │  │  fileWatcher.ts │  │  moveValidation.ts      │   │
 │  │  (index.ts)     │  │  (chokidar)     │  │  (fs.rename)            │   │
 │  └────────┬────────┘  └────────┬────────┘  └─────────────────────────┘   │
 │           │                    │                                          │
 │           │           ┌────────▼────────┐                                 │
-│           │           │   eventDam.ts   │  ← Batching & Deduplication     │
+│           │           │   eventDam.ts   │  <- 배칭 및 중복 제거          │
 │           │           │  (debounce)     │                                 │
 │           │           └─────────────────┘                                 │
 │           │                                                               │
 │  ┌────────▼────────────────────────────────────────────────────────────┐ │
-│  │                        File System (Node.js fs)                      │ │
+│  │                        파일 시스템 (Node.js fs)                       │ │
 │  └──────────────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Data Flow Diagrams
+## 데이터 흐름 다이어그램
 
-### 1. Workspace Loading Flow
+### 1. 워크스페이스 로딩 흐름
 
-Flow when app starts or user clicks "Open Folder"
+앱 시작 또는 사용자가 "폴더 열기"를 클릭할 때의 흐름
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────┐     ┌──────────────┐
-│  User    │     │   Explorer.tsx   │     │   Hooks     │     │ Main Process │
+│   사용자  │     │   Explorer.tsx   │     │     훅      │     │ Main 프로세스 │
 └────┬─────┘     └────────┬─────────┘     └──────┬──────┘     └──────┬───────┘
      │                    │                      │                   │
-     │  App Start         │                      │                   │
-     │ ─────────────────► │                      │                   │
+     │  앱 시작           │                      │                   │
+     │ ──────────────────>│                      │                   │
      │                    │                      │                   │
      │                    │  useEffect()         │                   │
-     │                    │ ────────────────────►│                   │
+     │                    │ ────────────────────>│                   │
      │                    │                      │                   │
      │                    │                      │ getLastWorkspace()│
-     │                    │                      │ ─────────────────►│
+     │                    │                      │ ─────────────────>│
      │                    │                      │                   │
-     │                    │                      │ ◄─── path | null  │
+     │                    │                      │ <─── path | null  │
      │                    │                      │                   │
      │                    │                      │ openWorkspacePath │
-     │                    │                      │ ─────────────────►│
+     │                    │                      │ ─────────────────>│
      │                    │                      │                   │
      │                    │                      │    ┌──────────────┴──────┐
-     │                    │                      │    │ 1. Scan directory   │
-     │                    │                      │    │ 2. Build FileNode[] │
-     │                    │                      │    │ 3. Start watcher    │
+     │                    │                      │    │ 1. 디렉토리 스캔     │
+     │                    │                      │    │ 2. FileNode[] 빌드  │
+     │                    │                      │    │ 3. 감시자 시작       │
      │                    │                      │    └──────────────┬──────┘
      │                    │                      │                   │
-     │                    │                      │ ◄── ScanResult    │
+     │                    │                      │ <── ScanResult    │
      │                    │                      │                   │
      │                    │  setWorkspace()      │                   │
-     │                    │ ◄────────────────────│                   │
+     │                    │ <────────────────────│                   │
      │                    │                      │                   │
-     │  ◄─── UI Update    │                      │                   │
+     │  <─── UI 업데이트   │                      │                   │
      │      (FileTree)    │                      │                   │
 ```
 
-### 2. File Watching Flow
+### 2. 파일 감시 흐름
 
-Flow when external file changes are detected and UI updates
+외부 파일 변경이 감지되고 UI가 업데이트되는 흐름
 
 ```
 ┌──────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│ File System  │     │ Main Process │     │  eventDam    │     │   Renderer   │
+│  파일 시스템  │     │ Main 프로세스 │     │  eventDam    │     │   Renderer   │
 └──────┬───────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
        │                    │                    │                    │
-       │  File changed      │                    │                    │
-       │ ──────────────────►│                    │                    │
+       │  파일 변경됨       │                    │                    │
+       │ ──────────────────>│                    │                    │
        │                    │                    │                    │
-       │                    │  chokidar event    │                    │
-       │                    │ ──────────────────►│                    │
+       │                    │  chokidar 이벤트   │                    │
+       │                    │ ──────────────────>│                    │
        │                    │                    │                    │
        │                    │                    │ ┌────────────────┐ │
-       │                    │                    │ │ Accumulate     │ │
-       │                    │                    │ │ events for     │ │
-       │                    │                    │ │ 100ms debounce │ │
+       │                    │                    │ │ 이벤트 축적    │ │
+       │                    │                    │ │ 100ms 디바운스 │ │
        │                    │                    │ └────────────────┘ │
        │                    │                    │                    │
        │                    │                    │ ┌────────────────┐ │
-       │                    │                    │ │ Deduplicate:   │ │
+       │                    │                    │ │ 중복 제거:     │ │
        │                    │                    │ │ add+delete=nop │ │
-       │                    │                    │ │ Sort: del first│ │
+       │                    │                    │ │ 정렬: del 우선 │ │
        │                    │                    │ └────────────────┘ │
        │                    │                    │                    │
        │                    │                    │  IPC: fs:changes   │
-       │                    │                    │ ──────────────────►│
+       │                    │                    │ ──────────────────>│
        │                    │                    │                    │
        │                    │                    │    ┌───────────────┴───────┐
        │                    │                    │    │ useFileWatcher        │
-       │                    │                    │    │   ↓                   │
+       │                    │                    │    │   |                   │
        │                    │                    │    │ applyFileChanges()    │
-       │                    │                    │    │   ↓                   │
+       │                    │                    │    │   |                   │
        │                    │                    │    │ surgicalUpdate()      │
-       │                    │                    │    │   - O(1) index lookup │
-       │                    │                    │    │   - Minimal mutations │
-       │                    │                    │    │   ↓                   │
-       │                    │                    │    │ FileTree re-renders   │
+       │                    │                    │    │   - O(1) 인덱스 조회  │
+       │                    │                    │    │   - 최소한의 변경     │
+       │                    │                    │    │   |                   │
+       │                    │                    │    │ FileTree 리렌더링    │
        │                    │                    │    └───────────────────────┘
 ```
 
-### 3. Drag-and-Drop Flow
+### 3. 드래그 앤 드롭 흐름
 
-Flow when user drags and drops files/folders
+사용자가 파일/폴더를 드래그 앤 드롭할 때의 흐름
 
 ```
 ┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│  User    │     │  FileNode    │     │   Stores     │     │ Main Process │
+│   사용자  │     │  FileNode    │     │    스토어    │     │ Main 프로세스 │
 └────┬─────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
      │                  │                    │                    │
-     │  Drag start      │                    │                    │
-     │ ────────────────►│                    │                    │
+     │  드래그 시작      │                    │                    │
+     │ ────────────────>│                    │                    │
      │                  │                    │                    │
      │                  │ setDragging(true)  │                    │
-     │                  │ ──────────────────►│ dragStore          │
+     │                  │ ──────────────────>│ dragStore          │
      │                  │                    │                    │
-     │  Drag over       │                    │                    │
-     │  folder          │                    │                    │
-     │ ────────────────►│                    │                    │
+     │  폴더 위로        │                    │                    │
+     │  드래그           │                    │                    │
+     │ ────────────────>│                    │                    │
      │                  │                    │                    │
      │                  │ setDropTarget()    │                    │
-     │                  │ ──────────────────►│ dragStore          │
+     │                  │ ──────────────────>│ dragStore          │
      │                  │                    │    │               │
      │                  │                    │    ▼               │
      │                  │                    │ FolderHighlight    │
-     │                  │                    │ renders overlay    │
+     │                  │                    │ 오버레이 렌더링     │
      │                  │                    │                    │
-     │  Drop            │                    │                    │
-     │ ────────────────►│                    │                    │
+     │  드롭             │                    │                    │
+     │ ────────────────>│                    │                    │
      │                  │                    │                    │
      │                  │  FileTree.onMove() │                    │
-     │                  │ ──────────────────►│                    │
+     │                  │ ──────────────────>│                    │
      │                  │                    │                    │
      │                  │                    │ useMoveFile()      │
-     │                  │                    │ ──────────────────►│
+     │                  │                    │ ──────────────────>│
      │                  │                    │                    │
      │                  │                    │    ┌───────────────┴───────┐
      │                  │                    │    │ 1. validateMove()     │
      │                  │                    │    │ 2. fs.rename()        │
-     │                  │                    │    │ 3. Watcher detects    │
+     │                  │                    │    │ 3. 감시자가 감지      │
      │                  │                    │    └───────────────┬───────┘
      │                  │                    │                    │
-     │                  │                    │ ◄─── fs:changes    │
-     │                  │                    │      (auto-update) │
+     │                  │                    │ <─── fs:changes    │
+     │                  │                    │      (자동 업데이트)│
      │                  │                    │                    │
      │                  │ setDragging(false) │                    │
-     │                  │ ──────────────────►│ dragStore          │
+     │                  │ ──────────────────>│ dragStore          │
      │                  │                    │                    │
-     │  ◄─── UI updated │                    │                    │
+     │  <─── UI 업데이트 │                    │                    │
 ```
 
-### 4. Context Menu Flow
+### 4. 컨텍스트 메뉴 흐름
 
-Flow when user right-clicks a file or folder
+사용자가 파일이나 폴더를 우클릭할 때의 흐름
 
 ```
 ┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│  User    │     │  FileNode    │     │contextMenuSt │     │  FileTree    │
+│   사용자  │     │  FileNode    │     │contextMenuSt │     │  FileTree    │
 └────┬─────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
      │                  │                    │                    │
-     │  Right-click     │                    │                    │
-     │ ────────────────►│                    │                    │
+     │  우클릭          │                    │                    │
+     │ ────────────────>│                    │                    │
      │                  │                    │                    │
      │                  │ openMenu(pos,node) │                    │
-     │                  │ ──────────────────►│                    │
+     │                  │ ──────────────────>│                    │
      │                  │                    │                    │
      │                  │                    │ ┌────────────────┐ │
      │                  │                    │ │ ExplorerContext │ │
      │                  │                    │ │ Menu (Portal)  │ │
      │                  │                    │ └────────────────┘ │
      │                  │                    │                    │
-     │  Click action    │                    │                    │
-     │ ────────────────────────────────────────────────────────►│
+     │  액션 클릭        │                    │                    │
+     │ ────────────────────────────────────────────────────────>│
      │                  │                    │                    │
      │                  │                    │                    │ handleContextMenuAction()
-     │                  │                    │                    │ → useFileOperations()
-     │                  │                    │                    │ → window.api.*
+     │                  │                    │                    │ -> useFileOperations()
+     │                  │                    │                    │ -> window.api.*
      │                  │                    │                    │
      │                  │                    │ closeMenu()        │
-     │                  │                    │ ◄────────────────── │
+     │                  │                    │ <────────────────── │
 ```
 
 ---
 
-## State Management
+## 상태 관리
 
-### Store Architecture
+### 스토어 아키텍처
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                           workspaceStore                                 │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  State                          │  Actions                              │
+│  상태                            │  액션                                 │
 │  ─────                          │  ───────                              │
 │  rootPath: string | null        │  setWorkspace(result)                 │
 │  rootName: string               │  clearWorkspace()                     │
@@ -242,7 +241,7 @@ Flow when user right-clicks a file or folder
 │  lastChangeSeq: number          │  setFocusNodeId(id)                   │
 │  focusNodeId: string | null     │                                       │
 ├─────────────────────────────────┴───────────────────────────────────────┤
-│  Selector Hooks (optimized re-renders)                                   │
+│  셀렉터 훅 (최적화된 리렌더링)                                            │
 │  ──────────────────────────────────────                                  │
 │  useFiles(), useRootPath(), useRootName(), useSelectedFile(),           │
 │  useWorkspaceLoading(), useWorkspaceRestoring(), useWorkspaceError()    │
@@ -251,7 +250,7 @@ Flow when user right-clicks a file or folder
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                              dragStore                                   │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  State                          │  Actions                              │
+│  상태                            │  액션                                 │
 │  ─────                          │  ───────                              │
 │  containerLeft: number          │  setContainerLeft(x)                  │
 │  isDragging: boolean            │  setDragging(bool)                    │
@@ -264,32 +263,32 @@ Flow when user right-clicks a file or folder
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                          contextMenuStore                                │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  State                          │  Actions                              │
+│  상태                            │  액션                                 │
 │  ─────                          │  ───────                              │
 │  isOpen: boolean                │  openMenu(position, node)             │
-│  position: { x, y }            │  closeMenu()                          │
+│  position: { x, y }             │  closeMenu()                          │
 │  targetNode: FileNode | null    │                                       │
 └─────────────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                           clipboardStore                                 │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  State                          │  Actions                              │
+│  상태                            │  액션                                 │
 │  ─────                          │  ───────                              │
 │  copiedPath: string | null      │  setCopied(path, isDir)               │
 │  copiedIsDir: boolean           │  clearCopied()                        │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Data Transformation
+### 데이터 변환
 
 ```
-FileNode[] (flat)                    TreeNode[] (nested)
+FileNode[] (플랫)                    TreeNode[] (중첩)
 ┌─────────────────────┐              ┌─────────────────────────────┐
 │ { id: '/a',         │              │ { id: '/a',                 │
 │   name: 'a',        │              │   name: 'a',                │
 │   parent: null,     │   buildTree  │   children: [               │
-│   isDir: true }     │  ──────────► │     { id: '/a/b',           │
+│   isDir: true }     │  ──────────> │     { id: '/a/b',           │
 │ { id: '/a/b',       │              │       name: 'b',            │
 │   name: 'b',        │              │       children: [...] }     │
 │   parent: '/a',     │              │   ]                         │
@@ -298,109 +297,109 @@ FileNode[] (flat)                    TreeNode[] (nested)
          ▲                                       │
          │                                       │
     workspaceStore                         FileTree.tsx
-    (stores flat)                       (renders nested)
+    (플랫으로 저장)                         (중첩으로 렌더링)
 ```
 
 ---
 
-## Component Hierarchy
+## 컴포넌트 계층 구조
 
 ```
-Explorer.tsx (Orchestrator)
-├── FolderSelector.tsx            # Folder selection dropdown
-├── TreeContainer.tsx             # Tree container + root drop highlight
-│   ├── FolderHighlight.tsx       # Drop target visual feedback overlay
-│   └── FileTree.tsx              # react-arborist tree
-│       ├── FileNode.tsx          # Node renderer (context menu, inline edit)
-│       └── ExplorerContextMenu   # Right-click menu (Portal to body)
-│           ├── New File          # (folders only)
-│           ├── New Folder        # (folders only)
-│           ├── Copy              # ⌘C
-│           ├── Paste             # ⌘V
-│           ├── Rename            # Enter
-│           └── Move to Trash     # ⌘⌫
+Explorer.tsx (오케스트레이터)
+├── FolderSelector.tsx            # 폴더 선택 드롭다운
+├── TreeContainer.tsx             # 트리 컨테이너 + 루트 드롭 하이라이트
+│   ├── FolderHighlight.tsx       # 드롭 타겟 시각적 피드백 오버레이
+│   └── FileTree.tsx              # react-arborist 트리
+│       ├── FileNode.tsx          # 노드 렌더러 (컨텍스트 메뉴, 인라인 편집)
+│       └── ExplorerContextMenu   # 우클릭 메뉴 (body로 Portal)
+│           ├── 새 파일            # (폴더 전용)
+│           ├── 새 폴더            # (폴더 전용)
+│           ├── 복사              # Cmd+C
+│           ├── 붙여넣기           # Cmd+V
+│           ├── 이름 변경          # Enter
+│           └── 휴지통으로 이동    # Cmd+Backspace
 ```
 
 ---
 
-## File Reference
+## 파일 참조
 
-| File | Purpose |
-|------|---------|
-| `Explorer.tsx` | Main orchestrator, state restoration, layout |
-| `components/FileTree.tsx` | react-arborist wrapper, flat→nested, all handlers |
-| `components/FileNode.tsx` | Node renderer, context menu, inline rename |
-| `components/FolderSelector.tsx` | Workspace selection dropdown |
-| `components/FolderHighlight.tsx` | Drop target overlay |
-| `components/TreeContainer.tsx` | Adaptive container |
-| `components/context-menu/ExplorerContextMenu.tsx` | Right-click context menu (Liquid Glass) |
-| `hooks/useOpenDirectory.ts` | Directory picker IPC wrapper |
-| `hooks/useFileWatcher.ts` | File change subscription lifecycle |
-| `hooks/useMoveFile.ts` | File move IPC + toast notifications |
-| `hooks/useFileOperations.ts` | File operations (copy, paste, rename, delete, create) |
-| `hooks/useExplorerShortcuts.ts` | Keyboard shortcuts (⌘C, ⌘V, Enter, ⌘⌫) |
-| `stores/workspaceStore.ts` | Zustand - workspace state |
-| `stores/dragStore.ts` | Zustand - drag state |
-| `stores/contextMenuStore.ts` | Zustand - context menu state |
-| `stores/clipboardStore.ts` | Zustand - clipboard for copy/paste |
-| `utils/surgicalUpdate.ts` | Efficient array updates (O(1) lookup, maintains sort) |
-| `styles/explorer.css` | Context menu Liquid Glass styling |
-
----
-
-## Context Menu Actions
-
-| Action | Folders | Files | Shortcut | IPC Channel |
-|--------|:-------:|:-----:|----------|-------------|
-| New File | O | X | - | `fs:file:create` |
-| New Folder | O | X | - | `fs:folder:create` |
-| Copy | O | O | `⌘C` | (in-memory clipboard) |
-| Paste | O | O | `⌘V` | `fs:file:copy` |
-| Rename | O | O | `Enter` | `fs:file:move` |
-| Move to Trash | O | O | `⌘⌫` | `fs:file:delete` |
+| 파일 | 용도 |
+|------|------|
+| `Explorer.tsx` | 메인 오케스트레이터, 상태 복원, 레이아웃 |
+| `components/FileTree.tsx` | react-arborist 래퍼, flat->nested, 모든 핸들러 |
+| `components/FileNode.tsx` | 노드 렌더러, 컨텍스트 메뉴, 인라인 이름 변경 |
+| `components/FolderSelector.tsx` | 워크스페이스 선택 드롭다운 |
+| `components/FolderHighlight.tsx` | 드롭 타겟 오버레이 |
+| `components/TreeContainer.tsx` | 적응형 컨테이너 |
+| `components/context-menu/ExplorerContextMenu.tsx` | 우클릭 컨텍스트 메뉴 (Liquid Glass) |
+| `hooks/useOpenDirectory.ts` | 디렉토리 선택기 IPC 래퍼 |
+| `hooks/useFileWatcher.ts` | 파일 변경 구독 생명주기 |
+| `hooks/useMoveFile.ts` | 파일 이동 IPC + 토스트 알림 |
+| `hooks/useFileOperations.ts` | 파일 작업 (복사, 붙여넣기, 이름변경, 삭제, 생성) |
+| `hooks/useExplorerShortcuts.ts` | 키보드 단축키 (Cmd+C, Cmd+V, Enter, Cmd+Backspace) |
+| `stores/workspaceStore.ts` | Zustand - 워크스페이스 상태 |
+| `stores/dragStore.ts` | Zustand - 드래그 상태 |
+| `stores/contextMenuStore.ts` | Zustand - 컨텍스트 메뉴 상태 |
+| `stores/clipboardStore.ts` | Zustand - 복사/붙여넣기용 클립보드 |
+| `utils/surgicalUpdate.ts` | 효율적인 배열 업데이트 (O(1) 조회, 정렬 유지) |
+| `styles/explorer.css` | 컨텍스트 메뉴 Liquid Glass 스타일링 |
 
 ---
 
-## IPC Channels
+## 컨텍스트 메뉴 액션
 
-| Channel | Direction | Purpose |
-|---------|-----------|---------|
-| `dialog:openDirectory` | R→M | Open folder picker |
-| `session:getLastWorkspace` | R→M | Get persisted path |
-| `session:setLastWorkspace` | R→M | Save workspace path |
-| `workspace:openPath` | R→M | Open specific path |
-| `fs:watch:start` | R→M | Start file watcher |
-| `fs:watch:stop` | R→M | Stop file watcher |
-| `fs:changes` | M→R | Broadcast file changes |
-| `fs:file:move` | R→M | Move/rename file or folder |
-| `fs:file:delete` | R→M | Delete file (move to trash) |
-| `fs:file:copy` | R→M | Copy file/folder |
-| `fs:file:create` | R→M | Create new file |
-| `fs:folder:create` | R→M | Create new folder |
-
-> R→M: Renderer to Main, M→R: Main to Renderer
+| 액션 | 폴더 | 파일 | 단축키 | IPC 채널 |
+|------|:----:|:----:|--------|----------|
+| 새 파일 | O | X | - | `fs:file:create` |
+| 새 폴더 | O | X | - | `fs:folder:create` |
+| 복사 | O | O | `Cmd+C` | (인메모리 클립보드) |
+| 붙여넣기 | O | O | `Cmd+V` | `fs:file:copy` |
+| 이름 변경 | O | O | `Enter` | `fs:file:move` |
+| 휴지통으로 이동 | O | O | `Cmd+Backspace` | `fs:file:delete` |
 
 ---
 
-## Dependencies
+## IPC 채널
 
-| Package | Purpose |
-|---------|---------|
-| `react-arborist` | Virtualized tree component |
-| `react-virtualized-auto-sizer` | Responsive sizing |
-| `chokidar` | File system watching (Main) |
-| `zustand` | State management |
-| `lucide-react` | Context menu icons |
+| 채널 | 방향 | 용도 |
+|------|------|------|
+| `dialog:openDirectory` | R->M | 폴더 선택기 열기 |
+| `session:getLastWorkspace` | R->M | 저장된 경로 가져오기 |
+| `session:setLastWorkspace` | R->M | 워크스페이스 경로 저장 |
+| `workspace:openPath` | R->M | 특정 경로 열기 |
+| `fs:watch:start` | R->M | 파일 감시자 시작 |
+| `fs:watch:stop` | R->M | 파일 감시자 중지 |
+| `fs:changes` | M->R | 파일 변경 브로드캐스트 |
+| `fs:file:move` | R->M | 파일 또는 폴더 이동/이름변경 |
+| `fs:file:delete` | R->M | 파일 삭제 (휴지통으로 이동) |
+| `fs:file:copy` | R->M | 파일/폴더 복사 |
+| `fs:file:create` | R->M | 새 파일 생성 |
+| `fs:folder:create` | R->M | 새 폴더 생성 |
+
+> R->M: Renderer에서 Main으로, M->R: Main에서 Renderer로
 
 ---
 
-## Related Files (Outside Feature)
+## 의존성
 
-| File | Purpose |
-|------|---------|
-| `FE/src/main/index.ts` | IPC handlers |
-| `FE/src/main/fs/fileWatcher.ts` | Watcher implementation |
-| `FE/src/main/fs/eventDam.ts` | Event batching |
-| `FE/src/main/fs/moveValidation.ts` | Move validation |
-| `FE/src/preload/index.ts` | IPC bridge |
-| `FE/src/shared/types.ts` | Shared types |
+| 패키지 | 용도 |
+|--------|------|
+| `react-arborist` | 가상화된 트리 컴포넌트 |
+| `react-virtualized-auto-sizer` | 반응형 사이징 |
+| `chokidar` | 파일 시스템 감시 (Main) |
+| `zustand` | 상태 관리 |
+| `lucide-react` | 컨텍스트 메뉴 아이콘 |
+
+---
+
+## 관련 파일 (기능 외부)
+
+| 파일 | 용도 |
+|------|------|
+| `src/main/index.ts` | IPC 핸들러 |
+| `src/main/fs/fileWatcher.ts` | 감시자 구현 |
+| `src/main/fs/eventDam.ts` | 이벤트 배칭 |
+| `src/main/fs/moveValidation.ts` | 이동 유효성 검사 |
+| `src/preload/index.ts` | IPC 브릿지 |
+| `src/shared/types.ts` | 공유 타입 |
