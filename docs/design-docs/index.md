@@ -1,55 +1,55 @@
-# 설계 문서 인덱스
+# Design Documents Index
 
-> 아키텍처 결정, 설계 근거, 시스템 문서
-
----
-
-## 핵심 문서
-
-| 문서 | 상태 | 설명 |
-|------|------|------|
-| [core-beliefs.md](./core-beliefs.md) | 활성 | 에이전트 운영 원칙 및 핵심 가치 |
-| hybrid-cloud.md | 계획됨 | 하이브리드 클라우드 아키텍처 근거 |
-| file-format.md | 계획됨 | Markdown + YAML Frontmatter 규격 |
+> Architecture decisions, design rationale, system documentation
 
 ---
 
-## 검증 상태
+## Core Documents
 
-| 상태 | 의미 |
-|------|------|
-| **활성** | 현재 사용 중이며 유지 관리됨 |
-| **계획됨** | 문서화되었으나 아직 구현되지 않음 |
-| **폐기됨** | 더 이상 사용하지 않음, 참조용으로 보관 |
-| **검증됨** | 검토 및 정확성 확인됨 |
+| Document | Status | Description |
+|----------|--------|-------------|
+| [core-beliefs.md](./core-beliefs.md) | Active | Agent operating principles and core values |
+| local-architecture.md | Planned | Local-first architecture rationale |
+| file-format.md | Planned | Markdown + YAML Frontmatter specification |
 
 ---
 
-## 새 설계 문서 추가
+## Verification Status
 
-1. 이 디렉토리에 새 `.md` 파일 생성
-2. 이 인덱스에 상태와 함께 항목 추가
-3. 근거, 검토한 대안, 결정 배경 포함
-4. 관련 코드 및 다른 문서 링크
+| Status | Meaning |
+|--------|---------|
+| **Active** | Currently in use and maintained |
+| **Planned** | Documented but not yet implemented |
+| **Deprecated** | No longer used, kept for reference |
+| **Verified** | Reviewed and confirmed accurate |
 
-### 템플릿
+---
+
+## Adding New Design Documents
+
+1. Create new `.md` file in this directory
+2. Add entry to this index with status
+3. Include rationale, alternatives considered, decision context
+4. Link to related code and other documents
+
+### Template
 
 ```markdown
-# [기능/시스템 이름] 설계
+# [Feature/System Name] Design
 
-## 배경
-이 결정이 필요했던 이유.
+## Background
+Why this decision was needed.
 
-## 결정
-무엇을 하기로 결정했는지.
+## Decision
+What we decided to do.
 
-## 검토한 대안
-평가한 다른 옵션들.
+## Alternatives Considered
+Other options evaluated.
 
-## 결과
-이 결정의 트레이드오프와 영향.
+## Consequences
+Trade-offs and impacts of this decision.
 
-## 참조
-- 관련 문서
-- 외부 자료
+## References
+- Related documents
+- External resources
 ```

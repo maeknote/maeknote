@@ -1,34 +1,34 @@
-# 채팅 기능
+# Chat Feature
 
-> 메시지 스트리밍, 모델 선택, 세션 히스토리가 있는 AI 채팅 패널
+> AI chat panel with message streaming, model selection, and session history
 
 ---
 
-## 시스템 개요
+## System Overview
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                              Renderer 프로세스                            │
+│                              Renderer Process                             │
 │  ┌─────────────────────────────────────────────────────────────────┐    │
-│  │  ChatPanel.tsx (오케스트레이터)                                   │    │
+│  │  ChatPanel.tsx (Orchestrator)                                    │    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
 │  │  │ Header                                                      ││    │
 │  │  │  ┌────────────────┐  ┌──────────────────┐  ┌────────────┐  ││    │
 │  │  │  │HistoryTrigger  │  │  NewChatButton   │  │PanelToggle │  ││    │
-│  │  │  │ (제목 + v)      │  │  (+ 아이콘)       │  │  (« 아이콘) │  ││    │
+│  │  │  │ (title + v)    │  │  (+ icon)        │  │  (« icon)  │  ││    │
 │  │  │  └────────────────┘  └──────────────────┘  └────────────┘  ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
 │  │  │ MessageList (overflow-y-auto, flex-col)                     ││    │
 │  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
-│  │  │  │ UserBubble (오른쪽 정렬, 배경 버블)                     │  ││    │
+│  │  │  │ UserBubble (right-aligned, background bubble)         │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
-│  │  │  │ AIBubble (왼쪽 정렬, 마크다운 렌더링)                   │  ││    │
-│  │  │  │  ├── Thinking 상태 (커서 깜빡임 / 스트리밍)             │  ││    │
+│  │  │  │ AIBubble (left-aligned, markdown rendering)           │  ││    │
+│  │  │  │  ├── Thinking state (cursor blink / streaming)        │  ││    │
 │  │  │  │  └── CodeBlock                                        │  ││    │
-│  │  │  │      ├── Header (언어: ts, python ...)                │  ││    │
-│  │  │  │      └── Actions: [복사] [삽입]                        │  ││    │
+│  │  │  │      ├── Header (language: ts, python ...)            │  ││    │
+│  │  │  │      └── Actions: [Copy] [Insert]                     │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
@@ -38,13 +38,13 @@
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
 │  │  │  │ UtilityToolbar                                        │  ││    │
-│  │  │  │  [+ 첨부] [@ 멘션]  [모델 v]            [전송/중지]   │  ││    │
+│  │  │  │  [+ Attach] [@ Mention]  [Model v]        [Send/Stop] │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
 │                                                                          │
 │  ┌───────────────────────┐     ┌─────────────────────────────────┐      │
-│  │          훅           │     │         스토어 (Zustand)          │      │
+│  │         Hooks         │     │         Stores (Zustand)         │      │
 │  │  ┌─────────────────┐  │     │  ┌─────────────┐ ┌───────────┐  │      │
 │  │  │ useChat         │  │<--->│  │ chatStore   │ │sessionStr │  │      │
 │  │  │ useAutoResize   │  │     │  │ - messages  │ │- sessions │  │      │
@@ -56,27 +56,27 @@
 └──────────────┼───────────────────────────────────────────────────────────┘
                │
 ┌──────────────▼───────────────────────────────────────────────────────────┐
-│                              백엔드 (FastAPI)                              │
+│                           LLM Providers (Direct)                          │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────────┐   │
-│  │  /chat/stream   │  │  /sessions      │  │  LLM 프로바이더 라우터   │   │
-│  │  (SSE 엔드포인트)│  │  (CRUD)         │  │  (Anthropic, OpenAI..) │   │
+│  │  Anthropic API  │  │  OpenAI API     │  │  Google/Groq/...        │   │
+│  │  (SSE stream)   │  │  (SSE stream)   │  │  (SSE stream)           │   │
 │  └─────────────────┘  └─────────────────┘  └─────────────────────────┘   │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 데이터 흐름 다이어그램
+## Data Flow Diagrams
 
-### 1. 메시지 전송 및 스트리밍 응답 흐름
+### 1. Message Send and Streaming Response Flow
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
-│   사용자  │     │  InputDeck       │     │   chatStore     │     │    백엔드    │
+│   User   │     │  InputDeck       │     │   chatStore     │     │  LLM API     │
 └────┬─────┘     └────────┬─────────┘     └────────┬────────┘     └──────┬───────┘
      │                    │                        │                     │
-     │  Enter / 전송      │                        │                     │
-     │  클릭              │                        │                     │
+     │  Enter / Send      │                        │                     │
+     │  click             │                        │                     │
      │ ──────────────────>│                        │                     │
      │                    │                        │                     │
      │                    │ addMessage(user)       │                     │
@@ -85,14 +85,14 @@
      │                    │ setStreaming(true)     │                     │
      │                    │ ──────────────────────>│                     │
      │                    │                        │                     │
-     │                    │                        │  POST /chat/stream  │
+     │                    │                        │  POST (stream)      │
      │                    │                        │ ───────────────────>│
      │                    │                        │                     │
-     │                    │                        │  SSE: 토큰 청크     │
+     │                    │                        │  SSE: token chunks  │
      │                    │                        │ <────────────────── │
      │                    │                        │                     │
      │                    │                        │ appendToken()       │
-     │                    │                        │ (청크당 반복)        │
+     │                    │                        │ (repeat per chunk)  │
      │                    │                        │──────────>          │
      │                    │                        │                     │
      │                    │                        │  SSE: [DONE]        │
@@ -101,65 +101,65 @@
      │                    │ setStreaming(false)    │                     │
      │                    │ ──────────────────────>│                     │
      │                    │                        │                     │
-     │<──────────────────── UI 업데이트: AIBubble 렌더링 완료 ──────────────
+     │<──────────────────── UI Update: AIBubble rendering complete ──────────────
 ```
 
-### 2. 스트림 중지 흐름 (백엔드 통합용)
+### 2. Stop Stream Flow (For LLM Integration)
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐
-│   사용자  │     │  InputDeck       │     │   chatStore     │
+│   User   │     │  InputDeck       │     │   chatStore     │
 └────┬─────┘     └────────┬─────────┘     └────────┬────────┘
      │                    │                        │
-     │  중지 버튼 클릭     │                        │
+     │  Click Stop button │                        │
      │ ──────────────────>│                        │
      │                    │                        │
      │                    │ setStreaming(false)    │
      │                    │ ──────────────────────>│
      │                    │                        │
-     │<─── UI: 중지 버튼 -> 전송 버튼 토글 ─────────
+     │<─── UI: Stop -> Send button toggle ─────────
 
-참고: 현재 즉각 응답하는 mock 단계이므로 스트림 중지는 사용되지 않음.
-백엔드 SSE 통합 시 AbortController가 추가될 예정.
+Note: Currently in mock phase with immediate responses, stream stop is not used.
+AbortController will be added during SSE integration.
 ```
 
-### 3. 모델 변경 흐름
+### 3. Model Change Flow
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
-│   사용자  │     │UtilityToolbar    │     │   chatStore     │     │  ModelMenu   │
+│   User   │     │UtilityToolbar    │     │   chatStore     │     │  ModelMenu   │
 └────┬─────┘     └────────┬─────────┘     └────────┬────────┘     └──────┬───────┘
      │                    │                        │                     │
-     │  트리거 클릭        │                        │                     │
-     │  (모델 v)          │                        │                     │
+     │  Click trigger     │                        │                     │
+     │  (Model v)         │                        │                     │
      │ ──────────────────>│                        │                     │
      │                    │                        │                     │
-     │                    │ ModelMenu 열기         │                     │
+     │                    │ Open ModelMenu         │                     │
      │                    │────────────────────────────────────────────>│
      │                    │                        │                     │
-     │  모델 선택          │                        │                     │
+     │  Select model      │                        │                     │
      │ ─────────────────────────────────────────────────────────────────>│
      │                    │                        │                     │
      │                    │ setModel(modelId)      │                     │
      │                    │ ──────────────────────>│                     │
      │                    │                        │                     │
-     │<──── UtilityToolbar 모델명 텍스트 업데이트 ────────────────────────
+     │<──── UtilityToolbar model name text update ────────────────────────
 ```
 
-### 4. 세션 히스토리 네비게이션 흐름
+### 4. Session History Navigation Flow
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
-│   사용자  │     │ HistoryTrigger   │     │  sessionStore   │     │  chatStore   │
+│   User   │     │ HistoryTrigger   │     │  sessionStore   │     │  chatStore   │
 └────┬─────┘     └────────┬─────────┘     └────────┬────────┘     └──────┬───────┘
      │                    │                        │                     │
-     │  트리거 클릭        │                        │                     │
+     │  Click trigger     │                        │                     │
      │ ──────────────────>│                        │                     │
      │                    │                        │                     │
-     │                    │ HistoryPopover 열기    │                     │
+     │                    │ Open HistoryPopover    │                     │
      │                    │────────────>           │                     │
      │                    │                        │                     │
-     │  세션 선택          │                        │                     │
+     │  Select session    │                        │                     │
      │ ──────────────────>│                        │                     │
      │                    │                        │                     │
      │                    │ setActiveSession(id)   │                     │
@@ -171,35 +171,35 @@
      │                    │                        │ setMessages(msgs)   │
      │                    │                        │ <────────────────── │
      │                    │                        │                     │
-     │<──── UI 업데이트: MessageList + Header 제목 업데이트 ────────────────
+     │<──── UI Update: MessageList + Header title update ────────────────
 ```
 
-### 5. 코드 블록 삽입 흐름 (채팅 -> 에디터)
+### 5. Code Block Insert Flow (Chat -> Editor)
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
-│   사용자  │     │   CodeBlock      │     │  useCodeInsert  │     │  EditorPane  │
+│   User   │     │   CodeBlock      │     │  useCodeInsert  │     │  EditorPane  │
 └────┬─────┘     └────────┬─────────┘     └────────┬────────┘     └──────┬───────┘
      │                    │                        │                     │
-     │  [삽입] 클릭        │                        │                     │
+     │  Click [Insert]    │                        │                     │
      │ ──────────────────>│                        │                     │
      │                    │                        │                     │
      │                    │ insertToEditor(code)   │                     │
      │                    │ ──────────────────────>│                     │
      │                    │                        │                     │
-     │                    │                        │ 활성 에디터          │
-     │                    │                        │ 인스턴스 가져오기    │
+     │                    │                        │ Get active editor   │
+     │                    │                        │ instance            │
      │                    │                        │──────────>          │
      │                    │                        │                     │
      │                    │                        │ insertContent()     │
      │                    │                        │ ───────────────────>│
      │                    │                        │                     │
-     │<──── 에디터 커서 위치에 코드 삽입 ──────────────────────────────────
+     │<──── Code inserted at editor cursor position ──────────────────────
 ```
 
 ---
 
-## 상태 관리
+## State Management
 
 ### chatStore (Zustand)
 
@@ -207,7 +207,7 @@
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                              chatStore                                   │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  상태                            │  액션                                 │
+│  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
 │  messages: ChatMessage[]        │  addMessage(role, content)            │
 │  isStreaming: boolean           │  appendToken(token)                   │
@@ -219,13 +219,13 @@
 │  ChatMessage = {                                                         │
 │    id: string,             // uuid                                      │
 │    role: 'user' | 'assistant',                                          │
-│    content: string,        // 텍스트 (마크다운)                           │
+│    content: string,        // text (markdown)                           │
 │    timestamp: number,      // Date.now()                                │
 │  }                                                                       │
 │                                                                          │
 │  ModelId = 'gpt-4o' | 'claude-3.5-sonnet' | 'llama-3-local' | ...       │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  셀렉터 훅 (최적화된 리렌더링)                                            │
+│  Selector Hooks (Optimized re-rendering)                                 │
 │  ──────────────────────────────────────                                  │
 │  useMessages(), useIsStreaming(), useSelectedModel()                     │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -237,7 +237,7 @@
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                             sessionStore                                 │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  상태                            │  액션                                 │
+│  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
 │  sessions: Session[]            │  createSession()                      │
 │  activeSessionId: string | null │  setActiveSession(id)                 │
@@ -247,12 +247,13 @@
 ├─────────────────────────────────┴───────────────────────────────────────┤
 │  Session = {                                                             │
 │    id: string,             // uuid                                      │
-│    title: string,          // 세션 제목 (첫 메시지에서 자동 생성)          │
-│    createdAt: number,      // 생성 시간                                  │
-│    updatedAt: number,      // 마지막 메시지 시간                          │
+│    title: string,          // Session title (auto-generated from first  │
+│                            // message)                                  │
+│    createdAt: number,      // Creation time                             │
+│    updatedAt: number,      // Last message time                         │
 │  }                                                                       │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  셀렉터 훅                                                               │
+│  Selector Hooks                                                          │
 │  ──────────────────────────────────────                                  │
 │  useSessions(), useActiveSession(), useSearchQuery()                     │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -260,99 +261,94 @@
 
 ---
 
-## 컴포넌트 계층 구조
+## Component Hierarchy
 
 ```
-ChatPanel.tsx (오케스트레이터)
+ChatPanel.tsx (Orchestrator)
 ├── Header
-│   ├── HistoryTrigger              # 세션 제목 + v -> HistoryPopover 열기
-│   ├── NewChatButton               # + 아이콘, 새 채팅 시작
-│   └── PanelToggle                 # 오른쪽 패널 접기/펼치기 (ChevronFirst)
+│   ├── HistoryTrigger              # Session title + v -> Open HistoryPopover
+│   ├── NewChatButton               # + icon, start new chat
+│   └── PanelToggle                 # Collapse/expand right panel (ChevronFirst)
 ├── MessageList                      # overflow-y-auto, flex-col
-│   ├── UserBubble                   # 오른쪽 정렬, 배경 버블 (bg-black/[0.06])
-│   └── AIBubble                     # 왼쪽 정렬, 마크다운 렌더링
-│       ├── (Thinking 상태)          # 스트리밍 중 커서 깜빡임
-│       └── CodeBlock                # 코드 블록 (구문 강조)
-│           ├── CodeBlockHeader      # 언어명 표시
-│           └── CodeBlockActions     # [복사] [삽입] 버튼
-├── InputDeck                        # 입력 영역 컨테이너 (border, rounded-md)
-│   ├── AutoResizeTextarea           # 자동 높이 텍스트에어리어
-│   └── UtilityToolbar               # 하단 툴바
-│       ├── AttachButton             # + 아이콘 (파일 첨부)
-│       ├── MentionButton            # @ 아이콘 (멘션)
-│       ├── ModelDropdownTrigger     # 텍스트 버튼 "GPT-4o v" -> ModelMenu
-│       └── SendButton / StopButton  # 전송 / 중지 토글
-└── 오버레이 (Portals)
-    ├── HistoryPopover               # 세션 히스토리 패널
-    │   ├── SearchBar                # 검색 입력
-    │   └── SessionList              # 세션 목록
-    │       └── SessionItem          # 개별 세션 아이템
-    └── ModelMenu                    # 모델 선택 드롭다운
-        ├── ModelMenuItem            # 모델 아이템 (선택 시 체크 아이콘)
-        ├── Divider                  # 구분선
-        └── SettingsMenuItem         # "설정..." 진입점
+│   ├── UserBubble                   # Right-aligned, background bubble (bg-black/[0.06])
+│   └── AIBubble                     # Left-aligned, markdown rendering
+│       ├── (Thinking state)         # Cursor blink during streaming
+│       └── CodeBlock                # Code block (syntax highlighting)
+│           ├── CodeBlockHeader      # Language name display
+│           └── CodeBlockActions     # [Copy] [Insert] buttons
+├── InputDeck                        # Input area container (border, rounded-md)
+│   ├── AutoResizeTextarea           # Auto-height textarea
+│   └── UtilityToolbar               # Bottom toolbar
+│       ├── AttachButton             # + icon (file attachment)
+│       ├── MentionButton            # @ icon (mentions)
+│       ├── ModelDropdownTrigger     # Text button "GPT-4o v" -> ModelMenu
+│       └── SendButton / StopButton  # Send / Stop toggle
+└── Overlays (Portals)
+    ├── HistoryPopover               # Session history panel
+    │   ├── SearchBar                # Search input
+    │   └── SessionList              # Session list
+    │       └── SessionItem          # Individual session item
+    └── ModelMenu                    # Model selection dropdown
+        ├── ModelMenuItem            # Model item (check icon on selection)
+        ├── Divider                  # Separator
+        └── SettingsMenuItem         # "Settings..." entry point
 ```
 
 ---
 
-## 파일 참조
+## File Reference
 
-| 파일 | 용도 |
-|------|------|
-| `ChatPanel.tsx` | 메인 오케스트레이터, Header/MessageList/InputDeck 구성 |
-| `components/Header.tsx` | 헤더 영역 (HistoryTrigger, NewChatButton, PanelToggle) |
-| `components/MessageList.tsx` | 메시지 스크롤 영역, flex-col 레이아웃 |
-| `components/UserBubble.tsx` | 사용자 메시지 버블 (오른쪽, 배경 버블) |
-| `components/AIBubble.tsx` | AI 응답 버블 (왼쪽, 마크다운 렌더링, 스트리밍) |
-| `components/CodeBlock.tsx` | 코드 블록 (구문 강조 + 복사/삽입 액션) |
-| `components/InputDeck.tsx` | 입력 컨테이너 (텍스트에어리어 + 툴바) |
-| `components/AutoResizeTextarea.tsx` | 자동 높이 텍스트에어리어 |
-| `components/UtilityToolbar.tsx` | 하단 툴바 (첨부, 멘션, 모델, 전송) |
-| `components/overlays/HistoryPopover.tsx` | 세션 히스토리 팝오버 |
-| `components/overlays/ModelMenu.tsx` | 모델 선택 드롭다운 메뉴 |
-| `hooks/useChat.ts` | 메시지 전송 (현재 규칙 기반 mock, SSE 교체 예정) |
-| `hooks/useAutoResize.ts` | 텍스트에어리어 자동 높이 로직 |
-| `hooks/useCodeInsert.ts` | 코드 블록 -> 에디터 삽입 브릿지 |
-| `hooks/useScrollToBottom.ts` | 메시지 목록 자동 스크롤 |
-| `stores/chatStore.ts` | Zustand - 메시지, 스트리밍 상태, 모델 선택 |
-| `stores/sessionStore.ts` | Zustand - 세션 목록, 활성 세션, 검색 |
-| `mocks.ts` | Mock 세션/메시지/규칙 기반 응답 데이터 |
-| `types.ts` | ChatMessage, Session, ModelId 타입 정의 |
-
----
-
-## IPC / API 채널
-
-| 엔드포인트 | 방향 | 용도 |
-|------------|------|------|
-| `POST /chat/stream` | FE->BE | 메시지 전송, SSE 스트리밍 응답 수신 |
-| `GET /sessions` | FE->BE | 세션 목록 가져오기 |
-| `POST /sessions` | FE->BE | 새 세션 생성 |
-| `GET /sessions/:id/messages` | FE->BE | 세션 메시지 히스토리 가져오기 |
-| `DELETE /sessions/:id` | FE->BE | 세션 삭제 |
-| `PATCH /sessions/:id` | FE->BE | 세션 제목 업데이트 |
-
-> FE->BE: Renderer에서 FastAPI 백엔드로의 HTTP 요청
+| File | Purpose |
+|------|---------|
+| `ChatPanel.tsx` | Main orchestrator, Header/MessageList/InputDeck composition |
+| `components/Header.tsx` | Header area (HistoryTrigger, NewChatButton, PanelToggle) |
+| `components/MessageList.tsx` | Message scroll area, flex-col layout |
+| `components/UserBubble.tsx` | User message bubble (right, background bubble) |
+| `components/AIBubble.tsx` | AI response bubble (left, markdown rendering, streaming) |
+| `components/CodeBlock.tsx` | Code block (syntax highlighting + copy/insert actions) |
+| `components/InputDeck.tsx` | Input container (textarea + toolbar) |
+| `components/AutoResizeTextarea.tsx` | Auto-height textarea |
+| `components/UtilityToolbar.tsx` | Bottom toolbar (attach, mention, model, send) |
+| `components/overlays/HistoryPopover.tsx` | Session history popover |
+| `components/overlays/ModelMenu.tsx` | Model selection dropdown menu |
+| `hooks/useChat.ts` | Message sending (currently rule-based mock, SSE replacement planned) |
+| `hooks/useAutoResize.ts` | Textarea auto-height logic |
+| `hooks/useCodeInsert.ts` | Code block -> editor insert bridge |
+| `hooks/useScrollToBottom.ts` | Message list auto-scroll |
+| `stores/chatStore.ts` | Zustand - messages, streaming state, model selection |
+| `stores/sessionStore.ts` | Zustand - session list, active session, search |
+| `mocks.ts` | Mock sessions/messages/rule-based response data |
+| `types.ts` | ChatMessage, Session, ModelId type definitions |
 
 ---
 
-## 의존성
+## IPC / API Channels
 
-| 패키지 | 용도 |
-|--------|------|
-| `react-markdown` | AI 응답 마크다운 렌더링 |
-| `remark-gfm` | GFM (테이블, 취소선 등) 지원 |
-| `rehype-highlight` | 코드 블록 구문 강조 |
-| `zustand` | 상태 관리 |
-| `lucide-react` | 아이콘 |
+| Endpoint | Direction | Purpose |
+|----------|-----------|---------|
+| Direct LLM API call | FE->LLM | Send message, receive SSE streaming response |
+
+> Note: All LLM API calls are made directly from Electron Main process using user's API keys (BYOK model). Session persistence will be handled locally via electron-store.
 
 ---
 
-## 관련 파일 (기능 외부)
+## Dependencies
 
-| 파일 | 용도 |
-|------|------|
-| `src/renderer/layouts/MainLayout.tsx` | ChatPanel 오른쪽 패널 컨테이너 |
-| `src/renderer/context/LayoutContext.tsx` | `toggleRight` - Header PanelToggle에서 사용 |
-| `src/renderer/features/editor/components/EditorPane.tsx` | 코드 삽입 대상 (삽입 기능) |
-| `src/renderer/features/editor/stores/tabStore.ts` | 활성 탭 정보 (삽입 시 참조) |
+| Package | Purpose |
+|---------|---------|
+| `react-markdown` | AI response markdown rendering |
+| `remark-gfm` | GFM (tables, strikethrough, etc.) support |
+| `rehype-highlight` | Code block syntax highlighting |
+| `zustand` | State management |
+| `lucide-react` | Icons |
+
+---
+
+## Related Files (Outside Feature)
+
+| File | Purpose |
+|------|---------|
+| `src/renderer/layouts/MainLayout.tsx` | ChatPanel right panel container |
+| `src/renderer/context/LayoutContext.tsx` | `toggleRight` - used by Header PanelToggle |
+| `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target (insert feature) |
+| `src/renderer/features/editor/stores/tabStore.ts` | Active tab info (referenced during insert) |

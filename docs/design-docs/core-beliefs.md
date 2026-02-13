@@ -1,98 +1,97 @@
-# 핵심 신념
+# Core Beliefs
 
-> MAEK에서 작업하는 AI 에이전트와 개발자를 위한 운영 원칙
-
----
-
-## 1. 에이전트 우선 개발
-
-MAEK는 **AI 네이티브 컨텍스트 엔진**으로 설계되었습니다. 이는 다음을 의미합니다:
-
-- 문서가 AI 에이전트의 주요 인터페이스 역할
-- 코드 구조가 발견 가능성과 명시적 패턴을 우선시
-- 컨벤션은 가정이 아닌 문서화됨
+> Operating principles for AI agents and developers working on MAEK
 
 ---
 
-## 2. 무상태 마인드셋
+## 1. Agent-First Development
 
-모든 상호작용은 새로 시작됩니다:
+MAEK is designed as an **AI-Native Context Engine**. This means:
 
-- 이전 대화의 컨텍스트에 의존하지 않음
-- 각 세션을 문서화된 규칙에 기반한 백지 상태로 취급
-- 세션 간에 유지되어야 하는 결정은 문서화
-
----
-
-## 3. 코드 전에 검토
-
-코드 작성 전:
-
-- 기존 코딩 스타일에 맞추기 위해 인접 파일 읽기
-- 명명 규칙, 폴더 구조, 패턴 확인
-- 변경하기 전에 컨텍스트 이해
+- Documentation serves as the primary interface for AI agents
+- Code structure prioritizes discoverability and explicit patterns
+- Conventions are documented, not assumed
 
 ---
 
-## 4. 편의성보다 타입 안전성
+## 2. Stateless Mindset
 
-- 완전하고 명시적인 타입 제공
-- `any`보다 타입 별칭과 인터페이스 선호
-- IPC 통신은 완전히 타입화되어야 함
-- 공유 타입의 단일 진실 원천 (`src/shared/types.ts`)
+Every interaction starts fresh:
 
----
-
-## 5. 기능 격리
-
-- 기능은 자체 완결적 모듈
-- 기능은 배럴 익스포트(`index.ts`)를 통해서만 import
-- 전역 상태를 사용하지 않고 기능 경계를 넘어 import하지 않음
-- 기능별 로직은 함께 배치
+- Do not rely on context from previous conversations
+- Treat each session as a blank slate based on documented rules
+- Document decisions that should persist across sessions
 
 ---
 
-## 6. 점진적 공개
+## 3. Review Before Code
 
-문서는 점진적 공개를 따릅니다:
+Before writing code:
 
-1. **AGENTS.md** - 진입점 (지도/목차)
-2. **ARCHITECTURE.md** - 시스템 개요
-3. **도메인 가이드** - 프론트엔드/백엔드/디자인
-4. **기능 문서** - 구현 세부사항
-
----
-
-## 7. 로컬 우선 철학
-
-- 데이터 저장은 로컬에 유지
-- 사용자 프라이버시가 최우선
-- 서버에서 사용자 페이로드 로깅 금지
-- 사용자가 자신의 데이터를 소유
+- Read adjacent files to match existing coding style
+- Check naming conventions, folder structure, patterns
+- Understand context before making changes
 
 ---
 
-## 8. 하이브리드 클라우드 아키텍처
+## 4. Type Safety Over Convenience
 
-- **Shell (Electron Main)**: FS I/O, 로컬 인덱싱
-- **Face (Renderer)**: React UI, 프레젠테이션만
-- **Brain (클라우드 서버)**: 에이전트 로직, LLM 상호작용
+- Provide complete and explicit types
+- Prefer type aliases and interfaces over `any`
+- IPC communication must be fully typed
+- Single source of truth for shared types (`src/shared/types.ts`)
 
-"Brain"은 무상태 - 처리하고 반환할 뿐, 저장하지 않음.
+---
+
+## 5. Feature Isolation
+
+- Features are self-contained modules
+- Import features only through barrel exports (`index.ts`)
+- No global state, no cross-feature imports without going through public API
+- Feature-specific logic is co-located
+
+---
+
+## 6. Progressive Disclosure
+
+Documentation follows progressive disclosure:
+
+1. **AGENTS.md** - Entry point (map/table of contents)
+2. **ARCHITECTURE.md** - System overview
+3. **Domain Guides** - Frontend/Design
+4. **Feature Docs** - Implementation details
+
+---
+
+## 7. Local-First Philosophy
+
+- Data storage remains local
+- User privacy is paramount
+- No logging of user payloads
+- Users own their data
+
+---
+
+## 8. Local Architecture
+
+- **Shell (Electron Main)**: FS I/O, local indexing, direct LLM API communication
+- **Face (Renderer)**: React UI, presentation only
+
+All processing happens locally. Only LLM API calls go external via BYOK.
 
 ---
 
 ## 9. BYOK (Bring Your Own Key)
 
-- 우리가 *로직*을 호스팅 (CPU/대역폭)
-- 사용자가 *지능*을 지불 (API 키)
-- 비용을 지속 가능하게 하고 사용자에게 제어권 부여
+- We host *logic* (CPU/bandwidth)
+- Users pay for *intelligence* (API keys)
+- Keeps costs sustainable and gives users control
 
 ---
 
-## 10. 문서화를 통한 품질
+## 10. Quality Through Documentation
 
-- 복잡한 기능 구현 전에 문서화
-- 문서를 코드와 동기화 유지
-- 기능 README에 구현 세부사항 포함
-- 품질 지표를 가시적으로 추적
+- Document before implementing complex features
+- Keep documentation in sync with code
+- Include implementation details in feature docs
+- Track quality metrics visibly

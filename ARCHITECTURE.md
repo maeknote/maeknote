@@ -1,16 +1,16 @@
-# MAEK 시스템 아키텍처 (로컬)
+# MAEK System Architecture (Local)
 
-> 시스템 토폴로지, 데이터 흐름, 아키텍처 결정
+> System topology, data flows, architecture decisions
 
 ---
 
-## 1. 고수준 아키텍처
+## 1. High-Level Architecture
 
-MAEK는 **로컬 우선** 아키텍처를 채택합니다. 모든 데이터와 로직이 사용자 머신에서 실행되며, LLM 호출만 BYOK(Bring Your Own Key) 모델로 외부 API를 직접 호출합니다.
+MAEK adopts a **local-first** architecture. All data and logic run on the user's machine, with only LLM calls going out to external APIs via the BYOK (Bring Your Own Key) model.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                              사용자 머신                                  │
+│                              User Machine                                │
 │  ┌───────────────────────────────────────────────────────────────────┐  │
 │  │                         The Shell (Electron Main)                   │  │
 │  │  ┌─────────┐  ┌────────────┐  ┌─────────────┐  ┌──────────────┐  │  │
@@ -33,21 +33,21 @@ MAEK는 **로컬 우선** 아키텍처를 채택합니다. 모든 데이터와 �
                          └─────────────────────┘
 ```
 
-### 컴포넌트 역할
+### Component Roles
 
-| 레이어 | 컴포넌트 | 역할 |
-|--------|----------|------|
-| **Shell** | Electron Main | FS I/O, 로컬 인덱싱, LLM API 직접 통신 |
-| **Face** | Renderer | React + Tiptap, 순수 프레젠테이션 |
+| Layer | Component | Role |
+|-------|-----------|------|
+| **Shell** | Electron Main | FS I/O, local indexing, direct LLM API communication |
+| **Face** | Renderer | React + Tiptap, pure presentation |
 
 ---
 
-## 2. 데이터 전략
+## 2. Data Strategy
 
-### A. 파일 포맷 (사용자 가시)
+### A. File Format (User-Visible)
 
-- **포맷:** YAML Frontmatter가 포함된 표준 Markdown (`.md`)
-- **철학:** "파일이 진실의 원천"
+- **Format:** Standard Markdown with YAML Frontmatter (`.md`)
+- **Philosophy:** "The file is the source of truth"
 
 ```markdown
 ---
@@ -56,81 +56,81 @@ tags: ["strategy", "mvp"]
 status: "draft"
 last_modified: 2024-05-20
 ---
-# 콘텐츠 시작...
+# Content starts here...
 ```
 
-### B. `.maek` 폴더 (숨김 구조)
+### B. `.maek` Folder (Hidden Structure)
 
-- **역할:** 워크스페이스 설정과 Markdown으로 표현할 수 없는 "연결 조직" 저장
-- **위치:** 워크스페이스가 열릴 때 각 루트 폴더에 생성
+- **Role:** Store workspace settings and "connective tissue" that can't be represented in Markdown
+- **Location:** Created in each root folder when a workspace is opened
 
-| 파일 | 용도 |
-|------|------|
-| `config.json` | 워크스페이스 메타데이터 (버전, 이름, 생성일). `maekManager.ts`에서 관리 |
-| `structure.json` | 파일 간 연결을 매핑하는 지식 그래프 (백링크, 폴더 계층) - 계획됨 |
-| `maek.vec` | 로컬 임베딩 (sqlite-vec), 빠르고 저렴한 검색용 - 계획됨 |
+| File | Purpose |
+|------|---------|
+| `config.json` | Workspace metadata (version, name, creation date). Managed by `maekManager.ts` |
+| `structure.json` | Knowledge graph mapping connections between files (backlinks, folder hierarchy) - Planned |
+| `maek.vec` | Local embeddings (sqlite-vec), for fast and cheap search - Planned |
 
-### C. 워크스페이스 레지스트리
+### C. Workspace Registry
 
-- 열린 모든 워크스페이스는 `electron-store`에 등록 (`maekWorkspaces` 배열)
-- 각 워크스페이스 항목은 `{ path, name }` 포함
-- IPC로 관리: `workspace:register`, `workspace:unregister`, `workspace:getAll`
-
----
-
-## 3. 주요 데이터 흐름
-
-### A. "Sync" 루프 (인덱싱)
-
-**트리거:** 사용자가 파일 저장
-
-**액션:**
-1. YAML + 콘텐츠 추출
-2. `.maek/structure.json` 업데이트 (관계)
-3. `.maek/maek.vec` 업데이트 (임베딩)
-
-### B. "Agent" 루프 (실행)
-
-**트리거:** 사용자가 채팅에서 질문
-
-**액션:**
-1. 로컬 `.maek/maek.vec`에서 관련 컨텍스트 검색
-2. `structure.json`에서 구조적 컨텍스트 읽기
-3. **사용자 API 키**로 LLM 프로바이더 직접 호출
-4. 스트리밍 응답을 UI에 표시
+- All opened workspaces are registered in `electron-store` (`maekWorkspaces` array)
+- Each workspace entry contains `{ path, name }`
+- Managed via IPC: `workspace:register`, `workspace:unregister`, `workspace:getAll`
 
 ---
 
-## 4. 전략적 제약사항
+## 3. Key Data Flows
 
-| 제약 | 구현 |
-|------|------|
-| **프라이버시** | 100% 로컬 처리. LLM 호출만 외부로 나감 |
-| **비용** | 사용자가 LLM API 키 비용 부담 (BYOK) |
-| **지연시간** | LLM API 호출 지연만 존재. UI는 스트리밍으로 처리 |
+### A. "Sync" Loop (Indexing)
+
+**Trigger:** User saves a file
+
+**Actions:**
+1. Extract YAML + content
+2. Update `.maek/structure.json` (relationships)
+3. Update `.maek/maek.vec` (embeddings)
+
+### B. "Agent" Loop (Execution)
+
+**Trigger:** User asks a question in chat
+
+**Actions:**
+1. Search relevant context from local `.maek/maek.vec`
+2. Read structural context from `structure.json`
+3. Call LLM provider directly with **user's API key**
+4. Display streaming response in UI
 
 ---
 
-## 5. 디렉토리 개요
+## 4. Strategic Constraints
+
+| Constraint | Implementation |
+|------------|----------------|
+| **Privacy** | 100% local processing. Only LLM calls go external |
+| **Cost** | User pays LLM API key costs (BYOK) |
+| **Latency** | Only LLM API call latency exists. UI handles via streaming |
+
+---
+
+## 5. Directory Overview
 
 ```
 maek-note/
 ├── src/
-│   ├── main/            # Electron 메인 프로세스, IPC 핸들러
-│   ├── preload/         # IPC 브릿지 (보안 레이어)
-│   ├── shared/          # IPC용 타입과 상수
+│   ├── main/            # Electron main process, IPC handlers
+│   ├── preload/         # IPC bridge (security layer)
+│   ├── shared/          # Types and constants for IPC
 │   └── renderer/        # React UI
-│       ├── shared/      # 디자인 시스템 & 공유 컴포넌트
-│       ├── features/    # 기능 모듈 (editor, explorer, settings, chat)
-│       └── layouts/     # MainLayout (3열 리사이저블)
+│       ├── shared/      # Design system & shared components
+│       ├── features/    # Feature modules (editor, explorer, settings, chat)
+│       └── layouts/     # MainLayout (3-column resizable)
 │
-└── docs/                # 문서 (탐색은 AGENTS.md 참조)
+└── docs/                # Documentation (see AGENTS.md for navigation)
 ```
 
 ---
 
-## 관련 문서
+## Related Documents
 
-- [AGENTS.md](./AGENTS.md) - 문서 탐색 가이드
-- [docs/FRONTEND.md](./docs/FRONTEND.md) - 프론트엔드 아키텍처 및 규칙
-- [docs/design-docs/](./docs/design-docs/) - 설계 결정 및 근거
+- [AGENTS.md](./AGENTS.md) - Documentation navigation guide
+- [docs/FRONTEND.md](./docs/FRONTEND.md) - Frontend architecture and conventions
+- [docs/design-docs/](./docs/design-docs/) - Design decisions and rationale
