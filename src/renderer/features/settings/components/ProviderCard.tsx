@@ -69,7 +69,7 @@ export function ProviderCard({
           <span
             className={cn(
               'w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px]',
-              hasApiKey ? 'bg-maek-red' : 'bg-black/10'
+              hasApiKey ? 'bg-maek-red' : 'bg-[var(--color-overlay-bg-strong)]'
             )}
           >
             {hasApiKey && <Check className="w-3 h-3" />}
@@ -80,7 +80,7 @@ export function ProviderCard({
 
           {/* Model count badge */}
           {hasApiKey && enabledCount > 0 && (
-            <span className="px-1.5 py-0.5 text-[10px] rounded bg-black/5 text-muted-text">
+            <span className="px-1.5 py-0.5 text-[10px] rounded bg-[var(--color-overlay-bg)] text-muted-text">
               {enabledCount} model{enabledCount > 1 ? 's' : ''}
             </span>
           )}
@@ -120,14 +120,14 @@ export function ProviderCard({
                 <button
                   onClick={() => setIsVisible(!isVisible)}
                   aria-label={isVisible ? 'Hide API key' : 'Show API key'}
-                  className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors"
+                  className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-[var(--color-overlay-bg)] transition-colors"
                 >
                   {isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                 </button>
                 <button
                   onClick={handleDelete}
                   aria-label="Delete API key"
-                  className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-maek-red hover:bg-red-50 transition-colors"
+                  className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-maek-red hover:bg-[var(--color-destructive-hover-bg)] transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -140,13 +140,13 @@ export function ProviderCard({
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={hasApiKey ? 'Replace existing key...' : 'Enter API key...'}
-                  className="flex-1 text-sm bg-white/50 border border-black/10 rounded-lg px-3 py-1.5 text-neutral-ink placeholder:text-muted-text/60 font-mono outline-none"
+                  className="flex-1 text-sm bg-[var(--color-input-bg)] border border-[var(--color-input-border)] rounded-lg px-3 py-1.5 text-neutral-ink placeholder:text-muted-text/60 font-mono outline-none"
                   spellCheck={false}
                 />
                 <button
                   onClick={() => setIsVisible(!isVisible)}
                   aria-label={isVisible ? 'Hide input' : 'Show input'}
-                  className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors"
+                  className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-[var(--color-overlay-bg)] transition-colors"
                 >
                   {isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                 </button>
@@ -177,7 +177,7 @@ export function ProviderCard({
                     key={model.id}
                     className={cn(
                       'flex items-center justify-between py-1.5 px-2 rounded-md transition-colors',
-                      !isDisabled && 'hover:bg-black/[0.02]'
+                      !isDisabled && 'hover:bg-[var(--color-overlay-bg)]'
                     )}
                   >
                     <div className="flex items-center gap-2.5">

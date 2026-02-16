@@ -46,7 +46,7 @@ export function AboutPage() {
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-black/5 bg-white/40 hover:bg-white/60 transition-colors group"
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] hover:bg-[var(--color-overlay-bg)] transition-colors group"
             >
               <Icon className="w-4 h-4 text-muted-text shrink-0" />
               <div className="flex-1 min-w-0">

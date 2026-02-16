@@ -69,14 +69,14 @@ export function Tab({
         'group relative flex items-center gap-1.5 px-3 h-[34px] cursor-default select-none shrink-0',
         'transition-colors duration-150',
         isActive && [
-          'bg-white',
+          'bg-surface',
           'rounded-t-md border-t border-x border-border-gray',
           'text-text-main',
           'z-10',
         ],
         !isActive && [
           'text-muted-text hover:text-text-main',
-          'hover:bg-black/[0.03]',
+          'hover:bg-surface-overlay',
           'rounded-t-sm',
         ]
       )}
@@ -121,7 +121,7 @@ export function Tab({
             <Circle className="w-2 h-2 fill-muted-text text-muted-text group-hover:hidden" />
             <button
               onClick={handleClose}
-              className="hidden group-hover:flex items-center justify-center w-4 h-4 rounded-full hover:bg-black/10"
+              className="hidden group-hover:flex items-center justify-center w-4 h-4 rounded-full hover:bg-surface-overlay-strong"
             >
               <X className="w-3 h-3" />
             </button>
@@ -129,7 +129,7 @@ export function Tab({
         ) : (
           <button
             onClick={handleClose}
-            className="flex items-center justify-center w-4 h-4 rounded-full opacity-0 group-hover:opacity-100 hover:bg-black/10 transition-opacity"
+            className="flex items-center justify-center w-4 h-4 rounded-full opacity-0 group-hover:opacity-100 hover:bg-surface-overlay-strong transition-opacity"
           >
             <X className="w-3 h-3" />
           </button>

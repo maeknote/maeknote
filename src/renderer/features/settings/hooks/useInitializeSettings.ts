@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useSettingsStore } from '../stores/settingsStore'
-import type { KeyColor, FontFamily } from '../types'
+import type { KeyColor, FontFamily, ThemeMode } from '../types'
 import {
   KEY_COLOR_PRESETS,
   FONT_PRESETS,
@@ -9,6 +9,25 @@ import {
   LINE_SPACING_MIN,
   LINE_SPACING_MAX,
 } from '../types'
+
+/**
+ * Apply theme to document element
+ * Returns the resolved theme ('light' | 'dark')
+ */
+export function applyTheme(mode: ThemeMode): 'light' | 'dark' {
+  let resolved: 'light' | 'dark'
+  if (mode === 'system') {
+    resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  } else {
+    resolved = mode
+  }
+  if (resolved === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark')
+  } else {
+    document.documentElement.removeAttribute('data-theme')
+  }
+  return resolved
+}
 
 /**
  * Apply key color to CSS variables
@@ -86,6 +105,7 @@ export function useInitializeSettings(): void {
               lineSpacing: settings.editor.lineSpacing,
             },
           })
+          applyTheme(settings.theme)
           applyKeyColor(settings.keyColor)
           applyEditorSettings(settings.editor)
         }
@@ -112,5 +132,16 @@ export function useInitializeSettings(): void {
 
     loadSettings()
     loadWorkspaces()
+
+    // Listen for OS theme changes (for 'system' mode)
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+    const handleSystemThemeChange = (): void => {
+      const theme = useSettingsStore.getState().appSettings.theme
+      if (theme === 'system') {
+        applyTheme('system')
+      }
+    }
+    mediaQuery.addEventListener('change', handleSystemThemeChange)
+    return () => mediaQuery.removeEventListener('change', handleSystemThemeChange)
   }, [setAppSettings, setLoadingSettings, setMaekWorkspaces, setLoadingWorkspaces])
 }

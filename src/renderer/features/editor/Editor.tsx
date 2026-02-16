@@ -58,7 +58,7 @@ export function Editor() {
   )
 
   return (
-    <div className="h-full flex flex-col bg-white">
+    <div className="h-full flex flex-col bg-surface">
       {/* Tab Bar */}
       <TabBar
         isLeftCollapsed={isLeftCollapsed}

@@ -124,11 +124,11 @@ export function IntelligencePage() {
             disabled={enabledModels.length === 0}
             className={cn(
               'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[200px]',
-              'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
+              'rounded-lg text-sm border border-[var(--color-input-border)] bg-[var(--color-input-bg)] text-neutral-ink',
               'outline-none transition-colors cursor-pointer',
               enabledModels.length === 0
                 ? 'opacity-50 cursor-not-allowed'
-                : 'hover:bg-white/70'
+                : 'hover:bg-[var(--color-overlay-bg)]'
             )}
           >
             <span>{selectedModel?.label ?? 'Select a model'}</span>
@@ -173,7 +173,7 @@ export function IntelligencePage() {
       </FloatingMenu>
 
       {/* Divider */}
-      <hr className="border-black/5" />
+      <hr className="border-[var(--color-border-subtle)]" />
 
       {/* Providers Section */}
       <section>

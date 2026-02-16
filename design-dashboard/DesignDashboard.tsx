@@ -7,6 +7,7 @@ import { TypographySection } from './sections/TypographySection'
 import { EffectsSection } from './sections/EffectsSection'
 import { ComponentSection } from './sections/ComponentSection'
 import { DarkModeSection } from './sections/DarkModeSection'
+import { MockupSection } from './sections/MockupSection'
 
 const tabs = [
   { id: 'design-system', label: 'Design System' },
@@ -72,6 +73,7 @@ export function DesignDashboard(): React.ReactPortal | null {
           <TypographySection />
           <EffectsSection />
           <ComponentSection />
+          <MockupSection />
         </div>
       ) : (
         <DarkModeSection />

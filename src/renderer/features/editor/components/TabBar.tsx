@@ -117,7 +117,7 @@ export function TabBar({
         <div className="flex items-center pl-[82px] pr-[14px] h-full relative">
           <button
             onClick={toggleLeft}
-            className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-white/50 hover:bg-white/80 backdrop-blur-sm border border-black/5 shadow-[0_2px_5px_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(255,255,255,0.8)] hover:shadow-[0_4px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.9)] transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
+            className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-input-bg hover:bg-surface-overlay-strong backdrop-blur-sm border border-input-border shadow-sm hover:shadow-md transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
             style={noDragStyle}
             aria-label="Open left sidebar"
           >
@@ -176,7 +176,7 @@ export function TabBar({
             <button
               ref={plusButtonRef}
               onClick={() => setShowMenu((v) => !v)}
-              className="w-7 h-7 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors"
+              className="w-7 h-7 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
               aria-label="New note"
             >
               <Plus className="w-4 h-4" />
@@ -204,7 +204,7 @@ export function TabBar({
           <div className="absolute left-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
           <button
             onClick={toggleRight}
-            className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-white/50 hover:bg-white/80 backdrop-blur-sm border border-black/5 shadow-[0_2px_5px_rgba(0,0,0,0.03),inset_0_0_0_1px_rgba(255,255,255,0.8)] hover:shadow-[0_4px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.9)] transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
+            className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-input-bg hover:bg-surface-overlay-strong backdrop-blur-sm border border-input-border shadow-sm hover:shadow-md transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
             style={noDragStyle}
             aria-label="Open right sidebar"
           >

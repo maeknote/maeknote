@@ -56,7 +56,7 @@ export function DataPage() {
           {maekWorkspaces.map((workspace) => (
             <div
               key={workspace.path}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-black/5 bg-white/40 group"
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] group"
             >
               <FolderOpen className="w-4 h-4 text-muted-text shrink-0" />
               <div className="flex-1 min-w-0">
@@ -65,7 +65,7 @@ export function DataPage() {
               </div>
               <button
                 onClick={() => handleRemoveFolder(workspace.path)}
-                className="w-6 h-6 flex items-center justify-center rounded-full text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors opacity-0 group-hover:opacity-100"
+                className="w-6 h-6 flex items-center justify-center rounded-full text-muted-text hover:text-neutral-ink hover:bg-[var(--color-overlay-bg)] transition-colors opacity-0 group-hover:opacity-100"
                 aria-label={`Remove ${workspace.name}`}
               >
                 <X className="w-3.5 h-3.5" />
@@ -75,7 +75,7 @@ export function DataPage() {
 
           {/* Empty State */}
           {maekWorkspaces.length === 0 && (
-            <div className="flex items-center gap-3 px-3 py-4 rounded-lg border border-dashed border-black/10 bg-white/20">
+            <div className="flex items-center gap-3 px-3 py-4 rounded-lg border border-dashed border-[var(--color-input-border)] bg-[var(--color-overlay-bg)]">
               <FileText className="w-4 h-4 text-muted-text/50 shrink-0" />
               <p className="text-sm text-muted-text">
                 No workspace folders configured
@@ -86,7 +86,7 @@ export function DataPage() {
           {/* Add Folder Button */}
           <button
             onClick={handleAddFolder}
-            className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-dashed border-black/10 bg-white/20 text-sm text-muted-text hover:text-neutral-ink hover:border-black/20 hover:bg-white/40 transition-colors w-full"
+            className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-dashed border-[var(--color-input-border)] bg-[var(--color-overlay-bg)] text-sm text-muted-text hover:text-neutral-ink hover:border-[var(--color-input-border-focus)] hover:bg-[var(--color-input-bg)] transition-colors w-full"
           >
             <Plus className="w-4 h-4" />
             Add Folder
@@ -97,13 +97,13 @@ export function DataPage() {
       {/* GitHub Connection */}
       <section>
         <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">GitHub</h3>
-        <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-black/5 bg-white/40">
+        <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-input-bg)]">
           <Github className="w-4 h-4 text-muted-text shrink-0" />
           <div className="flex-1 min-w-0">
             <p className="text-sm text-neutral-ink">Connect GitHub account</p>
             <p className="text-xs text-muted-text">Sync notes with a GitHub repository</p>
           </div>
-          <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider rounded-full bg-black/[0.04] text-muted-text">
+          <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider rounded-full bg-[var(--color-overlay-bg)] text-muted-text">
             Coming soon
           </span>
         </div>
@@ -116,14 +116,14 @@ export function DataPage() {
           {IMPORT_SOURCES.map((source) => (
             <div
               key={source.id}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-black/5 bg-white/40"
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-input-bg)]"
             >
               <Upload className="w-4 h-4 text-muted-text shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-neutral-ink">{source.label}</p>
                 <p className="text-xs text-muted-text">{source.description}</p>
               </div>
-              <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider rounded-full bg-black/[0.04] text-muted-text">
+              <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider rounded-full bg-[var(--color-overlay-bg)] text-muted-text">
                 Coming soon
               </span>
             </div>

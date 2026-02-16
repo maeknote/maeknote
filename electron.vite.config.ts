@@ -22,7 +22,8 @@ export default defineConfig({
       alias: {
         '@renderer': resolve('src/renderer'),
         '@shared': resolve('src/shared'),
-        '@design-dashboard': resolve('design-dashboard')
+        '@design-dashboard': resolve('design-dashboard'),
+        '@dev-dashboard': resolve('dev-dashboard')
       }
     },
     plugins: [react()]

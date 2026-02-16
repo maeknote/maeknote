@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: ['selector', '[data-theme="dark"]'],
   content: [
     './src/renderer/**/*.{js,ts,jsx,tsx}',
     './src/renderer/index.html',
@@ -36,8 +37,16 @@ export default {
         'muted-text': 'var(--color-muted-text)',
         'structure-line': 'var(--color-structure-line)',
         'maek-red': 'var(--color-maek-red)',
-        'text-main': '#161312',
+        'text-main': 'var(--color-neutral-ink)',
         'border-gray': 'var(--color-border-light)',
+        // Semantic colors for dark mode support
+        surface: 'var(--color-paper-white)',
+        'surface-overlay': 'var(--color-overlay-bg)',
+        'surface-overlay-strong': 'var(--color-overlay-bg-strong)',
+        'border-default': 'var(--color-structure-line)',
+        'border-subtle': 'var(--color-border-subtle)',
+        'input-bg': 'var(--color-input-bg)',
+        'input-border': 'var(--color-input-border)',
       },
       boxShadow: {
         floating: 'var(--shadow-floating)',

@@ -49,7 +49,7 @@ export function InputDeck() {
     <div className="px-4 pb-4">
       <div
         ref={textareaContainerRef}
-        className="rounded-xl border border-structure-line bg-white/60 p-2"
+        className="rounded-xl border border-structure-line bg-[var(--color-input-bg)] p-2"
       >
         <AutoResizeTextarea
           value={inputValue}
