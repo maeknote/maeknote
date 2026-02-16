@@ -119,8 +119,7 @@
      │                    │                        │
      │<─── UI: Stop -> Send button toggle ─────────
 
-Note: Currently in mock phase with immediate responses, stream stop is not used.
-AbortController will be added during SSE integration.
+Note: Stop cancels the active stream via AbortController in the main process.
 ```
 
 ### 3. Model Change Flow
@@ -311,24 +310,29 @@ ChatPanel.tsx (Orchestrator)
 | `components/UtilityToolbar.tsx` | Bottom toolbar (attach, mention, model, send) |
 | `components/overlays/HistoryPopover.tsx` | Session history popover |
 | `components/overlays/ModelMenu.tsx` | Model selection dropdown menu |
-| `hooks/useChat.ts` | Message sending (currently rule-based mock, SSE replacement planned) |
+| `hooks/useChat.ts` | Message sending orchestration (IPC → main process → LLM) |
 | `hooks/useAutoResize.ts` | Textarea auto-height logic |
 | `hooks/useCodeInsert.ts` | Code block -> editor insert bridge |
 | `hooks/useScrollToBottom.ts` | Message list auto-scroll |
 | `stores/chatStore.ts` | Zustand - messages, streaming state, model selection |
 | `stores/sessionStore.ts` | Zustand - session list, active session, search |
-| `mocks.ts` | Mock sessions/messages/rule-based response data |
+| `components/ProviderIcon.tsx` | AI provider logo icons |
 | `types.ts` | ChatMessage, Session, ModelId type definitions |
 
 ---
 
 ## IPC / API Channels
 
-| Endpoint | Direction | Purpose |
-|----------|-----------|---------|
-| Direct LLM API call | FE->LLM | Send message, receive SSE streaming response |
+| Channel | Direction | Purpose |
+|---------|-----------|---------|
+| `chat:send` | Renderer → Main | Send message, receive streaming response via IPC events |
+| `chat:stop` | Renderer → Main | Abort active stream |
+| `chat:sessions:list` | Renderer → Main | List all chat sessions |
+| `chat:sessions:create` | Renderer → Main | Create a new session |
+| `chat:sessions:delete` | Renderer → Main | Delete a session and its messages |
+| `chat:messages:list` | Renderer → Main | Get messages for a session |
 
-> Note: All LLM API calls are made directly from Electron Main process using user's API keys (BYOK model). Session persistence will be handled locally via electron-store.
+> LLM API calls are made from the Electron Main process using user's API keys (BYOK). Sessions and messages are persisted in SQLite (`chat.db`). See [docs/DATABASE.md](../DATABASE.md) for schema.
 
 ---
 
@@ -348,6 +352,10 @@ ChatPanel.tsx (Orchestrator)
 
 | File | Purpose |
 |------|---------|
+| `src/main/ai/chatHandler.ts` | LLM streaming chat handler (main process) |
+| `src/main/ai/db.ts` | SQLite database for session/message persistence |
+| `src/main/ai/registry.ts` | AI provider/model registry |
+| `src/shared/ai-models.ts` | AI provider & model definitions (shared types + constants) |
 | `src/renderer/layouts/MainLayout.tsx` | ChatPanel right panel container |
 | `src/renderer/context/LayoutContext.tsx` | `toggleRight` - used by Header PanelToggle |
 | `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target (insert feature) |

@@ -116,14 +116,19 @@ last_modified: 2024-05-20
 ```
 maek-note/
 ├── src/
-│   ├── main/            # Electron main process, IPC handlers
+│   ├── main/            # Electron main process
+│   │   ├── ai/          # LLM integration (chat handler, SQLite DB, provider registry)
+│   │   ├── fs/          # File system operations
+│   │   └── maek/        # .maek folder management
 │   ├── preload/         # IPC bridge (security layer)
-│   ├── shared/          # Types and constants for IPC
+│   ├── shared/          # Types, constants, AI model definitions
 │   └── renderer/        # React UI
 │       ├── shared/      # Design system & shared components
 │       ├── features/    # Feature modules (editor, explorer, settings, chat)
 │       └── layouts/     # MainLayout (3-column resizable)
 │
+├── design-dashboard/    # Dev tool: design system inspector
+├── dev-dashboard/       # Dev tool: raw data inspector (electron-store, SQLite)
 └── docs/                # Documentation (see AGENTS.md for navigation)
 ```
 

@@ -16,9 +16,12 @@ maek-note/
 ├── AGENTS.md                # Documentation navigation guide
 ├── ARCHITECTURE.md          # System architecture overview
 ├── src/                     # Source code
-│   ├── main/                # Electron main process, IPC handlers
+│   ├── main/                # Electron main process
+│   │   ├── ai/              # LLM integration (chat handler, SQLite DB, provider registry)
+│   │   ├── fs/              # File system operations
+│   │   └── maek/            # .maek folder management
 │   ├── preload/             # IPC bridge (security layer)
-│   ├── shared/              # Types and constants for IPC
+│   ├── shared/              # Types, constants, AI model definitions
 │   └── renderer/            # React UI
 │       ├── shared/          # Design system & shared components
 │       │   ├── design/      # Design tokens (colors, typography, effects)
@@ -29,9 +32,12 @@ maek-note/
 │       │   ├── settings/    # App settings modal + workspace management
 │       │   └── chat/        # AI chat panel
 │       └── layouts/         # MainLayout (3-column resizable)
+├── design-dashboard/        # Dev tool: design system inspector
+├── dev-dashboard/           # Dev tool: raw data inspector
 └── docs/                    # Documentation
     ├── FRONTEND.md          # Frontend conventions
     ├── DESIGN.md            # UI design system
+    ├── DATABASE.md          # SQLite database schema
     ├── QUALITY_SCORE.md     # Quality metrics
     ├── design-docs/         # Design decisions
     ├── exec-plans/          # Execution plans
@@ -97,6 +103,10 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/preload/index.d.ts` | MaekAPI interface type declarations |
 | `src/shared/types.ts` | IPC communication types |
 | `src/shared/constants.ts` | IPC channel name constants |
+| `src/main/ai/chatHandler.ts` | LLM streaming chat handler |
+| `src/main/ai/db.ts` | SQLite database operations (sessions, messages) |
+| `src/main/ai/registry.ts` | AI provider/model registry |
+| `src/shared/ai-models.ts` | AI provider & model definitions (types + constants) |
 | `src/main/fs/fileSystem.ts` | Directory scanning |
 | `src/main/maek/maekManager.ts` | .maek folder initialization and config management |
 | `src/renderer/layouts/MainLayout.tsx` | 3-column layout |
@@ -121,6 +131,7 @@ See [AGENTS.md](./AGENTS.md) for full documentation navigation.
 |----------|-------------|
 | `AGENTS.md` | Documentation map and navigation guide |
 | `ARCHITECTURE.md` | System architecture and data flows |
+| `docs/DATABASE.md` | SQLite database schema (chat sessions, messages) |
 | `docs/FRONTEND.md` | Frontend coding standards and conventions |
 | `docs/DESIGN.md` | UI/styling guidelines |
 | `docs/features/editor.md` | Editor feature documentation |

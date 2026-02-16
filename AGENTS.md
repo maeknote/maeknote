@@ -24,6 +24,7 @@
 | Document | Description |
 |----------|-------------|
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | System topology, local architecture, data flows |
+| [docs/DATABASE.md](./docs/DATABASE.md) | SQLite database schema (chat sessions, messages) |
 | [docs/design-docs/](./docs/design-docs/) | Design decisions and rationale |
 
 ### Development Guides
@@ -41,6 +42,13 @@
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | File tree sidebar, drag and drop, context menu |
 | Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings, API keys, workspace management |
 | Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, streaming, session history |
+
+### Development Tools
+
+| Tool | Description |
+|------|-------------|
+| [design-dashboard/](./design-dashboard/) | Design system inspector (colors, typography, effects, dark mode) |
+| [dev-dashboard/](./dev-dashboard/) | Raw data inspector for electron-store and SQLite ([README](./dev-dashboard/README.md)) |
 
 ### Planning & Tracking
 
@@ -70,6 +78,10 @@
 | `src/preload/index.ts` | Security bridge, API exposure |
 | `src/shared/types.ts` | IPC communication types |
 | `src/shared/constants.ts` | IPC channel name constants |
+| `src/main/ai/chatHandler.ts` | LLM streaming chat handler |
+| `src/main/ai/db.ts` | SQLite database operations (sessions, messages) |
+| `src/main/ai/registry.ts` | AI provider/model registry |
+| `src/shared/ai-models.ts` | AI provider & model definitions (types + constants) |
 | `src/renderer/shared/design/index.ts` | Design system tokens export |
 | `src/renderer/shared/components/index.ts` | Shared UI components export |
 
