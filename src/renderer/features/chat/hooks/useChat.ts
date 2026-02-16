@@ -14,7 +14,10 @@ export function useChat() {
     let sessionId = sessionStore.activeSessionId
     if (!sessionId) {
       sessionId = await sessionStore.createSession()
-      if (!sessionId) return
+      if (!sessionId) {
+        useChatStore.getState().setStreamError('Failed to create chat session')
+        return
+      }
     }
 
     // Add user message to UI immediately
@@ -33,6 +36,7 @@ export function useChat() {
 
     if (!result.success) {
       store.setStreaming(false)
+      store.setStreamError(result.error ?? 'Failed to send message')
       // Remove the empty assistant message
       const msgs = useChatStore.getState().messages
       useChatStore.setState({
@@ -77,7 +81,9 @@ export function useChat() {
       const activeId = useSessionStore.getState().activeSessionId
       if (data.sessionId !== activeId) return
 
-      useChatStore.getState().setStreaming(false)
+      const chatStore = useChatStore.getState()
+      chatStore.setStreaming(false)
+      chatStore.setStreamError(data.error)
       // Remove the empty assistant message
       const msgs = useChatStore.getState().messages
       const last = msgs[msgs.length - 1]

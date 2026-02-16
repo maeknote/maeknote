@@ -48,7 +48,11 @@ export const IPC_CHANNELS = {
   CHAT_GET_SESSIONS: 'chat:session:getAll',
   CHAT_DELETE_SESSION: 'chat:session:delete',
   CHAT_GET_MESSAGES: 'chat:session:getMessages',
-  CHAT_UPDATE_SESSION_TITLE: 'chat:session:updateTitle'
+  CHAT_GET_ALL_MESSAGES: 'chat:messages:getAll',
+  CHAT_UPDATE_SESSION_TITLE: 'chat:session:updateTitle',
+  // SQLite introspection (dev dashboard)
+  SQLITE_GET_TABLES: 'sqlite:getTables',
+  SQLITE_GET_TABLE_ROWS: 'sqlite:getTableRows'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

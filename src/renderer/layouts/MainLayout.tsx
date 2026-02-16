@@ -28,7 +28,7 @@ function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
         )}
 
         {/* Center: Editor */}
-        <ResizablePanel defaultSize={isLeftCollapsed && isRightCollapsed ? 100 : 60} minSize="400px" className="h-full">
+        <ResizablePanel defaultSize={isLeftCollapsed && isRightCollapsed ? 100 : 52} minSize="400px" className="h-full">
           <main className="h-full w-full bg-surface overflow-hidden text-neutral-ink">
             {editor}
           </main>
@@ -38,7 +38,7 @@ function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
         {!isRightCollapsed && (
           <ResizableSidebar
             side="right"
-            defaultSize={20}
+            defaultSize={28}
             minSize="200px"
           >
             <div className="glass-panel glass-panel-inner h-full overflow-hidden bg-warm-stone rounded-2xl border border-default">

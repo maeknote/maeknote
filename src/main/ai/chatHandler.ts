@@ -7,10 +7,13 @@ import { createModelForChat } from './registry'
 import {
   addMessage,
   getMessages,
+  getAllMessages,
   createSession,
   getSessions,
   deleteSession,
-  updateSessionTitle
+  updateSessionTitle,
+  getTableNames,
+  getTableRows
 } from './db'
 
 const activeStreams = new Map<string, AbortController>()
@@ -57,6 +60,15 @@ export function registerChatHandlers(
 
         // Start streaming in background (don't await — we return immediately)
         ;(async () => {
+          const FIRST_CHUNK_TIMEOUT_MS = 15_000
+          let timedOut = false
+          const timeoutId = setTimeout(() => {
+            timedOut = true
+            abortController.abort()
+          }, FIRST_CHUNK_TIMEOUT_MS)
+
+          let fullText = ''
+
           try {
             const result = streamText({
               model,
@@ -64,12 +76,17 @@ export function registerChatHandlers(
                 role: m.role as 'user' | 'assistant' | 'system',
                 content: m.content
               })),
+              maxRetries: 0,
               abortSignal: abortController.signal
             })
 
-            let fullText = ''
+            let receivedFirstChunk = false
 
             for await (const chunk of result.textStream) {
+              if (!receivedFirstChunk) {
+                receivedFirstChunk = true
+                clearTimeout(timeoutId)
+              }
               fullText += chunk
               getMainWindow()?.webContents.send(IPC_CHANNELS.CHAT_STREAM_DELTA, {
                 sessionId,
@@ -77,16 +94,56 @@ export function registerChatHandlers(
               })
             }
 
+            clearTimeout(timeoutId)
+
+            // Empty response = likely silent API error (bad key, provider issue)
+            if (fullText.length === 0) {
+              getMainWindow()?.webContents.send(IPC_CHANNELS.CHAT_STREAM_ERROR, {
+                sessionId,
+                error: 'No response received. Please check your API key and try again.'
+              })
+              return
+            }
+
             // Save assistant message to DB
-            const msg = addMessage(db, sessionId, 'assistant', fullText, modelId)
-            getMainWindow()?.webContents.send(IPC_CHANNELS.CHAT_STREAM_DONE, {
-              sessionId,
-              messageId: msg.id,
-              fullContent: fullText
-            })
+            try {
+              const msg = addMessage(db, sessionId, 'assistant', fullText, modelId)
+              getMainWindow()?.webContents.send(IPC_CHANNELS.CHAT_STREAM_DONE, {
+                sessionId,
+                messageId: msg.id,
+                fullContent: fullText
+              })
+            } catch (dbErr) {
+              console.error('[Chat] Failed to save assistant message:', dbErr)
+              // DB save failed but streaming succeeded — still send DONE (without messageId)
+              getMainWindow()?.webContents.send(IPC_CHANNELS.CHAT_STREAM_DONE, {
+                sessionId,
+                messageId: null,
+                fullContent: fullText
+              })
+            }
           } catch (err: unknown) {
-            // Don't send error for intentional aborts
-            if (err instanceof Error && err.name === 'AbortError') return
+            clearTimeout(timeoutId)
+
+            // Don't send error for intentional aborts (but do for timeouts)
+            if (err instanceof Error && err.name === 'AbortError') {
+              if (timedOut) {
+                getMainWindow()?.webContents.send(IPC_CHANNELS.CHAT_STREAM_ERROR, {
+                  sessionId,
+                  error: 'Connection timed out. Please check your API key and try again.'
+                })
+              }
+              return
+            }
+
+            // Save partial response if any text was received
+            if (fullText.length > 0) {
+              try {
+                addMessage(db, sessionId, 'assistant', fullText, modelId)
+              } catch {
+                // DB save also failed — ignore (text is already shown in UI)
+              }
+            }
 
             const errorMessage = err instanceof Error ? err.message : 'Unknown streaming error'
             console.error('[Chat] Stream error:', errorMessage)
@@ -167,6 +224,18 @@ export function registerChatHandlers(
     }
   })
 
+  ipcMain.handle(IPC_CHANNELS.CHAT_GET_ALL_MESSAGES, (_, { limit }: { limit: number }) => {
+    try {
+      const messages = getAllMessages(db, limit)
+      return { success: true, messages }
+    } catch (err: unknown) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : 'Failed to get all messages'
+      }
+    }
+  })
+
   ipcMain.handle(
     IPC_CHANNELS.CHAT_UPDATE_SESSION_TITLE,
     (_, { sessionId, title }: { sessionId: string; title: string }) => {
@@ -177,6 +246,34 @@ export function registerChatHandlers(
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to update session title'
+        }
+      }
+    }
+  )
+
+  // SQLite introspection (dev dashboard)
+  ipcMain.handle(IPC_CHANNELS.SQLITE_GET_TABLES, () => {
+    try {
+      const tables = getTableNames(db)
+      return { success: true, tables }
+    } catch (err: unknown) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : 'Failed to get tables'
+      }
+    }
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.SQLITE_GET_TABLE_ROWS,
+    (_, { tableName, limit }: { tableName: string; limit: number }) => {
+      try {
+        const data = getTableRows(db, tableName, limit)
+        return { success: true, data }
+      } catch (err: unknown) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to get table rows'
         }
       }
     }

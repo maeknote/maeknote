@@ -91,8 +91,8 @@ function createWindow(): void {
 
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: 1100,
+    height: 740,
     show: false,
     autoHideMenuBar: true,
     titleBarStyle: 'hiddenInset',
@@ -594,10 +594,13 @@ app.whenReady().then(() => {
     async (_, req: MaekInitRequest): Promise<MaekInitResult> => {
       try {
         const { workspacePath } = req
+        console.log('[IPC] maek:init called with:', workspacePath)
         if (!existsSync(workspacePath)) {
+          console.log('[IPC] maek:init path does not exist:', workspacePath)
           return { success: false, error: 'Workspace path does not exist' }
         }
         const { config, created } = await initMaek(workspacePath)
+        console.log('[IPC] maek:init result:', { created, configName: config.name })
         return { success: true, config, created }
       } catch (err) {
         console.error('[IPC] maek init error:', err)

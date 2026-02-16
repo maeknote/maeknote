@@ -1,4 +1,4 @@
-import { useMessages, useIsStreaming } from '../stores/chatStore'
+import { useMessages, useIsStreaming, useStreamError } from '../stores/chatStore'
 import { useScrollToBottom } from '../hooks/useScrollToBottom'
 import { UserBubble } from './UserBubble'
 import { AIBubble } from './AIBubble'
@@ -6,6 +6,7 @@ import { AIBubble } from './AIBubble'
 export function MessageList() {
   const messages = useMessages()
   const isStreaming = useIsStreaming()
+  const streamError = useStreamError()
   const { containerRef, handleScroll } = useScrollToBottom(messages.length)
 
   if (messages.length === 0) {
@@ -34,6 +35,12 @@ export function MessageList() {
               isLastMessage={index === messages.length - 1}
             />
           )
+        )}
+        {streamError && (
+          <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">
+            <span className="shrink-0">⚠</span>
+            <span>{streamError}</span>
+          </div>
         )}
       </div>
     </div>

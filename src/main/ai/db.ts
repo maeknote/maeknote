@@ -106,6 +106,65 @@ export function addMessage(
   return { id, sessionId, role, content, modelId, createdAt: now }
 }
 
+export function getAllMessages(db: Database.Database, limit: number): ChatMessageRecord[] {
+  const rows = db
+    .prepare(
+      'SELECT id, session_id, role, content, model_id, created_at FROM messages ORDER BY created_at DESC LIMIT ?'
+    )
+    .all(limit) as Array<{
+    id: string
+    session_id: string
+    role: 'user' | 'assistant' | 'system'
+    content: string
+    model_id: string | null
+    created_at: number
+  }>
+  return rows.map((r) => ({
+    id: r.id,
+    sessionId: r.session_id,
+    role: r.role,
+    content: r.content,
+    modelId: r.model_id,
+    createdAt: r.created_at
+  }))
+}
+
+// ========================================
+// Generic table introspection (for dev dashboard)
+// ========================================
+
+export interface RawTableData {
+  columns: string[]
+  rows: Record<string, unknown>[]
+  total: number
+}
+
+export function getTableNames(db: Database.Database): string[] {
+  const rows = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all() as Array<{ name: string }>
+  return rows.map((r) => r.name)
+}
+
+export function getTableRows(db: Database.Database, tableName: string, limit: number): RawTableData {
+  // Validate table name exists to prevent injection
+  const exists = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+    .get(tableName)
+  if (!exists) return { columns: [], rows: [], total: 0 }
+
+  const info = db.pragma(`table_info("${tableName}")`) as Array<{ name: string }>
+  const columns = info.map((col) => col.name)
+
+  const countResult = db.prepare(`SELECT COUNT(*) as cnt FROM "${tableName}"`).get() as { cnt: number }
+
+  const rows = db
+    .prepare(`SELECT * FROM "${tableName}" ORDER BY rowid DESC LIMIT ?`)
+    .all(limit) as Record<string, unknown>[]
+
+  return { columns, rows, total: countResult.cnt }
+}
+
 export function getMessages(db: Database.Database, sessionId: string): ChatMessageRecord[] {
   const rows = db
     .prepare(

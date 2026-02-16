@@ -7,11 +7,13 @@ interface ChatState {
   messages: ChatMessage[]
   isStreaming: boolean
   selectedModel: string
+  streamError: string | null
 
   // Actions
   addMessage: (role: 'user' | 'assistant', content: string) => void
   appendToken: (token: string) => void
   setStreaming: (streaming: boolean) => void
+  setStreamError: (error: string | null) => void
   setModel: (modelId: string) => void
   clearMessages: () => void
   loadMessages: (messages: ChatMessage[]) => void
@@ -24,6 +26,7 @@ export const useChatStore = create<ChatState>()(
     messages: [],
     isStreaming: false,
     selectedModel: DEFAULT_MODEL,
+    streamError: null,
 
     addMessage: (role, content) => {
       const msg: ChatMessage = {
@@ -32,7 +35,7 @@ export const useChatStore = create<ChatState>()(
         content,
         timestamp: Date.now()
       }
-      set((s) => ({ messages: [...s.messages, msg] }))
+      set((s) => ({ messages: [...s.messages, msg], streamError: null }))
     },
 
     appendToken: (token) => {
@@ -48,6 +51,8 @@ export const useChatStore = create<ChatState>()(
 
     setStreaming: (streaming) => set({ isStreaming: streaming }),
 
+    setStreamError: (error) => set({ streamError: error }),
+
     setModel: (modelId) => set({ selectedModel: modelId }),
 
     clearMessages: () => set({ messages: [], isStreaming: false }),
@@ -60,3 +65,4 @@ export const useChatStore = create<ChatState>()(
 export const useMessages = (): ChatMessage[] => useChatStore((s) => s.messages)
 export const useIsStreaming = (): boolean => useChatStore((s) => s.isStreaming)
 export const useSelectedModel = (): string => useChatStore((s) => s.selectedModel)
+export const useStreamError = (): string | null => useChatStore((s) => s.streamError)

@@ -36,7 +36,10 @@ import type {
   GetSessionsResult,
   DeleteSessionResult,
   GetMessagesResult,
-  UpdateSessionTitleResult
+  GetAllMessagesResult,
+  UpdateSessionTitleResult,
+  GetTablesResult,
+  GetTableRowsResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -215,8 +218,18 @@ const api = {
   chatGetMessages: (sessionId: string): Promise<GetMessagesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_MESSAGES, { sessionId }),
 
+  chatGetAllMessages: (limit: number): Promise<GetAllMessagesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_ALL_MESSAGES, { limit }),
+
   chatUpdateSessionTitle: (sessionId: string, title: string): Promise<UpdateSessionTitleResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_UPDATE_SESSION_TITLE, { sessionId, title })
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_UPDATE_SESSION_TITLE, { sessionId, title }),
+
+  // SQLite introspection (dev dashboard)
+  sqliteGetTables: (): Promise<GetTablesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SQLITE_GET_TABLES),
+
+  sqliteGetTableRows: (tableName: string, limit: number): Promise<GetTableRowsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SQLITE_GET_TABLE_ROWS, { tableName, limit })
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

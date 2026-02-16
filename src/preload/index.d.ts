@@ -34,7 +34,10 @@ import type {
   GetSessionsResult,
   DeleteSessionResult,
   GetMessagesResult,
-  UpdateSessionTitleResult
+  GetAllMessagesResult,
+  UpdateSessionTitleResult,
+  GetTablesResult,
+  GetTableRowsResult
 } from '../shared/types'
 
 /**
@@ -132,7 +135,12 @@ export interface MaekAPI {
   chatGetSessions: () => Promise<GetSessionsResult>
   chatDeleteSession: (sessionId: string) => Promise<DeleteSessionResult>
   chatGetMessages: (sessionId: string) => Promise<GetMessagesResult>
+  chatGetAllMessages: (limit: number) => Promise<GetAllMessagesResult>
   chatUpdateSessionTitle: (sessionId: string, title: string) => Promise<UpdateSessionTitleResult>
+
+  // SQLite introspection (dev dashboard)
+  sqliteGetTables: () => Promise<GetTablesResult>
+  sqliteGetTableRows: (tableName: string, limit: number) => Promise<GetTableRowsResult>
 }
 
 declare global {

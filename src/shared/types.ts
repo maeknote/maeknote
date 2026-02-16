@@ -383,11 +383,33 @@ export type GetMessagesResult =
   | { success: true; messages: ChatMessageRecord[] }
   | { success: false; error: string }
 
+export type GetAllMessagesResult =
+  | { success: true; messages: ChatMessageRecord[] }
+  | { success: false; error: string }
+
 export type DeleteSessionResult = { success: true } | { success: false; error: string }
 
 export type ChatSendResult = { success: true } | { success: false; error: string }
 
 export type UpdateSessionTitleResult = { success: true } | { success: false; error: string }
+
+// ========================================
+// SQLite Introspection Types (Dev Dashboard)
+// ========================================
+
+export interface RawTableData {
+  columns: string[]
+  rows: Record<string, unknown>[]
+  total: number
+}
+
+export type GetTablesResult =
+  | { success: true; tables: string[] }
+  | { success: false; error: string }
+
+export type GetTableRowsResult =
+  | { success: true; data: RawTableData }
+  | { success: false; error: string }
 
 // Legacy types (for migration compatibility)
 export type GetWorkspaceFoldersResult =
