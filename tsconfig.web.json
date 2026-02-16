@@ -5,7 +5,8 @@
     "src/renderer/**/*",
     "src/renderer/**/*.tsx",
     "src/preload/*.d.ts",
-    "src/shared/**/*"
+    "src/shared/**/*",
+    "design-dashboard/**/*"
   ],
   "compilerOptions": {
     "composite": true,
@@ -17,6 +18,12 @@
       ],
       "@shared/*": [
         "src/shared/*"
+      ],
+      "@design-dashboard": [
+        "design-dashboard/index.ts"
+      ],
+      "@design-dashboard/*": [
+        "design-dashboard/*"
       ]
     }
   }
