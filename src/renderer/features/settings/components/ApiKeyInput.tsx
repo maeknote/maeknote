@@ -71,7 +71,7 @@ export function ApiKeyInput({ provider }: ApiKeyInputProps) {
             </span>
             <button
               onClick={() => setIsVisible(!isVisible)}
-              className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors shrink-0"
+              className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0"
             >
               {isVisible ? (
                 <EyeOff className="w-3.5 h-3.5" />
@@ -81,7 +81,7 @@ export function ApiKeyInput({ provider }: ApiKeyInputProps) {
             </button>
             <button
               onClick={handleDelete}
-              className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-maek-red hover:bg-red-50 transition-colors shrink-0"
+              className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-maek-red hover:bg-[var(--color-destructive-hover-bg)] transition-colors shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -94,13 +94,13 @@ export function ApiKeyInput({ provider }: ApiKeyInputProps) {
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={hasStoredKey ? 'Replace existing key...' : 'Enter API key...'}
-              className="flex-1 text-sm bg-white/50 border border-white/40 rounded-lg px-3 py-1.5 text-neutral-ink placeholder:text-muted-text/60 font-mono"
+              className="flex-1 text-sm bg-input-bg border border-input-border rounded-lg px-3 py-1.5 text-neutral-ink placeholder:text-muted-text/60 font-mono"
               style={{ outline: 'none', boxShadow: 'none' }}
               spellCheck={false}
             />
             <button
               onClick={() => setIsVisible(!isVisible)}
-              className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors shrink-0"
+              className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0"
             >
               {isVisible ? (
                 <EyeOff className="w-3.5 h-3.5" />

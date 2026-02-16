@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, nativeTheme } from 'electron'
 import { join, basename } from 'path'
 import { existsSync, statSync } from 'fs'
 import { rename, readFile, writeFile, mkdir, copyFile as copyFileAsync, cp } from 'fs/promises'
@@ -84,6 +84,11 @@ let store: InstanceType<typeof ElectronStore<StoreSchema>>
 let activeWatcher: FileWatcher | null = null
 
 function createWindow(): void {
+  // Determine initial background color based on theme to prevent white flash
+  const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
+  const isDark = settings.theme === 'dark' ||
+    (settings.theme === 'system' && nativeTheme.shouldUseDarkColors)
+
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 900,
@@ -92,6 +97,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 19 },
+    backgroundColor: isDark ? '#1C1B1A' : '#FFFFFF',
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

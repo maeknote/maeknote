@@ -182,7 +182,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
         <input
           autoFocus
           defaultValue={name}
-          className="flex-1 min-w-0 text-sm bg-white border border-maek-red/50 rounded px-1 py-0 outline-none focus:border-maek-red"
+          className="flex-1 min-w-0 text-sm bg-surface border border-maek-red/50 rounded px-1 py-0 outline-none focus:border-maek-red"
           onFocus={(e) => {
             // Select filename without extension for files
             if (!isDir) {
@@ -225,7 +225,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
           // Selected
           isSelected && 'bg-maek-red/10 text-maek-red',
           // Not selected
-          !isSelected && 'text-neutral-ink hover:bg-black/5'
+          !isSelected && 'text-neutral-ink hover:bg-surface-overlay'
         ]
       )}
       onClick={handleClick}

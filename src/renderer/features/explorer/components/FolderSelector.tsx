@@ -64,7 +64,7 @@ export function FolderSelector({
           'focus:outline-none focus:ring-2 focus:ring-maek-red/20',
           isLoading
             ? 'text-muted-text/50 cursor-not-allowed'
-            : 'text-muted-text hover:bg-black/5'
+            : 'text-muted-text hover:bg-surface-overlay'
         )}
       >
         {/* Icon */}

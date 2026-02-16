@@ -16,6 +16,16 @@
   box-shadow: var(--glass-shadow), var(--glass-shadow-inset);
 }
 
+/* Glass modal effect for settings modal and file picker */
+.glass-modal {
+  background: var(--modal-bg);
+  backdrop-filter: var(--modal-blur);
+  -webkit-backdrop-filter: var(--modal-blur);
+  border: 1px solid var(--modal-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--modal-shadow);
+}
+
 /* Glass panel with texture overlay (for larger panels) */
 .glass-panel {
   position: relative;
@@ -101,7 +111,7 @@
 }
 
 .menu-item.destructive:hover:not(.disabled):not(:disabled) {
-  background: rgba(220, 38, 38, 0.08);
+  background: var(--color-destructive-hover-bg);
 }
 
 .menu-item.disabled,
@@ -203,7 +213,7 @@
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--color-slider-track);
   border-radius: 2px;
   cursor: pointer;
 }
@@ -253,7 +263,7 @@
 
 .settings-slider::-moz-range-track {
   height: 4px;
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--color-slider-track);
   border-radius: 2px;
 }
 
@@ -274,11 +284,11 @@
 
 .settings-stepper-btn:hover:not(:disabled) {
   color: var(--color-neutral-ink);
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--color-overlay-bg);
 }
 
 .settings-stepper-btn:active:not(:disabled) {
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--color-overlay-bg-strong);
 }
 
 .settings-stepper-btn:disabled {
@@ -292,7 +302,7 @@
   position: relative;
   width: 36px;
   height: 20px;
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--color-toggle-bg);
   border-radius: 10px;
   cursor: pointer;
   transition: background-color 150ms ease;
@@ -310,7 +320,7 @@
   left: 2px;
   width: 16px;
   height: 16px;
-  background: white;
+  background: var(--color-toggle-knob);
   border-radius: 50%;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
   transition: transform 150ms ease;
@@ -350,7 +360,7 @@
 }
 
 .accordion-card-header:hover {
-  background: rgba(0, 0, 0, 0.02);
+  background: var(--color-overlay-bg);
 }
 
 .accordion-card-content {
@@ -364,7 +374,7 @@
   position: relative;
   width: 16px;
   height: 16px;
-  border: 1.5px solid rgba(0, 0, 0, 0.2);
+  border: 1.5px solid var(--color-checkbox-border);
   border-radius: 4px;
   cursor: pointer;
   transition: all 120ms ease;
@@ -391,4 +401,18 @@
 .model-checkbox.disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* ========== Dark Theme Overrides ========== */
+[data-theme="dark"] .glass-panel {
+  border-color: transparent;
+}
+
+[data-theme="dark"] .glass-panel::before {
+  mix-blend-mode: soft-light;
+  opacity: 0.3;
+}
+
+[data-theme="dark"] .glass-panel::after {
+  background: transparent;
 }

@@ -4,8 +4,8 @@ import { cn } from '@renderer/lib/utils'
 import { useToast } from '@renderer/shared/components/Toast'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { useSettingsStore, useAppSettings } from '../stores/settingsStore'
-import { applyKeyColor, applyFontFamily, applyFontSize, applyLineSpacing } from '../hooks/useInitializeSettings'
-import type { KeyColor, FontFamily } from '../types'
+import { applyTheme, applyKeyColor, applyFontFamily, applyFontSize, applyLineSpacing } from '../hooks/useInitializeSettings'
+import type { KeyColor, FontFamily, ThemeMode } from '../types'
 import {
   KEY_COLOR_PRESETS,
   FONT_PRESETS,
@@ -16,6 +16,13 @@ import {
   LINE_SPACING_MAX,
   LINE_SPACING_STEP,
 } from '../types'
+
+// Theme options
+const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+]
 
 // Keybindings reference
 const KEYBINDINGS = [
@@ -49,9 +56,15 @@ const KEYBINDINGS = [
 
 export function GeneralPage() {
   const appSettings = useAppSettings()
+  const updateTheme = useSettingsStore((s) => s.updateTheme)
   const updateKeyColor = useSettingsStore((s) => s.updateKeyColor)
   const updateEditorSettings = useSettingsStore((s) => s.updateEditorSettings)
   const { showToast } = useToast()
+
+  // Theme dropdown state
+  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false)
+  const [themeMenuPosition, setThemeMenuPosition] = useState<{ x: number; y: number } | null>(null)
+  const themeButtonRef = useRef<HTMLButtonElement>(null)
 
   // Key Color dropdown state
   const [isColorMenuOpen, setIsColorMenuOpen] = useState(false)
@@ -63,8 +76,19 @@ export function GeneralPage() {
   const [fontMenuPosition, setFontMenuPosition] = useState<{ x: number; y: number } | null>(null)
   const fontButtonRef = useRef<HTMLButtonElement>(null)
 
-  const handleThemeClick = (): void => {
-    showToast('Dark mode coming soon', 'info')
+  const handleThemeButtonClick = (): void => {
+    if (themeButtonRef.current) {
+      const rect = themeButtonRef.current.getBoundingClientRect()
+      setThemeMenuPosition({ x: rect.right - 160, y: rect.bottom })
+      setIsThemeMenuOpen(true)
+    }
+  }
+
+  const handleThemeChange = async (theme: ThemeMode): Promise<void> => {
+    updateTheme(theme)
+    applyTheme(theme)
+    await window.api.setAppSettings({ theme })
+    setIsThemeMenuOpen(false)
   }
 
   const handleKeyColorChange = async (color: KeyColor): Promise<void> => {
@@ -155,15 +179,16 @@ export function GeneralPage() {
           <div className="flex items-center justify-between">
             <span className="text-sm text-neutral-ink">Theme</span>
             <button
-              onClick={handleThemeClick}
+              ref={themeButtonRef}
+              onClick={handleThemeButtonClick}
               className={cn(
                 'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[140px]',
-                'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
-                'outline-none transition-colors hover:bg-white/70 cursor-pointer'
+                'rounded-lg text-sm border border-[var(--color-input-border)] bg-[var(--color-input-bg)] text-neutral-ink',
+                'outline-none transition-colors hover:bg-[var(--color-overlay-bg-strong)] cursor-pointer'
               )}
             >
-              <span>System</span>
-              <ChevronDown className="w-4 h-4 text-muted-text" />
+              <span>{THEME_OPTIONS.find((o) => o.id === appSettings.theme)?.label ?? 'System'}</span>
+              <ChevronDown className={cn('w-4 h-4 text-muted-text transition-transform', isThemeMenuOpen && 'rotate-180')} />
             </button>
           </div>
 
@@ -175,13 +200,13 @@ export function GeneralPage() {
               onClick={handleColorButtonClick}
               className={cn(
                 'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[140px]',
-                'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
-                'outline-none transition-colors hover:bg-white/70 cursor-pointer'
+                'rounded-lg text-sm border border-[var(--color-input-border)] bg-[var(--color-input-bg)] text-neutral-ink',
+                'outline-none transition-colors hover:bg-[var(--color-overlay-bg-strong)] cursor-pointer'
               )}
             >
               <div className="flex items-center gap-2">
                 <span
-                  className="w-4 h-4 rounded-full border border-black/10"
+                  className="w-4 h-4 rounded-full border border-[var(--color-input-border)]"
                   style={{ backgroundColor: selectedColorPreset?.value }}
                 />
                 <span>{selectedColorPreset?.label}</span>
@@ -191,6 +216,24 @@ export function GeneralPage() {
           </div>
         </div>
       </section>
+
+      {/* Theme FloatingMenu */}
+      <FloatingMenu
+        isOpen={isThemeMenuOpen}
+        position={themeMenuPosition}
+        onClose={() => setIsThemeMenuOpen(false)}
+        anchorRef={themeButtonRef}
+        minWidth={160}
+      >
+        {THEME_OPTIONS.map((option) => (
+          <MenuItem
+            key={option.id}
+            label={option.label}
+            selected={appSettings.theme === option.id}
+            onClick={() => handleThemeChange(option.id)}
+          />
+        ))}
+      </FloatingMenu>
 
       {/* Key Color FloatingMenu */}
       <FloatingMenu
@@ -223,7 +266,7 @@ export function GeneralPage() {
       </FloatingMenu>
 
       {/* Divider */}
-      <hr className="border-black/5" />
+      <hr className="border-[var(--color-border-subtle)]" />
 
       {/* Editor Section */}
       <section>
@@ -237,8 +280,8 @@ export function GeneralPage() {
               onClick={handleFontButtonClick}
               className={cn(
                 'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[160px]',
-                'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
-                'outline-none transition-colors hover:bg-white/70 cursor-pointer'
+                'rounded-lg text-sm border border-[var(--color-input-border)] bg-[var(--color-input-bg)] text-neutral-ink',
+                'outline-none transition-colors hover:bg-[var(--color-overlay-bg-strong)] cursor-pointer'
               )}
               style={{ fontFamily: selectedFontPreset?.value }}
             >
@@ -353,14 +396,14 @@ export function GeneralPage() {
       </FloatingMenu>
 
       {/* Divider */}
-      <hr className="border-black/5" />
+      <hr className="border-[var(--color-border-subtle)]" />
 
       {/* Keybindings Section */}
       <section>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-xs text-muted-text uppercase tracking-wider">Keybindings</h3>
           <button
-            className="flex items-center gap-1.5 px-2 py-1 rounded text-xs text-muted-text hover:text-neutral-ink hover:bg-black/[0.03] transition-colors"
+            className="flex items-center gap-1.5 px-2 py-1 rounded text-xs text-muted-text hover:text-neutral-ink hover:bg-[var(--color-overlay-bg)] transition-colors"
             onClick={() => showToast('Custom keybindings coming soon', 'info')}
           >
             <Settings2 className="w-3 h-3" />
@@ -372,11 +415,11 @@ export function GeneralPage() {
           {KEYBINDINGS.map(({ category, bindings }) => (
             <div key={category}>
               <p className="text-xs text-muted-text mb-2">{category}</p>
-              <div className="rounded-lg border border-black/5 bg-white/40 divide-y divide-black/5">
+              <div className="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] divide-y divide-[var(--color-border-subtle)]">
                 {bindings.map(({ keys, action }) => (
                   <div key={keys} className="flex items-center justify-between px-3 py-2">
                     <span className="text-sm text-neutral-ink">{action}</span>
-                    <kbd className="px-2 py-0.5 text-xs font-mono rounded bg-black/[0.04] text-muted-text border border-black/5">
+                    <kbd className="px-2 py-0.5 text-xs font-mono rounded bg-[var(--color-overlay-bg)] text-muted-text border border-[var(--color-border-subtle)]">
                       {keys}
                     </kbd>
                   </div>

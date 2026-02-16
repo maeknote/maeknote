@@ -34,8 +34,8 @@ export function PanelIcon({
   // Colors - all use currentColor for consistency
   const frameColor = 'currentColor'
   const panelColor = 'currentColor'
-  const frameOpacity = isExpanded ? 1 : 0.9
-  const panelOpacity = isExpanded ? 1 : 0.3
+  const frameOpacity = 1
+  const panelOpacity = isExpanded ? 1 : 0.6
 
   return (
     <svg

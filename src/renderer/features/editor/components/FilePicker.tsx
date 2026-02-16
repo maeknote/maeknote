@@ -109,9 +109,9 @@ export function FilePicker({ onClose }: FilePickerProps) {
       <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" />
 
       {/* Modal */}
-      <div className="relative w-[480px] max-h-[400px] flex flex-col overflow-hidden rounded-xl bg-white/70 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(0,0,0,0.12),0_2px_8px_rgba(0,0,0,0.06),inset_0_0_0_1px_rgba(255,255,255,0.6)]">
+      <div className="relative w-[480px] max-h-[400px] flex flex-col overflow-hidden glass-modal">
         {/* Header with search + close */}
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-white/30">
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--glass-border)]">
           <Search className="w-4 h-4 text-muted-text shrink-0" />
           <input
             ref={inputRef}
@@ -126,7 +126,7 @@ export function FilePicker({ onClose }: FilePickerProps) {
           />
           <button
             onClick={onClose}
-            className="w-6 h-6 flex items-center justify-center rounded-full text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors shrink-0"
+            className="w-6 h-6 flex items-center justify-center rounded-full text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0"
             aria-label="Close"
           >
             <X className="w-3.5 h-3.5" />
@@ -150,7 +150,7 @@ export function FilePicker({ onClose }: FilePickerProps) {
                   onClick={() => handleSelect(file)}
                   className={cn(
                     'w-full flex items-center gap-3 px-4 py-2 text-left transition-colors',
-                    isFocused ? 'bg-white/60' : 'hover:bg-white/50'
+                    isFocused ? 'bg-surface-overlay-strong' : 'hover:bg-surface-overlay'
                   )}
                 >
                   <File className="w-4 h-4 text-muted-text shrink-0" />
