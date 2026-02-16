@@ -27,3 +27,21 @@ Location: `{userData}/chat.db` (e.g., ~/Library/Application Support/fe/chat.db)
 
 ### Indexes
 - `idx_messages_session` ON messages(session_id, created_at)
+
+---
+
+## Query Functions (`src/main/ai/db.ts`)
+
+| Function | Description |
+|----------|-------------|
+| `createSession(db, modelId)` | Create a new chat session |
+| `getSessions(db)` | Get all sessions ordered by `updated_at` DESC |
+| `deleteSession(db, sessionId)` | Delete a session and cascade messages |
+| `updateSessionTitle(db, sessionId, title)` | Update session title |
+| `addMessage(db, sessionId, role, content, modelId)` | Insert a message into a session |
+| `getMessages(db, sessionId)` | Get messages for a session ordered by `created_at` ASC |
+| `getAllMessages(db, limit)` | Get all messages across sessions ordered by `created_at` DESC |
+| `getTableNames(db)` | List all user tables (excludes `sqlite_*` internal tables) |
+| `getTableRows(db, tableName, limit)` | Generic table introspection: returns columns, rows, and total count |
+
+The last two functions (`getTableNames`, `getTableRows`) are used by the dev dashboard for SQLite introspection. `getTableRows` validates the table name exists before querying to prevent SQL injection.

@@ -21,11 +21,15 @@ All design tokens and shared UI components are centralized in `src/renderer/shar
 | File | Purpose |
 |------|---------|
 | `css/index.css` | Entry point - imports all CSS and Tailwind directives |
-| `css/variables.css` | CSS custom properties (colors, shadows, radius, etc.) |
+| `css/variables.css` | CSS custom properties (light + dark theme), base resets |
 | `css/effects.css` | Reusable effect classes (glass-surface, menu-item, etc.) |
 | `css/global.css` | Body, root, code elements, Electron window controls |
 
 The CSS entry point (`index.css`) is imported directly in `main.tsx`.
+
+### Dark Mode
+
+Dark mode is implemented via the `[data-theme="dark"]` CSS attribute selector on the root element. All CSS variables defined in `variables.css` have dark-theme overrides. The theme is applied at startup based on the `theme` setting (`light`, `dark`, or `system`). The Electron main process also reads the theme setting to set the initial `backgroundColor` of the window, preventing a white flash on dark mode startup.
 
 ---
 
@@ -124,6 +128,26 @@ The `--color-swiss-red` CSS variable is dynamically updated at runtime via `appl
 | Purpose | CSS Variable |
 |---------|--------------|
 | Destructive actions | `--color-destructive` (`#dc2626`) |
+
+### Semantic / Component Colors
+
+Additional CSS variables for specific UI contexts (defined in `variables.css`, with dark-mode overrides):
+
+| Purpose | CSS Variable |
+|---------|--------------|
+| Input background | `--color-input-bg` |
+| Input border | `--color-input-border` |
+| Input border (focus) | `--color-input-border-focus` |
+| Overlay background | `--color-overlay-bg` |
+| Tooltip background | `--color-tooltip-bg` |
+| Tooltip text | `--color-tooltip-text` |
+| Slider track | `--color-slider-track` |
+| Toggle background | `--color-toggle-bg` |
+| Toggle knob | `--color-toggle-knob` |
+| Checkbox border | `--color-checkbox-border` |
+| Chat table header | `--color-chat-table-header-bg` |
+| Chat code background | `--color-chat-code-bg` |
+| Destructive hover | `--color-destructive-hover-bg` |
 
 ---
 

@@ -211,6 +211,7 @@ Note: Stop cancels the active stream via AbortController in the main process.
 │  messages: ChatMessage[]        │  addMessage(role, content)            │
 │  isStreaming: boolean           │  appendToken(token)                   │
 │  selectedModel: ModelId         │  setStreaming(bool)                   │
+│  streamError: string | null     │  setStreamError(error)                │
 │                                 │  setModel(modelId)                    │
 │                                 │  clearMessages()                      │
 │                                 │  loadMessages(messages)               │
@@ -226,7 +227,7 @@ Note: Stop cancels the active stream via AbortController in the main process.
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Selector Hooks (Optimized re-rendering)                                 │
 │  ──────────────────────────────────────                                  │
-│  useMessages(), useIsStreaming(), useSelectedModel()                     │
+│  useMessages(), useIsStreaming(), useSelectedModel(), useStreamError()   │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -327,12 +328,27 @@ ChatPanel.tsx (Orchestrator)
 |---------|-----------|---------|
 | `chat:send` | Renderer → Main | Send message, receive streaming response via IPC events |
 | `chat:stop` | Renderer → Main | Abort active stream |
-| `chat:sessions:list` | Renderer → Main | List all chat sessions |
-| `chat:sessions:create` | Renderer → Main | Create a new session |
-| `chat:sessions:delete` | Renderer → Main | Delete a session and its messages |
-| `chat:messages:list` | Renderer → Main | Get messages for a session |
+| `chat:session:create` | Renderer → Main | Create a new session |
+| `chat:session:getAll` | Renderer → Main | List all chat sessions |
+| `chat:session:delete` | Renderer → Main | Delete a session and its messages |
+| `chat:session:getMessages` | Renderer → Main | Get messages for a session |
+| `chat:messages:getAll` | Renderer → Main | Get all messages across sessions (with limit) |
+| `chat:session:updateTitle` | Renderer → Main | Update session title |
+| `chat:stream:delta` | Main → Renderer | Streaming token chunk |
+| `chat:stream:done` | Main → Renderer | Stream complete (with full content and messageId) |
+| `chat:stream:error` | Main → Renderer | Stream error (timeout, empty response, API error) |
 
 > LLM API calls are made from the Electron Main process using user's API keys (BYOK). Sessions and messages are persisted in SQLite (`chat.db`). See [docs/DATABASE.md](../DATABASE.md) for schema.
+
+### Streaming Robustness
+
+The chat handler (`chatHandler.ts`) includes the following error resilience:
+
+- **First-chunk timeout**: A 15-second timeout aborts the stream if no token is received, surfacing connection/API-key issues
+- **Empty response detection**: If the stream completes with zero content, an error is sent to the renderer
+- **Partial response persistence**: If the stream errors after receiving some tokens, the partial assistant response is saved to the database
+- **DB save resilience**: If saving the assistant message fails, the stream-done event is still sent (without a `messageId`) so the UI is not stuck
+- **Max retries disabled**: `maxRetries: 0` on the AI SDK call to fail fast on API errors
 
 ---
 

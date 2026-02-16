@@ -47,7 +47,7 @@ features/settings/
 
 | Setting | Description |
 |---------|-------------|
-| `theme` | Light/Dark/System (dark mode coming soon) |
+| `theme` | Light/Dark/System |
 | `keyColor` | Accent color: red, blue, green, purple, orange, pink |
 | `editor.fontFamily` | Editor font (coming soon) |
 | `editor.fontSize` | Editor font size (coming soon) |
