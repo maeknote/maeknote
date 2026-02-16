@@ -182,9 +182,7 @@ export interface WriteFileRequest {
 /**
  * Result of writing a file
  */
-export type WriteFileResult =
-  | { success: true }
-  | { success: false; error: string }
+export type WriteFileResult = { success: true } | { success: false; error: string }
 
 // ========================================
 // File Delete Types
@@ -209,9 +207,7 @@ export interface CopyFileRequest {
   destDir: string
 }
 
-export type CopyFileResult =
-  | { success: true; destPath: string }
-  | { success: false; error: string }
+export type CopyFileResult = { success: true; destPath: string } | { success: false; error: string }
 
 // ========================================
 // File/Folder Create Types
@@ -221,17 +217,13 @@ export interface CreateFileRequest {
   filePath: string
 }
 
-export type CreateFileResult =
-  | { success: true }
-  | { success: false; error: string }
+export type CreateFileResult = { success: true } | { success: false; error: string }
 
 export interface CreateFolderRequest {
   folderPath: string
 }
 
-export type CreateFolderResult =
-  | { success: true }
-  | { success: false; error: string }
+export type CreateFolderResult = { success: true } | { success: false; error: string }
 
 // ========================================
 // Settings Types
@@ -250,17 +242,13 @@ export interface SetApiKeyRequest {
   apiKey: string
 }
 
-export type SetApiKeyResult =
-  | { success: true }
-  | { success: false; error: string }
+export type SetApiKeyResult = { success: true } | { success: false; error: string }
 
 export interface DeleteApiKeyRequest {
   provider: LLMProvider
 }
 
-export type DeleteApiKeyResult =
-  | { success: true }
-  | { success: false; error: string }
+export type DeleteApiKeyResult = { success: true } | { success: false; error: string }
 
 // ========================================
 // App Settings Types
@@ -282,9 +270,7 @@ export type GetAppSettingsResult =
   | { success: true; settings: AppSettingsData }
   | { success: false; error: string }
 
-export type SetAppSettingsResult =
-  | { success: true }
-  | { success: false; error: string }
+export type SetAppSettingsResult = { success: true } | { success: false; error: string }
 
 // ========================================
 // .maek Workspace Types
@@ -333,18 +319,75 @@ export interface RegisterWorkspaceRequest {
   workspace: MaekWorkspace
 }
 
-export type RegisterWorkspaceResult =
-  | { success: true }
-  | { success: false; error: string }
+export type RegisterWorkspaceResult = { success: true } | { success: false; error: string }
 
 /** Unregister a workspace */
 export interface UnregisterWorkspaceRequest {
   path: string
 }
 
-export type UnregisterWorkspaceResult =
-  | { success: true }
+export type UnregisterWorkspaceResult = { success: true } | { success: false; error: string }
+
+// ========================================
+// Chat Types
+// ========================================
+
+export interface ChatSendRequest {
+  sessionId: string
+  content: string
+  modelId: string
+}
+
+export interface ChatStreamDelta {
+  sessionId: string
+  delta: string
+}
+
+export interface ChatStreamDone {
+  sessionId: string
+  messageId: string
+  fullContent: string
+}
+
+export interface ChatStreamError {
+  sessionId: string
+  error: string
+}
+
+export interface ChatSession {
+  id: string
+  title: string
+  modelId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface ChatMessageRecord {
+  id: string
+  sessionId: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  modelId: string | null
+  createdAt: number
+}
+
+export type CreateSessionResult =
+  | { success: true; session: ChatSession }
   | { success: false; error: string }
+
+export type GetSessionsResult =
+  | { success: true; sessions: ChatSession[] }
+  | { success: false; error: string }
+
+export type GetMessagesResult =
+  | { success: true; messages: ChatMessageRecord[] }
+  | { success: false; error: string }
+
+export type DeleteSessionResult = { success: true } | { success: false; error: string }
+
+export type ChatSendResult = { success: true } | { success: false; error: string }
+
+export type UpdateSessionTitleResult = { success: true } | { success: false; error: string }
 
 // Legacy types (for migration compatibility)
 export type GetWorkspaceFoldersResult =
@@ -355,14 +398,10 @@ export interface AddWorkspaceFolderRequest {
   folderPath: string
 }
 
-export type AddWorkspaceFolderResult =
-  | { success: true }
-  | { success: false; error: string }
+export type AddWorkspaceFolderResult = { success: true } | { success: false; error: string }
 
 export interface RemoveWorkspaceFolderRequest {
   folderPath: string
 }
 
-export type RemoveWorkspaceFolderResult =
-  | { success: true }
-  | { success: false; error: string }
+export type RemoveWorkspaceFolderResult = { success: true } | { success: false; error: string }

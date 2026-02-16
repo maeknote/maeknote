@@ -5,7 +5,7 @@ import { useChatStore } from '../stores/chatStore'
 import { useSessionStore, useActiveSession } from '../stores/sessionStore'
 import { useLayout } from '@renderer/context'
 import { HistoryPopover } from './overlays/HistoryPopover'
-import { MOCK_MESSAGES } from '../mocks'
+import type { ChatMessage } from '../types'
 
 export function Header() {
   const [showHistory, setShowHistory] = useState(false)
@@ -14,15 +14,21 @@ export function Header() {
 
   const activeSession = useActiveSession()
 
-  const handleNewChat = useCallback(() => {
+  const handleNewChat = useCallback(async () => {
     useChatStore.getState().clearMessages()
-    useSessionStore.getState().createSession()
+    await useSessionStore.getState().createSession()
   }, [])
 
-  const handleSelectSession = useCallback((id: string) => {
+  const handleSelectSession = useCallback(async (id: string) => {
     useSessionStore.getState().setActiveSession(id)
-    const messages = MOCK_MESSAGES[id]
-    if (messages) {
+    const result = await window.api.chatGetMessages(id)
+    if (result.success && result.messages.length > 0) {
+      const messages: ChatMessage[] = result.messages.map((m) => ({
+        id: m.id,
+        role: m.role as 'user' | 'assistant',
+        content: m.content,
+        timestamp: m.createdAt
+      }))
       useChatStore.getState().loadMessages(messages)
     } else {
       useChatStore.getState().clearMessages()
@@ -44,9 +50,7 @@ export function Header() {
           onClick={() => setShowHistory(!showHistory)}
           className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-text hover:text-neutral-ink transition-colors"
         >
-          <span className="max-w-[140px] truncate">
-            {activeSession?.title ?? 'New Chat'}
-          </span>
+          <span className="max-w-[140px] truncate">{activeSession?.title ?? 'New Chat'}</span>
           <ChevronDown className="w-3 h-3" />
         </button>
         <button

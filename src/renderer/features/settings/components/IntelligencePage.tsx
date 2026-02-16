@@ -5,49 +5,8 @@ import { FloatingMenu, MenuItem } from '@renderer/shared/components'
 import { ProviderCard } from './ProviderCard'
 import { useSettingsStore, useAppSettings, useApiKeys } from '../stores/settingsStore'
 import { useApiKeys as useApiKeyActions } from '../hooks/useApiKeys'
-import type { ProviderConfig } from '../types'
-import { AVAILABLE_MODELS } from '../types'
-import type { LLMProvider } from '@shared/types'
-
-const PROVIDERS: ProviderConfig[] = [
-  {
-    id: 'anthropic',
-    label: 'Anthropic',
-    description: 'Claude models',
-    docsUrl: 'https://console.anthropic.com/',
-  },
-  {
-    id: 'openai',
-    label: 'OpenAI',
-    description: 'GPT models',
-    docsUrl: 'https://platform.openai.com/api-keys',
-  },
-  {
-    id: 'google',
-    label: 'Google',
-    description: 'Gemini models',
-    docsUrl: 'https://aistudio.google.com/apikey',
-  },
-]
-
-// Group models by provider (only active providers)
-type ActiveProvider = 'anthropic' | 'openai' | 'google'
-
-function groupModelsByProvider() {
-  const groups: Record<ActiveProvider, typeof AVAILABLE_MODELS> = {
-    anthropic: [],
-    openai: [],
-    google: [],
-  }
-
-  AVAILABLE_MODELS.forEach((model) => {
-    if (model.provider in groups) {
-      groups[model.provider as ActiveProvider].push(model)
-    }
-  })
-
-  return groups
-}
+import { AI_PROVIDERS, ALL_MODELS } from '@shared/ai-models'
+import type { AIProviderId } from '@shared/ai-models'
 
 export function IntelligencePage() {
   const appSettings = useAppSettings()
@@ -56,19 +15,15 @@ export function IntelligencePage() {
   const updateDefaultModel = useSettingsStore((s) => s.updateDefaultModel)
   const { saveApiKey, deleteApiKey } = useApiKeyActions()
 
-  const [expandedProvider, setExpandedProvider] = useState<LLMProvider | null>('anthropic')
+  const [expandedProvider, setExpandedProvider] = useState<AIProviderId | null>('anthropic')
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false)
   const [modelMenuPosition, setModelMenuPosition] = useState<{ x: number; y: number } | null>(null)
   const modelButtonRef = useRef<HTMLButtonElement>(null)
 
-  const modelGroups = groupModelsByProvider()
-
   // Get enabled models for default model selector
-  const enabledModels = AVAILABLE_MODELS.filter((m) =>
-    appSettings.enabledModels.includes(m.id)
-  )
+  const enabledModels = ALL_MODELS.filter((m) => appSettings.enabledModels.includes(m.id))
 
-  const selectedModel = AVAILABLE_MODELS.find((m) => m.id === appSettings.defaultModel)
+  const selectedModel = ALL_MODELS.find((m) => m.id === appSettings.defaultModel)
 
   const handleDefaultModelChange = async (modelId: string) => {
     updateDefaultModel(modelId || null)
@@ -77,18 +32,15 @@ export function IntelligencePage() {
   }
 
   const handleToggleModel = async (modelId: string) => {
-    // Check state before toggling
     const wasEnabled = appSettings.enabledModels.includes(modelId)
 
     toggleModelEnabled(modelId)
 
-    // If disabling the current default model, clear the default
     if (appSettings.defaultModel === modelId && wasEnabled) {
       updateDefaultModel(null)
       await window.api.setAppSettings({ defaultModel: null })
     }
 
-    // Persist enabled models
     const newEnabledModels = wasEnabled
       ? appSettings.enabledModels.filter((id) => id !== modelId)
       : [...appSettings.enabledModels, modelId]
@@ -126,9 +78,7 @@ export function IntelligencePage() {
               'flex items-center justify-between gap-2 px-3 py-1.5 min-w-[200px]',
               'rounded-lg text-sm border border-black/10 bg-white/50 text-neutral-ink',
               'outline-none transition-colors cursor-pointer',
-              enabledModels.length === 0
-                ? 'opacity-50 cursor-not-allowed'
-                : 'hover:bg-white/70'
+              enabledModels.length === 0 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-white/70'
             )}
           >
             <span>{selectedModel?.label ?? 'Select a model'}</span>
@@ -156,13 +106,11 @@ export function IntelligencePage() {
         minWidth={220}
       >
         {enabledModels.map((model) => {
-          const provider = PROVIDERS.find((p) => p.id === model.provider)
+          const provider = AI_PROVIDERS.find((p) => p.id === model.providerId)
           return (
             <MenuItem
               key={model.id}
-              icon={
-                <span className="w-2 h-2 rounded-full bg-maek-red" />
-              }
+              icon={<span className="w-2 h-2 rounded-full bg-maek-red" />}
               label={model.label}
               description={provider?.label}
               selected={appSettings.defaultModel === model.id}
@@ -179,11 +127,11 @@ export function IntelligencePage() {
       <section>
         <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Providers</h3>
         <div className="space-y-2">
-          {PROVIDERS.map((provider) => (
+          {AI_PROVIDERS.map((provider) => (
             <ProviderCard
               key={provider.id}
               provider={provider}
-              models={modelGroups[provider.id]}
+              models={provider.models}
               apiKey={apiKeys[provider.id]}
               enabledModels={appSettings.enabledModels}
               defaultModel={appSettings.defaultModel}

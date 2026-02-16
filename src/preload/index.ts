@@ -26,7 +26,17 @@ import type {
   MaekInitResult,
   GetWorkspacesResult,
   RegisterWorkspaceResult,
-  UnregisterWorkspaceResult
+  UnregisterWorkspaceResult,
+  ChatSendRequest,
+  ChatSendResult,
+  ChatStreamDelta,
+  ChatStreamDone,
+  ChatStreamError,
+  CreateSessionResult,
+  GetSessionsResult,
+  DeleteSessionResult,
+  GetMessagesResult,
+  UpdateSessionTitleResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -70,8 +80,7 @@ const api = {
   /**
    * Stop watching the current directory
    */
-  stopWatching: (): Promise<{ success: boolean }> =>
-    ipcRenderer.invoke(IPC_CHANNELS.WATCH_STOP),
+  stopWatching: (): Promise<{ success: boolean }> => ipcRenderer.invoke(IPC_CHANNELS.WATCH_STOP),
 
   /**
    * Subscribe to file change events
@@ -167,6 +176,47 @@ const api = {
 
   unregisterWorkspace: (path: string): Promise<UnregisterWorkspaceResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_UNREGISTER, { path }),
+
+  // Chat
+  chatSend: (req: ChatSendRequest): Promise<ChatSendResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, req),
+
+  chatStop: (sessionId: string): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_STOP, { sessionId }),
+
+  onChatStreamDelta: (callback: (data: ChatStreamDelta) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamDelta): void => callback(data)
+    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_DELTA, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_DELTA, handler)
+  },
+
+  onChatStreamDone: (callback: (data: ChatStreamDone) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamDone): void => callback(data)
+    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_DONE, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_DONE, handler)
+  },
+
+  onChatStreamError: (callback: (data: ChatStreamError) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamError): void => callback(data)
+    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_ERROR, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_ERROR, handler)
+  },
+
+  // Chat sessions
+  chatCreateSession: (title?: string, modelId?: string): Promise<CreateSessionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_CREATE_SESSION, { title, modelId }),
+
+  chatGetSessions: (): Promise<GetSessionsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_SESSIONS),
+
+  chatDeleteSession: (sessionId: string): Promise<DeleteSessionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_DELETE_SESSION, { sessionId }),
+
+  chatGetMessages: (sessionId: string): Promise<GetMessagesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_MESSAGES, { sessionId }),
+
+  chatUpdateSessionTitle: (sessionId: string, title: string): Promise<UpdateSessionTitleResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_UPDATE_SESSION_TITLE, { sessionId, title })
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

@@ -69,6 +69,8 @@ export function useInitializeSettings(): void {
   const setLoadingSettings = useSettingsStore((s) => s.setLoadingSettings)
   const setMaekWorkspaces = useSettingsStore((s) => s.setMaekWorkspaces)
   const setLoadingWorkspaces = useSettingsStore((s) => s.setLoadingWorkspaces)
+  const setApiKeys = useSettingsStore((s) => s.setApiKeys)
+  const setLoadingKeys = useSettingsStore((s) => s.setLoadingKeys)
 
   useEffect(() => {
     async function loadSettings(): Promise<void> {
@@ -110,7 +112,22 @@ export function useInitializeSettings(): void {
       }
     }
 
+    async function loadApiKeys(): Promise<void> {
+      setLoadingKeys(true)
+      try {
+        const result = await window.api.getApiKeys()
+        if (result.success) {
+          setApiKeys(result.keys)
+        }
+      } catch (err) {
+        console.error('Failed to load API keys:', err)
+      } finally {
+        setLoadingKeys(false)
+      }
+    }
+
     loadSettings()
     loadWorkspaces()
-  }, [setAppSettings, setLoadingSettings, setMaekWorkspaces, setLoadingWorkspaces])
+    loadApiKeys()
+  }, [setAppSettings, setLoadingSettings, setMaekWorkspaces, setLoadingWorkspaces, setApiKeys, setLoadingKeys])
 }

@@ -5,4 +5,4 @@ export { useChatStore, useMessages, useIsStreaming, useSelectedModel } from './s
 export { useSessionStore, useSessions, useActiveSession } from './stores/sessionStore'
 
 // Types
-export type { ChatMessage, Session, ModelId, ModelOption } from './types'
+export type { ChatMessage, Session } from './types'

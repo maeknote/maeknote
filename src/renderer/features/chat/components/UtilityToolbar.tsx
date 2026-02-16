@@ -1,10 +1,13 @@
 import { Plus, AtSign, ChevronDown, ArrowUp, Square } from 'lucide-react'
 import { Button } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
+import { ProviderIcon } from './ProviderIcon'
 
 interface UtilityToolbarProps {
   isStreaming: boolean
   selectedModelLabel: string
+  selectedProviderId: string
+  isCompact: boolean
   hasInput: boolean
   onSend: () => void
   onStop: () => void
@@ -14,6 +17,8 @@ interface UtilityToolbarProps {
 export function UtilityToolbar({
   isStreaming,
   selectedModelLabel,
+  selectedProviderId,
+  isCompact,
   hasInput,
   onSend,
   onStop,
@@ -34,8 +39,11 @@ export function UtilityToolbar({
           className="flex items-center gap-1 px-2 py-1 text-xs text-muted-text rounded-md hover:bg-black/[0.04] transition-colors"
           onClick={(e) => onOpenModelMenu(e.currentTarget)}
         >
-          {selectedModelLabel}
-          <ChevronDown className="w-3 h-3" />
+          <ProviderIcon providerId={selectedProviderId} size={16} />
+          {!isCompact && (
+            <span className="truncate max-w-[120px]">{selectedModelLabel}</span>
+          )}
+          <ChevronDown className="w-3 h-3 shrink-0" />
         </button>
       </div>
 

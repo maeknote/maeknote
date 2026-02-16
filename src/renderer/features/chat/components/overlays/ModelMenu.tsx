@@ -1,28 +1,35 @@
 import { useEffect, useState } from 'react'
-import { Check, Settings } from 'lucide-react'
-import { MODELS } from '../../stores/chatStore'
-import { useSettingsStore } from '../../../settings'
+import { Settings } from 'lucide-react'
+import { ALL_MODELS } from '@shared/ai-models'
+import { useSettingsStore, useAppSettings, useApiKeys } from '../../../settings'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
-import type { ModelId } from '../../types'
+import { ProviderIcon } from '../ProviderIcon'
 
 interface ModelMenuProps {
   anchorEl: HTMLButtonElement
-  selectedModel: ModelId
+  selectedModel: string
   onSelect: (modelId: string) => void
   onClose: () => void
 }
 
 export function ModelMenu({ anchorEl, selectedModel, onSelect, onClose }: ModelMenuProps) {
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
+  const appSettings = useAppSettings()
+  const apiKeys = useApiKeys()
 
-  // Calculate position from anchor (above the trigger)
+  // Filter to only show models that are enabled and have an API key
+  const availableModels = ALL_MODELS.filter((m) => {
+    const isEnabled = appSettings.enabledModels.includes(m.id)
+    const hasKey = !!apiKeys[m.providerId]
+    return isEnabled && hasKey
+  })
+
+  // Pass anchor coordinates and let FloatingMenu handle overflow adjustment
   useEffect(() => {
     const rect = anchorEl.getBoundingClientRect()
-    // Estimate menu height (approx 40px per item + padding)
-    const estimatedHeight = (MODELS.length + 1) * 40 + 20
     setPosition({
       x: rect.left,
-      y: Math.max(8, rect.top - estimatedHeight - 8),
+      y: rect.top
     })
   }, [anchorEl])
 
@@ -34,15 +41,21 @@ export function ModelMenu({ anchorEl, selectedModel, onSelect, onClose }: ModelM
       minWidth={200}
       offset={0}
     >
-      {MODELS.map((model) => (
-        <MenuItem
-          key={model.id}
-          label={model.label}
-          selected={selectedModel === model.id}
-          onClick={() => onSelect(model.id)}
-          icon={selectedModel === model.id ? <Check className="w-3.5 h-3.5" /> : undefined}
-        />
-      ))}
+      {availableModels.length === 0 ? (
+        <div className="px-3 py-2 text-xs text-muted-text">
+          No models available. Add an API key and enable models in Settings.
+        </div>
+      ) : (
+        availableModels.map((model) => (
+          <MenuItem
+            key={model.id}
+            label={model.label}
+            selected={selectedModel === model.id}
+            onClick={() => onSelect(model.id)}
+            icon={<ProviderIcon providerId={model.providerId} size={16} />}
+          />
+        ))
+      )}
       <MenuSeparator />
       <MenuItem
         icon={<Settings className="w-3.5 h-3.5" />}

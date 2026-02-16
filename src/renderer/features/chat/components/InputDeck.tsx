@@ -1,5 +1,6 @@
-import { useState, useCallback, useRef } from 'react'
-import { useIsStreaming, useSelectedModel, useChatStore, MODELS } from '../stores/chatStore'
+import { useState, useCallback, useRef, useEffect } from 'react'
+import { useIsStreaming, useSelectedModel, useChatStore } from '../stores/chatStore'
+import { getModelById } from '@shared/ai-models'
 import { useChat } from '../hooks/useChat'
 import { useAutoResize } from '../hooks/useAutoResize'
 import { AutoResizeTextarea } from './AutoResizeTextarea'
@@ -16,7 +17,22 @@ export function InputDeck() {
   const { resetHeight } = useAutoResize()
   const textareaContainerRef = useRef<HTMLDivElement>(null)
 
-  const selectedModelLabel = MODELS.find((m) => m.id === selectedModel)?.label ?? selectedModel
+  const [isCompact, setIsCompact] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  const modelDef = getModelById(selectedModel)
+  const selectedModelLabel = modelDef?.label ?? selectedModel
+  const selectedProviderId = modelDef?.providerId ?? ''
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => {
+      setIsCompact(entry.contentRect.width < 260)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const handleSend = useCallback(() => {
     if (!inputValue.trim()) return
@@ -39,14 +55,14 @@ export function InputDeck() {
 
   const handleSelectModel = useCallback(
     (modelId: string) => {
-      useChatStore.getState().setModel(modelId as typeof selectedModel)
+      useChatStore.getState().setModel(modelId)
       handleCloseModelMenu()
     },
     [handleCloseModelMenu, selectedModel]
   )
 
   return (
-    <div className="px-4 pb-4">
+    <div ref={containerRef} className="px-4 pb-4">
       <div
         ref={textareaContainerRef}
         className="rounded-xl border border-structure-line bg-white/60 p-2"
@@ -60,6 +76,8 @@ export function InputDeck() {
         <UtilityToolbar
           isStreaming={isStreaming}
           selectedModelLabel={selectedModelLabel}
+          selectedProviderId={selectedProviderId}
+          isCompact={isCompact}
           hasInput={inputValue.trim().length > 0}
           onSend={handleSend}
           onStop={handleStop}

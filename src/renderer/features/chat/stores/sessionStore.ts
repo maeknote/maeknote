@@ -1,58 +1,86 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { Session } from '../types'
-import { MOCK_SESSIONS } from '../mocks'
 
 interface SessionState {
   sessions: Session[]
   activeSessionId: string | null
   searchQuery: string
+  isLoaded: boolean
 
   // Actions
-  createSession: () => void
+  loadSessions: () => Promise<void>
+  createSession: () => Promise<string | null>
   setActiveSession: (id: string) => void
-  deleteSession: (id: string) => void
+  deleteSession: (id: string) => Promise<void>
   updateTitle: (id: string, title: string) => void
   setSearchQuery: (query: string) => void
 }
 
 export const useSessionStore = create<SessionState>()(
   subscribeWithSelector((set) => ({
-    sessions: MOCK_SESSIONS,
+    sessions: [],
     activeSessionId: null,
     searchQuery: '',
+    isLoaded: false,
 
-    createSession: () => {
-      const session: Session = {
-        id: crypto.randomUUID(),
-        title: 'New Chat',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+    loadSessions: async () => {
+      const result = await window.api.chatGetSessions()
+      if (result.success) {
+        set({
+          sessions: result.sessions.map((s) => ({
+            id: s.id,
+            title: s.title,
+            modelId: s.modelId,
+            createdAt: s.createdAt,
+            updatedAt: s.updatedAt
+          })),
+          isLoaded: true
+        })
       }
-      set((s) => ({
-        sessions: [session, ...s.sessions],
-        activeSessionId: session.id,
-      }))
+    },
+
+    createSession: async () => {
+      const result = await window.api.chatCreateSession()
+      if (result.success) {
+        const session: Session = {
+          id: result.session.id,
+          title: result.session.title,
+          modelId: result.session.modelId,
+          createdAt: result.session.createdAt,
+          updatedAt: result.session.updatedAt
+        }
+        set((s) => ({
+          sessions: [session, ...s.sessions],
+          activeSessionId: session.id
+        }))
+        return session.id
+      }
+      return null
     },
 
     setActiveSession: (id) => set({ activeSessionId: id }),
 
-    deleteSession: (id) => {
-      set((s) => ({
-        sessions: s.sessions.filter((sess) => sess.id !== id),
-        activeSessionId: s.activeSessionId === id ? null : s.activeSessionId,
-      }))
+    deleteSession: async (id) => {
+      const result = await window.api.chatDeleteSession(id)
+      if (result.success) {
+        set((s) => ({
+          sessions: s.sessions.filter((sess) => sess.id !== id),
+          activeSessionId: s.activeSessionId === id ? null : s.activeSessionId
+        }))
+      }
     },
 
     updateTitle: (id, title) => {
+      window.api.chatUpdateSessionTitle(id, title)
       set((s) => ({
         sessions: s.sessions.map((sess) =>
           sess.id === id ? { ...sess, title, updatedAt: Date.now() } : sess
-        ),
+        )
       }))
     },
 
-    setSearchQuery: (query) => set({ searchQuery: query }),
+    setSearchQuery: (query) => set({ searchQuery: query })
   }))
 )
 

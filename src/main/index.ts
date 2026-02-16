@@ -9,6 +9,8 @@ import { IPC_CHANNELS } from '../shared/constants'
 import { scanDirectory } from './fs/fileSystem'
 import { FileWatcher } from './fs/fileWatcher'
 import { validateMove } from './fs/moveValidation'
+import { initDatabase } from './ai/db'
+import { registerChatHandlers, cleanupChatStreams } from './ai/chatHandler'
 import type {
   OpenDirectoryResult,
   LastWorkspaceResult,
@@ -650,6 +652,10 @@ app.whenReady().then(() => {
     }
   )
 
+  // Initialize chat database and register chat handlers
+  const chatDb = initDatabase()
+  registerChatHandlers(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null, chatDb, store)
+
   createWindow()
 
   app.on('activate', function () {
@@ -668,6 +674,9 @@ app.on('window-all-closed', () => {
     activeWatcher.stop()
     activeWatcher = null
   }
+
+  // Abort active chat streams
+  cleanupChatStreams()
 
   if (process.platform !== 'darwin') {
     app.quit()

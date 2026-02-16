@@ -1,16 +1,4 @@
-export type ModelId =
-  | 'gpt-4o'
-  | 'gpt-4o-mini'
-  | 'claude-3.5-sonnet'
-  | 'claude-3-haiku'
-  | 'llama-3.1-70b'
-  | 'gemini-1.5-pro'
-
-export interface ModelOption {
-  id: ModelId
-  label: string
-  provider: string
-}
+export type { AIProviderId, AIModelDef, AIProviderDef } from '@shared/ai-models'
 
 export interface ChatMessage {
   id: string
@@ -22,6 +10,7 @@ export interface ChatMessage {
 export interface Session {
   id: string
   title: string
+  modelId?: string | null
   createdAt: number
   updatedAt: number
 }

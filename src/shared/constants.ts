@@ -37,6 +37,18 @@ export const IPC_CHANNELS = {
   WORKSPACE_GET_ALL: 'workspace:getAll',
   WORKSPACE_REGISTER: 'workspace:register',
   WORKSPACE_UNREGISTER: 'workspace:unregister',
+  // Chat
+  CHAT_SEND: 'chat:send',
+  CHAT_STOP: 'chat:stop',
+  CHAT_STREAM_DELTA: 'chat:stream:delta',
+  CHAT_STREAM_DONE: 'chat:stream:done',
+  CHAT_STREAM_ERROR: 'chat:stream:error',
+  // Chat sessions
+  CHAT_CREATE_SESSION: 'chat:session:create',
+  CHAT_GET_SESSIONS: 'chat:session:getAll',
+  CHAT_DELETE_SESSION: 'chat:session:delete',
+  CHAT_GET_MESSAGES: 'chat:session:getMessages',
+  CHAT_UPDATE_SESSION_TITLE: 'chat:session:updateTitle'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

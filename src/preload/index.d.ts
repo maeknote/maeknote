@@ -24,7 +24,17 @@ import type {
   MaekInitResult,
   GetWorkspacesResult,
   RegisterWorkspaceResult,
-  UnregisterWorkspaceResult
+  UnregisterWorkspaceResult,
+  ChatSendRequest,
+  ChatSendResult,
+  ChatStreamDelta,
+  ChatStreamDone,
+  ChatStreamError,
+  CreateSessionResult,
+  GetSessionsResult,
+  DeleteSessionResult,
+  GetMessagesResult,
+  UpdateSessionTitleResult
 } from '../shared/types'
 
 /**
@@ -109,6 +119,20 @@ export interface MaekAPI {
   getWorkspaces: () => Promise<GetWorkspacesResult>
   registerWorkspace: (workspace: MaekWorkspace) => Promise<RegisterWorkspaceResult>
   unregisterWorkspace: (path: string) => Promise<UnregisterWorkspaceResult>
+
+  // Chat
+  chatSend: (req: ChatSendRequest) => Promise<ChatSendResult>
+  chatStop: (sessionId: string) => Promise<{ success: boolean }>
+  onChatStreamDelta: (callback: (data: ChatStreamDelta) => void) => () => void
+  onChatStreamDone: (callback: (data: ChatStreamDone) => void) => () => void
+  onChatStreamError: (callback: (data: ChatStreamError) => void) => () => void
+
+  // Chat sessions
+  chatCreateSession: (title?: string, modelId?: string) => Promise<CreateSessionResult>
+  chatGetSessions: () => Promise<GetSessionsResult>
+  chatDeleteSession: (sessionId: string) => Promise<DeleteSessionResult>
+  chatGetMessages: (sessionId: string) => Promise<GetMessagesResult>
+  chatUpdateSessionTitle: (sessionId: string, title: string) => Promise<UpdateSessionTitleResult>
 }
 
 declare global {
