@@ -35,6 +35,7 @@ export function Explorer() {
   const setWorkspace = useWorkspaceStore((s) => s.setWorkspace)
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
   const setRestoring = useWorkspaceStore((s) => s.setRestoring)
+  const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
 
   // Start file watcher when workspace changes
   useFileWatcher()
@@ -51,10 +52,9 @@ export function Explorer() {
             // Initialize .maek folder and register workspace
             const initResult = await window.api.initMaek(path)
             if (initResult.success) {
-              await window.api.registerWorkspace({
-                path,
-                name: initResult.config.name,
-              })
+              const workspace = { path, name: initResult.config.name }
+              await window.api.registerWorkspace(workspace)
+              addMaekWorkspace(workspace)
             }
             setWorkspace(result.data)
           }
@@ -67,7 +67,7 @@ export function Explorer() {
     }
 
     restoreLastWorkspace()
-  }, [setWorkspace, setRestoring])
+  }, [setWorkspace, setRestoring, addMaekWorkspace])
 
   const handleOpenFolder = async () => {
     const result = await openDirectory()
@@ -75,10 +75,9 @@ export function Explorer() {
       // Initialize .maek folder and register workspace
       const initResult = await window.api.initMaek(result.rootPath)
       if (initResult.success) {
-        await window.api.registerWorkspace({
-          path: result.rootPath,
-          name: initResult.config.name,
-        })
+        const workspace = { path: result.rootPath, name: initResult.config.name }
+        await window.api.registerWorkspace(workspace)
+        addMaekWorkspace(workspace)
       }
       setWorkspace(result)
     }
@@ -91,10 +90,9 @@ export function Explorer() {
         // Initialize .maek folder if not exists
         const initResult = await window.api.initMaek(workspace.path)
         if (initResult.success) {
-          await window.api.registerWorkspace({
-            path: workspace.path,
-            name: initResult.config.name,
-          })
+          const ws = { path: workspace.path, name: initResult.config.name }
+          await window.api.registerWorkspace(ws)
+          addMaekWorkspace(ws)
         }
         setWorkspace(result.data)
         await window.api.setLastWorkspace(workspace.path)
