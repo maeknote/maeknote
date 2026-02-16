@@ -74,14 +74,11 @@ export function Explorer() {
     if (result) {
       // Initialize .maek folder and register workspace
       const initResult = await window.api.initMaek(result.rootPath)
-      console.log('[Explorer] initMaek result:', result.rootPath, initResult)
       if (initResult.success) {
         await window.api.registerWorkspace({
           path: result.rootPath,
           name: initResult.config.name,
         })
-      } else {
-        console.error('[Explorer] Failed to init .maek:', initResult.error)
       }
       setWorkspace(result)
     }
@@ -89,12 +86,10 @@ export function Explorer() {
 
   const handleSelectWorkspace = async (workspace: MaekWorkspace) => {
     try {
-      console.log('[Explorer] handleSelectWorkspace called:', workspace.path)
       const result = await window.api.openWorkspacePath(workspace.path)
       if (result.success) {
-        // Initialize .maek folder (was missing - workspace may not have .maek)
+        // Initialize .maek folder if not exists
         const initResult = await window.api.initMaek(workspace.path)
-        console.log('[Explorer] selectWorkspace initMaek result:', initResult)
         if (initResult.success) {
           await window.api.registerWorkspace({
             path: workspace.path,
