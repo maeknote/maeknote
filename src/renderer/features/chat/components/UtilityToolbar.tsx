@@ -52,7 +52,7 @@ export function UtilityToolbar({
         {isStreaming ? (
           <button
             onClick={onStop}
-            className="flex items-center justify-center w-7 h-7 rounded-full bg-neutral-ink/10 text-neutral-ink hover:bg-neutral-ink/20 transition-colors"
+            className="flex items-center justify-center w-7 h-7 rounded-full bg-neutral-ink/10 text-neutral-ink hover:bg-maek-red hover:text-white transition-colors"
             aria-label="Stop"
           >
             <Square className="w-3 h-3" />

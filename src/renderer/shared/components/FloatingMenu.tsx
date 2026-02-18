@@ -8,7 +8,7 @@
  * - NewNoteMenu, ExplorerContextMenu, ModelMenu, HistoryPopover, TableContextMenu
  */
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@renderer/lib/utils'
 import { useDismissible } from '../hooks'
@@ -67,9 +67,13 @@ export function FloatingMenu({
 }: FloatingMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
   const [adjustedPosition, setAdjustedPosition] = useState<FloatingMenuPosition | null>(null)
+  const [isPositioned, setIsPositioned] = useState(false)
 
-  // Build refs array for dismissible hook
-  const refs = anchorRef ? [menuRef, anchorRef] : [menuRef]
+  // Build refs array for dismissible hook (stabilized to avoid re-registering listeners)
+  const refs = useMemo(
+    () => (anchorRef ? [menuRef, anchorRef] : [menuRef]),
+    [anchorRef]
+  )
 
   // Use shared dismissible logic
   useDismissible({
@@ -78,46 +82,56 @@ export function FloatingMenu({
     refs,
   })
 
-  // Calculate adjusted position based on viewport boundaries
-  useEffect(() => {
+  // Phase 1: Set initial position when menu opens or position changes
+  useLayoutEffect(() => {
     if (!isOpen || !position) {
       setAdjustedPosition(null)
+      setIsPositioned(false)
       return
     }
-
-    // Set initial position
+    setIsPositioned(false)
     setAdjustedPosition(position)
+  }, [isOpen, position])
 
-    // Adjust after render to account for menu dimensions
-    requestAnimationFrame(() => {
-      if (!menuRef.current) return
+  // Phase 2: Measure DOM and adjust position to stay within viewport
+  useLayoutEffect(() => {
+    if (!isOpen || isPositioned || !menuRef.current) return
 
-      const rect = menuRef.current.getBoundingClientRect()
-      const viewportWidth = window.innerWidth
-      const viewportHeight = window.innerHeight
-      const padding = 8 // Viewport edge padding
+    const rect = menuRef.current.getBoundingClientRect()
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const pad = 8
 
-      let adjustedX = position.x
-      let adjustedY = position.y + offset
+    let x = adjustedPosition?.x ?? 0
+    let y = (adjustedPosition?.y ?? 0) + offset
 
-      // Handle horizontal overflow
-      if (adjustedX + rect.width > viewportWidth - padding) {
-        // Try placing to the left of anchor point
-        adjustedX = Math.max(padding, position.x - rect.width)
-      }
-      if (adjustedX < padding) {
-        adjustedX = padding
-      }
+    // Handle horizontal overflow
+    if (x + rect.width > vw - pad) {
+      x = Math.max(pad, x - rect.width)
+    }
+    if (x < pad) {
+      x = pad
+    }
 
-      // Handle vertical overflow
-      if (adjustedY + rect.height > viewportHeight - padding) {
-        // Try placing above anchor point
-        adjustedY = Math.max(padding, position.y - rect.height - offset)
-      }
+    // Handle vertical overflow
+    if (y + rect.height > vh - pad) {
+      y = Math.max(pad, (adjustedPosition?.y ?? 0) - rect.height - offset)
+    }
 
-      setAdjustedPosition({ x: adjustedX, y: adjustedY })
-    })
-  }, [isOpen, position, offset])
+    setAdjustedPosition({ x, y })
+    setIsPositioned(true)
+  }, [isOpen, isPositioned, offset, adjustedPosition])
+
+  // Recalculate on window resize
+  useEffect(() => {
+    if (!isOpen) return
+
+    const handleResize = (): void => {
+      setIsPositioned(false)
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [isOpen])
 
   if (!isOpen || !adjustedPosition) return null
 
@@ -131,14 +145,15 @@ export function FloatingMenu({
         'glass-surface',
         // Menu container from effects.css
         'menu-container',
-        // Animation
-        'animate-menu-in',
+        // Animation (only after positioning is complete)
+        isPositioned && 'animate-menu-in',
         className
       )}
       style={{
         left: adjustedPosition.x,
         top: adjustedPosition.y,
         minWidth,
+        visibility: isPositioned ? 'visible' : 'hidden',
       }}
       role="menu"
     >

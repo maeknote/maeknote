@@ -98,6 +98,7 @@ export function registerChatHandlers(
 
             // Empty response = likely silent API error (bad key, provider issue)
             if (fullText.length === 0) {
+              console.error('[Chat] Empty response from model:', modelId)
               getMainWindow()?.webContents.send(IPC_CHANNELS.CHAT_STREAM_ERROR, {
                 sessionId,
                 error: 'No response received. Please check your API key and try again.'

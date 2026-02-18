@@ -113,6 +113,6 @@ const PROVIDER_ICONS: Record<string, typeof ClaudeIcon> = {
 
 export function ProviderIcon({ providerId, size = 14, className }: ProviderIconProps) {
   const Icon = PROVIDER_ICONS[providerId]
-  if (Icon) return <Icon size={size} className={className} />
+  if (Icon) return <span className="text-neutral-ink" style={{ lineHeight: 0 }}><Icon size={size} className={className} /></span>
   return <FallbackIcon providerId={providerId} size={size} className={className} />
 }

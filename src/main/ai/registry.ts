@@ -18,7 +18,7 @@ export function createModelForChat(
     case 'anthropic':
       return createAnthropic({ apiKey })(modelDef.sdkModelId)
     case 'openai':
-      return createOpenAI({ apiKey })(modelDef.sdkModelId)
+      return createOpenAI({ apiKey }).responses(modelDef.sdkModelId)
     case 'google':
       return createGoogleGenerativeAI({ apiKey })(modelDef.sdkModelId)
     default:

@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { useSettingsStore } from '../stores/settingsStore'
+import { useChatStore } from '../../chat/stores/chatStore'
+import { ALL_MODELS } from '@shared/ai-models'
 import type { KeyColor, FontFamily, ThemeMode } from '../types'
 import {
   KEY_COLOR_PRESETS,
@@ -110,6 +112,11 @@ export function useInitializeSettings(): void {
           applyTheme(settings.theme)
           applyKeyColor(settings.keyColor)
           applyEditorSettings(settings.editor)
+
+          // Sync default model to chat store (validate it still exists)
+          if (settings.defaultModel && ALL_MODELS.some((m) => m.id === settings.defaultModel)) {
+            useChatStore.getState().setModel(settings.defaultModel)
+          }
         }
       } catch (err) {
         console.error('Failed to load app settings:', err)

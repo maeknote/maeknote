@@ -33,6 +33,62 @@
 }
 
 /* ===========================================
+   Streaming Waiting Dot
+   =========================================== */
+.streaming-waiting-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--color-maek-red);
+  animation: waiting-dot-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes waiting-dot-blink {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ===========================================
+   Streaming Waiting Text (typewriting)
+   =========================================== */
+.streaming-waiting-text {
+  color: var(--color-muted-text);
+  opacity: 0.8;
+  animation: waiting-text-pulse 2s ease-in-out infinite;
+}
+
+@keyframes waiting-text-pulse {
+  0%,
+  100% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.streaming-waiting-cursor {
+  margin-left: 1px;
+  animation: waiting-cursor-blink 1s step-end infinite;
+}
+
+@keyframes waiting-cursor-blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ===========================================
    AI Bubble Markdown Styles
    =========================================== */
 .chat-ai-markdown p {

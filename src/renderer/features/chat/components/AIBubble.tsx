@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -12,6 +13,10 @@ interface AIBubbleProps {
 }
 
 export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps) {
+  if (isStreaming && isLastMessage && !message.content) {
+    return <StreamingWaiting />
+  }
+
   return (
     <div className="flex justify-start min-w-0">
       <div
@@ -44,6 +49,56 @@ export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps)
         >
           {message.content}
         </ReactMarkdown>
+      </div>
+    </div>
+  )
+}
+
+const WAITING_PHRASES = [
+  'Thinking...',
+  'Generating...',
+  'Brewing...',
+  'Cooking...',
+  'Crunching...',
+  'Pondering...',
+  'Conjuring...',
+  'Assembling...',
+  'Wiring neurons...',
+  'Almost there...',
+]
+
+function StreamingWaiting() {
+  const [phraseIndex, setPhraseIndex] = useState(0)
+  const [charCount, setCharCount] = useState(0)
+  const [isErasing, setIsErasing] = useState(false)
+  const text = WAITING_PHRASES[phraseIndex]
+
+  useEffect(() => {
+    if (!isErasing) {
+      if (charCount < text.length) {
+        const timer = setTimeout(() => setCharCount((c) => c + 1), 70)
+        return () => clearTimeout(timer)
+      }
+      const pause = setTimeout(() => setIsErasing(true), 1500)
+      return () => clearTimeout(pause)
+    }
+
+    if (charCount > 0) {
+      const timer = setTimeout(() => setCharCount((c) => c - 1), 30)
+      return () => clearTimeout(timer)
+    }
+    setIsErasing(false)
+    setPhraseIndex((i) => (i + 1) % WAITING_PHRASES.length)
+  }, [charCount, isErasing, text.length])
+
+  return (
+    <div className="flex justify-start min-w-0">
+      <div className="mr-8 flex items-center gap-2">
+        <span className="streaming-waiting-dot" />
+        <span className="streaming-waiting-text text-xs">
+          {text.slice(0, charCount)}
+          <span className="streaming-waiting-cursor">▏</span>
+        </span>
       </div>
     </div>
   )

@@ -23,14 +23,14 @@ export const AI_PROVIDERS: AIProviderDef[] = [
     docsUrl: 'https://console.anthropic.com/',
     models: [
       {
-        id: 'claude-opus-4-5',
-        sdkModelId: 'claude-opus-4-5-20250929',
-        label: 'Claude Opus 4.5',
+        id: 'claude-opus-4-6',
+        sdkModelId: 'claude-opus-4-6',
+        label: 'Claude Opus 4.6',
         providerId: 'anthropic'
       },
       {
         id: 'claude-sonnet-4-5',
-        sdkModelId: 'claude-sonnet-4-5-20250929',
+        sdkModelId: 'claude-sonnet-4-5',
         label: 'Claude Sonnet 4.5',
         providerId: 'anthropic'
       },
@@ -49,6 +49,12 @@ export const AI_PROVIDERS: AIProviderDef[] = [
     docsUrl: 'https://platform.openai.com/api-keys',
     models: [
       {
+        id: 'gpt-5.2-pro',
+        sdkModelId: 'gpt-5.2-pro',
+        label: 'GPT 5.2 Pro',
+        providerId: 'openai'
+      },
+      {
         id: 'gpt-5.2',
         sdkModelId: 'gpt-5.2',
         label: 'GPT 5.2',
@@ -58,6 +64,12 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         id: 'gpt-5-mini',
         sdkModelId: 'gpt-5-mini',
         label: 'GPT 5 Mini',
+        providerId: 'openai'
+      },
+      {
+        id: 'gpt-5-nano',
+        sdkModelId: 'gpt-5-nano',
+        label: 'GPT 5 Nano',
         providerId: 'openai'
       }
     ]
