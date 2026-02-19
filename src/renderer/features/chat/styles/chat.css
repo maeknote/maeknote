@@ -208,4 +208,24 @@
   color: inherit !important;
 }
 
+/* ===========================================
+   Mention Highlight (backdrop overlay)
+   =========================================== */
+.mention-backdrop {
+  pointer-events: none;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  overflow-y: scroll;
+  scrollbar-width: none;
+  color: var(--color-neutral-ink);
+}
+.mention-backdrop::-webkit-scrollbar {
+  display: none;
+}
+
+.mention-highlight {
+  color: var(--color-maek-red);
+}
+
 /* Chat overlays now use shared FloatingMenu and MenuItem components */

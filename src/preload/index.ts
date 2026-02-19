@@ -39,7 +39,10 @@ import type {
   GetAllMessagesResult,
   UpdateSessionTitleResult,
   GetTablesResult,
-  GetTableRowsResult
+  GetTableRowsResult,
+  TabSession,
+  SaveTabSessionResult,
+  LoadTabSessionResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -223,6 +226,13 @@ const api = {
 
   chatUpdateSessionTitle: (sessionId: string, title: string): Promise<UpdateSessionTitleResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.CHAT_UPDATE_SESSION_TITLE, { sessionId, title }),
+
+  // Tab session persistence
+  saveTabSession: (workspacePath: string, session: TabSession): Promise<SaveTabSessionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_SAVE_SESSION, { workspacePath, session }),
+
+  loadTabSession: (workspacePath: string): Promise<LoadTabSessionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TABS_LOAD_SESSION, { workspacePath }),
 
   // SQLite introspection (dev dashboard)
   sqliteGetTables: (): Promise<GetTablesResult> =>

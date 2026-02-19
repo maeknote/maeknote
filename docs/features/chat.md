@@ -35,6 +35,10 @@
 │  │  │ InputDeck (border, rounded-md)                              ││    │
 │  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
 │  │  │  │ AutoResizeTextarea (min-h ~ max-h)                    │  ││    │
+│  │  │  │  + mention highlight backdrop                          │  ││    │
+│  │  │  └───────────────────────────────────────────────────────┘  ││    │
+│  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
+│  │  │  │ FileContextChips (attached file/snippet badges)       │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
 │  │  │  │ UtilityToolbar                                        │  ││    │
@@ -48,9 +52,13 @@
 │  │  ┌─────────────────┐  │     │  ┌─────────────┐ ┌───────────┐  │      │
 │  │  │ useChat         │  │<--->│  │ chatStore   │ │sessionStr │  │      │
 │  │  │ useAutoResize   │  │     │  │ - messages  │ │- sessions │  │      │
-│  │  │ useCodeInsert   │  │     │  │ - streaming │ │- activeId │  │      │
-│  │  │ useScrollBottom │  │     │  │ - model     │ │- title    │  │      │
-│  │  └─────────────────┘  │     │  └─────────────┘ └───────────┘  │      │
+│  │  │ useMentionAuto  │  │     │  │ - streaming │ │- activeId │  │      │
+│  │  │ useCodeInsert   │  │     │  │ - model     │ │- title    │  │      │
+│  │  │ useScrollBottom │  │     │  ├─────────────┤ └───────────┘  │      │
+│  │  └─────────────────┘  │     │  │fileCtxStore │                │      │
+│  │                        │     │  │- attachments│                │      │
+│  │                        │     │  │- pending    │                │      │
+│  │                        │     │  └─────────────┘                │      │
 │  └───────────────────────┘     └─────────────────────────────────┘      │
 │              │ API (fetch / SSE)                                          │
 └──────────────┼───────────────────────────────────────────────────────────┘
@@ -173,7 +181,45 @@ Note: Stop cancels the active stream via AbortController in the main process.
      │<──── UI Update: MessageList + Header title update ────────────────
 ```
 
-### 5. Code Block Insert Flow (Chat -> Editor)
+### 5. File Context Attachment Flow (@mention / Cmd+L)
+
+```
+┌──────────┐     ┌──────────────────┐     ┌──────────────────┐     ┌──────────────┐
+│   User   │     │ InputDeck /      │     │ fileContextStore │     │  chatHandler │
+│          │     │ BubbleToolbar    │     │                  │     │  (main)      │
+└────┬─────┘     └────────┬─────────┘     └────────┬─────────┘     └──────┬───────┘
+     │                    │                        │                      │
+     │  @mention or ⌘L   │                        │                      │
+     │ ──────────────────>│                        │                      │
+     │                    │                        │                      │
+     │                    │ addFileAttachment() or │                      │
+     │                    │ addSnippetAttachment() │                      │
+     │                    │ ──────────────────────>│                      │
+     │                    │                        │                      │
+     │                    │ UI: FileContextChips   │                      │
+     │                    │<──────────────────────── show attached files  │
+     │                    │                        │                      │
+     │  Send message      │                        │                      │
+     │ ──────────────────>│                        │                      │
+     │                    │                        │                      │
+     │                    │ useChat: collect        │                      │
+     │                    │ attachments + clear     │                      │
+     │                    │ ──────────────────────>│                      │
+     │                    │                        │                      │
+     │                    │ IPC: chatSend(content, fileContexts)          │
+     │                    │ ─────────────────────────────────────────────>│
+     │                    │                        │                      │
+     │                    │                        │  buildUserContent()  │
+     │                    │                        │  (XML-wrap contexts) │
+     │                    │                        │  ──────────>         │
+```
+
+Attachment sources:
+- **@mention**: Type `@` in textarea -> MentionPopover -> select file -> reads full file via IPC
+- **Cmd+L (keyboard)**: Select text in EditorPane -> ⌘L -> adds snippet attachment
+- **BubbleToolbar**: Select text -> click "Add to Chat" button -> adds snippet attachment
+
+### 6. Code Block Insert Flow (Chat -> Editor)
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
@@ -208,7 +254,7 @@ Note: Stop cancels the active stream via AbortController in the main process.
 ├─────────────────────────────────────────────────────────────────────────┤
 │  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
-│  messages: ChatMessage[]        │  addMessage(role, content)            │
+│  messages: ChatMessage[]        │  addMessage(role, content, attach?)   │
 │  isStreaming: boolean           │  appendToken(token)                   │
 │  selectedModel: ModelId         │  setStreaming(bool)                   │
 │  streamError: string | null     │  setStreamError(error)                │
@@ -221,6 +267,7 @@ Note: Stop cancels the active stream via AbortController in the main process.
 │    role: 'user' | 'assistant',                                          │
 │    content: string,        // text (markdown)                           │
 │    timestamp: number,      // Date.now()                                │
+│    attachments?: FileAttachment[],  // file/snippet metadata            │
 │  }                                                                       │
 │                                                                          │
 │  ModelId = 'gpt-4o' | 'claude-3.5-sonnet' | 'llama-3-local' | ...       │
@@ -259,6 +306,37 @@ Note: Stop cancels the active stream via AbortController in the main process.
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
+### fileContextStore (Zustand)
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                          fileContextStore                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│  State                          │  Actions                              │
+│  ─────                          │  ───────                              │
+│  attachments: FileAttachment[]  │  addFileAttachment(path, name, text)  │
+│  pendingInlineInsert: str|null  │  addSnippetAttachment(path, name,     │
+│                                 │         text, startLine, endLine)     │
+│                                 │  removeAttachment(id)                 │
+│                                 │  clearAttachments()                   │
+│                                 │  consumePendingInlineInsert()          │
+├─────────────────────────────────┴───────────────────────────────────────┤
+│  FileAttachment = {                                                      │
+│    id: string,             // uuid                                      │
+│    kind: 'file' | 'snippet',                                            │
+│    filePath: string,       // Absolute file path                        │
+│    fileName: string,       // Display name                              │
+│    content: string,        // File or snippet text                      │
+│    startLine?: number,     // Snippet only                              │
+│    endLine?: number,       // Snippet only                              │
+│  }                                                                       │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Selector Hooks                                                          │
+│  ──────────────────────────────────────                                  │
+│  useAttachments()                                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
 ---
 
 ## Component Hierarchy
@@ -277,13 +355,16 @@ ChatPanel.tsx (Orchestrator)
 │           ├── CodeBlockHeader      # Language name display
 │           └── CodeBlockActions     # [Copy] [Insert] buttons
 ├── InputDeck                        # Input area container (border, rounded-md)
-│   ├── AutoResizeTextarea           # Auto-height textarea
+│   ├── AutoResizeTextarea           # Auto-height textarea + mention highlight backdrop
+│   ├── FileContextChips             # Attached file/snippet chip badges (removable)
 │   └── UtilityToolbar               # Bottom toolbar
-│       ├── AttachButton             # + icon (file attachment)
-│       ├── MentionButton            # @ icon (mentions)
+│       ├── AttachButton             # + icon (file attachment - disabled)
+│       ├── MentionButton            # @ icon -> inserts @ and opens MentionPopover
 │       ├── ModelDropdownTrigger     # Text button "GPT-4o v" -> ModelMenu
 │       └── SendButton / StopButton  # Send / Stop toggle
 └── Overlays (Portals)
+    ├── MentionPopover               # @mention file autocomplete popover
+    │   └── FileItem                 # File name + relative path
     ├── HistoryPopover               # Session history panel
     │   ├── SearchBar                # Search input
     │   └── SessionList              # Session list
@@ -303,22 +384,28 @@ ChatPanel.tsx (Orchestrator)
 | `ChatPanel.tsx` | Main orchestrator, Header/MessageList/InputDeck composition |
 | `components/Header.tsx` | Header area (HistoryTrigger, NewChatButton, PanelToggle) |
 | `components/MessageList.tsx` | Message scroll area, flex-col layout |
-| `components/UserBubble.tsx` | User message bubble (right, background bubble) |
+| `components/UserBubble.tsx` | User message bubble (right, background bubble, attachment badges) |
 | `components/AIBubble.tsx` | AI response bubble (left, markdown rendering, streaming) |
 | `components/CodeBlock.tsx` | Code block (syntax highlighting + copy/insert actions) |
-| `components/InputDeck.tsx` | Input container (textarea + toolbar) |
-| `components/AutoResizeTextarea.tsx` | Auto-height textarea |
+| `components/InputDeck.tsx` | Input container (textarea + toolbar + mention popover + file chips) |
+| `components/AutoResizeTextarea.tsx` | Auto-height textarea with mention highlight backdrop |
+| `components/FileContextChips.tsx` | Removable chip badges for attached files/snippets |
 | `components/UtilityToolbar.tsx` | Bottom toolbar (attach, mention, model, send) |
 | `components/overlays/HistoryPopover.tsx` | Session history popover |
 | `components/overlays/ModelMenu.tsx` | Model selection dropdown menu |
+| `components/overlays/MentionPopover.tsx` | @mention file autocomplete popover (portal) |
 | `hooks/useChat.ts` | Message sending orchestration (IPC → main process → LLM) |
 | `hooks/useAutoResize.ts` | Textarea auto-height logic |
+| `hooks/useMentionAutocomplete.ts` | @mention trigger detection, file filtering, keyboard navigation |
 | `hooks/useCodeInsert.ts` | Code block -> editor insert bridge |
 | `hooks/useScrollToBottom.ts` | Message list auto-scroll |
 | `stores/chatStore.ts` | Zustand - messages, streaming state, model selection |
 | `stores/sessionStore.ts` | Zustand - session list, active session, search |
+| `stores/fileContextStore.ts` | Zustand - file/snippet attachments, pending inline inserts |
+| `utils/mentionHighlight.ts` | HTML generation for @mention highlighting in textarea backdrop |
+| `utils/textareaCaret.ts` | Pixel-level caret position calculation (mirror div technique) |
 | `components/ProviderIcon.tsx` | AI provider logo icons |
-| `types.ts` | ChatMessage, Session, ModelId type definitions |
+| `types.ts` | ChatMessage, Session, FileAttachment, FileAttachmentKind type definitions |
 
 ---
 
@@ -326,7 +413,7 @@ ChatPanel.tsx (Orchestrator)
 
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
-| `chat:send` | Renderer → Main | Send message, receive streaming response via IPC events |
+| `chat:send` | Renderer → Main | Send message (with optional `fileContexts`), receive streaming response via IPC events |
 | `chat:stop` | Renderer → Main | Abort active stream |
 | `chat:session:create` | Renderer → Main | Create a new session |
 | `chat:session:getAll` | Renderer → Main | List all chat sessions |
@@ -368,11 +455,15 @@ The chat handler (`chatHandler.ts`) includes the following error resilience:
 
 | File | Purpose |
 |------|---------|
-| `src/main/ai/chatHandler.ts` | LLM streaming chat handler (main process) |
+| `src/main/ai/chatHandler.ts` | LLM streaming chat handler; builds enriched content with XML-wrapped file contexts |
 | `src/main/ai/db.ts` | SQLite database for session/message persistence |
 | `src/main/ai/registry.ts` | AI provider/model registry |
 | `src/shared/ai-models.ts` | AI provider & model definitions (shared types + constants) |
+| `src/shared/types.ts` | `ChatSendFileContext`, `FileAttachment` types |
 | `src/renderer/layouts/MainLayout.tsx` | ChatPanel right panel container |
 | `src/renderer/context/LayoutContext.tsx` | `toggleRight` - used by Header PanelToggle |
-| `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target (insert feature) |
-| `src/renderer/features/editor/stores/tabStore.ts` | Active tab info (referenced during insert) |
+| `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target + ⌘L snippet send |
+| `src/renderer/features/editor/components/bubble-toolbar/BubbleToolbar.tsx` | "Add to Chat" button for selected text |
+| `src/renderer/features/editor/utils/editorSelection.ts` | Extract selected text with line numbers from editor |
+| `src/renderer/features/editor/stores/tabStore.ts` | Active tab info (referenced during insert and snippet context) |
+| `src/renderer/features/explorer/stores/workspaceStore.ts` | File list for @mention autocomplete |

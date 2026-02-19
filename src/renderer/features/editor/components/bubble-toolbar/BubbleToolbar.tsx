@@ -1,8 +1,11 @@
 import { useState, useCallback } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
-import { Bold, Italic, Strikethrough, Code, Link } from 'lucide-react'
+import { Bold, Italic, Strikethrough, Code, Link, MessageSquarePlus } from 'lucide-react'
 import { LinkInput } from './LinkInput'
+import { useTabStore } from '../../stores/tabStore'
+import { useFileContextStore } from '../../../chat/stores/fileContextStore'
+import { getEditorSelectionContext } from '../../utils/editorSelection'
 
 interface BubbleToolbarProps {
   editor: Editor
@@ -19,32 +22,30 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
       italic: e.isActive('italic'),
       strike: e.isActive('strike'),
       code: e.isActive('code'),
-      link: e.isActive('link'),
-    }),
+      link: e.isActive('link')
+    })
   })
 
-  const shouldShow = useCallback(
-    ({ state, from }: { state: any; from: number }) => {
-      const { selection } = state
-      const { empty } = selection
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const shouldShow = useCallback(({ state, from }: { state: any; from: number }) => {
+    const { selection } = state
+    const { empty } = selection
 
-      // Don't show on empty selection
-      if (empty) return false
+    // Don't show on empty selection
+    if (empty) return false
 
-      // Don't show for node selections (images, etc.)
-      if (selection.node) return false
+    // Don't show for node selections (images, etc.)
+    if (selection.node) return false
 
-      // Don't show for cell selections (tables)
-      if (selection.constructor.name === 'CellSelection') return false
+    // Don't show for cell selections (tables)
+    if (selection.constructor.name === 'CellSelection') return false
 
-      // Don't show inside code blocks
-      const $from = state.doc.resolve(from)
-      if ($from.parent.type.name === 'codeBlock') return false
+    // Don't show inside code blocks
+    const $from = state.doc.resolve(from)
+    if ($from.parent.type.name === 'codeBlock') return false
 
-      return true
-    },
-    [],
-  )
+    return true
+  }, [])
 
   const handleLinkClick = useCallback(() => {
     if (activeStates?.link) {
@@ -53,6 +54,25 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
       setShowLinkInput(true)
     }
   }, [editor, activeStates?.link])
+
+  const handleAddToChat = useCallback(() => {
+    const context = getEditorSelectionContext(editor)
+    if (!context) return
+
+    const activeTabId = useTabStore.getState().activeTabId
+    const activeTab = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
+    if (!activeTab) return
+
+    useFileContextStore
+      .getState()
+      .addSnippetAttachment(
+        activeTab.id,
+        activeTab.name,
+        context.text,
+        context.startLine,
+        context.endLine
+      )
+  }, [editor])
 
   if (!activeStates) return null
 
@@ -65,7 +85,7 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
         offset: 8,
         flip: { padding: 16 },
         shift: { padding: 16 },
-        onHide: () => setShowLinkInput(false),
+        onHide: () => setShowLinkInput(false)
       }}
     >
       <div className="maek-bubble-toolbar">
@@ -108,6 +128,16 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
               aria-label="Link"
             >
               <Link />
+            </button>
+            <div className="maek-bubble-divider" />
+            <button
+              className="maek-bubble-btn maek-bubble-btn--wide"
+              onClick={handleAddToChat}
+              aria-label="Add to Chat"
+              title="Add selection to chat"
+            >
+              <MessageSquarePlus className="w-4 h-4" />
+              <span className="text-[10px] ml-0.5 opacity-70">⌘L</span>
             </button>
           </>
         )}

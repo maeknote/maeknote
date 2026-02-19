@@ -638,6 +638,12 @@
   color: var(--color-maek-red);
 }
 
+.maek-bubble-btn--wide {
+  width: auto;
+  padding: 0 8px;
+  gap: 2px;
+}
+
 .maek-bubble-divider {
   width: 1px;
   height: 20px;

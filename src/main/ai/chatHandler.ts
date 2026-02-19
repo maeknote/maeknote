@@ -2,7 +2,7 @@ import { streamText } from 'ai'
 import type { BrowserWindow, IpcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import { IPC_CHANNELS } from '../../shared/constants'
-import type { ChatSendRequest, ChatSendResult } from '../../shared/types'
+import type { ChatSendRequest, ChatSendResult, ChatSendFileContext } from '../../shared/types'
 import { createModelForChat } from './registry'
 import {
   addMessage,
@@ -15,6 +15,28 @@ import {
   getTableNames,
   getTableRows
 } from './db'
+
+function escapeXmlAttr(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+}
+
+function buildUserContent(content: string, fileContexts?: ChatSendFileContext[]): string {
+  if (!fileContexts || fileContexts.length === 0) return content
+
+  const parts: string[] = []
+  for (const ctx of fileContexts) {
+    const path = escapeXmlAttr(ctx.filePath)
+    const name = escapeXmlAttr(ctx.fileName)
+    if (ctx.kind === 'file') {
+      parts.push(`<file path="${path}" name="${name}">\n${ctx.content}\n</file>`)
+    } else {
+      const lines = ctx.startLine && ctx.endLine ? ` lines="${ctx.startLine}-${ctx.endLine}"` : ''
+      parts.push(`<snippet path="${path}" name="${name}"${lines}>\n${ctx.content}\n</snippet>`)
+    }
+  }
+  parts.unshift(content)
+  return parts.join('\n\n')
+}
 
 const activeStreams = new Map<string, AbortController>()
 
@@ -40,13 +62,16 @@ export function registerChatHandlers(
   ipcMain.handle(
     IPC_CHANNELS.CHAT_SEND,
     async (_, req: ChatSendRequest): Promise<ChatSendResult> => {
-      const { sessionId, content, modelId } = req
+      const { sessionId, content, modelId, fileContexts } = req
 
       try {
         const apiKeys = store.get('apiKeys', {})
 
-        // Save user message to DB
-        addMessage(db, sessionId, 'user', content, modelId)
+        // Build enriched content with file contexts
+        const enrichedContent = buildUserContent(content, fileContexts)
+
+        // Save user message to DB (enriched content so history is self-contained)
+        addMessage(db, sessionId, 'user', enrichedContent, modelId)
 
         // Load conversation history from DB
         const history = getMessages(db, sessionId)

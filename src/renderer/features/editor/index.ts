@@ -17,6 +17,7 @@ export { SlashMenu } from './components/slash-menu'
 // Hooks
 export { useTestFile } from './hooks/useTestFile'
 export { useTabBridge } from './hooks/useTabBridge'
+export { useTabPersistence } from './hooks/useTabPersistence'
 
 // Stores
 export { useTableStore } from './stores'

@@ -29,9 +29,9 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         providerId: 'anthropic'
       },
       {
-        id: 'claude-sonnet-4-5',
-        sdkModelId: 'claude-sonnet-4-5',
-        label: 'Claude Sonnet 4.5',
+        id: 'claude-sonnet-4-6',
+        sdkModelId: 'claude-sonnet-4-6',
+        label: 'Claude Sonnet 4.6',
         providerId: 'anthropic'
       },
       {

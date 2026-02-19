@@ -1,6 +1,8 @@
 import { useCallback, useEffect } from 'react'
 import { useChatStore } from '../stores/chatStore'
 import { useSessionStore } from '../stores/sessionStore'
+import { useFileContextStore } from '../stores/fileContextStore'
+import type { ChatSendFileContext } from '@shared/types'
 
 export function useChat() {
   const sendMessage = useCallback(async (content: string) => {
@@ -20,9 +22,26 @@ export function useChat() {
       }
     }
 
-    // Add user message to UI immediately
-    store.addMessage('user', content)
+    // Collect file context attachments
+    const attachments = useFileContextStore.getState().attachments
+    const fileContexts: ChatSendFileContext[] | undefined =
+      attachments.length > 0
+        ? attachments.map((a) => ({
+            kind: a.kind,
+            filePath: a.filePath,
+            fileName: a.fileName,
+            content: a.content,
+            ...(a.startLine != null ? { startLine: a.startLine } : {}),
+            ...(a.endLine != null ? { endLine: a.endLine } : {})
+          }))
+        : undefined
+
+    // Add user message to UI immediately (with attachment metadata)
+    store.addMessage('user', content, attachments.length > 0 ? [...attachments] : undefined)
     store.setStreaming(true)
+
+    // Clear attachments after capturing
+    useFileContextStore.getState().clearAttachments()
 
     // Add empty assistant message for streaming tokens
     store.addMessage('assistant', '')
@@ -31,7 +50,8 @@ export function useChat() {
     const result = await window.api.chatSend({
       sessionId,
       content,
-      modelId: store.selectedModel
+      modelId: store.selectedModel,
+      fileContexts
     })
 
     if (!result.success) {

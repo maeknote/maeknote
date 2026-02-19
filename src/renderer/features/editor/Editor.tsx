@@ -7,6 +7,7 @@ import { TitleBar } from './components/TitleBar'
 import { TabBar, createNewNote } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { useTabBridge } from './hooks/useTabBridge'
+import { useTabPersistence } from './hooks/useTabPersistence'
 import { useActiveTab, useTabStore } from './stores/tabStore'
 
 export function Editor() {
@@ -16,6 +17,8 @@ export function Editor() {
 
   // Bridge: explorer file selection → tab store
   useTabBridge()
+  // Persist/restore tab sessions to .maek/tabs.json
+  useTabPersistence()
 
   // Editor content handlers wired to tabStore
   const handleUpdate = useCallback(

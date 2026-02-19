@@ -1,11 +1,12 @@
 import { existsSync } from 'fs'
 import { mkdir, readFile, writeFile } from 'fs/promises'
 import { join, basename } from 'path'
-import type { MaekWorkspaceConfig } from '../../shared/types'
+import type { MaekWorkspaceConfig, TabSession } from '../../shared/types'
 import { MAEK_CONFIG_VERSION } from '../../shared/types'
 
 export const MAEK_FOLDER = '.maek'
 export const CONFIG_FILE = 'config.json'
+export const TABS_FILE = 'tabs.json'
 
 /** Get .maek folder path for a workspace */
 export function getMaekPath(workspacePath: string): string {
@@ -72,4 +73,43 @@ export async function writeMaekConfig(
 ): Promise<void> {
   const configPath = getConfigPath(workspacePath)
   await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8')
+}
+
+/** Save tab session to .maek/tabs.json */
+export async function saveTabSession(
+  workspacePath: string,
+  session: TabSession
+): Promise<void> {
+  const maekPath = getMaekPath(workspacePath)
+  if (!existsSync(maekPath)) {
+    await mkdir(maekPath, { recursive: true })
+  }
+  const tabsPath = join(workspacePath, MAEK_FOLDER, TABS_FILE)
+  await writeFile(tabsPath, JSON.stringify(session, null, 2), 'utf-8')
+}
+
+/** Load tab session from .maek/tabs.json */
+export async function loadTabSession(
+  workspacePath: string
+): Promise<TabSession | null> {
+  const tabsPath = join(workspacePath, MAEK_FOLDER, TABS_FILE)
+  if (!existsSync(tabsPath)) {
+    return null
+  }
+  try {
+    const content = await readFile(tabsPath, 'utf-8')
+    const parsed = JSON.parse(content)
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      typeof parsed.version !== 'number' ||
+      parsed.version !== 1 ||
+      !Array.isArray(parsed.tabs)
+    ) {
+      return null
+    }
+    return parsed as TabSession
+  } catch {
+    return null
+  }
 }

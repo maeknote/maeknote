@@ -51,9 +51,12 @@ import type {
   RegisterWorkspaceRequest,
   RegisterWorkspaceResult,
   UnregisterWorkspaceRequest,
-  UnregisterWorkspaceResult
+  UnregisterWorkspaceResult,
+  TabSession,
+  SaveTabSessionResult,
+  LoadTabSessionResult
 } from '../shared/types'
-import { initMaek } from './maek/maekManager'
+import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
 
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
@@ -654,6 +657,47 @@ app.whenReady().then(() => {
       } catch (err) {
         console.error('[IPC] unregister workspace error:', err)
         return { success: false, error: 'Failed to unregister workspace' }
+      }
+    }
+  )
+
+  // ========================================
+  // Tab Session Persistence IPC Handlers
+  // ========================================
+
+  // IPC Handler: Save tab session to .maek/tabs.json
+  ipcMain.handle(
+    IPC_CHANNELS.TABS_SAVE_SESSION,
+    async (_, req: { workspacePath: string; session: TabSession }): Promise<SaveTabSessionResult> => {
+      try {
+        await saveTabSession(req.workspacePath, req.session)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] save tab session error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to save tab session',
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Load tab session from .maek/tabs.json
+  ipcMain.handle(
+    IPC_CHANNELS.TABS_LOAD_SESSION,
+    async (_, req: { workspacePath: string }): Promise<LoadTabSessionResult> => {
+      try {
+        const session = await loadTabSession(req.workspacePath)
+        if (!session) {
+          return { success: false, error: 'No tab session found' }
+        }
+        return { success: true, session }
+      } catch (err) {
+        console.error('[IPC] load tab session error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to load tab session',
+        }
       }
     }
   )

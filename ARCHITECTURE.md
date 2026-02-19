@@ -67,6 +67,7 @@ last_modified: 2024-05-20
 | File | Purpose |
 |------|---------|
 | `config.json` | Workspace metadata (version, name, creation date). Managed by `maekManager.ts` |
+| `tabs.json` | Tab session persistence (open tabs, active tab). Saved/loaded by `maekManager.ts` |
 | `structure.json` | Knowledge graph mapping connections between files (backlinks, folder hierarchy) - Planned |
 | `maek.vec` | Local embeddings (sqlite-vec), for fast and cheap search - Planned |
 

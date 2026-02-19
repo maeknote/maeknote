@@ -3,7 +3,10 @@ import { useEffect, useCallback } from 'react'
 import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
 import { BubbleToolbar } from './bubble-toolbar'
+import { getEditorSelectionContext } from '../utils/editorSelection'
 import { LinkHoverMenu } from './link-hover-menu'
+import { useTabStore } from '../stores/tabStore'
+import { useFileContextStore } from '../../chat/stores/fileContextStore'
 import type { EditorPaneProps } from '../types'
 import '../styles/editor.css'
 
@@ -21,15 +24,15 @@ export function EditorPane({ initialContent, onUpdate, onSave }: EditorPaneProps
     content: initialContent,
     editorProps: {
       attributes: {
-        class: 'prose prose-neutral max-w-none focus:outline-none',
-      },
+        class: 'prose prose-neutral max-w-none focus:outline-none'
+      }
     },
     onUpdate: ({ editor }) => {
       if (onUpdate) {
         const markdown = getMarkdownFromEditor(editor)
         onUpdate(markdown)
       }
-    },
+    }
   })
 
   // Handle Cmd+S save
@@ -46,11 +49,32 @@ export function EditorPane({ initialContent, onUpdate, onSave }: EditorPaneProps
         e.preventDefault()
         handleSave()
       }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'l') {
+        e.preventDefault()
+        if (!editor || !editor.isFocused || editor.state.selection.empty) return
+
+        const context = getEditorSelectionContext(editor)
+        if (!context) return
+
+        const activeTabId = useTabStore.getState().activeTabId
+        const activeTab = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
+        if (!activeTab) return
+
+        useFileContextStore
+          .getState()
+          .addSnippetAttachment(
+            activeTab.id,
+            activeTab.name,
+            context.text,
+            context.startLine,
+            context.endLine
+          )
+      }
     }
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleSave])
+  }, [handleSave, editor])
 
   // Update content when initialContent changes
   useEffect(() => {

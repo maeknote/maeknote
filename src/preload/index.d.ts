@@ -37,7 +37,10 @@ import type {
   GetAllMessagesResult,
   UpdateSessionTitleResult,
   GetTablesResult,
-  GetTableRowsResult
+  GetTableRowsResult,
+  TabSession,
+  SaveTabSessionResult,
+  LoadTabSessionResult
 } from '../shared/types'
 
 /**
@@ -137,6 +140,10 @@ export interface MaekAPI {
   chatGetMessages: (sessionId: string) => Promise<GetMessagesResult>
   chatGetAllMessages: (limit: number) => Promise<GetAllMessagesResult>
   chatUpdateSessionTitle: (sessionId: string, title: string) => Promise<UpdateSessionTitleResult>
+
+  // Tab session persistence
+  saveTabSession: (workspacePath: string, session: TabSession) => Promise<SaveTabSessionResult>
+  loadTabSession: (workspacePath: string) => Promise<LoadTabSessionResult>
 
   // SQLite introspection (dev dashboard)
   sqliteGetTables: () => Promise<GetTablesResult>

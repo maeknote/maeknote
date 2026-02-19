@@ -50,6 +50,9 @@ export const IPC_CHANNELS = {
   CHAT_GET_MESSAGES: 'chat:session:getMessages',
   CHAT_GET_ALL_MESSAGES: 'chat:messages:getAll',
   CHAT_UPDATE_SESSION_TITLE: 'chat:session:updateTitle',
+  // Tab session persistence
+  TABS_SAVE_SESSION: 'tabs:session:save',
+  TABS_LOAD_SESSION: 'tabs:session:load',
   // SQLite introspection (dev dashboard)
   SQLITE_GET_TABLES: 'sqlite:getTables',
   SQLITE_GET_TABLE_ROWS: 'sqlite:getTableRows'

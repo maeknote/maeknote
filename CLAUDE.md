@@ -108,7 +108,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/main/ai/registry.ts` | AI provider/model registry |
 | `src/shared/ai-models.ts` | AI provider & model definitions (types + constants) |
 | `src/main/fs/fileSystem.ts` | Directory scanning |
-| `src/main/maek/maekManager.ts` | .maek folder initialization and config management |
+| `src/main/maek/maekManager.ts` | .maek folder initialization, config management, and tab session persistence |
 | `src/renderer/layouts/MainLayout.tsx` | 3-column layout |
 | `src/renderer/shared/design/index.ts` | Design system tokens export |
 | `src/renderer/shared/components/index.ts` | Shared UI components export |

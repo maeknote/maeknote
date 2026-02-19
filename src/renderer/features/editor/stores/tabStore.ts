@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { TabItem } from '../types'
+import type { PersistedTab } from '@shared/types'
 
 interface TabState {
   tabs: TabItem[]
@@ -22,6 +23,7 @@ interface TabState {
   renameTab: (oldId: string, newId: string, newName: string) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
   closeAllTabs: () => void
+  getSessionSnapshot: () => { activeTabId: string | null; tabs: PersistedTab[] }
 }
 
 export const useTabStore = create<TabState>()(
@@ -159,6 +161,19 @@ export const useTabStore = create<TabState>()(
 
     closeAllTabs: () => {
       set({ tabs: [], activeTabId: null })
+    },
+
+    getSessionSnapshot: () => {
+      const state = get()
+      return {
+        activeTabId: state.activeTabId,
+        tabs: state.tabs.map((t) => ({
+          id: t.id,
+          name: t.name,
+          parentName: t.parentName,
+          isPreview: t.isPreview,
+        })),
+      }
     },
   }))
 )

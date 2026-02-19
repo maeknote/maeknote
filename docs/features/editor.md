@@ -37,9 +37,9 @@
 │  │         Hooks         │     │         Stores (Zustand)         │      │
 │  │  ┌─────────────────┐  │     │  ┌─────────────┐ ┌───────────┐  │      │
 │  │  │ useTabBridge    │  │<--->│  │  tabStore   │ │tableStore │  │      │
-│  │  │ useTestFile     │  │     │  │ - tabs[]    │ │- menuState│  │      │
-│  │  └─────────────────┘  │     │  │ - activeTab │ │- grips    │  │      │
-│  │                       │     │  └─────────────┘ └───────────┘  │      │
+│  │  │ useTabPersist   │  │     │  │ - tabs[]    │ │- menuState│  │      │
+│  │  │ useTestFile     │  │     │  │ - activeTab │ │- grips    │  │      │
+│  │  └─────────────────┘  │     │  └─────────────┘ └───────────┘  │      │
 │  └───────────────────────┘     └─────────────────────────────────┘      │
 │              │ IPC (window.api)                                          │
 └──────────────┼───────────────────────────────────────────────────────────┘
@@ -156,6 +156,25 @@
        │                    │                    │    indicator (dot) │
 ```
 
+### 5. Tab Session Persistence Flow
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│                       Tab Persistence (useTabPersistence)                  │
+│                                                                          │
+│   SAVE (debounced 1s + beforeunload flush):                              │
+│   tabStore change → 1s debounce → getSessionSnapshot() → saveTabSession  │
+│                                   → .maek/tabs.json                      │
+│                                                                          │
+│   RESTORE (on workspace load):                                           │
+│   workspaceStore rootPath change → loadTabSession() → readFile for each  │
+│   persisted tab → openTab() in original order → setActiveTab()           │
+│                                                                          │
+│   WORKSPACE SWITCH (useTabBridge):                                       │
+│   rootPath change → save current tabs → closeAllTabs() → restore new    │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
 ---
 
 ## State Management
@@ -178,6 +197,7 @@
 │                                 │  renameTab(oldId, newId, newName)     │
 │                                 │  reorderTabs(from, to)                │
 │                                 │  closeAllTabs()                       │
+│                                 │  getSessionSnapshot()                 │
 ├─────────────────────────────────┴───────────────────────────────────────┤
 │  TabItem = {                                                             │
 │    id: string,             // Absolute file path (unique ID)            │
@@ -256,7 +276,8 @@ Editor.tsx (Orchestrator)
     ├── BubbleToolbar.tsx          # Floating toolbar on text selection
     │   ├── Bold / Italic / Strikethrough / Code buttons
     │   ├── Link button -> LinkInput.tsx (URL input)
-    │   └── Heading selector (H1-H3)
+    │   ├── Heading selector (H1-H3)
+    │   └── "Add to Chat" button (⌘L) -> sends snippet to fileContextStore
     ├── LinkHoverMenu.tsx          # Link hover popup (URL + edit/unlink)
     ├── TableOverlay.tsx           # Table controls container
     │   ├── RowGrip.tsx            # Row handle (left)
@@ -291,9 +312,11 @@ Editor.tsx (Orchestrator)
 | `components/table/ColumnGrip.tsx` | Column resize/action handle |
 | `components/table/TableAddButtons.tsx` | Add row/column buttons |
 | `components/table/TableContextMenu.tsx` | Table context menu |
-| `hooks/useTabBridge.ts` | Explorer fileOpenIntent -> tab system bridge |
+| `hooks/useTabBridge.ts` | Explorer fileOpenIntent -> tab system bridge (saves tabs on workspace switch) |
+| `hooks/useTabPersistence.ts` | Tab session save (debounced + beforeunload) and restore from `.maek/tabs.json` |
 | `hooks/useTestFile.ts` | Dev helper for test markdown file |
-| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle |
+| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, session snapshot |
+| `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
 | `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
 | `extensions/index.ts` | Extension registry (getEditorExtensions) |
 | `extensions/taskListInputRule.ts` | Custom input rule for task lists |
@@ -315,6 +338,8 @@ Editor.tsx (Orchestrator)
 | `fs:file:read` | R->M | Read file content (returns string) |
 | `fs:file:write` | R->M | Write file content |
 | `fs:file:move` | R->M | Rename file (move to new name in same directory) |
+| `tabs:session:save` | R->M | Save tab session to `.maek/tabs.json` |
+| `tabs:session:load` | R->M | Load tab session from `.maek/tabs.json` |
 
 > R->M: Renderer to Main
 
@@ -380,9 +405,11 @@ Editor.tsx (Orchestrator)
 
 | File | Purpose |
 |------|---------|
-| `src/main/index.ts` | IPC handlers for file operations |
-| `src/preload/index.ts` | IPC bridge (readFile, writeFile, moveFile) |
-| `src/shared/types.ts` | ReadFileResult, WriteFileResult, MoveFileResult types |
-| `src/shared/constants.ts` | FILE_READ, FILE_WRITE, FILE_MOVE channels |
+| `src/main/index.ts` | IPC handlers for file operations and tab session persistence |
+| `src/main/maek/maekManager.ts` | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` |
+| `src/preload/index.ts` | IPC bridge (readFile, writeFile, moveFile, saveTabSession, loadTabSession) |
+| `src/shared/types.ts` | ReadFileResult, WriteFileResult, MoveFileResult, TabSession, PersistedTab types |
+| `src/shared/constants.ts` | FILE_READ, FILE_WRITE, FILE_MOVE, TABS_SAVE_SESSION, TABS_LOAD_SESSION channels |
 | `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription |
+| `src/renderer/features/chat/stores/fileContextStore.ts` | Target store for "Add to Chat" snippet action |
 | `src/renderer/layouts/MainLayout.tsx` | Editor panel container |

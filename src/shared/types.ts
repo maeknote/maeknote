@@ -329,13 +329,45 @@ export interface UnregisterWorkspaceRequest {
 export type UnregisterWorkspaceResult = { success: true } | { success: false; error: string }
 
 // ========================================
+// Tab Session Persistence Types
+// ========================================
+
+export interface PersistedTab {
+  id: string
+  name: string
+  parentName: string
+  isPreview: boolean
+}
+
+export interface TabSession {
+  version: number
+  activeTabId: string | null
+  tabs: PersistedTab[]
+}
+
+export type SaveTabSessionResult = { success: true } | { success: false; error: string }
+export type LoadTabSessionResult =
+  | { success: true; session: TabSession }
+  | { success: false; error: string }
+
+// ========================================
 // Chat Types
 // ========================================
+
+export interface ChatSendFileContext {
+  kind: 'file' | 'snippet'
+  filePath: string
+  fileName: string
+  content: string
+  startLine?: number
+  endLine?: number
+}
 
 export interface ChatSendRequest {
   sessionId: string
   content: string
   modelId: string
+  fileContexts?: ChatSendFileContext[]
 }
 
 export interface ChatStreamDelta {

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import type { ChatMessage } from '../types'
+import type { ChatMessage, FileAttachment } from '../types'
 import { ALL_MODELS } from '@shared/ai-models'
 
 interface ChatState {
@@ -10,7 +10,7 @@ interface ChatState {
   streamError: string | null
 
   // Actions
-  addMessage: (role: 'user' | 'assistant', content: string) => void
+  addMessage: (role: 'user' | 'assistant', content: string, attachments?: FileAttachment[]) => void
   appendToken: (token: string) => void
   setStreaming: (streaming: boolean) => void
   setStreamError: (error: string | null) => void
@@ -28,12 +28,13 @@ export const useChatStore = create<ChatState>()(
     selectedModel: DEFAULT_MODEL,
     streamError: null,
 
-    addMessage: (role, content) => {
+    addMessage: (role, content, attachments?) => {
       const msg: ChatMessage = {
         id: crypto.randomUUID(),
         role,
         content,
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        ...(attachments && attachments.length > 0 ? { attachments } : {})
       }
       set((s) => ({ messages: [...s.messages, msg], streamError: null }))
     },

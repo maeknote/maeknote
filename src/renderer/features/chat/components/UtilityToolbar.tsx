@@ -12,6 +12,7 @@ interface UtilityToolbarProps {
   onSend: () => void
   onStop: () => void
   onOpenModelMenu: (anchorEl: HTMLButtonElement) => void
+  onAtMention?: () => void
 }
 
 export function UtilityToolbar({
@@ -23,15 +24,22 @@ export function UtilityToolbar({
   onSend,
   onStop,
   onOpenModelMenu,
+  onAtMention
 }: UtilityToolbarProps) {
   return (
     <div className="flex items-center justify-between px-1 pt-1">
       {/* Left: tools + model */}
       <div className="flex items-center gap-0.5">
-        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Attach file">
+        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Attach file" disabled>
           <Plus className="w-4 h-4" />
         </Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Mention">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7"
+          aria-label="Mention"
+          onClick={onAtMention}
+        >
           <AtSign className="w-4 h-4" />
         </Button>
 
@@ -40,9 +48,7 @@ export function UtilityToolbar({
           onClick={(e) => onOpenModelMenu(e.currentTarget)}
         >
           <ProviderIcon providerId={selectedProviderId} size={16} />
-          {!isCompact && (
-            <span className="truncate max-w-[120px]">{selectedModelLabel}</span>
-          )}
+          {!isCompact && <span className="truncate max-w-[120px]">{selectedModelLabel}</span>}
           <ChevronDown className="w-3 h-3 shrink-0" />
         </button>
       </div>

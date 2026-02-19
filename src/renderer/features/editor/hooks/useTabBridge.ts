@@ -55,6 +55,11 @@ export function useTabBridge(): void {
       (rootPath) => {
         // Only close tabs when workspace actually changes (not initial load)
         if (prevRootPath !== null && rootPath !== prevRootPath) {
+          // Save current workspace tabs before clearing
+          const snapshot = useTabStore.getState().getSessionSnapshot()
+          void window.api.saveTabSession(prevRootPath, { version: 1, ...snapshot }).then((r) => {
+            if (!r.success) console.error('[useTabBridge] Failed to save tab session:', r.error)
+          })
           useTabStore.getState().closeAllTabs()
         }
         prevRootPath = rootPath
