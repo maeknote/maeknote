@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
+import { Copy, Check } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { CodeBlock } from './CodeBlock'
 import type { ChatMessage } from '../types'
@@ -13,12 +14,22 @@ interface AIBubbleProps {
 }
 
 export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps) {
+  const [copied, setCopied] = useState(false)
+
   if (isStreaming && isLastMessage && !message.content) {
     return <StreamingWaiting />
   }
 
+  const showCopyButton = !(isStreaming && isLastMessage)
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(message.content)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
   return (
-    <div className="flex justify-start min-w-0">
+    <div className="group relative flex justify-start min-w-0">
       <div
         className={cn(
           'mr-8 flex-1 min-w-0 overflow-hidden text-sm text-neutral-ink chat-ai-markdown',
@@ -50,6 +61,23 @@ export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps)
           {message.content}
         </ReactMarkdown>
       </div>
+      {showCopyButton && (
+        <button
+          className="chat-ai-copy-btn"
+          onClick={handleCopy}
+          aria-label="Copy message"
+          data-tooltip={copied ? undefined : 'Copy'}
+        >
+          {copied ? (
+            <>
+              <Check className="w-3.5 h-3.5" />
+              <span className="chat-ai-copy-label">Copied</span>
+            </>
+          ) : (
+            <Copy className="w-3.5 h-3.5" />
+          )}
+        </button>
+      )}
     </div>
   )
 }

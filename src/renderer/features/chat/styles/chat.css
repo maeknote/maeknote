@@ -228,4 +228,53 @@
   color: var(--color-maek-red);
 }
 
+/* ===========================================
+   AI Bubble Copy Button
+   =========================================== */
+.chat-ai-copy-btn {
+  position: absolute;
+  bottom: 0;
+  right: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 5px;
+  color: var(--color-muted-text);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+  white-space: nowrap;
+  font-size: 11px;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+.group:hover .chat-ai-copy-btn {
+  opacity: 1;
+}
+.chat-ai-copy-btn:hover {
+  color: var(--color-neutral-ink);
+  background: var(--color-hover);
+}
+.chat-ai-copy-label {
+  color: var(--color-muted-text);
+}
+.chat-ai-copy-btn[data-tooltip]:hover::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--color-neutral-ink);
+  background: var(--color-hover);
+  border: 1px solid var(--color-structure-line);
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* Chat overlays now use shared FloatingMenu and MenuItem components */
