@@ -363,12 +363,23 @@ export interface ChatSendFileContext {
   endLine?: number
 }
 
+export interface ChatSendImageAttachment {
+  dataUrl: string
+  mimeType: string
+  fileName: string
+}
+
 export interface ChatSendRequest {
   sessionId: string
   content: string
   modelId: string
   fileContexts?: ChatSendFileContext[]
+  images?: ChatSendImageAttachment[]
 }
+
+export type OpenImageDialogResult =
+  | { success: true; images: ChatSendImageAttachment[] }
+  | { success: false; error: string; cancelled?: boolean }
 
 export interface ChatStreamDelta {
   sessionId: string

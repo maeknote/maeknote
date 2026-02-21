@@ -62,7 +62,7 @@ export function registerChatHandlers(
   ipcMain.handle(
     IPC_CHANNELS.CHAT_SEND,
     async (_, req: ChatSendRequest): Promise<ChatSendResult> => {
-      const { sessionId, content, modelId, fileContexts } = req
+      const { sessionId, content, modelId, fileContexts, images } = req
 
       try {
         const apiKeys = store.get('apiKeys', {})
@@ -95,12 +95,30 @@ export function registerChatHandlers(
           let fullText = ''
 
           try {
+            const hasImages = images && images.length > 0
+            const messages = history.map((m, idx) => {
+              const role = m.role as 'user' | 'assistant' | 'system'
+              // Only the last user message (current send) gets multipart content with images
+              if (hasImages && role === 'user' && idx === history.length - 1) {
+                const parts: Array<
+                  | { type: 'text'; text: string }
+                  | { type: 'image'; image: string; mediaType?: string }
+                > = []
+                if (m.content.trim()) {
+                  parts.push({ type: 'text', text: m.content })
+                }
+                for (const img of images!) {
+                  parts.push({ type: 'image', image: img.dataUrl, mediaType: img.mimeType })
+                }
+                return { role, content: parts }
+              }
+              return { role, content: m.content }
+            })
+
             const result = streamText({
               model,
-              messages: history.map((m) => ({
-                role: m.role as 'user' | 'assistant' | 'system',
-                content: m.content
-              })),
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              messages: messages as any,
               maxRetries: 0,
               abortSignal: abortController.signal
             })

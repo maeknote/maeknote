@@ -6,6 +6,9 @@ interface UserBubbleProps {
 }
 
 export function UserBubble({ message }: UserBubbleProps) {
+  const hasText = message.content.trim().length > 0
+  const hasImages = message.imageAttachments && message.imageAttachments.length > 0
+
   return (
     <div className="flex flex-col items-end min-w-0 gap-1">
       {message.attachments && message.attachments.length > 0 && (
@@ -26,9 +29,23 @@ export function UserBubble({ message }: UserBubbleProps) {
           ))}
         </div>
       )}
-      <div className="ml-12 min-w-0 text-sm text-neutral-ink whitespace-pre-wrap bg-surface-overlay rounded-2xl px-4 py-2.5">
-        {message.content}
-      </div>
+      {hasImages && (
+        <div className="flex flex-wrap justify-end gap-1.5 ml-12">
+          {message.imageAttachments!.map((img) => (
+            <img
+              key={img.id}
+              src={img.dataUrl}
+              alt={img.fileName}
+              className="w-20 h-20 rounded-lg object-cover"
+            />
+          ))}
+        </div>
+      )}
+      {hasText && (
+        <div className="ml-12 min-w-0 text-sm text-neutral-ink whitespace-pre-wrap bg-surface-overlay rounded-2xl px-4 py-2.5">
+          {message.content}
+        </div>
+      )}
     </div>
   )
 }

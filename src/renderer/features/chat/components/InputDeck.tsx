@@ -1,6 +1,8 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useIsStreaming, useSelectedModel, useChatStore } from '../stores/chatStore'
 import { useAttachments, useFileContextStore } from '../stores/fileContextStore'
+import { useImageAttachments, useImageAttachmentStore } from '../stores/imageAttachmentStore'
+import { useToast } from '@renderer/shared/components'
 import { getModelById } from '@shared/ai-models'
 import { useChat } from '../hooks/useChat'
 import { useAutoResize } from '../hooks/useAutoResize'
@@ -8,6 +10,7 @@ import { useMentionAutocomplete } from '../hooks/useMentionAutocomplete'
 import { AutoResizeTextarea } from './AutoResizeTextarea'
 import { UtilityToolbar } from './UtilityToolbar'
 import { FileContextChips } from './FileContextChips'
+import { ImagePreviewChips } from './ImagePreviewChips'
 import { ModelMenu } from './overlays/ModelMenu'
 import { MentionPopover } from './overlays/MentionPopover'
 
@@ -15,11 +18,15 @@ export function InputDeck() {
   const [inputValue, setInputValue] = useState('')
   const [modelMenuAnchor, setModelMenuAnchor] = useState<HTMLButtonElement | null>(null)
 
+  const [isDragOver, setIsDragOver] = useState(false)
+
   const isStreaming = useIsStreaming()
   const selectedModel = useSelectedModel()
   const attachments = useAttachments()
+  const imageAttachments = useImageAttachments()
   const { sendMessage, stopStreaming } = useChat()
   const { resetHeight } = useAutoResize()
+  const { showToast } = useToast()
   const textareaContainerRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -91,12 +98,90 @@ export function InputDeck() {
     [mention]
   )
 
+  const handleImageAttach = useCallback(async () => {
+    const result = await window.api.chatOpenImageDialog()
+    if (!result.success) {
+      if (!result.cancelled) showToast(result.error, 'error')
+      return
+    }
+    const errors = useImageAttachmentStore.getState().addImages(
+      result.images.map((img) => ({
+        dataUrl: img.dataUrl,
+        mimeType: img.mimeType,
+        fileName: img.fileName
+      }))
+    )
+    for (const err of errors) {
+      showToast(`${err.fileName}: ${err.reason}`, 'error')
+    }
+  }, [showToast])
+
+  const handlePaste = useCallback(
+    (e: React.ClipboardEvent) => {
+      const items = e.clipboardData.items
+      let hasImage = false
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        if (item.type.startsWith('image/')) {
+          hasImage = true
+          const file = item.getAsFile()
+          if (!file) continue
+          const reader = new FileReader()
+          reader.onload = () => {
+            const dataUrl = reader.result as string
+            const error = useImageAttachmentStore
+              .getState()
+              .addImage(dataUrl, file.type, file.name || 'pasted-image.png')
+            if (error) showToast(`${error.fileName}: ${error.reason}`, 'error')
+          }
+          reader.readAsDataURL(file)
+        }
+      }
+      if (hasImage) {
+        e.preventDefault()
+      }
+    },
+    [showToast]
+  )
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    setIsDragOver(true)
+  }, [])
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    setIsDragOver(false)
+  }, [])
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault()
+      setIsDragOver(false)
+      const files = Array.from(e.dataTransfer.files).filter((f) =>
+        f.type.startsWith('image/')
+      )
+      for (const file of files) {
+        const reader = new FileReader()
+        reader.onload = () => {
+          const dataUrl = reader.result as string
+          const error = useImageAttachmentStore
+            .getState()
+            .addImage(dataUrl, file.type, file.name)
+          if (error) showToast(`${error.fileName}: ${error.reason}`, 'error')
+        }
+        reader.readAsDataURL(file)
+      }
+    },
+    [showToast]
+  )
+
   const handleSend = useCallback(() => {
-    if (!inputValue.trim() && attachments.length === 0) return
+    if (!inputValue.trim() && attachments.length === 0 && imageAttachments.length === 0) return
     sendMessage(inputValue)
     setInputValue('')
     resetHeight()
-  }, [inputValue, attachments.length, sendMessage, resetHeight])
+  }, [inputValue, attachments.length, imageAttachments.length, sendMessage, resetHeight])
 
   const handleStop = useCallback(() => {
     stopStreaming()
@@ -142,7 +227,11 @@ export function InputDeck() {
     <div ref={containerRef} className="px-4 pb-4">
       <div
         ref={textareaContainerRef}
-        className="rounded-xl border border-structure-line bg-[var(--color-input-bg)] p-2"
+        className={`rounded-xl border bg-[var(--color-input-bg)] p-2 transition-colors ${isDragOver ? 'border-dashed border-maek-red' : 'border-structure-line'}`}
+        onPaste={handlePaste}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
       >
         <AutoResizeTextarea
           ref={textareaRef}
@@ -154,16 +243,18 @@ export function InputDeck() {
           attachedFileNames={attachedFileNames}
         />
         <FileContextChips />
+        <ImagePreviewChips />
         <UtilityToolbar
           isStreaming={isStreaming}
           selectedModelLabel={selectedModelLabel}
           selectedProviderId={selectedProviderId}
           isCompact={isCompact}
-          hasInput={inputValue.trim().length > 0 || attachments.length > 0}
+          hasInput={inputValue.trim().length > 0 || attachments.length > 0 || imageAttachments.length > 0}
           onSend={handleSend}
           onStop={handleStop}
           onOpenModelMenu={handleOpenModelMenu}
           onAtMention={handleAtMention}
+          onImageAttach={handleImageAttach}
         />
       </div>
 

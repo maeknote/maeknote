@@ -38,6 +38,7 @@ export const IPC_CHANNELS = {
   WORKSPACE_REGISTER: 'workspace:register',
   WORKSPACE_UNREGISTER: 'workspace:unregister',
   // Chat
+  CHAT_OPEN_IMAGE_DIALOG: 'chat:openImageDialog',
   CHAT_SEND: 'chat:send',
   CHAT_STOP: 'chat:stop',
   CHAT_STREAM_DELTA: 'chat:stream:delta',

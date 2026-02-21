@@ -2,11 +2,14 @@ import { useCallback, useEffect } from 'react'
 import { useChatStore } from '../stores/chatStore'
 import { useSessionStore } from '../stores/sessionStore'
 import { useFileContextStore } from '../stores/fileContextStore'
-import type { ChatSendFileContext } from '@shared/types'
+import { useImageAttachmentStore } from '../stores/imageAttachmentStore'
+import type { ChatSendFileContext, ChatSendImageAttachment } from '@shared/types'
 
 export function useChat() {
   const sendMessage = useCallback(async (content: string) => {
-    if (!content.trim()) return
+    const imageStore = useImageAttachmentStore.getState()
+    const hasImages = imageStore.images.length > 0
+    if (!content.trim() && !hasImages) return
 
     const store = useChatStore.getState()
     const sessionStore = useSessionStore.getState()
@@ -36,12 +39,29 @@ export function useChat() {
           }))
         : undefined
 
+    // Collect image attachments
+    const currentImages = imageStore.images
+    const images: ChatSendImageAttachment[] | undefined =
+      currentImages.length > 0
+        ? currentImages.map((img) => ({
+            dataUrl: img.dataUrl,
+            mimeType: img.mimeType,
+            fileName: img.fileName
+          }))
+        : undefined
+
     // Add user message to UI immediately (with attachment metadata)
-    store.addMessage('user', content, attachments.length > 0 ? [...attachments] : undefined)
+    store.addMessage(
+      'user',
+      content,
+      attachments.length > 0 ? [...attachments] : undefined,
+      currentImages.length > 0 ? [...currentImages] : undefined
+    )
     store.setStreaming(true)
 
     // Clear attachments after capturing
     useFileContextStore.getState().clearAttachments()
+    useImageAttachmentStore.getState().clearImages()
 
     // Add empty assistant message for streaming tokens
     store.addMessage('assistant', '')
@@ -51,7 +71,8 @@ export function useChat() {
       sessionId,
       content,
       modelId: store.selectedModel,
-      fileContexts
+      fileContexts,
+      images
     })
 
     if (!result.success) {

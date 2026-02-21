@@ -40,7 +40,8 @@ import type {
   GetTableRowsResult,
   TabSession,
   SaveTabSessionResult,
-  LoadTabSessionResult
+  LoadTabSessionResult,
+  OpenImageDialogResult
 } from '../shared/types'
 
 /**
@@ -127,6 +128,7 @@ export interface MaekAPI {
   unregisterWorkspace: (path: string) => Promise<UnregisterWorkspaceResult>
 
   // Chat
+  chatOpenImageDialog: () => Promise<OpenImageDialogResult>
   chatSend: (req: ChatSendRequest) => Promise<ChatSendResult>
   chatStop: (sessionId: string) => Promise<{ success: boolean }>
   onChatStreamDelta: (callback: (data: ChatStreamDelta) => void) => () => void

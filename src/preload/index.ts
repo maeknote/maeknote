@@ -42,7 +42,8 @@ import type {
   GetTableRowsResult,
   TabSession,
   SaveTabSessionResult,
-  LoadTabSessionResult
+  LoadTabSessionResult,
+  OpenImageDialogResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -184,6 +185,9 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_UNREGISTER, { path }),
 
   // Chat
+  chatOpenImageDialog: (): Promise<OpenImageDialogResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_OPEN_IMAGE_DIALOG),
+
   chatSend: (req: ChatSendRequest): Promise<ChatSendResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, req),
 

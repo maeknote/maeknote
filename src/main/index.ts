@@ -54,7 +54,8 @@ import type {
   UnregisterWorkspaceResult,
   TabSession,
   SaveTabSessionResult,
-  LoadTabSessionResult
+  LoadTabSessionResult,
+  OpenImageDialogResult
 } from '../shared/types'
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
 
@@ -705,6 +706,46 @@ app.whenReady().then(() => {
   // Initialize chat database and register chat handlers
   const chatDb = initDatabase()
   registerChatHandlers(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null, chatDb, store)
+
+  // IPC Handler: Open image file dialog for chat attachments
+  ipcMain.handle(IPC_CHANNELS.CHAT_OPEN_IMAGE_DIALOG, async (): Promise<OpenImageDialogResult> => {
+    try {
+      const result = await dialog.showOpenDialog({
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
+      })
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return { success: false, error: 'cancelled', cancelled: true }
+      }
+
+      const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
+      const images: import('../shared/types').ChatSendImageAttachment[] = []
+
+      for (const filePath of result.filePaths) {
+        const buffer = await readFile(filePath)
+        if (buffer.length > MAX_FILE_SIZE) {
+          const fileName = basename(filePath)
+          return { success: false, error: `${fileName} exceeds 5MB limit` }
+        }
+        const ext = filePath.split('.').pop()?.toLowerCase() ?? 'png'
+        const mimeMap: Record<string, string> = {
+          png: 'image/png',
+          jpg: 'image/jpeg',
+          jpeg: 'image/jpeg',
+          gif: 'image/gif',
+          webp: 'image/webp'
+        }
+        const mimeType = mimeMap[ext] ?? 'image/png'
+        const dataUrl = `data:${mimeType};base64,${buffer.toString('base64')}`
+        images.push({ dataUrl, mimeType, fileName: basename(filePath) })
+      }
+
+      return { success: true, images }
+    } catch (err: unknown) {
+      return { success: false, error: err instanceof Error ? err.message : 'Failed to open images' }
+    }
+  })
 
   createWindow()
 

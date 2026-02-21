@@ -41,8 +41,11 @@
 │  │  │  │ FileContextChips (attached file/snippet badges)       │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
+│  │  │  │ ImagePreviewChips (image thumbnails, removable)       │  ││    │
+│  │  │  └───────────────────────────────────────────────────────┘  ││    │
+│  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
 │  │  │  │ UtilityToolbar                                        │  ││    │
-│  │  │  │  [+ Attach] [@ Mention]  [Model v]        [Send/Stop] │  ││    │
+│  │  │  │  [📷 Image] [@ Mention]  [Model v]        [Send/Stop] │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -55,10 +58,10 @@
 │  │  │ useMentionAuto  │  │     │  │ - streaming │ │- activeId │  │      │
 │  │  │ useCodeInsert   │  │     │  │ - model     │ │- title    │  │      │
 │  │  │ useScrollBottom │  │     │  ├─────────────┤ └───────────┘  │      │
-│  │  └─────────────────┘  │     │  │fileCtxStore │                │      │
-│  │                        │     │  │- attachments│                │      │
-│  │                        │     │  │- pending    │                │      │
-│  │                        │     │  └─────────────┘                │      │
+│  │  └─────────────────┘  │     │  │fileCtxStore │ ┌───────────┐  │      │
+│  │                        │     │  │- attachments│ │imgAttStore│  │      │
+│  │                        │     │  │- pending    │ │- images   │  │      │
+│  │                        │     │  └─────────────┘ └───────────┘  │      │
 │  └───────────────────────┘     └─────────────────────────────────┘      │
 │              │ API (fetch / SSE)                                          │
 └──────────────┼───────────────────────────────────────────────────────────┘
@@ -219,7 +222,64 @@ Attachment sources:
 - **Cmd+L (keyboard)**: Select text in EditorPane -> ⌘L -> adds snippet attachment
 - **BubbleToolbar**: Select text -> click "Add to Chat" button -> adds snippet attachment
 
-### 6. Code Block Insert Flow (Chat -> Editor)
+### 6. Image Attachment Flow (Button / Paste / Drag-Drop)
+
+```
+┌──────────┐     ┌──────────────────┐     ┌───────────────────┐     ┌──────────────┐
+│   User   │     │ InputDeck        │     │ imageAttachStore  │     │  chatHandler │
+└────┬─────┘     └────────┬─────────┘     └────────┬──────────┘     └──────┬───────┘
+     │                    │                        │                       │
+     │ (A) Click 📷       │                        │                       │
+     │ ──────────────────>│                        │                       │
+     │                    │ IPC: openImageDialog   │                       │
+     │                    │ ──────────> (Main)     │                       │
+     │                    │ <── data URLs ─────────│                       │
+     │                    │ addImages(items)       │                       │
+     │                    │ ──────────────────────>│                       │
+     │                    │                        │                       │
+     │ (B) Cmd+V (image)  │                        │                       │
+     │ ──────────────────>│                        │                       │
+     │                    │ FileReader → dataUrl   │                       │
+     │                    │ addImage(url,mime,name) │                       │
+     │                    │ ──────────────────────>│                       │
+     │                    │                        │                       │
+     │ (C) Drag & Drop    │                        │                       │
+     │ ──────────────────>│                        │                       │
+     │                    │ FileReader → dataUrl   │                       │
+     │                    │ addImage(url,mime,name) │                       │
+     │                    │ ──────────────────────>│                       │
+     │                    │                        │                       │
+     │                    │ UI: ImagePreviewChips  │                       │
+     │                    │<──────────────────────── show thumbnails       │
+     │                    │                        │                       │
+     │ Send message       │                        │                       │
+     │ ──────────────────>│                        │                       │
+     │                    │ IPC: chatSend(content, images)                 │
+     │                    │ ──────────────────────────────────────────────>│
+     │                    │                        │                       │
+     │                    │                        │  Build multipart msg  │
+     │                    │                        │  (last user msg only) │
+     │                    │                        │  ──────────>          │
+```
+
+Image input methods:
+- **Button click**: ImagePlus icon → native file dialog (`chat:openImageDialog`) → multi-select images
+- **Clipboard paste (Cmd+V)**: Detects image items in `clipboardData`, reads as data URL via FileReader
+- **Drag & drop**: Detects image files in drop event, visual feedback (dashed border), reads as data URL
+
+Validation (in `imageAttachmentStore`):
+- **Format**: png, jpg, jpeg, gif, webp only
+- **Size**: ≤ 5MB per image
+- **Count**: ≤ 10 images per message
+- Errors displayed via toast notifications
+
+Multipart message construction (in `chatHandler.ts`):
+- Only the **last user message** in history gets multipart content (`text` + `image` parts)
+- All other history messages remain plain text strings
+- Images are sent as data URLs; the AI SDK parses them internally
+- Text-only DB storage — images are not persisted
+
+### 7. Code Block Insert Flow (Chat -> Editor)
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
@@ -254,7 +314,8 @@ Attachment sources:
 ├─────────────────────────────────────────────────────────────────────────┤
 │  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
-│  messages: ChatMessage[]        │  addMessage(role, content, attach?)   │
+│  messages: ChatMessage[]        │  addMessage(role, content, attach?,   │
+│                                 │             imageAttach?)              │
 │  isStreaming: boolean           │  appendToken(token)                   │
 │  selectedModel: ModelId         │  setStreaming(bool)                   │
 │  streamError: string | null     │  setStreamError(error)                │
@@ -268,6 +329,7 @@ Attachment sources:
 │    content: string,        // text (markdown)                           │
 │    timestamp: number,      // Date.now()                                │
 │    attachments?: FileAttachment[],  // file/snippet metadata            │
+│    imageAttachments?: ImageAttachment[],  // image data (ephemeral)     │
 │  }                                                                       │
 │                                                                          │
 │  ModelId = 'gpt-4o' | 'claude-3.5-sonnet' | 'llama-3-local' | ...       │
@@ -337,6 +399,40 @@ Attachment sources:
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
+### imageAttachmentStore (Zustand)
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                       imageAttachmentStore                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│  State                          │  Actions                              │
+│  ─────                          │  ───────                              │
+│  images: ImageAttachment[]      │  addImage(dataUrl, mimeType, name)    │
+│                                 │  addImages(items[])                    │
+│                                 │  removeImage(id)                      │
+│                                 │  clearImages()                        │
+├─────────────────────────────────┴───────────────────────────────────────┤
+│  ImageAttachment = {                                                     │
+│    id: string,             // uuid                                      │
+│    dataUrl: string,        // data:image/png;base64,...                  │
+│    mimeType: string,       // image/png, image/jpeg, etc.               │
+│    fileName: string,       // Display name                              │
+│    fileSize: number,       // Estimated from base64                     │
+│  }                                                                       │
+│                                                                          │
+│  Validation: MIME (png/jpg/jpeg/gif/webp), size (≤5MB), count (≤10)     │
+│  Errors returned as { fileName, reason } for toast display               │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Selector Hooks                                                          │
+│  ──────────────────────────────────────                                  │
+│  useImageAttachments()                                                   │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+> **Note:** Image attachments are ephemeral (v1). They are held in memory only
+> and not persisted to the database. On session reload, AI responses are visible
+> but the original image thumbnails are not displayed.
+
 ---
 
 ## Component Hierarchy
@@ -348,17 +444,18 @@ ChatPanel.tsx (Orchestrator)
 │   ├── NewChatButton               # + icon, start new chat
 │   └── PanelToggle                 # Collapse/expand right panel (ChevronFirst)
 ├── MessageList                      # overflow-y-auto, flex-col
-│   ├── UserBubble                   # Right-aligned, background bubble (bg-black/[0.06])
+│   ├── UserBubble                   # Right-aligned, background bubble (file chips + image thumbs + text)
 │   └── AIBubble                     # Left-aligned, markdown rendering
 │       ├── (Thinking state)         # Cursor blink during streaming
 │       └── CodeBlock                # Code block (syntax highlighting)
 │           ├── CodeBlockHeader      # Language name display
 │           └── CodeBlockActions     # [Copy] [Insert] buttons
-├── InputDeck                        # Input area container (border, rounded-md)
+├── InputDeck                        # Input area container (border, rounded-md, paste/drag-drop)
 │   ├── AutoResizeTextarea           # Auto-height textarea + mention highlight backdrop
 │   ├── FileContextChips             # Attached file/snippet chip badges (removable)
+│   ├── ImagePreviewChips            # Image thumbnails (56x56, removable on hover)
 │   └── UtilityToolbar               # Bottom toolbar
-│       ├── AttachButton             # + icon (file attachment - disabled)
+│       ├── ImageAttachButton        # ImagePlus icon -> native file dialog
 │       ├── MentionButton            # @ icon -> inserts @ and opens MentionPopover
 │       ├── ModelDropdownTrigger     # Text button "GPT-4o v" -> ModelMenu
 │       └── SendButton / StopButton  # Send / Stop toggle
@@ -384,13 +481,14 @@ ChatPanel.tsx (Orchestrator)
 | `ChatPanel.tsx` | Main orchestrator, Header/MessageList/InputDeck composition |
 | `components/Header.tsx` | Header area (HistoryTrigger, NewChatButton, PanelToggle) |
 | `components/MessageList.tsx` | Message scroll area, flex-col layout |
-| `components/UserBubble.tsx` | User message bubble (right, background bubble, attachment badges) |
+| `components/UserBubble.tsx` | User message bubble (right, file chips + image thumbnails + text) |
 | `components/AIBubble.tsx` | AI response bubble (left, markdown rendering, streaming) |
 | `components/CodeBlock.tsx` | Code block (syntax highlighting + copy/insert actions) |
-| `components/InputDeck.tsx` | Input container (textarea + toolbar + mention popover + file chips) |
+| `components/InputDeck.tsx` | Input container (textarea + toolbar + mention popover + file/image chips + paste/drag-drop) |
 | `components/AutoResizeTextarea.tsx` | Auto-height textarea with mention highlight backdrop |
 | `components/FileContextChips.tsx` | Removable chip badges for attached files/snippets |
-| `components/UtilityToolbar.tsx` | Bottom toolbar (attach, mention, model, send) |
+| `components/ImagePreviewChips.tsx` | Removable image thumbnails (56x56) for pending image attachments |
+| `components/UtilityToolbar.tsx` | Bottom toolbar (image attach, mention, model, send) |
 | `components/overlays/HistoryPopover.tsx` | Session history popover |
 | `components/overlays/ModelMenu.tsx` | Model selection dropdown menu |
 | `components/overlays/MentionPopover.tsx` | @mention file autocomplete popover (portal) |
@@ -402,10 +500,11 @@ ChatPanel.tsx (Orchestrator)
 | `stores/chatStore.ts` | Zustand - messages, streaming state, model selection |
 | `stores/sessionStore.ts` | Zustand - session list, active session, search |
 | `stores/fileContextStore.ts` | Zustand - file/snippet attachments, pending inline inserts |
+| `stores/imageAttachmentStore.ts` | Zustand - image attachments with validation (MIME, size, count) |
 | `utils/mentionHighlight.ts` | HTML generation for @mention highlighting in textarea backdrop |
 | `utils/textareaCaret.ts` | Pixel-level caret position calculation (mirror div technique) |
 | `components/ProviderIcon.tsx` | AI provider logo icons |
-| `types.ts` | ChatMessage, Session, FileAttachment, FileAttachmentKind type definitions |
+| `types.ts` | ChatMessage, Session, FileAttachment, FileAttachmentKind, ImageAttachment type definitions |
 
 ---
 
@@ -413,8 +512,9 @@ ChatPanel.tsx (Orchestrator)
 
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
-| `chat:send` | Renderer → Main | Send message (with optional `fileContexts`), receive streaming response via IPC events |
+| `chat:send` | Renderer → Main | Send message (with optional `fileContexts` and `images`), receive streaming response via IPC events |
 | `chat:stop` | Renderer → Main | Abort active stream |
+| `chat:openImageDialog` | Renderer → Main | Open native file dialog for image selection (png/jpg/gif/webp, 5MB limit) |
 | `chat:session:create` | Renderer → Main | Create a new session |
 | `chat:session:getAll` | Renderer → Main | List all chat sessions |
 | `chat:session:delete` | Renderer → Main | Delete a session and its messages |
@@ -455,11 +555,11 @@ The chat handler (`chatHandler.ts`) includes the following error resilience:
 
 | File | Purpose |
 |------|---------|
-| `src/main/ai/chatHandler.ts` | LLM streaming chat handler; builds enriched content with XML-wrapped file contexts |
+| `src/main/ai/chatHandler.ts` | LLM streaming chat handler; builds enriched content with XML-wrapped file contexts; multipart messages for image attachments |
 | `src/main/ai/db.ts` | SQLite database for session/message persistence |
 | `src/main/ai/registry.ts` | AI provider/model registry |
 | `src/shared/ai-models.ts` | AI provider & model definitions (shared types + constants) |
-| `src/shared/types.ts` | `ChatSendFileContext`, `FileAttachment` types |
+| `src/shared/types.ts` | `ChatSendFileContext`, `ChatSendImageAttachment`, `FileAttachment`, `OpenImageDialogResult` types |
 | `src/renderer/layouts/MainLayout.tsx` | ChatPanel right panel container |
 | `src/renderer/context/LayoutContext.tsx` | `toggleRight` - used by Header PanelToggle |
 | `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target + ⌘L snippet send |

@@ -1,4 +1,4 @@
-import { Plus, AtSign, ChevronDown, ArrowUp, Square } from 'lucide-react'
+import { ImagePlus, AtSign, ChevronDown, ArrowUp, Square } from 'lucide-react'
 import { Button } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
 import { ProviderIcon } from './ProviderIcon'
@@ -13,6 +13,7 @@ interface UtilityToolbarProps {
   onStop: () => void
   onOpenModelMenu: (anchorEl: HTMLButtonElement) => void
   onAtMention?: () => void
+  onImageAttach?: () => void
 }
 
 export function UtilityToolbar({
@@ -24,14 +25,21 @@ export function UtilityToolbar({
   onSend,
   onStop,
   onOpenModelMenu,
-  onAtMention
+  onAtMention,
+  onImageAttach
 }: UtilityToolbarProps) {
   return (
     <div className="flex items-center justify-between px-1 pt-1">
       {/* Left: tools + model */}
       <div className="flex items-center gap-0.5">
-        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Attach file" disabled>
-          <Plus className="w-4 h-4" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7"
+          aria-label="Attach image"
+          onClick={onImageAttach}
+        >
+          <ImagePlus className="w-4 h-4" />
         </Button>
         <Button
           variant="ghost"
