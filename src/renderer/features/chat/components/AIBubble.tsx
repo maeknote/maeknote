@@ -117,6 +117,7 @@ function StreamingWaiting() {
     }
     setIsErasing(false)
     setPhraseIndex((i) => (i + 1) % WAITING_PHRASES.length)
+    return undefined
   }, [charCount, isErasing, text.length])
 
   return (

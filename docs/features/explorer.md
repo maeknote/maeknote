@@ -189,22 +189,24 @@ Flow when user drags and drops files/folders
 
 ### 4. Context Menu Flow
 
-Flow when user right-clicks on a file or folder
+Flow when user right-clicks on a file, folder, or empty space
 
 ```
 ┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   User   │     │  FileNode    │     │contextMenuSt │     │  FileTree    │
+│   User   │     │FileNode/Root │     │contextMenuSt │     │  FileTree    │
 └────┬─────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
      │                  │                    │                    │
      │  Right-click     │                    │                    │
      │ ────────────────>│                    │                    │
      │                  │                    │                    │
-     │                  │ openMenu(pos,node) │                    │
+     │                  │ openMenu(pos,      │                    │
+     │                  │   node|null)       │                    │
      │                  │ ──────────────────>│                    │
      │                  │                    │                    │
      │                  │                    │ ┌────────────────┐ │
      │                  │                    │ │ ExplorerContext │ │
      │                  │                    │ │ Menu (Portal)  │ │
+     │                  │                    │ │ isRoot=!node   │ │
      │                  │                    │ └────────────────┘ │
      │                  │                    │                    │
      │  Click action    │                    │                    │
@@ -216,6 +218,9 @@ Flow when user right-clicks on a file or folder
      │                  │                    │                    │
      │                  │                    │ closeMenu()        │
      │                  │                    │ <────────────────── │
+
+Note: When targetNode is null (right-click on empty space or root area),
+the context menu shows only New File / New Folder actions (isRoot=true).
 ```
 
 ---
@@ -265,9 +270,9 @@ Flow when user right-clicks on a file or folder
 ├─────────────────────────────────────────────────────────────────────────┤
 │  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
-│  isOpen: boolean                │  openMenu(position, node)             │
+│  isOpen: boolean                │  openMenu(position, node|null)        │
 │  position: { x, y }             │  closeMenu()                          │
-│  targetNode: FileNode | null    │                                       │
+│  targetNode: FileNode | null    │  (null target = root area menu)       │
 └─────────────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -307,17 +312,24 @@ FileNode[] (flat)                    TreeNode[] (nested)
 ```
 Explorer.tsx (Orchestrator)
 ├── FolderSelector.tsx            # Folder selection dropdown
+├── Action Buttons                # New File (FilePlus) + New Folder (FolderPlus) icons
 ├── TreeContainer.tsx             # Tree container + root drop highlight
 │   ├── FolderHighlight.tsx       # Drop target visual feedback overlay
 │   └── FileTree.tsx              # react-arborist tree
 │       ├── FileNode.tsx          # Node renderer (context menu, inline edit)
-│       └── ExplorerContextMenu   # Right-click menu (Portal to body)
-│           ├── New File          # (folder only)
-│           ├── New Folder        # (folder only)
-│           ├── Copy              # Cmd+C
-│           ├── Paste             # Cmd+V
-│           ├── Rename            # Enter
-│           └── Move to Trash     # Cmd+Backspace
+│       ├── ExplorerContextMenu   # Right-click menu (Portal to body)
+│       │   ├── New File          # (folder only)
+│       │   ├── New Folder        # (folder only)
+│       │   ├── Copy              # Cmd+C
+│       │   ├── Paste             # Cmd+V
+│       │   ├── Rename            # Enter
+│       │   └── Move to Trash     # Cmd+Backspace
+│       └── ExplorerContextMenu   # Root area context menu (empty space right-click)
+│           ├── New File
+│           └── New Folder
+├── ExplorerContextMenu           # Empty state context menu (no files in workspace)
+│   ├── New File
+│   └── New Folder
 ```
 
 ---
@@ -349,14 +361,16 @@ Explorer.tsx (Orchestrator)
 
 ## Context Menu Actions
 
-| Action | Folder | File | Shortcut | IPC Channel |
-|--------|:------:|:----:|----------|-------------|
-| New File | O | X | - | `fs:file:create` |
-| New Folder | O | X | - | `fs:folder:create` |
-| Copy | O | O | `Cmd+C` | (in-memory clipboard) |
-| Paste | O | O | `Cmd+V` | `fs:file:copy` |
-| Rename | O | O | `Enter` | `fs:file:move` |
-| Move to Trash | O | O | `Cmd+Backspace` | `fs:file:delete` |
+| Action | Folder | File | Root Area | Shortcut | IPC Channel |
+|--------|:------:|:----:|:---------:|----------|-------------|
+| New File | O | X | O | - | `fs:file:create` |
+| New Folder | O | X | O | - | `fs:folder:create` |
+| Copy | O | O | X | `Cmd+C` | (in-memory clipboard) |
+| Paste | O | O | X | `Cmd+V` | `fs:file:copy` |
+| Rename | O | O | X | `Enter` | `fs:file:move` |
+| Move to Trash | O | O | X | `Cmd+Backspace` | `fs:file:delete` |
+
+Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show only New File/New Folder actions.
 
 ---
 

@@ -25,6 +25,7 @@ interface MenuAction {
 interface ExplorerContextMenuProps {
   position: { x: number; y: number }
   isDir: boolean
+  isRoot?: boolean
   hasCopied: boolean
   onAction: (actionId: ContextMenuActionId) => void
   onClose: () => void
@@ -33,56 +34,72 @@ interface ExplorerContextMenuProps {
 export function ExplorerContextMenu({
   position,
   isDir,
+  isRoot = false,
   hasCopied,
   onAction,
   onClose,
 }: ExplorerContextMenuProps): ReactElement {
-  const actions: MenuAction[] = [
-    ...(isDir
-      ? [
-          {
-            id: 'newFile' as const,
-            label: 'New File',
-            icon: <FilePlus className="w-3.5 h-3.5" />,
-            shortcut: '',
-          },
-          {
-            id: 'newFolder' as const,
-            label: 'New Folder',
-            icon: <FolderPlus className="w-3.5 h-3.5" />,
-            shortcut: '',
-            separator: true,
-          },
-        ]
-      : []),
-    {
-      id: 'copy',
-      label: 'Copy',
-      icon: <Copy className="w-3.5 h-3.5" />,
-      shortcut: '⌘C',
-    },
-    {
-      id: 'paste',
-      label: 'Paste',
-      icon: <ClipboardPaste className="w-3.5 h-3.5" />,
-      shortcut: '⌘V',
-      disabled: !hasCopied,
-    },
-    {
-      id: 'rename',
-      label: 'Rename',
-      icon: <Pencil className="w-3.5 h-3.5" />,
-      shortcut: 'Enter',
-      separator: true,
-    },
-    {
-      id: 'delete',
-      label: 'Move to Trash',
-      icon: <Trash2 className="w-3.5 h-3.5" />,
-      shortcut: '⌘⌫',
-      destructive: true,
-    },
-  ]
+  const actions: MenuAction[] = isRoot
+    ? [
+        {
+          id: 'newFile' as const,
+          label: 'New File',
+          icon: <FilePlus className="w-3.5 h-3.5" />,
+          shortcut: '',
+        },
+        {
+          id: 'newFolder' as const,
+          label: 'New Folder',
+          icon: <FolderPlus className="w-3.5 h-3.5" />,
+          shortcut: '',
+        },
+      ]
+    : [
+        ...(isDir
+          ? [
+              {
+                id: 'newFile' as const,
+                label: 'New File',
+                icon: <FilePlus className="w-3.5 h-3.5" />,
+                shortcut: '',
+              },
+              {
+                id: 'newFolder' as const,
+                label: 'New Folder',
+                icon: <FolderPlus className="w-3.5 h-3.5" />,
+                shortcut: '',
+                separator: true,
+              },
+            ]
+          : []),
+        {
+          id: 'copy',
+          label: 'Copy',
+          icon: <Copy className="w-3.5 h-3.5" />,
+          shortcut: '⌘C',
+        },
+        {
+          id: 'paste',
+          label: 'Paste',
+          icon: <ClipboardPaste className="w-3.5 h-3.5" />,
+          shortcut: '⌘V',
+          disabled: !hasCopied,
+        },
+        {
+          id: 'rename',
+          label: 'Rename',
+          icon: <Pencil className="w-3.5 h-3.5" />,
+          shortcut: 'Enter',
+          separator: true,
+        },
+        {
+          id: 'delete',
+          label: 'Move to Trash',
+          icon: <Trash2 className="w-3.5 h-3.5" />,
+          shortcut: '⌘⌫',
+          destructive: true,
+        },
+      ]
 
   return (
     <FloatingMenu

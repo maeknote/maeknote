@@ -8,7 +8,7 @@ interface ContextMenuState {
   position: { x: number; y: number }
   targetNode: FileNode | null
 
-  openMenu: (position: { x: number; y: number }, node: FileNode) => void
+  openMenu: (position: { x: number; y: number }, node: FileNode | null) => void
   closeMenu: () => void
 }
 

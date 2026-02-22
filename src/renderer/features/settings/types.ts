@@ -82,6 +82,10 @@ export interface AppSettings {
   editor: EditorSettings
   defaultModel: string | null
   enabledModels: string[]
+  layout: {
+    isLeftCollapsed: boolean
+    isRightCollapsed: boolean
+  }
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -89,7 +93,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   keyColor: 'red',
   editor: DEFAULT_EDITOR_SETTINGS,
   defaultModel: null,
-  enabledModels: []
+  enabledModels: [],
+  layout: {
+    isLeftCollapsed: false,
+    isRightCollapsed: false,
+  }
 }
 
 // Re-export model registry from shared module

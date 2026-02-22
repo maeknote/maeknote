@@ -264,6 +264,10 @@ export interface AppSettingsData {
   }
   defaultModel: string | null
   enabledModels: string[]
+  layout: {
+    isLeftCollapsed: boolean
+    isRightCollapsed: boolean
+  }
 }
 
 export type GetAppSettingsResult =

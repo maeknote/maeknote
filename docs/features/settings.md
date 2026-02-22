@@ -54,6 +54,8 @@ features/settings/
 | `editor.lineSpacing` | Editor line height (coming soon) |
 | `defaultModel` | Default LLM model ID |
 | `enabledModels` | List of enabled model IDs |
+| `layout.isLeftCollapsed` | Explorer panel collapse state |
+| `layout.isRightCollapsed` | Chat panel collapse state |
 
 ### Workspace Management
 

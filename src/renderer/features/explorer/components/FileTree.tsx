@@ -55,7 +55,7 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
 
   // Remove empty children arrays for leaf nodes
   map.forEach((node) => {
-    if (node.children?.length === 0) {
+    if (node.children?.length === 0 && !node.isDir) {
       delete node.children
     }
   })
@@ -156,7 +156,19 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const handleContextMenuAction = useCallback(
     async (actionId: ContextMenuActionId) => {
       const targetNode = useContextMenuStore.getState().targetNode
-      if (!targetNode) return
+
+      // Root area context menu (null target) - only supports newFile/newFolder
+      if (!targetNode) {
+        switch (actionId) {
+          case 'newFile':
+            await createNewFile(rootPath)
+            break
+          case 'newFolder':
+            await createNewFolder(rootPath)
+            break
+        }
+        return
+      }
 
       switch (actionId) {
         case 'copy':
@@ -188,6 +200,16 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       }
     },
     [copyToClipboard, pasteFile, deleteFile, createNewFile, createNewFolder, rootPath]
+  )
+
+  // Root area context menu handler (empty space right-click)
+  const openMenu = useContextMenuStore((s) => s.openMenu)
+  const handleRootContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault()
+      openMenu({ x: e.clientX, y: e.clientY }, null)
+    },
+    [openMenu]
   )
 
   // react-arborist internal root ID
@@ -222,7 +244,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   )
 
   return (
-    <>
+    <div className="h-full" onContextMenu={handleRootContextMenu}>
       <AutoSizer
         renderProp={({ height, width }) => {
           // AutoSizer may return undefined during initial render
@@ -273,6 +295,18 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           onClose={closeContextMenu}
         />
       )}
-    </>
+
+      {/* Root area context menu (empty space) */}
+      {contextMenuIsOpen && !contextMenuTarget && (
+        <ExplorerContextMenu
+          position={contextMenuPosition}
+          isDir={true}
+          isRoot={true}
+          hasCopied={copiedPath !== null}
+          onAction={handleContextMenuAction}
+          onClose={closeContextMenu}
+        />
+      )}
+    </div>
   )
 }

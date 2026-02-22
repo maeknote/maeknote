@@ -70,6 +70,10 @@ const DEFAULT_APP_SETTINGS: AppSettingsData = {
   },
   defaultModel: null,
   enabledModels: [],
+  layout: {
+    isLeftCollapsed: false,
+    isRightCollapsed: false,
+  },
 }
 
 // Store schema for session persistence

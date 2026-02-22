@@ -1,12 +1,14 @@
-import { useEffect } from 'react'
-import { Bug, FolderOpen, Loader2, Palette, Settings } from 'lucide-react'
+import { useEffect, useCallback, useState } from 'react'
+import { Bug, FilePlus, FolderOpen, FolderPlus, Loader2, Palette, Settings } from 'lucide-react'
 import { PanelIcon } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
+import { ExplorerContextMenu, type ContextMenuActionId } from './components/context-menu'
 import { useOpenDirectory } from './hooks/useOpenDirectory'
 import { useFileWatcher } from './hooks/useFileWatcher'
+import { useFileOperations } from './hooks/useFileOperations'
 import {
   useWorkspaceStore,
   useFiles,
@@ -36,6 +38,35 @@ export function Explorer() {
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
   const setRestoring = useWorkspaceStore((s) => s.setRestoring)
   const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
+
+  // File operations for root-level actions
+  const { createNewFile, createNewFolder } = useFileOperations()
+
+  // Empty state context menu
+  const [emptyContextMenu, setEmptyContextMenu] = useState<{ x: number; y: number } | null>(null)
+
+  const handleEmptyContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault()
+      setEmptyContextMenu({ x: e.clientX, y: e.clientY })
+    },
+    []
+  )
+
+  const handleEmptyContextMenuAction = useCallback(
+    async (actionId: ContextMenuActionId) => {
+      if (!rootPath) return
+      switch (actionId) {
+        case 'newFile':
+          await createNewFile(rootPath)
+          break
+        case 'newFolder':
+          await createNewFolder(rootPath)
+          break
+      }
+    },
+    [rootPath, createNewFile, createNewFolder]
+  )
 
   // Start file watcher when workspace changes
   useFileWatcher()
@@ -127,16 +158,46 @@ export function Explorer() {
         </button>
       </div>
 
-      {/* Folder Selector */}
-      <div className="px-3 py-2 shrink-0">
-        <FolderSelector
-          currentFolderName={rootName}
-          currentFolderPath={rootPath}
-          workspaces={maekWorkspaces}
-          onOpenFolder={handleOpenFolder}
-          onSelectWorkspace={handleSelectWorkspace}
-          isLoading={isLoading}
-        />
+      {/* Folder Selector + Action Buttons */}
+      <div className="px-3 py-2 shrink-0 flex items-center gap-1 overflow-visible">
+        <div className="flex-1 min-w-0">
+          <FolderSelector
+            currentFolderName={rootName}
+            currentFolderPath={rootPath}
+            workspaces={maekWorkspaces}
+            onOpenFolder={handleOpenFolder}
+            onSelectWorkspace={handleSelectWorkspace}
+            isLoading={isLoading}
+          />
+        </div>
+        {hasWorkspace && (
+          <div className="flex items-center gap-0.5 shrink-0">
+            <div className="relative group">
+              <button
+                onClick={() => rootPath && createNewFile(rootPath)}
+                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+                aria-label="New file"
+              >
+                <FilePlus className="w-4 h-4" />
+              </button>
+              <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
+                New File
+              </span>
+            </div>
+            <div className="relative group">
+              <button
+                onClick={() => rootPath && createNewFolder(rootPath)}
+                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+                aria-label="New folder"
+              >
+                <FolderPlus className="w-4 h-4" />
+              </button>
+              <span className="absolute top-full right-0 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
+                New Folder
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Main Content Area - TreeContainer provides adaptive padding and sizing */}
@@ -182,8 +243,22 @@ export function Explorer() {
             {hasFiles ? (
               <FileTree data={files} rootPath={rootPath!} onSelect={handleFileSelect} />
             ) : (
-              <div className="flex flex-col items-center justify-center h-full text-muted-text">
+              <div
+                className="flex flex-col items-center justify-center h-full text-muted-text"
+                onContextMenu={handleEmptyContextMenu}
+              >
                 <p className="text-sm">No files found</p>
+
+                {emptyContextMenu && (
+                  <ExplorerContextMenu
+                    position={emptyContextMenu}
+                    isDir={true}
+                    isRoot={true}
+                    hasCopied={false}
+                    onAction={handleEmptyContextMenuAction}
+                    onClose={() => setEmptyContextMenu(null)}
+                  />
+                )}
               </div>
             )}
           </>
