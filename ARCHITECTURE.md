@@ -115,7 +115,7 @@ last_modified: 2024-05-20
 ## 5. Directory Overview
 
 ```
-maek-note/
+maeknote-app/
 ├── src/
 │   ├── main/            # Electron main process
 │   │   ├── ai/          # LLM integration (chat handler, SQLite DB, provider registry)
@@ -128,8 +128,6 @@ maek-note/
 │       ├── features/    # Feature modules (editor, explorer, settings, chat)
 │       └── layouts/     # MainLayout (3-column resizable)
 │
-├── design-dashboard/    # Dev tool: design system inspector
-├── dev-dashboard/       # Dev tool: raw data inspector (electron-store, SQLite)
 └── docs/                # Documentation (see AGENTS.md for navigation)
 ```
 

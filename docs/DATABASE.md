@@ -1,6 +1,6 @@
 # Database Schema
 
-Single source of truth for all database tables in maek-note.
+Single source of truth for all database tables in maeknote-app.
 
 ## Chat Database (`chat.db`)
 
@@ -41,7 +41,3 @@ Location: `{userData}/chat.db` (e.g., ~/Library/Application Support/fe/chat.db)
 | `addMessage(db, sessionId, role, content, modelId)` | Insert a message into a session |
 | `getMessages(db, sessionId)` | Get messages for a session ordered by `created_at` ASC |
 | `getAllMessages(db, limit)` | Get all messages across sessions ordered by `created_at` DESC |
-| `getTableNames(db)` | List all user tables (excludes `sqlite_*` internal tables) |
-| `getTableRows(db, tableName, limit)` | Generic table introspection: returns columns, rows, and total count |
-
-The last two functions (`getTableNames`, `getTableRows`) are used by the dev dashboard for SQLite introspection. `getTableRows` validates the table name exists before querying to prevent SQL injection.

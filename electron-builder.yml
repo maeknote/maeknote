@@ -1,4 +1,4 @@
-appId: com.maek.note
+appId: com.maeknote.app
 productName: Maek Note
 directories:
   buildResources: build
@@ -12,7 +12,7 @@ files:
 asarUnpack:
   - resources/**
 win:
-  executableName: maek-note
+  executableName: maeknote-app
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
@@ -51,5 +51,5 @@ npmRebuild: false
 afterSign: scripts/notarize.js
 publish:
   provider: github
-  owner: maek-note
-  repo: maek-note
+  owner: maeknote
+  repo: maeknote-app

@@ -12,7 +12,7 @@ AI-Native Context Engine - A desktop-only, local-first productivity tool combini
 ## Project Structure
 
 ```
-maek-note/
+maeknote-app/
 ├── AGENTS.md                # Project instructions & documentation map
 ├── ARCHITECTURE.md          # System architecture overview
 ├── src/                     # Source code
@@ -32,8 +32,6 @@ maek-note/
 │       │   ├── settings/    # App settings modal + workspace management
 │       │   └── chat/        # AI chat panel
 │       └── layouts/         # MainLayout (3-column resizable)
-├── design-dashboard/        # Dev tool: design system inspector
-├── dev-dashboard/           # Dev tool: raw data inspector
 └── docs/                    # Documentation
     ├── FRONTEND.md          # Frontend conventions
     ├── DESIGN.md            # UI design system
@@ -74,7 +72,7 @@ Format: `<type>(<scope>): <subject>` — scope is optional.
 | `chore` | Maintenance, config, dependencies, cleanup |
 | `build` | Build system / packaging changes |
 
-**Scopes**: `editor`, `explorer`, `chat`, `settings`, `main`, `preload`, `shared`, `ipc`, `ai`, `fs`, `maek`, `design`, `components`, `layout`, `deps`, `devtools`
+**Scopes**: `editor`, `explorer`, `chat`, `settings`, `main`, `preload`, `shared`, `ipc`, `ai`, `fs`, `maek`, `design`, `components`, `layout`, `deps`
 
 **Rules**: max 72 chars, lowercase, imperative, no period, English only. Omit scope for multi-domain changes.
 
@@ -173,13 +171,6 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | File tree sidebar, drag and drop, context menu |
 | Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings, API keys, workspace management |
 | Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, streaming, session history |
-
-### Development Tools
-
-| Tool | Description |
-|------|-------------|
-| [design-dashboard/](./design-dashboard/) | Design system inspector (colors, typography, effects, dark mode) |
-| [dev-dashboard/](./dev-dashboard/) | Raw data inspector for electron-store and SQLite ([README](./dev-dashboard/README.md)) |
 
 ### Planning & Tracking
 

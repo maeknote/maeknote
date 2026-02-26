@@ -1,1 +1,1 @@
-# maek-note
+# maeknote-app

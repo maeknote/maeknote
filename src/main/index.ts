@@ -144,7 +144,7 @@ app.whenReady().then(() => {
   // Initialize electron-store after app is ready (required for Electron context)
   const Store = (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
   store = new Store<StoreSchema>({
-    name: 'maek-note-config',
+    name: 'maeknote-app-config',
     defaults: {
       lastWorkspacePath: null,
       apiKeys: {},

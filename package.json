@@ -1,11 +1,11 @@
 {
-  "name": "maek-note",
+  "name": "maeknote-app",
   "version": "0.0.0",
   "productName": "Maek Note",
   "description": "AI-Native Context Engine - Local-first productivity tool",
   "main": "./out/main/index.js",
   "author": "Maek <maeknote@gmail.com>",
-  "homepage": "https://github.com/maek-note/maek-note",
+  "homepage": "https://github.com/maeknote/maeknote-app",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
