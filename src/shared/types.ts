@@ -73,7 +73,7 @@ export type OpenWorkspacePathResult =
 /**
  * Raw file system event type from chokidar
  */
-export type FileChangeType = 'add' | 'unlink' | 'addDir' | 'unlinkDir'
+export type FileChangeType = 'add' | 'unlink' | 'addDir' | 'unlinkDir' | 'change'
 
 /**
  * Raw event from chokidar (before batching)

@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
+import { useTabStore } from '@renderer/features/editor/stores/tabStore'
 
 interface MoveItem {
   sourcePath: string
@@ -39,7 +40,7 @@ export function useMoveFile(): UseMoveFileReturn {
           return false
         }
 
-        // UI update happens via FileWatcher
+        useTabStore.getState().rebasePaths(sourcePath, destPath)
         return true
       } catch (err) {
         showToast('An error occurred while moving file', 'error')
@@ -63,6 +64,7 @@ export function useMoveFile(): UseMoveFileReturn {
           const result = await window.api.moveFile(item.sourcePath, item.destPath)
 
           if (result.success) {
+            useTabStore.getState().rebasePaths(item.sourcePath, item.destPath)
             success++
           } else {
             failed++

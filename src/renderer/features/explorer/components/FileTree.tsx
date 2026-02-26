@@ -231,6 +231,15 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     [openMenu]
   )
 
+  // Deselect all nodes when clicking empty space (not on a file node)
+  // This ensures Cmd+V pastes to root when no node is selected
+  const handleRootClick = useCallback((e: React.MouseEvent) => {
+    const target = e.target as HTMLElement
+    if (!target.closest('[data-file-node]')) {
+      treeRef.current?.deselectAll()
+    }
+  }, [])
+
   // react-arborist internal root ID
   const ROOT_ID = '__REACT_ARBORIST_INTERNAL_ROOT__'
 
@@ -263,7 +272,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   )
 
   return (
-    <div className="h-full" onContextMenu={handleRootContextMenu}>
+    <div className="h-full" onClick={handleRootClick} onContextMenu={handleRootContextMenu}>
       <AutoSizer
         renderProp={({ height, width }) => {
           // AutoSizer may return undefined during initial render

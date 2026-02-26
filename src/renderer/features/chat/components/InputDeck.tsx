@@ -7,9 +7,11 @@ import { getModelById } from '@shared/ai-models'
 import { useChat } from '../hooks/useChat'
 import { useAutoResize } from '../hooks/useAutoResize'
 import { useMentionAutocomplete } from '../hooks/useMentionAutocomplete'
+import { useFiles } from '../../explorer/stores/workspaceStore'
 import { AutoResizeTextarea } from './AutoResizeTextarea'
 import { UtilityToolbar } from './UtilityToolbar'
 import { FileContextChips } from './FileContextChips'
+import type { FileAttachment } from '../types'
 import { ImagePreviewChips } from './ImagePreviewChips'
 import { ModelMenu } from './overlays/ModelMenu'
 import { MentionPopover } from './overlays/MentionPopover'
@@ -50,10 +52,11 @@ export function InputDeck() {
     textareaRef
   })
 
-  // Build set of attached file names for mention highlighting
-  const attachedFileNames = useMemo(
-    () => new Set(attachments.map((a) => a.fileName)),
-    [attachments]
+  // Build set of workspace file names for mention highlighting
+  const workspaceFiles = useFiles()
+  const highlightFileNames = useMemo(
+    () => new Set(workspaceFiles.filter((f) => !f.isDir).map((f) => f.name)),
+    [workspaceFiles]
   )
 
   // Insert inline text when a snippet is added via ⌘L or BubbleToolbar
@@ -203,6 +206,20 @@ export function InputDeck() {
     [handleCloseModelMenu]
   )
 
+  const handleRemoveAttachment = useCallback(
+    (attachment: FileAttachment) => {
+      useFileContextStore.getState().removeAttachment(attachment.id)
+
+      const escapedName = attachment.fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const pattern =
+        attachment.kind === 'snippet' && attachment.startLine != null && attachment.endLine != null
+          ? `@${escapedName}:${attachment.startLine}-${attachment.endLine}\\s?`
+          : `@${escapedName}(?!:\\d)\\s?`
+      setInputValue((prev) => prev.replace(new RegExp(pattern, 'g'), ''))
+    },
+    []
+  )
+
   const handleAtMention = useCallback(() => {
     const textarea = textareaRef.current
     if (!textarea) return
@@ -240,9 +257,9 @@ export function InputDeck() {
           onSubmit={handleSend}
           onKeyDown={mention.onKeyDown}
           disabled={isStreaming}
-          attachedFileNames={attachedFileNames}
+          attachedFileNames={highlightFileNames}
         />
-        <FileContextChips />
+        <FileContextChips onRemove={handleRemoveAttachment} />
         <ImagePreviewChips />
         <UtilityToolbar
           isStreaming={isStreaming}

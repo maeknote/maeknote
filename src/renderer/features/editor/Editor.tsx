@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { FileText, FilePlus, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { EditorPane } from './components/EditorPane'
@@ -9,6 +10,7 @@ import { FilePicker } from './components/FilePicker'
 import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
+import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useActiveTab, useTabStore } from './stores/tabStore'
 
 export function Editor() {
@@ -16,12 +18,19 @@ export function Editor() {
   const activeTab = useActiveTab()
   const [showFilePicker, setShowFilePicker] = useState(false)
 
+  // Global keyboard shortcuts (⌘N, ⌘O, ⌘W, ⌘[, ⌘], ⌘1-9)
+  useGlobalShortcuts({
+    onOpenFilePicker: useCallback(() => setShowFilePicker(true), []),
+  })
+
   // Bridge: explorer file selection → tab store
   useTabBridge()
   // Persist/restore tab sessions to .maek/tabs.json
   useTabPersistence()
   // Auto-save dirty tabs on debounce, tab switch, blur, and beforeunload
   useAutoSave()
+  // Detect external file modifications and sync open tabs
+  useExternalFileSync()
 
   // Editor content handlers wired to tabStore
   const handleUpdate = useCallback(
@@ -63,7 +72,7 @@ export function Editor() {
 
       const result = await window.api.moveFile(oldPath, newPath)
       if (result.success) {
-        useTabStore.getState().renameTab(oldPath, newPath, newFileName)
+        useTabStore.getState().rebasePaths(oldPath, newPath)
       } else {
         throw new Error(result.error)
       }

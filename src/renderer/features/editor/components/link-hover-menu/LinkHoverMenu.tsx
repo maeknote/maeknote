@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Pencil, Unlink, Check, X } from 'lucide-react'
+import { Pencil, Unlink, Check, X, Copy } from 'lucide-react'
 import { computePosition, offset, flip, shift } from '@floating-ui/dom'
 import type { Editor } from '@tiptap/react'
 import { normalizeUrl } from '../bubble-toolbar/LinkInput'
@@ -18,6 +18,7 @@ interface LinkData {
 export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
   const [linkData, setLinkData] = useState<LinkData | null>(null)
   const [isEditing, setIsEditing] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [editUrl, setEditUrl] = useState('')
   const [editText, setEditText] = useState('')
   const [position, setPosition] = useState({ x: 0, y: 0 })
@@ -42,6 +43,7 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
     clearTimers()
     setLinkData(null)
     setIsEditing(false)
+    setCopied(false)
   }, [clearTimers])
 
   const startHideTimer = useCallback(() => {
@@ -157,6 +159,13 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
       })
     }
   }, [isEditing])
+
+  const handleCopy = useCallback(() => {
+    if (!linkData) return
+    navigator.clipboard.writeText(linkData.href)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }, [linkData])
 
   const handleEdit = useCallback(() => {
     if (!linkData) return
@@ -288,6 +297,13 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
             {linkData.href}
           </span>
           <div className="maek-link-hover-actions">
+            <button
+              className="maek-link-hover-btn"
+              onClick={handleCopy}
+              aria-label={copied ? 'Copied!' : 'Copy link'}
+            >
+              {copied ? <Check /> : <Copy />}
+            </button>
             <button
               className="maek-link-hover-btn"
               onClick={handleEdit}

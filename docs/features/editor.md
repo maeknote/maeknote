@@ -28,7 +28,8 @@
 │  │  │  └──────────────┘ │  - Tables (grip handles + context menu)│││    │
 │  │  │  ┌──────────────┐ │  - Code blocks (syntax highlighting)   │││    │
 │  │  │  │LinkHoverMenu │ │  - Task lists (checklists)             │││    │
-│  │  │  └──────────────┘ │  - Slash command menu (/)              │││    │
+│  │  │  │(+copy link)  │ │  - Slash command menu (/)              │││    │
+│  │  │  └──────────────┘ │  - Typography rules (→, ←)             │││    │
 │  │  │                   └────────────────────────────────────────┘││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -38,9 +39,12 @@
 │  │  ┌─────────────────┐  │     │  ┌─────────────┐ ┌───────────┐  │      │
 │  │  │ useTabBridge    │  │<--->│  │  tabStore   │ │tableStore │  │      │
 │  │  │ useTabPersist   │  │     │  │ - tabs[]    │ │- menuState│  │      │
-│  │  │ useTestFile     │  │     │  │ - activeTab │ │- grips    │  │      │
-│  │  └─────────────────┘  │     │  └─────────────┘ └───────────┘  │      │
-│  └───────────────────────┘     └─────────────────────────────────┘      │
+│  │  │ useAutoSave     │  │     │  │ - activeTab │ │- grips    │  │      │
+│  │  │ useExtFileSync  │  │     │  ├─────────────┤ └───────────┘  │      │
+│  │  │ useGlobalShort  │  │     │  │autoSaveStore│               │      │
+│  │                        │     │  │ - status    │               │      │
+│  └───────────────────────┘     │  └─────────────┘               │      │
+│                                 └─────────────────────────────────┘      │
 │              │ IPC (window.api)                                          │
 └──────────────┼───────────────────────────────────────────────────────────┘
                │
@@ -108,7 +112,7 @@
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3. Save Flow
+### 3. Save Flow (Manual + Auto-Save)
 
 ```
 ┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
@@ -124,13 +128,63 @@
      │                  │ onSave(markdown)   │                    │
      │                  │───────────────────>│                    │
      │                  │                    │                    │
+     │                  │                    │ setStatus('saving')│
+     │                  │                    │──────────>         │
+     │                  │                    │                    │
      │                  │                    │ writeFile()        │
      │                  │                    │───────────────────>│
      │                  │                    │                    │
      │                  │                    │ <─── success       │
      │                  │                    │                    │
      │                  │                    │ markSaved()        │
+     │                  │                    │ setStatus('saved') │
      │                  │                    │──────────>         │
+     │                  │                    │                    │
+     │                  │                    │ (1.5s) status→idle │
+```
+
+### 3b. Auto-Save Flow (useAutoSave)
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│                       Auto-Save (useAutoSave hook)                        │
+│                                                                          │
+│   TRIGGERS:                                                              │
+│   1. Content change → 1.5s debounce → saveTabIfDirty(activeTab)         │
+│   2. Tab switch → immediately save previous tab (silently)              │
+│   3. Window blur → immediately save active tab (silently)               │
+│   4. beforeunload → save all dirty tabs (fire-and-forget)               │
+│                                                                          │
+│   STATUS DISPLAY (autoSaveStore → TabBar SaveStatus):                   │
+│   idle → "⌘S to save"                                                   │
+│   saving → "Saving..."                                                   │
+│   saved → "Saved" (reverts to idle after 1.5s)                          │
+│                                                                          │
+│   DEDUP: If Cmd+S already saved, debounce re-checks dirty state        │
+│          before writing → no duplicate writes.                           │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+### 3c. External File Sync Flow (useExternalFileSync)
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│                  External File Sync (useExternalFileSync hook)            │
+│                                                                          │
+│   TRIGGER: Main process detects file content change (chokidar 'change') │
+│   IPC: fs:file:contentChanged → Renderer                                │
+│                                                                          │
+│   SELF-WRITE FILTER (Main):                                             │
+│   App's own writes are tracked in recentSelfWrites set (2s TTL)         │
+│   → chokidar change events for self-writes are suppressed               │
+│                                                                          │
+│   CLEAN TAB (content === savedContent):                                 │
+│   → Silent reload: reloadContent(id, diskContent)                       │
+│                                                                          │
+│   DIRTY TAB (content !== savedContent):                                 │
+│   → Toast: "{name} modified externally" with [Reload] action button    │
+│   → User clicks Reload → reloadContent(id, diskContent)                │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 4. Dirty Detection Flow
@@ -190,13 +244,18 @@
 │  tabs: TabItem[]                │  openTab(id, name, parentName,        │
 │  activeTabId: string | null     │         content, isPreview)           │
 │                                 │  closeTab(id)                         │
+│                                 │  closeTabs(ids)                       │
 │                                 │  setActiveTab(id)                     │
 │                                 │  pinTab(id)                           │
 │                                 │  updateContent(id, content)           │
 │                                 │  markSaved(id, content)               │
+│                                 │  reloadContent(id, content)           │
 │                                 │  renameTab(oldId, newId, newName)     │
+│                                 │  rebasePaths(oldPrefix, newPrefix)    │
+│                                 │  updateScrollPosition(id, scrollTop)  │
 │                                 │  reorderTabs(from, to)                │
 │                                 │  closeAllTabs()                       │
+│                                 │  getTabsUnderPath(pathPrefix)         │
 │                                 │  getSessionSnapshot()                 │
 ├─────────────────────────────────┴───────────────────────────────────────┤
 │  TabItem = {                                                             │
@@ -206,6 +265,7 @@
 │    content: string,        // Current editor content (markdown)         │
 │    savedContent: string,   // Content at last save (for dirty detection)│
 │    isPreview: boolean,     // Preview tab (replaced by next preview)    │
+│    scrollTop: number,      // Scroll position (in-memory, not persisted)│
 │  }                                                                       │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Selector Hooks (Optimized re-rendering)                                 │
@@ -272,13 +332,14 @@ Editor.tsx (Orchestrator)
 ├── TitleBar.tsx                   # Editable filename in editor header
 ├── Breadcrumb.tsx                 # File path display
 ├── FilePicker.tsx                 # Open existing file modal
-└── EditorPane.tsx                 # Tiptap editor wrapper
+└── EditorPane.tsx                 # Tiptap editor wrapper (scroll position tracking)
     ├── BubbleToolbar.tsx          # Floating toolbar on text selection
     │   ├── Bold / Italic / Strikethrough / Code buttons
     │   ├── Link button -> LinkInput.tsx (URL input)
     │   ├── Heading selector (H1-H3)
-    │   └── "Add to Chat" button (⌘L) -> sends snippet to fileContextStore
-    ├── LinkHoverMenu.tsx          # Link hover popup (URL + edit/unlink)
+    │   └── "Add to Chat" button (⌘L) -> sends snippet + opens right panel
+    ├── LinkHoverMenu.tsx          # Link hover popup (URL + copy/edit/unlink)
+    ├── CodeBlockView.tsx          # Custom code block (language selector + copy button)
     ├── TableOverlay.tsx           # Table controls container
     │   ├── RowGrip.tsx            # Row handle (left)
     │   ├── ColumnGrip.tsx         # Column handle (top)
@@ -301,10 +362,12 @@ Editor.tsx (Orchestrator)
 | `components/Breadcrumb.tsx` | File path breadcrumb display |
 | `components/NewNoteMenu.tsx` | File create/open dropdown menu |
 | `components/FilePicker.tsx` | Open existing file modal |
-| `components/EditorPane.tsx` | Tiptap initialization, content rendering |
-| `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection |
+| `components/EditorPane.tsx` | Tiptap initialization, content rendering, scroll position tracking/restore |
+| `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (opens right panel on "Add to Chat") |
 | `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
-| `components/link-hover-menu/LinkHoverMenu.tsx` | Link hover popup (edit/unlink) |
+| `components/code-block/CodeBlockView.tsx` | Custom code block with language selector dropdown and copy button |
+| `components/code-block/index.ts` | Barrel export for CodeBlockView |
+| `components/link-hover-menu/LinkHoverMenu.tsx` | Link hover popup (copy/edit/unlink) |
 | `components/slash-menu/SlashMenu.tsx` | Command palette menu |
 | `components/slash-menu/SlashMenuItem.tsx` | Individual command item |
 | `components/table/TableOverlay.tsx` | Table controls container |
@@ -314,12 +377,17 @@ Editor.tsx (Orchestrator)
 | `components/table/TableContextMenu.tsx` | Table context menu |
 | `hooks/useTabBridge.ts` | Explorer fileOpenIntent -> tab system bridge (saves tabs on workspace switch) |
 | `hooks/useTabPersistence.ts` | Tab session save (debounced + beforeunload) and restore from `.maek/tabs.json` |
+| `hooks/useAutoSave.ts` | Auto-save hook (debounce, tab switch, blur, beforeunload) + `useAutoSaveStore` |
+| `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
+| `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘O, ⌘W, ⌘[, ⌘], ⌘1-9) |
 | `hooks/useTestFile.ts` | Dev helper for test markdown file |
-| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, session snapshot |
+| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position, path rebasing, session snapshot |
 | `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
 | `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
 | `extensions/index.ts` | Extension registry (getEditorExtensions) |
+| `extensions/code-block/index.ts` | MaekCodeBlock extension (CodeBlockLowlight + ReactNodeViewRenderer) |
 | `extensions/taskListInputRule.ts` | Custom input rule for task lists |
+| `extensions/typographyRules.ts` | Typography auto-replacements (`->` → `→`, `<-` → `←`) |
 | `extensions/slash-command/slashCommand.ts` | Slash command Tiptap extension |
 | `extensions/slash-command/slashCommandItems.ts` | Command definitions |
 | `extensions/table/MaekTable.ts` | Custom table extension |
@@ -338,6 +406,7 @@ Editor.tsx (Orchestrator)
 | `fs:file:read` | R->M | Read file content (returns string) |
 | `fs:file:write` | R->M | Write file content |
 | `fs:file:move` | R->M | Rename file (move to new name in same directory) |
+| `fs:file:contentChanged` | M->R | External file content modification notification |
 | `tabs:session:save` | R->M | Save tab session to `.maek/tabs.json` |
 | `tabs:session:load` | R->M | Load tab session from `.maek/tabs.json` |
 
@@ -359,8 +428,9 @@ Editor.tsx (Orchestrator)
 | TableRow | `@tiptap/extension-table-row` | - |
 | TableHeader | `@tiptap/extension-table-header` | - |
 | TableCell | `@tiptap/extension-table-cell` | - |
-| CodeBlockLowlight | `@tiptap/extension-code-block-lowlight` | `lowlight` for common languages, default: `plaintext` |
+| MaekCodeBlock | Custom (`code-block/index.ts`) | Extends `CodeBlockLowlight` with `ReactNodeViewRenderer(CodeBlockView)` — language selector dropdown, copy button, `lowlight` for common languages, default: `plaintext` |
 | Link | `@tiptap/extension-link` | `openOnClick: false`, `autolink: true`, `linkOnPaste: true` |
+| TypographyRules | Custom (`typographyRules.ts`) | Input rules: `->` → `→`, `<-` → `←` |
 | SlashCommand | Custom (`slash-command/slashCommand.ts`) | Triggered by `/`, renders command palette |
 
 ### Slash Command Items

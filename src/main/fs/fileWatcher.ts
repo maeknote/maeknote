@@ -37,8 +37,13 @@ export class FileWatcher {
 
   /**
    * Start watching the directory
+   * @param onChanges - Callback for batched tree-structure changes (add/delete via EventDam)
+   * @param onContentChanged - Callback for file content changes (bypasses EventDam)
    */
-  start(onChanges: (changes: FileChangeList) => void): void {
+  start(
+    onChanges: (changes: FileChangeList) => void,
+    onContentChanged?: (path: string) => void
+  ): void {
     if (this.watcher) {
       this.stop()
     }
@@ -67,6 +72,9 @@ export class FileWatcher {
       .on('unlink', (path) => this.pushEvent('unlink', path))
       .on('addDir', (path) => this.pushEvent('addDir', path))
       .on('unlinkDir', (path) => this.pushEvent('unlinkDir', path))
+      .on('change', (path) => {
+        if (onContentChanged) onContentChanged(path)
+      })
       .on('error', (error) => console.error('[FileWatcher] Error:', error))
 
     console.log(`[FileWatcher] Started watching: ${this.rootPath}`)

@@ -107,6 +107,21 @@ const api = {
   },
 
   /**
+   * Subscribe to file content change events (external modifications)
+   * @param callback - Function called with the changed file's absolute path
+   * @returns Unsubscribe function
+   */
+  onFileContentChanged: (callback: (filePath: string) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, filePath: string): void => {
+      callback(filePath)
+    }
+    ipcRenderer.on(IPC_CHANNELS.FILE_CONTENT_CHANGED, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.FILE_CONTENT_CHANGED, handler)
+    }
+  },
+
+  /**
    * Move a file or folder to a new location
    * @param sourcePath - Absolute path to the source file/folder
    * @param destPath - Absolute path to the destination (including new name)

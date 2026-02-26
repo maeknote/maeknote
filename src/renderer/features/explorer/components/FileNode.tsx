@@ -168,6 +168,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       <div
         ref={combinedRef}
         style={computedStyle}
+        data-file-node
         className="flex items-center h-7 px-2"
       >
         <span style={{ width: node.level * 12 }} className="shrink-0" />
@@ -212,6 +213,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
     <div
       ref={combinedRef}
       style={computedStyle}
+      data-file-node
       className={cn(
         // Base layout
         'flex items-center h-7 px-2 cursor-pointer select-none',

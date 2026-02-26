@@ -11,6 +11,7 @@ import { MaekTable } from './table'
 import { MaekCodeBlock } from './code-block'
 import { TaskListShortcut } from './taskListInputRule'
 import { SlashCommand } from './slash-command'
+import { TypographyRules } from './typographyRules'
 
 export function getEditorExtensions() {
   return [
@@ -50,6 +51,8 @@ export function getEditorExtensions() {
         target: null,
       },
     }),
+    // Typography auto-replacements (-> → →, <- → ←)
+    TypographyRules,
     // Slash command menu
     SlashCommand,
   ]

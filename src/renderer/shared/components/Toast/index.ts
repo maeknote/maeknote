@@ -2,4 +2,4 @@
 
 export { ToastProvider, useToast } from './ToastContext'
 export { ToastContainer } from './Toast'
-export type { Toast } from './ToastContext'
+export type { Toast, ToastAction } from './ToastContext'

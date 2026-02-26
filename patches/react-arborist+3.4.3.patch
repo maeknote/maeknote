@@ -1,5 +1,5 @@
 diff --git a/node_modules/react-arborist/dist/module/components/list-outer-element.js b/node_modules/react-arborist/dist/module/components/list-outer-element.js
-index d726f57..13a2530 100644
+index d726f57..e52a8ff 100644
 --- a/node_modules/react-arborist/dist/module/components/list-outer-element.js
 +++ b/node_modules/react-arborist/dist/module/components/list-outer-element.js
 @@ -25,11 +25,16 @@ export const ListOuterElement = forwardRef(function Outer(props, ref) {
@@ -21,7 +21,7 @@ index d726f57..13a2530 100644
          }, children: _jsx(Cursor, {}) }));
  };
 diff --git a/node_modules/react-arborist/dist/module/dnd/compute-drop.js b/node_modules/react-arborist/dist/module/dnd/compute-drop.js
-index a50f4f3..a62a46f 100644
+index a50f4f3..710c6c8 100644
 --- a/node_modules/react-arborist/dist/module/dnd/compute-drop.js
 +++ b/node_modules/react-arborist/dist/module/dnd/compute-drop.js
 @@ -59,6 +59,21 @@ function highlightCursor(id) {
@@ -46,7 +46,7 @@ index a50f4f3..a62a46f 100644
  function walkUpFrom(node, level) {
      var _a;
      let drop = node;
-@@ -70,70 +85,51 @@ function walkUpFrom(node, level) {
+@@ -70,70 +85,49 @@ function walkUpFrom(node, level) {
      return { parentId, index };
  }
  /**
@@ -76,9 +76,8 @@ index a50f4f3..a62a46f 100644
 -    if (!above) {
 +    const { node, prevNode } = args;
 +
-+    /* No node under cursor - hovering over empty space */
-+    if (!node && !prevNode) {
-+        // Drop to root
++    /* No node under cursor - hovering over empty space (outer area) */
++    if (!node) {
          return {
 -            drop: dropAt((_a = below === null || below === void 0 ? void 0 : below.parent) === null || _a === void 0 ? void 0 : _a.id, 0),
 -            cursor: lineCursor(0, 0),
@@ -90,8 +89,7 @@ index a50f4f3..a62a46f 100644
 -    if (isItem(above)) {
 -        const level = bound(hoverLevel, (below === null || below === void 0 ? void 0 : below.level) || 0, above.level);
 +
-+    /* Determine the target node (either the one under cursor or the last visible) */
-+    const targetNode = node || prevNode;
++    const targetNode = node;
 +
 +    /* For folders: drop into that folder */
 +    if (targetNode.isInternal) {

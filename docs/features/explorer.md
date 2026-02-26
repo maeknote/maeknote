@@ -178,6 +178,9 @@ Flow when user drags and drops files/folders
      │                  │                    │    │ 3. Watcher detects    │
      │                  │                    │    └───────────────┬───────┘
      │                  │                    │                    │
+     │                  │                    │ rebasePaths()      │
+     │                  │                    │ (tabStore sync)    │
+     │                  │                    │                    │
      │                  │                    │ <─── fs:changes    │
      │                  │                    │      (auto update) │
      │                  │                    │                    │
@@ -347,8 +350,8 @@ Explorer.tsx (Orchestrator)
 | `components/context-menu/ExplorerContextMenu.tsx` | Right-click context menu (Liquid Glass) |
 | `hooks/useOpenDirectory.ts` | Directory picker IPC wrapper |
 | `hooks/useFileWatcher.ts` | File change subscription lifecycle |
-| `hooks/useMoveFile.ts` | File move IPC + toast notifications |
-| `hooks/useFileOperations.ts` | File operations (copy, paste, rename, delete, create) |
+| `hooks/useMoveFile.ts` | File move IPC + toast notifications + tab path sync |
+| `hooks/useFileOperations.ts` | File operations (copy, paste, rename, delete, create) + tab sync |
 | `hooks/useExplorerShortcuts.ts` | Keyboard shortcuts (Cmd+C, Cmd+V, Enter, Cmd+Backspace) |
 | `stores/workspaceStore.ts` | Zustand - workspace state |
 | `stores/dragStore.ts` | Zustand - drag state |
@@ -372,6 +375,11 @@ Explorer.tsx (Orchestrator)
 
 Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show only New File/New Folder actions.
 
+**Tab sync behaviors:**
+- **Rename**: After successful `moveFile`, calls `tabStore.rebasePaths()` to update tab IDs, names, and parent names
+- **Move to Trash**: Before deletion, checks `tabStore.getTabsUnderPath()` for open tabs. Blocks with toast if any tab has unsaved changes. Closes affected tabs before proceeding.
+- **Drag-drop move**: After successful `moveFile`, calls `tabStore.rebasePaths()` for each moved item
+
 ---
 
 ## IPC Channels
@@ -384,7 +392,8 @@ Root area context menu triggers when right-clicking on empty space in the file t
 | `workspace:openPath` | R->M | Open specific path |
 | `fs:watch:start` | R->M | Start file watcher |
 | `fs:watch:stop` | R->M | Stop file watcher |
-| `fs:changes` | M->R | File changes broadcast |
+| `fs:changes` | M->R | File tree structure changes broadcast |
+| `fs:file:contentChanged` | M->R | File content modification (external, filtered for self-writes) |
 | `fs:file:move` | R->M | Move/rename file or folder |
 | `fs:file:delete` | R->M | Delete file (move to trash) |
 | `fs:file:copy` | R->M | Copy file/folder |
@@ -417,3 +426,4 @@ Root area context menu triggers when right-clicking on empty space in the file t
 | `src/main/fs/moveValidation.ts` | Move validation |
 | `src/preload/index.ts` | IPC bridge |
 | `src/shared/types.ts` | Shared types |
+| `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete) |

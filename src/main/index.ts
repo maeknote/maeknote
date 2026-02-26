@@ -91,6 +91,9 @@ let store: InstanceType<typeof ElectronStore<StoreSchema>>
 // Active file watcher (one per workspace)
 let activeWatcher: FileWatcher | null = null
 
+// Self-write tracking: paths recently written by this app (to ignore chokidar change events)
+const recentSelfWrites = new Set<string>()
+
 function createWindow(): void {
   // Determine initial background color based on theme to prevent white flash
   const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
@@ -277,12 +280,23 @@ app.whenReady().then(() => {
       const webContents = event.sender
 
       activeWatcher = new FileWatcher(rootPath)
-      activeWatcher.start((changes: FileChangeList) => {
-        // Push changes to renderer
-        if (!webContents.isDestroyed()) {
-          webContents.send(IPC_CHANNELS.FILE_CHANGES, changes)
+      activeWatcher.start(
+        // Tree-structure changes (add/delete) via EventDam
+        (changes: FileChangeList) => {
+          if (!webContents.isDestroyed()) {
+            webContents.send(IPC_CHANNELS.FILE_CHANGES, changes)
+          }
+        },
+        // File content changes (bypasses EventDam)
+        (filePath: string) => {
+          // Ignore self-writes (auto-save from this app)
+          if (recentSelfWrites.has(filePath)) return
+
+          if (!webContents.isDestroyed()) {
+            webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
+          }
         }
-      })
+      )
 
       return { success: true }
     }
@@ -356,6 +370,11 @@ app.whenReady().then(() => {
       try {
         const { filePath, content } = req
         await writeFile(filePath, content, 'utf-8')
+
+        // Track self-write to suppress chokidar change event
+        recentSelfWrites.add(filePath)
+        setTimeout(() => recentSelfWrites.delete(filePath), 2000)
+
         return { success: true }
       } catch (err) {
         console.error('[IPC] file write error:', err)

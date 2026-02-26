@@ -91,6 +91,11 @@
 /* ===========================================
    AI Bubble Markdown Styles
    =========================================== */
+.chat-ai-markdown {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
 .chat-ai-markdown p {
   margin-bottom: 0.5rem;
   line-height: 1.6;
@@ -139,6 +144,8 @@
   width: 100%;
   margin: 0.5rem 0;
   font-size: 0.85em;
+  display: block;
+  overflow-x: auto;
 }
 .chat-ai-markdown th,
 .chat-ai-markdown td {
@@ -226,6 +233,9 @@
 
 .mention-highlight {
   color: var(--color-maek-red);
+  background-color: color-mix(in srgb, var(--color-maek-red) 12%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
 }
 
 /* ===========================================

@@ -16,14 +16,18 @@ interface TabState {
     isPreview: boolean
   ) => void
   closeTab: (id: string) => void
+  closeTabs: (ids: string[]) => void
   setActiveTab: (id: string) => void
   pinTab: (id: string) => void
   updateContent: (id: string, content: string) => void
   markSaved: (id: string, content: string) => void
+  reloadContent: (id: string, content: string) => void
   renameTab: (oldId: string, newId: string, newName: string) => void
+  rebasePaths: (oldPrefix: string, newPrefix: string) => void
   updateScrollPosition: (id: string, scrollTop: number) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
   closeAllTabs: () => void
+  getTabsUnderPath: (pathPrefix: string) => TabItem[]
   getSessionSnapshot: () => { activeTabId: string | null; tabs: PersistedTab[] }
 }
 
@@ -98,6 +102,26 @@ export const useTabStore = create<TabState>()(
       set({ tabs: newTabs, activeTabId: nextActiveId })
     },
 
+    closeTabs: (ids) => {
+      const state = get()
+      const idSet = new Set(ids)
+      const newTabs = state.tabs.filter((t) => !idSet.has(t.id))
+
+      let nextActiveId: string | null = null
+      if (state.activeTabId && idSet.has(state.activeTabId)) {
+        // Active tab was closed — pick nearest surviving neighbor
+        const oldIndex = state.tabs.findIndex((t) => t.id === state.activeTabId)
+        if (newTabs.length > 0) {
+          const nextIndex = Math.min(oldIndex, newTabs.length - 1)
+          nextActiveId = newTabs[nextIndex].id
+        }
+      } else {
+        nextActiveId = state.activeTabId
+      }
+
+      set({ tabs: newTabs, activeTabId: nextActiveId })
+    },
+
     setActiveTab: (id) => {
       set({ activeTabId: id })
     },
@@ -132,6 +156,14 @@ export const useTabStore = create<TabState>()(
       }))
     },
 
+    reloadContent: (id, content) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === id ? { ...t, content, savedContent: content } : t
+        ),
+      }))
+    },
+
     renameTab: (oldId, newId, newName) => {
       const state = get()
       set({
@@ -140,6 +172,30 @@ export const useTabStore = create<TabState>()(
         ),
         activeTabId: state.activeTabId === oldId ? newId : state.activeTabId,
       })
+    },
+
+    rebasePaths: (oldPrefix, newPrefix) => {
+      const state = get()
+      const newTabs = state.tabs.map((t) => {
+        // Match exact path or children (oldPrefix + '/')
+        if (t.id === oldPrefix || t.id.startsWith(oldPrefix + '/')) {
+          const newId = newPrefix + t.id.slice(oldPrefix.length)
+          const lastSlash = newId.lastIndexOf('/')
+          const newName = lastSlash === -1 ? newId : newId.slice(lastSlash + 1)
+          const parentPath = lastSlash === -1 ? '' : newId.slice(0, lastSlash)
+          const parentSlash = parentPath.lastIndexOf('/')
+          const newParentName = parentSlash === -1 ? parentPath : parentPath.slice(parentSlash + 1)
+          return { ...t, id: newId, name: newName, parentName: newParentName }
+        }
+        return t
+      })
+
+      let newActiveTabId = state.activeTabId
+      if (newActiveTabId && (newActiveTabId === oldPrefix || newActiveTabId.startsWith(oldPrefix + '/'))) {
+        newActiveTabId = newPrefix + newActiveTabId.slice(oldPrefix.length)
+      }
+
+      set({ tabs: newTabs, activeTabId: newActiveTabId })
     },
 
     updateScrollPosition: (id, scrollTop) => {
@@ -168,6 +224,13 @@ export const useTabStore = create<TabState>()(
 
     closeAllTabs: () => {
       set({ tabs: [], activeTabId: null })
+    },
+
+    getTabsUnderPath: (pathPrefix) => {
+      const state = get()
+      return state.tabs.filter(
+        (t) => t.id === pathPrefix || t.id.startsWith(pathPrefix + '/')
+      )
     },
 
     getSessionSnapshot: () => {

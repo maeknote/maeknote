@@ -19,7 +19,7 @@ export { ResizablePanelGroup, ResizablePanel, ResizableHandle } from './Resizabl
 export { ResizableSidebar } from './ResizableSidebar'
 
 // Toast System
-export { ToastProvider, useToast, ToastContainer, type Toast } from './Toast'
+export { ToastProvider, useToast, ToastContainer, type Toast, type ToastAction } from './Toast'
 
 // Hooks (re-exported for convenience)
 export { useDismissible } from '../hooks'

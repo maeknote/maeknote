@@ -486,7 +486,7 @@ ChatPanel.tsx (Orchestrator)
 | `components/CodeBlock.tsx` | Code block (syntax highlighting + copy/insert actions) |
 | `components/InputDeck.tsx` | Input container (textarea + toolbar + mention popover + file/image chips + paste/drag-drop) |
 | `components/AutoResizeTextarea.tsx` | Auto-height textarea with mention highlight backdrop |
-| `components/FileContextChips.tsx` | Removable chip badges for attached files/snippets |
+| `components/FileContextChips.tsx` | Removable chip badges for attached files/snippets (syncs removal with textarea @mentions) |
 | `components/ImagePreviewChips.tsx` | Removable image thumbnails (56x56) for pending image attachments |
 | `components/UtilityToolbar.tsx` | Bottom toolbar (image attach, mention, model, send) |
 | `components/overlays/HistoryPopover.tsx` | Session history popover |
@@ -561,9 +561,9 @@ The chat handler (`chatHandler.ts`) includes the following error resilience:
 | `src/shared/ai-models.ts` | AI provider & model definitions (shared types + constants) |
 | `src/shared/types.ts` | `ChatSendFileContext`, `ChatSendImageAttachment`, `FileAttachment`, `OpenImageDialogResult` types |
 | `src/renderer/layouts/MainLayout.tsx` | ChatPanel right panel container |
-| `src/renderer/context/LayoutContext.tsx` | `toggleRight` - used by Header PanelToggle |
-| `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target + ⌘L snippet send |
-| `src/renderer/features/editor/components/bubble-toolbar/BubbleToolbar.tsx` | "Add to Chat" button for selected text |
+| `src/renderer/context/LayoutContext.tsx` | `toggleRight` (PanelToggle), `openRight` (auto-open on snippet send) |
+| `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target + ⌘L snippet send (auto-opens right panel) |
+| `src/renderer/features/editor/components/bubble-toolbar/BubbleToolbar.tsx` | "Add to Chat" button for selected text (auto-opens right panel) |
 | `src/renderer/features/editor/utils/editorSelection.ts` | Extract selected text with line numbers from editor |
 | `src/renderer/features/editor/stores/tabStore.ts` | Active tab info (referenced during insert and snippet context) |
 | `src/renderer/features/explorer/stores/workspaceStore.ts` | File list for @mention autocomplete |

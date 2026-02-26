@@ -19,6 +19,7 @@ export { useTestFile } from './hooks/useTestFile'
 export { useTabBridge } from './hooks/useTabBridge'
 export { useTabPersistence } from './hooks/useTabPersistence'
 export { useAutoSave, useAutoSaveStore } from './hooks/useAutoSave'
+export { useExternalFileSync } from './hooks/useExternalFileSync'
 
 // Stores
 export { useTableStore } from './stores'

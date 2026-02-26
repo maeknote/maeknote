@@ -52,6 +52,13 @@ const KEYBINDINGS = [
       { keys: '⌘ ]', action: 'Toggle right sidebar' },
     ],
   },
+  {
+    category: 'Explorer',
+    bindings: [
+      { keys: '⌘ C', action: 'Copy file' },
+      { keys: '⌘ V', action: 'Paste file' },
+    ],
+  },
 ]
 
 export function GeneralPage() {

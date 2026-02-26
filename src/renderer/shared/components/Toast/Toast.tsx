@@ -27,6 +27,17 @@ export function ToastContainer() {
           `}
         >
           <span className="flex-1 text-sm font-medium">{toast.message}</span>
+          {toast.action && (
+            <button
+              onClick={() => {
+                toast.action!.onClick()
+                dismissToast(toast.id)
+              }}
+              className="px-2 py-1 text-xs font-semibold bg-white/20 hover:bg-white/30 rounded transition-colors"
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button
             onClick={() => dismissToast(toast.id)}
             className="p-1 hover:bg-white/20 rounded transition-colors"

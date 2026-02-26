@@ -12,6 +12,8 @@ export const IPC_CHANNELS = {
   FILE_CHANGES: 'fs:changes',
   WATCH_START: 'fs:watch:start',
   WATCH_STOP: 'fs:watch:stop',
+  // File content change (external modification)
+  FILE_CONTENT_CHANGED: 'fs:file:contentChanged',
   // File operations
   FILE_MOVE: 'fs:file:move',
   FILE_READ: 'fs:file:read',

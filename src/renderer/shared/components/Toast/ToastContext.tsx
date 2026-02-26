@@ -2,15 +2,21 @@
 
 import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
 
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
 export interface Toast {
   id: string
   message: string
   type: 'success' | 'error' | 'info'
+  action?: ToastAction
 }
 
 interface ToastContextValue {
   toasts: Toast[]
-  showToast: (message: string, type: Toast['type']) => void
+  showToast: (message: string, type: Toast['type'], action?: ToastAction) => void
   dismissToast: (id: string) => void
 }
 
@@ -25,16 +31,17 @@ interface ToastProviderProps {
 export function ToastProvider({ children }: ToastProviderProps) {
   const [toasts, setToasts] = useState<Toast[]>([])
 
-  const showToast = useCallback((message: string, type: Toast['type']) => {
+  const showToast = useCallback((message: string, type: Toast['type'], action?: ToastAction) => {
     const id = `toast-${++toastId}`
-    const newToast: Toast = { id, message, type }
+    const newToast: Toast = { id, message, type, action }
 
     setToasts((prev) => [...prev, newToast])
 
-    // Auto-dismiss after 3 seconds
+    // Auto-dismiss (longer for toasts with actions)
+    const duration = action ? 8000 : 3000
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id))
-    }, 3000)
+    }, duration)
   }, [])
 
   const dismissToast = useCallback((id: string) => {

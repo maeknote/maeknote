@@ -1,7 +1,12 @@
 import { X, FileText } from 'lucide-react'
 import { useAttachments, useFileContextStore } from '../stores/fileContextStore'
+import type { FileAttachment } from '../types'
 
-export function FileContextChips() {
+interface FileContextChipsProps {
+  onRemove?: (attachment: FileAttachment) => void
+}
+
+export function FileContextChips({ onRemove }: FileContextChipsProps) {
   const attachments = useAttachments()
 
   if (attachments.length === 0) return null
@@ -22,7 +27,7 @@ export function FileContextChips() {
           </span>
           <button
             className="ml-0.5 hover:text-neutral-ink transition-colors"
-            onClick={() => useFileContextStore.getState().removeAttachment(a.id)}
+            onClick={() => onRemove ? onRemove(a) : useFileContextStore.getState().removeAttachment(a.id)}
             aria-label={`Remove ${a.fileName}`}
           >
             <X className="w-3 h-3" />

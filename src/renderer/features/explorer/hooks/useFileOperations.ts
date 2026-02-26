@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
+import { useTabStore } from '@renderer/features/editor/stores/tabStore'
 import { useClipboardStore } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { dirname, join } from '../../../lib/pathUtils'
@@ -21,6 +22,21 @@ export function useFileOperations(): UseFileOperationsReturn {
   const deleteFile = useCallback(
     async (filePath: string): Promise<boolean> => {
       try {
+        const tabState = useTabStore.getState()
+        const affectedTabs = tabState.getTabsUnderPath(filePath)
+
+        // Block if any affected tab has unsaved changes
+        const unsaved = affectedTabs.filter((t) => t.content !== t.savedContent)
+        if (unsaved.length > 0) {
+          showToast('Cannot delete: file has unsaved changes', 'error')
+          return false
+        }
+
+        // Close affected tabs before deletion
+        if (affectedTabs.length > 0) {
+          tabState.closeTabs(affectedTabs.map((t) => t.id))
+        }
+
         const result = await window.api.deleteFile(filePath)
         if (!result.success) {
           showToast(result.error, 'error')
@@ -75,6 +91,7 @@ export function useFileOperations(): UseFileOperationsReturn {
           showToast(result.error, 'error')
           return false
         }
+        useTabStore.getState().rebasePaths(oldPath, newPath)
         return true
       } catch {
         showToast('An error occurred while renaming', 'error')

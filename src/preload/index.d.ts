@@ -85,6 +85,12 @@ export interface MaekAPI {
   onFileChanges: (callback: (changes: FileChangeList) => void) => () => void
 
   /**
+   * Subscribe to file content change events (external modifications)
+   * @returns Unsubscribe function
+   */
+  onFileContentChanged: (callback: (filePath: string) => void) => () => void
+
+  /**
    * Move a file or folder to a new location
    */
   moveFile: (sourcePath: string, destPath: string) => Promise<MoveFileResult>
