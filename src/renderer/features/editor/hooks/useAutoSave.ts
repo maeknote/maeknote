@@ -1,0 +1,143 @@
+import { useEffect, useRef } from 'react'
+import { create } from 'zustand'
+import { useTabStore } from '../stores/tabStore'
+
+type SaveStatus = 'idle' | 'saving' | 'saved'
+
+interface AutoSaveState {
+  status: SaveStatus
+  setStatus: (status: SaveStatus) => void
+}
+
+export const useAutoSaveStore = create<AutoSaveState>((set) => ({
+  status: 'idle',
+  setStatus: (status) => set({ status }),
+}))
+
+const DEBOUNCE_DELAY = 1500
+export const SAVED_DISPLAY_DURATION = 1500
+
+/** Save a single tab by id if it has unsaved changes. Returns true if saved. */
+async function saveTabIfDirty(tabId: string): Promise<boolean> {
+  const tab = useTabStore.getState().tabs.find((t) => t.id === tabId)
+  if (!tab || tab.content === tab.savedContent) return false
+
+  const contentToSave = tab.content
+  const result = await window.api.writeFile(tab.id, contentToSave)
+  if (result.success) {
+    useTabStore.getState().markSaved(tab.id, contentToSave)
+    return true
+  }
+  return false
+}
+
+/** Save all dirty tabs (fire-and-forget, no status update). */
+function saveAllDirtyTabs(): void {
+  const { tabs } = useTabStore.getState()
+  for (const tab of tabs) {
+    if (tab.content !== tab.savedContent) {
+      const contentToSave = tab.content
+      window.api.writeFile(tab.id, contentToSave).then((result) => {
+        if (result.success) {
+          useTabStore.getState().markSaved(tab.id, contentToSave)
+        }
+      })
+    }
+  }
+}
+
+export function useAutoSave(): void {
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const prevActiveTabIdRef = useRef<string | null>(null)
+
+  // 1. Debounced content change auto-save
+  useEffect(() => {
+    const unsubscribe = useTabStore.subscribe(
+      (state) => {
+        const activeTab = state.tabs.find((t) => t.id === state.activeTabId)
+        return activeTab?.content ?? null
+      },
+      () => {
+        // Content changed — reset debounce timer
+        if (debounceRef.current) clearTimeout(debounceRef.current)
+
+        debounceRef.current = setTimeout(async () => {
+          const { activeTabId } = useTabStore.getState()
+          if (!activeTabId) return
+
+          // Re-check dirty state (Cmd+S may have already saved)
+          const tab = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
+          if (!tab || tab.content === tab.savedContent) return
+
+          const { setStatus } = useAutoSaveStore.getState()
+          setStatus('saving')
+
+          const saved = await saveTabIfDirty(activeTabId)
+          if (saved) {
+            setStatus('saved')
+            if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
+            savedTimerRef.current = setTimeout(() => {
+              setStatus('idle')
+            }, SAVED_DISPLAY_DURATION)
+          } else {
+            setStatus('idle')
+          }
+        }, DEBOUNCE_DELAY)
+      }
+    )
+
+    return () => {
+      unsubscribe()
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
+    }
+  }, [])
+
+  // 2. Tab switch — save previous tab silently
+  useEffect(() => {
+    // Initialize ref before subscribing
+    prevActiveTabIdRef.current = useTabStore.getState().activeTabId
+
+    const unsubscribe = useTabStore.subscribe(
+      (state) => state.activeTabId,
+      (activeTabId) => {
+        const prevId = prevActiveTabIdRef.current
+        prevActiveTabIdRef.current = activeTabId
+
+        if (prevId && prevId !== activeTabId) {
+          // Cancel pending timers for the old tab
+          if (debounceRef.current) clearTimeout(debounceRef.current)
+          if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
+          useAutoSaveStore.getState().setStatus('idle')
+          saveTabIfDirty(prevId)
+        }
+      }
+    )
+
+    return unsubscribe
+  }, [])
+
+  // 3. Window blur — save active tab
+  useEffect(() => {
+    const handleBlur = () => {
+      const { activeTabId } = useTabStore.getState()
+      if (activeTabId) {
+        saveTabIfDirty(activeTabId)
+      }
+    }
+
+    window.addEventListener('blur', handleBlur)
+    return () => window.removeEventListener('blur', handleBlur)
+  }, [])
+
+  // 4. Before unload — save all dirty tabs (fire-and-forget; not guaranteed to complete)
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      saveAllDirtyTabs()
+    }
+
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [])
+}

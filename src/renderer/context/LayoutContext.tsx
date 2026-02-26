@@ -14,6 +14,8 @@ interface LayoutContextValue {
   // Toggle actions
   toggleLeft: () => void
   toggleRight: () => void
+  // Open actions (idempotent)
+  openRight: () => void
 }
 
 const LayoutContext = createContext<LayoutContextValue | null>(null)
@@ -56,6 +58,16 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     })
   }, [isLeftCollapsed])
 
+  const openRight = useCallback(() => {
+    setIsRightCollapsed((prev) => {
+      if (!prev) return prev
+      window.api.setAppSettings({
+        layout: { isLeftCollapsed, isRightCollapsed: false },
+      })
+      return false
+    })
+  }, [isLeftCollapsed])
+
   return (
     <LayoutContext.Provider
       value={{
@@ -63,6 +75,7 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
         isRightCollapsed,
         toggleLeft,
         toggleRight,
+        openRight,
       }}
     >
       {children}

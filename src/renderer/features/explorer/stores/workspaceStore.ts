@@ -40,6 +40,10 @@ interface WorkspaceState {
   focusNodeId: string | null
   setFocusNodeId: (id: string | null) => void
 
+  // Inline edit after file/folder creation
+  pendingEditNodeId: string | null
+  setPendingEditNodeId: (id: string | null) => void
+
   // Surgical update action
   applyFileChanges: (changeList: FileChangeList) => void
 }
@@ -57,6 +61,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     error: null,
     lastChangeSeq: 0,
     focusNodeId: null,
+    pendingEditNodeId: null,
 
     setWorkspace: (result) =>
       set({
@@ -89,6 +94,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     setError: (error) => set({ error }),
 
     setFocusNodeId: (id) => set({ focusNodeId: id }),
+
+    setPendingEditNodeId: (id) => set({ pendingEditNodeId: id }),
 
     applyFileChanges: (changeList) => {
       const state = get()
@@ -133,3 +140,5 @@ export const useSelectedFile = (): FileNode | null => useWorkspaceStore((s) => s
 export const useWorkspaceLoading = (): boolean => useWorkspaceStore((s) => s.isLoading)
 export const useWorkspaceRestoring = (): boolean => useWorkspaceStore((s) => s.isRestoring)
 export const useWorkspaceError = (): string | null => useWorkspaceStore((s) => s.error)
+export const usePendingEditNodeId = (): string | null =>
+  useWorkspaceStore((s) => s.pendingEditNodeId)

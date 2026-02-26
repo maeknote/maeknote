@@ -1,5 +1,5 @@
 import { useEditor, EditorContent } from '@tiptap/react'
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
 import { BubbleToolbar } from './bubble-toolbar'
@@ -7,6 +7,7 @@ import { getEditorSelectionContext } from '../utils/editorSelection'
 import { LinkHoverMenu } from './link-hover-menu'
 import { useTabStore } from '../stores/tabStore'
 import { useFileContextStore } from '../../chat/stores/fileContextStore'
+import { useLayout } from '@renderer/context'
 import type { EditorPaneProps } from '../types'
 import '../styles/editor.css'
 
@@ -18,7 +19,11 @@ function getMarkdownFromEditor(editor: ReturnType<typeof useEditor>): string {
   return storage.markdown?.getMarkdown?.() ?? ''
 }
 
-export function EditorPane({ initialContent, onUpdate, onSave }: EditorPaneProps) {
+export function EditorPane({ initialContent, initialScrollTop, onUpdate, onSave }: EditorPaneProps) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const rafRef = useRef<number | null>(null)
+  const { openRight } = useLayout()
+  const openRightRef = useRef(openRight)
   const editor = useEditor({
     extensions: getEditorExtensions(),
     content: initialContent,
@@ -42,6 +47,10 @@ export function EditorPane({ initialContent, onUpdate, onSave }: EditorPaneProps
       onSave(markdown)
     }
   }, [editor, onSave])
+
+  useEffect(() => {
+    openRightRef.current = openRight
+  }, [openRight])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -69,12 +78,46 @@ export function EditorPane({ initialContent, onUpdate, onSave }: EditorPaneProps
             context.startLine,
             context.endLine
           )
+
+        openRightRef.current()
       }
     }
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [handleSave, editor])
+
+  // Save scroll position on scroll (rAF-throttled)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+
+    const handleScroll = () => {
+      if (rafRef.current !== null) return
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null
+        const activeTabId = useTabStore.getState().activeTabId
+        if (activeTabId && el) {
+          useTabStore.getState().updateScrollPosition(activeTabId, el.scrollTop)
+        }
+      })
+    }
+
+    el.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', handleScroll)
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+    }
+  }, [])
+
+  // Restore scroll position on mount
+  useEffect(() => {
+    if (editor && initialScrollTop && scrollRef.current) {
+      requestAnimationFrame(() => {
+        scrollRef.current?.scrollTo(0, initialScrollTop)
+      })
+    }
+  }, [editor, initialScrollTop])
 
   // Update content when initialContent changes
   useEffect(() => {
@@ -95,7 +138,7 @@ export function EditorPane({ initialContent, onUpdate, onSave }: EditorPaneProps
   }
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div ref={scrollRef} className="h-full overflow-y-auto">
       <EditorContent editor={editor} className="h-full" />
       <BubbleToolbar editor={editor} />
       <LinkHoverMenu editor={editor} />

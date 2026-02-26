@@ -24,24 +24,30 @@ export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): v
       const tree = treeRef.current
       if (!tree) return
 
+      const isMeta = e.metaKey
+
+      // Cmd+V: Paste (works even with no selection → paste to root)
+      if (isMeta && e.key === 'v') {
+        e.preventDefault()
+        const selectedNodes = tree.selectedNodes
+        if (selectedNodes.length > 0) {
+          const node = selectedNodes[0]
+          const destDir = node.data.isDir ? node.id : (node.data.parent ?? rootPath)
+          if (destDir) pasteFile(destDir)
+        } else if (rootPath) {
+          pasteFile(rootPath)
+        }
+        return
+      }
+
       const selectedNodes = tree.selectedNodes
       if (selectedNodes.length === 0) return
       const node = selectedNodes[0]
-
-      const isMeta = e.metaKey
 
       // Cmd+C: Copy
       if (isMeta && e.key === 'c') {
         e.preventDefault()
         copyToClipboard(node.id, node.data.isDir)
-        return
-      }
-
-      // Cmd+V: Paste
-      if (isMeta && e.key === 'v') {
-        e.preventDefault()
-        const destDir = node.data.isDir ? node.id : (node.data.parent ?? rootPath)
-        if (destDir) pasteFile(destDir)
         return
       }
 

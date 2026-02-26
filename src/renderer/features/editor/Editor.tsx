@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { FileText, FilePlus, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { EditorPane } from './components/EditorPane'
@@ -8,6 +8,7 @@ import { TabBar, createNewNote } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
+import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
 import { useActiveTab, useTabStore } from './stores/tabStore'
 
 export function Editor() {
@@ -19,6 +20,8 @@ export function Editor() {
   useTabBridge()
   // Persist/restore tab sessions to .maek/tabs.json
   useTabPersistence()
+  // Auto-save dirty tabs on debounce, tab switch, blur, and beforeunload
+  useAutoSave()
 
   // Editor content handlers wired to tabStore
   const handleUpdate = useCallback(
@@ -30,12 +33,20 @@ export function Editor() {
     [activeTab]
   )
 
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleSave = useCallback(
     async (content: string) => {
       if (!activeTab) return
+      const { setStatus } = useAutoSaveStore.getState()
+      setStatus('saving')
       const result = await window.api.writeFile(activeTab.id, content)
       if (result.success) {
         useTabStore.getState().markSaved(activeTab.id, content)
+        setStatus('saved')
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
+        savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_DURATION)
+      } else {
+        setStatus('idle')
       }
     },
     [activeTab]
@@ -80,6 +91,7 @@ export function Editor() {
               <EditorPane
                 key={activeTab.id}
                 initialContent={activeTab.content}
+                initialScrollTop={activeTab.scrollTop}
                 onUpdate={handleUpdate}
                 onSave={handleSave}
               />

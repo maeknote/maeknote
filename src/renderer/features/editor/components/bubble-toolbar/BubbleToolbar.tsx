@@ -6,6 +6,7 @@ import { LinkInput } from './LinkInput'
 import { useTabStore } from '../../stores/tabStore'
 import { useFileContextStore } from '../../../chat/stores/fileContextStore'
 import { getEditorSelectionContext } from '../../utils/editorSelection'
+import { useLayout } from '@renderer/context'
 
 interface BubbleToolbarProps {
   editor: Editor
@@ -13,6 +14,7 @@ interface BubbleToolbarProps {
 
 export function BubbleToolbar({ editor }: BubbleToolbarProps) {
   const [showLinkInput, setShowLinkInput] = useState(false)
+  const { openRight } = useLayout()
 
   // Subscribe to editor state so active marks update reactively on selection change
   const activeStates = useEditorState({
@@ -72,7 +74,9 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
         context.startLine,
         context.endLine
       )
-  }, [editor])
+
+    openRight()
+  }, [editor, openRight])
 
   if (!activeStates) return null
 

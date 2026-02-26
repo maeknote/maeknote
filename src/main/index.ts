@@ -243,6 +243,11 @@ app.whenReady().then(() => {
 
         if (!existsSync(rootPath)) {
           store.delete('lastWorkspacePath')
+          const workspaces = store.get('maekWorkspaces', [])
+          const updated = workspaces.filter((w) => w.path !== rootPath)
+          if (updated.length !== workspaces.length) {
+            store.set('maekWorkspaces', updated)
+          }
           return { success: false, error: 'Path does not exist', invalidPath: true }
         }
 
@@ -623,7 +628,13 @@ app.whenReady().then(() => {
     (): GetWorkspacesResult => {
       try {
         const workspaces = store.get('maekWorkspaces', [])
-        return { success: true, workspaces }
+        const validWorkspaces = workspaces.filter((w) => existsSync(w.path))
+
+        if (validWorkspaces.length !== workspaces.length) {
+          store.set('maekWorkspaces', validWorkspaces)
+        }
+
+        return { success: true, workspaces: validWorkspaces }
       } catch (err) {
         console.error('[IPC] get workspaces error:', err)
         return { success: false, error: 'Failed to retrieve workspaces' }

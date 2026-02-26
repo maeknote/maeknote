@@ -21,6 +21,7 @@ interface TabState {
   updateContent: (id: string, content: string) => void
   markSaved: (id: string, content: string) => void
   renameTab: (oldId: string, newId: string, newName: string) => void
+  updateScrollPosition: (id: string, scrollTop: number) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
   closeAllTabs: () => void
   getSessionSnapshot: () => { activeTabId: string | null; tabs: PersistedTab[] }
@@ -56,6 +57,7 @@ export const useTabStore = create<TabState>()(
         content,
         savedContent: content,
         isPreview,
+        scrollTop: 0,
       }
 
       // If opening as preview and a preview tab already exists → replace it in-place
@@ -123,12 +125,11 @@ export const useTabStore = create<TabState>()(
     },
 
     markSaved: (id, content) => {
-      const state = get()
-      set({
+      set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id ? { ...t, savedContent: content, content } : t
+          t.id === id ? { ...t, savedContent: content } : t
         ),
-      })
+      }))
     },
 
     renameTab: (oldId, newId, newName) => {
@@ -139,6 +140,12 @@ export const useTabStore = create<TabState>()(
         ),
         activeTabId: state.activeTabId === oldId ? newId : state.activeTabId,
       })
+    },
+
+    updateScrollPosition: (id, scrollTop) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) => (t.id === id ? { ...t, scrollTop } : t)),
+      }))
     },
 
     reorderTabs: (fromIndex, toIndex) => {

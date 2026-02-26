@@ -18,6 +18,7 @@ export { SlashMenu } from './components/slash-menu'
 export { useTestFile } from './hooks/useTestFile'
 export { useTabBridge } from './hooks/useTabBridge'
 export { useTabPersistence } from './hooks/useTabPersistence'
+export { useAutoSave, useAutoSaveStore } from './hooks/useAutoSave'
 
 // Stores
 export { useTableStore } from './stores'

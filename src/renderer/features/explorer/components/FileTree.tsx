@@ -91,6 +91,22 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     setFocusNodeId(null)
   }, [focusNodeId, setFocusNodeId])
 
+  // Inline edit activation after file/folder creation
+  const pendingEditNodeId = useWorkspaceStore((s) => s.pendingEditNodeId)
+  const setPendingEditNodeId = useWorkspaceStore((s) => s.setPendingEditNodeId)
+
+  useEffect(() => {
+    if (!pendingEditNodeId || !treeRef.current) return
+
+    const node = treeRef.current.get(pendingEditNodeId)
+    if (!node) return // Node not yet in tree; will re-run when treeData updates
+
+    node.openParents()
+    treeRef.current.scrollTo(pendingEditNodeId)
+    requestAnimationFrame(() => node.edit())
+    setPendingEditNodeId(null)
+  }, [pendingEditNodeId, setPendingEditNodeId, treeData])
+
   // Handle drag-and-drop move
   // parentId comes directly from react-arborist (via patched compute-drop.js)
   const handleMove: MoveHandler<TreeNode> = useCallback(
@@ -157,7 +173,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     async (actionId: ContextMenuActionId) => {
       const targetNode = useContextMenuStore.getState().targetNode
 
-      // Root area context menu (null target) - only supports newFile/newFolder
+      // Root area context menu (null target)
       if (!targetNode) {
         switch (actionId) {
           case 'newFile':
@@ -165,6 +181,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             break
           case 'newFolder':
             await createNewFolder(rootPath)
+            break
+          case 'paste':
+            await pasteFile(rootPath)
             break
         }
         return

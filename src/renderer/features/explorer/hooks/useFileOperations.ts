@@ -3,6 +3,7 @@
 import { useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { useClipboardStore } from '../stores/clipboardStore'
+import { useWorkspaceStore } from '../stores/workspaceStore'
 import { dirname, join } from '../../../lib/pathUtils'
 
 interface UseFileOperationsReturn {
@@ -101,6 +102,7 @@ export function useFileOperations(): UseFileOperationsReturn {
           showToast('Failed to create file', 'error')
           return null
         }
+        useWorkspaceStore.getState().setPendingEditNodeId(filePath)
         return filePath
       } catch {
         showToast('An error occurred while creating file', 'error')
@@ -128,6 +130,7 @@ export function useFileOperations(): UseFileOperationsReturn {
           showToast('Failed to create folder', 'error')
           return null
         }
+        useWorkspaceStore.getState().setPendingEditNodeId(folderPath)
         return folderPath
       } catch {
         showToast('An error occurred while creating folder', 'error')

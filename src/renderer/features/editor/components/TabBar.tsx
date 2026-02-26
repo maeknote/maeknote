@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { PanelIcon } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
 import { useTabs, useActiveTabId, useDuplicateNames, useTabStore } from '../stores/tabStore'
+import { useAutoSaveStore } from '../hooks/useAutoSave'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { Tab } from './Tab'
 import { NewNoteMenu } from './NewNoteMenu'
@@ -193,10 +194,8 @@ export function TabBar({
         )}
       </div>
 
-      {/* Save hint */}
-      <span className="text-[11px] text-muted-text whitespace-nowrap px-3 pb-1 self-end shrink-0">
-        {'\u2318'}S to save
-      </span>
+      {/* Save status */}
+      <SaveStatus />
 
       {/* Right collapsed area: open toggle */}
       {isRightCollapsed && (
@@ -216,6 +215,23 @@ export function TabBar({
       {/* File picker modal */}
       {showFilePicker && <FilePicker onClose={() => setShowFilePicker(false)} />}
     </div>
+  )
+}
+
+function SaveStatus() {
+  const status = useAutoSaveStore((s) => s.status)
+
+  const label =
+    status === 'saving'
+      ? 'Saving...'
+      : status === 'saved'
+        ? 'Saved'
+        : '\u2318S to save'
+
+  return (
+    <span className="text-[11px] text-muted-text whitespace-nowrap px-3 pb-1 self-end shrink-0 transition-colors">
+      {label}
+    </span>
   )
 }
 

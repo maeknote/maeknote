@@ -52,6 +52,14 @@ export function ExplorerContextMenu({
           label: 'New Folder',
           icon: <FolderPlus className="w-3.5 h-3.5" />,
           shortcut: '',
+          separator: true,
+        },
+        {
+          id: 'paste' as const,
+          label: 'Paste',
+          icon: <ClipboardPaste className="w-3.5 h-3.5" />,
+          shortcut: '⌘V',
+          disabled: !hasCopied,
         },
       ]
     : [

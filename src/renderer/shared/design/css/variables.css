@@ -58,6 +58,22 @@
   --color-chat-code-bg: rgba(0, 0, 0, 0.06);
   --color-destructive-hover-bg: rgba(220, 38, 38, 0.08);
 
+  /* Code Block (editor) */
+  --color-code-block-bg: #ECEAE7;
+  --color-code-block-header-bg: #E3E1DE;
+  --color-code-block-text: #374151;
+  --color-code-block-text-dim: #6B7280;
+
+  /* Syntax Highlighting (editor code blocks) */
+  --color-syntax-keyword: #0451A5;
+  --color-syntax-string: #A31515;
+  --color-syntax-number: #098658;
+  --color-syntax-function: #795E26;
+  --color-syntax-comment: #008000;
+  --color-syntax-type: #267F99;
+  --color-syntax-variable: #001080;
+  --color-syntax-regexp: #811F3F;
+
   /* ========== Semantic Aliases ========== */
   --color-background: var(--color-paper-white);
   --color-background-soft: var(--color-fog-grey);
@@ -181,6 +197,22 @@
   --color-chat-table-header-bg: rgba(255, 255, 255, 0.04);
   --color-chat-code-bg: rgba(255, 255, 255, 0.06);
   --color-destructive-hover-bg: rgba(239, 68, 68, 0.12);
+
+  /* Code Block (editor) */
+  --color-code-block-bg: #1e1e1e;
+  --color-code-block-header-bg: #2d2d2d;
+  --color-code-block-text: #d4d4d4;
+  --color-code-block-text-dim: #9ca3af;
+
+  /* Syntax Highlighting (editor code blocks) */
+  --color-syntax-keyword: #569cd6;
+  --color-syntax-string: #ce9178;
+  --color-syntax-number: #b5cea8;
+  --color-syntax-function: #dcdcaa;
+  --color-syntax-comment: #6a9955;
+  --color-syntax-type: #4ec9b0;
+  --color-syntax-variable: #9cdcfe;
+  --color-syntax-regexp: #d16969;
 
   /* Semantic Aliases */
   --color-background: var(--color-paper-white);

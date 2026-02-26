@@ -13,6 +13,7 @@ export interface EditorState {
 
 export interface EditorPaneProps {
   initialContent: string
+  initialScrollTop?: number
   onUpdate?: (content: string) => void
   onSave?: (content: string) => void
 }
@@ -33,6 +34,8 @@ export interface TabItem {
   savedContent: string
   /** Whether this is a preview (temporary) tab */
   isPreview: boolean
+  /** Scroll position (in-memory only, not persisted) */
+  scrollTop: number
 }
 
 // Table types

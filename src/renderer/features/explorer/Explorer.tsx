@@ -1,6 +1,6 @@
 import { useEffect, useCallback, useState } from 'react'
 import { Bug, FilePlus, FolderOpen, FolderPlus, Loader2, Palette, Settings } from 'lucide-react'
-import { PanelIcon } from '@renderer/shared/components'
+import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
@@ -38,6 +38,8 @@ export function Explorer() {
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
   const setRestoring = useWorkspaceStore((s) => s.setRestoring)
   const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
+  const removeMaekWorkspace = useSettingsStore((s) => s.removeMaekWorkspace)
+  const { showToast } = useToast()
 
   // File operations for root-level actions
   const { createNewFile, createNewFolder } = useFileOperations()
@@ -127,6 +129,9 @@ export function Explorer() {
         }
         setWorkspace(result.data)
         await window.api.setLastWorkspace(workspace.path)
+      } else if (result.invalidPath) {
+        removeMaekWorkspace(workspace.path)
+        showToast('Folder not found. It has been removed from the list.', 'info')
       }
     } catch (err) {
       console.error('Failed to open workspace:', err)
