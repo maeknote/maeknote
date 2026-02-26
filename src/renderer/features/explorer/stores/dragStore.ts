@@ -4,12 +4,12 @@
 import { create } from 'zustand'
 
 export interface DropTarget {
-  id: string | null // 드롭 대상 폴더 ID (null = root)
-  setterNodeId: string // 이 dropTarget을 설정한 노드의 ID (clearing에 사용)
-  isOpen: boolean // 폴더 열림 상태
-  rowIndex: number // 폴더의 행 인덱스 (visibleNodes 기준)
-  descendantCount: number // 열린 폴더의 visible 자식 수
-  level: number // 폴더의 깊이 레벨
+  id: string | null // Drop target folder ID (null = root)
+  setterNodeId: string // Node ID that set this dropTarget (used for clearing)
+  isOpen: boolean // Folder open state
+  rowIndex: number // Folder row index (relative to visibleNodes)
+  descendantCount: number // Visible descendant count of open folder
+  level: number // Folder depth level
 }
 
 interface DragState {

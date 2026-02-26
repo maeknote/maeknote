@@ -316,7 +316,7 @@ app.whenReady().then(() => {
         console.error('[IPC] file move error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : '파일 이동 실패',
+          error: err instanceof Error ? err.message : 'Failed to move file',
           code: 'UNKNOWN',
         }
       }

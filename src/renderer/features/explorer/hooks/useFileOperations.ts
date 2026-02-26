@@ -27,7 +27,7 @@ export function useFileOperations(): UseFileOperationsReturn {
         }
         return true
       } catch {
-        showToast('삭제 중 오류가 발생했습니다', 'error')
+        showToast('An error occurred while deleting', 'error')
         return false
       }
     },
@@ -45,7 +45,7 @@ export function useFileOperations(): UseFileOperationsReturn {
     async (targetDir: string): Promise<boolean> => {
       const { copiedPath } = useClipboardStore.getState()
       if (!copiedPath) {
-        showToast('복사된 항목이 없습니다', 'info')
+        showToast('Nothing copied to clipboard', 'info')
         return false
       }
       try {
@@ -56,7 +56,7 @@ export function useFileOperations(): UseFileOperationsReturn {
         }
         return true
       } catch {
-        showToast('붙여넣기 중 오류가 발생했습니다', 'error')
+        showToast('An error occurred while pasting', 'error')
         return false
       }
     },
@@ -76,7 +76,7 @@ export function useFileOperations(): UseFileOperationsReturn {
         }
         return true
       } catch {
-        showToast('이름 변경 중 오류가 발생했습니다', 'error')
+        showToast('An error occurred while renaming', 'error')
         return false
       }
     },
@@ -98,12 +98,12 @@ export function useFileOperations(): UseFileOperationsReturn {
           counter++
         }
         if (!result.success) {
-          showToast('파일 생성에 실패했습니다', 'error')
+          showToast('Failed to create file', 'error')
           return null
         }
         return filePath
       } catch {
-        showToast('파일 생성 중 오류가 발생했습니다', 'error')
+        showToast('An error occurred while creating file', 'error')
         return null
       }
     },
@@ -125,12 +125,12 @@ export function useFileOperations(): UseFileOperationsReturn {
           counter++
         }
         if (!result.success) {
-          showToast('폴더 생성에 실패했습니다', 'error')
+          showToast('Failed to create folder', 'error')
           return null
         }
         return folderPath
       } catch {
-        showToast('폴더 생성 중 오류가 발생했습니다', 'error')
+        showToast('An error occurred while creating folder', 'error')
         return null
       }
     },

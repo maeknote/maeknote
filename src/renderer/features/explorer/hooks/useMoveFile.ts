@@ -42,7 +42,7 @@ export function useMoveFile(): UseMoveFileReturn {
         // UI update happens via FileWatcher
         return true
       } catch (err) {
-        showToast('파일 이동 중 오류가 발생했습니다', 'error')
+        showToast('An error occurred while moving file', 'error')
         return false
       } finally {
         setIsMoving(false)
@@ -75,14 +75,14 @@ export function useMoveFile(): UseMoveFileReturn {
 
         // Summary toast for partial success
         if (success > 0 && failed > 0) {
-          showToast(`${success}개 이동 완료, ${failed}개 실패`, 'info')
+          showToast(`${success} moved, ${failed} failed`, 'info')
         } else if (failed > 1) {
-          showToast(`${failed}개 파일 이동 실패`, 'error')
+          showToast(`Failed to move ${failed} file(s)`, 'error')
         }
 
         return { success, failed }
       } catch (err) {
-        showToast('파일 이동 중 오류가 발생했습니다', 'error')
+        showToast('An error occurred while moving files', 'error')
         return { success, failed: items.length - success }
       } finally {
         setIsMoving(false)

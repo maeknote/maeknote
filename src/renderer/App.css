@@ -47,7 +47,7 @@ body, html {
 .status-dot {
   width: 8px;
   height: 8px;
-  background-color: #10b981; /* 녹색 불 */
+  background-color: #10b981; /* green dot */
   border-radius: 50%;
   box-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
 }

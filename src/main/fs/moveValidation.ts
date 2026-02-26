@@ -26,7 +26,7 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
     return {
       valid: false,
       errorCode: 'NOT_FOUND',
-      errorMessage: '원본 파일을 찾을 수 없습니다',
+      errorMessage: 'Source file not found',
     }
   }
 
@@ -35,7 +35,7 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
     return {
       valid: false,
       errorCode: 'NAME_CONFLICT',
-      errorMessage: '같은 이름의 파일이 이미 존재합니다',
+      errorMessage: 'A file with the same name already exists',
     }
   }
 
@@ -48,7 +48,7 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
       return {
         valid: false,
         errorCode: 'SELF_REFERENCE',
-        errorMessage: '폴더를 자신의 하위로 이동할 수 없습니다',
+        errorMessage: 'Cannot move a folder into itself',
       }
     }
   }
@@ -61,7 +61,7 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
     return {
       valid: false,
       errorCode: 'PERMISSION_DENIED',
-      errorMessage: '대상 폴더에 쓰기 권한이 없습니다',
+      errorMessage: 'No write permission for the destination folder',
     }
   }
 

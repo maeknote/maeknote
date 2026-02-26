@@ -117,6 +117,10 @@ Import features through barrel files only: `import { Explorer } from '@/features
 
 > **CRITICAL**: Before creating any new UI component, you must first check the existing components.
 
+### English-Only UI Text
+
+> **MANDATORY**: All user-facing text MUST be written in English. This includes toast messages, labels, placeholders, tooltips, error messages, confirmation dialogs, button text, and code comments. Never use Korean or any other non-English language in UI strings or error messages.
+
 ### Before Creating Any UI Component
 
 1. **Check existing components first**: Review `src/renderer/shared/components/index.ts` for existing components before adding a new one.

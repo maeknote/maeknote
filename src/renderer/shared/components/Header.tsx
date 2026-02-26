@@ -6,9 +6,9 @@ interface HeaderProps extends PropsWithChildren {
 }
 
 /**
- * 공용 헤더 바
- * - 고정 높이: h-12 (48px)
- * - 드래그 영역: titlebar-drag-region
+ * Shared header bar
+ * - Fixed height: h-12 (48px)
+ * - Drag region: titlebar-drag-region
  */
 export function Header({ children, className }: HeaderProps) {
   return (
