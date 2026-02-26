@@ -36,8 +36,6 @@ import type {
   GetMessagesResult,
   GetAllMessagesResult,
   UpdateSessionTitleResult,
-  GetTablesResult,
-  GetTableRowsResult,
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
@@ -153,9 +151,8 @@ export interface MaekAPI {
   saveTabSession: (workspacePath: string, session: TabSession) => Promise<SaveTabSessionResult>
   loadTabSession: (workspacePath: string) => Promise<LoadTabSessionResult>
 
-  // SQLite introspection (dev dashboard)
-  sqliteGetTables: () => Promise<GetTablesResult>
-  sqliteGetTableRows: (tableName: string, limit: number) => Promise<GetTableRowsResult>
+  // App version
+  getAppVersion: () => Promise<string>
 }
 
 declare global {

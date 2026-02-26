@@ -38,8 +38,6 @@ import type {
   GetMessagesResult,
   GetAllMessagesResult,
   UpdateSessionTitleResult,
-  GetTablesResult,
-  GetTableRowsResult,
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
@@ -253,12 +251,9 @@ const api = {
   loadTabSession: (workspacePath: string): Promise<LoadTabSessionResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.TABS_LOAD_SESSION, { workspacePath }),
 
-  // SQLite introspection (dev dashboard)
-  sqliteGetTables: (): Promise<GetTablesResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SQLITE_GET_TABLES),
-
-  sqliteGetTableRows: (tableName: string, limit: number): Promise<GetTableRowsResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SQLITE_GET_TABLE_ROWS, { tableName, limit })
+  // App version
+  getAppVersion: (): Promise<string> =>
+    ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

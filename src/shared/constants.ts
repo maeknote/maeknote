@@ -56,9 +56,11 @@ export const IPC_CHANNELS = {
   // Tab session persistence
   TABS_SAVE_SESSION: 'tabs:session:save',
   TABS_LOAD_SESSION: 'tabs:session:load',
-  // SQLite introspection (dev dashboard)
-  SQLITE_GET_TABLES: 'sqlite:getTables',
-  SQLITE_GET_TABLE_ROWS: 'sqlite:getTableRows'
+  // App version
+  GET_APP_VERSION: 'app:getVersion',
+  // Auto-update events (main → renderer)
+  UPDATE_AVAILABLE: 'update:available',
+  UPDATE_DOWNLOADED: 'update:downloaded'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

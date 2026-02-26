@@ -58,6 +58,7 @@ import type {
   OpenImageDialogResult
 } from '../shared/types'
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
+import { initAutoUpdater } from './updater'
 
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
@@ -94,7 +95,7 @@ let activeWatcher: FileWatcher | null = null
 // Self-write tracking: paths recently written by this app (to ignore chokidar change events)
 const recentSelfWrites = new Set<string>()
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   // Determine initial background color based on theme to prevent white flash
   const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
   const isDark = settings.theme === 'dark' ||
@@ -132,6 +133,8 @@ function createWindow(): void {
   } else {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
+
+  return mainWindow
 }
 
 // This method will be called when Electron has finished
@@ -162,7 +165,7 @@ app.whenReady().then(() => {
       }))
       store.set('maekWorkspaces', migrated)
       store.set('workspaceFolders', [])
-      console.log(`[Migration] Migrated ${oldFolders.length} workspace folders`)
+      if (is.dev) console.log(`[Migration] Migrated ${oldFolders.length} workspace folders`)
     }
   }
 
@@ -175,9 +178,6 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
-
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
 
   // IPC Handler: Open Directory Dialog and Scan Files
   ipcMain.handle(IPC_CHANNELS.OPEN_DIRECTORY, async (): Promise<OpenDirectoryResult> => {
@@ -737,6 +737,11 @@ app.whenReady().then(() => {
     }
   )
 
+  // IPC Handler: Get app version
+  ipcMain.handle(IPC_CHANNELS.GET_APP_VERSION, (): string => {
+    return app.getVersion()
+  })
+
   // Initialize chat database and register chat handlers
   const chatDb = initDatabase()
   registerChatHandlers(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null, chatDb, store)
@@ -781,7 +786,10 @@ app.whenReady().then(() => {
     }
   })
 
-  createWindow()
+  const mainWindow = createWindow()
+
+  // Initialize auto-updater (production only)
+  initAutoUpdater(mainWindow)
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the

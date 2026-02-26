@@ -1,10 +1,11 @@
 {
-  "name": "fe",
-  "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "name": "maek-note",
+  "version": "0.0.0",
+  "productName": "Maek Note",
+  "description": "AI-Native Context Engine - Local-first productivity tool",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "Maek <maeknote@gmail.com>",
+  "homepage": "https://github.com/maek-note/maek-note",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
@@ -17,7 +18,7 @@
     "postinstall": "patch-package && electron-builder install-app-deps && electron-rebuild -f -w better-sqlite3",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
-    "build:mac": "electron-vite build && electron-builder --mac",
+    "build:mac": "npm run build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux"
   },
   "dependencies": {
@@ -64,6 +65,7 @@
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
     "@electron-toolkit/eslint-config-ts": "^3.1.0",
     "@electron-toolkit/tsconfig": "^2.0.0",
+    "@electron/notarize": "^3.1.1",
     "@electron/rebuild": "^4.0.3",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.19.1",
