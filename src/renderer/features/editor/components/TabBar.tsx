@@ -117,11 +117,11 @@ export function TabBar({
         <div className="flex items-center pl-[82px] pr-[14px] h-full relative">
           <button
             onClick={toggleLeft}
-            className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-input-bg hover:bg-surface-overlay-strong backdrop-blur-sm border border-input-border shadow-sm hover:shadow-md transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
+            className="relative flex items-center justify-center w-8 h-8 rounded-full bg-input-bg hover:bg-surface-overlay-strong backdrop-blur-sm border border-input-border shadow-sm hover:shadow-md transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
             style={noDragStyle}
             aria-label="Open left sidebar"
           >
-            <PanelIcon side="left" isExpanded={false} size={16} className="transition-transform duration-300 group-hover:scale-110" />
+            <PanelIcon side="left" isExpanded={false} size={16} />
           </button>
           <div className="absolute right-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
         </div>
@@ -204,11 +204,11 @@ export function TabBar({
           <div className="absolute left-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
           <button
             onClick={toggleRight}
-            className="group relative flex items-center justify-center w-8 h-8 rounded-full bg-input-bg hover:bg-surface-overlay-strong backdrop-blur-sm border border-input-border shadow-sm hover:shadow-md transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
+            className="relative flex items-center justify-center w-8 h-8 rounded-full bg-input-bg hover:bg-surface-overlay-strong backdrop-blur-sm border border-input-border shadow-sm hover:shadow-md transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
             style={noDragStyle}
             aria-label="Open right sidebar"
           >
-            <PanelIcon side="right" isExpanded={false} size={16} className="transition-transform duration-300 group-hover:scale-110" />
+            <PanelIcon side="right" isExpanded={false} size={16} />
           </button>
         </div>
       )}
