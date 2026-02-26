@@ -57,6 +57,27 @@ npm run lint         # ESLint
 npm run format       # Prettier formatting
 ```
 
+## Commit Convention
+
+> Full guide: [docs/COMMIT_CONVENTION.md](./docs/COMMIT_CONVENTION.md) | Config: [.commitconventionrc](./.commitconventionrc)
+
+Format: `<type>(<scope>): <subject>` — scope is optional.
+
+| Type | Purpose |
+|------|---------|
+| `feat` | New feature or capability |
+| `enhance` | Improve existing feature |
+| `fix` | Bug fix |
+| `refactor` | Code restructuring, no behavior change |
+| `style` | CSS / visual-only changes |
+| `docs` | Documentation only |
+| `chore` | Maintenance, config, dependencies, cleanup |
+| `build` | Build system / packaging changes |
+
+**Scopes**: `editor`, `explorer`, `chat`, `settings`, `main`, `preload`, `shared`, `ipc`, `ai`, `fs`, `maek`, `design`, `components`, `layout`, `deps`, `devtools`
+
+**Rules**: max 72 chars, lowercase, imperative, no period, English only. Omit scope for multi-domain changes.
+
 ## Architecture Patterns
 
 ### IPC Communication

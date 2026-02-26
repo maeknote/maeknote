@@ -1,0 +1,71 @@
+{
+  "convention": "conventional-commits",
+  "version": "1.0.0",
+  "format": "<type>(<scope>): <subject>",
+  "types": [
+    {
+      "type": "feat",
+      "description": "New feature or capability"
+    },
+    {
+      "type": "enhance",
+      "description": "Improve existing feature (UX, performance, reliability)"
+    },
+    {
+      "type": "fix",
+      "description": "Bug fix"
+    },
+    {
+      "type": "refactor",
+      "description": "Code restructuring, no behavior change"
+    },
+    {
+      "type": "style",
+      "description": "CSS / visual-only changes"
+    },
+    {
+      "type": "docs",
+      "description": "Documentation only"
+    },
+    {
+      "type": "chore",
+      "description": "Maintenance, config, dependencies, cleanup"
+    },
+    {
+      "type": "build",
+      "description": "Build system / packaging changes"
+    }
+  ],
+  "scopes": {
+    "feature": ["editor", "explorer", "chat", "settings"],
+    "infrastructure": ["main", "preload", "shared", "ipc", "ai", "fs", "maek"],
+    "ui": ["design", "components", "layout"],
+    "other": ["deps", "devtools"]
+  },
+  "rules": {
+    "scopeRequired": false,
+    "subjectMaxLength": 72,
+    "subjectCase": "lower",
+    "subjectMood": "imperative",
+    "subjectNoPeriod": true,
+    "subjectLanguage": "english",
+    "bodyMaxLineLength": 100,
+    "bodyRequired": false,
+    "breakingChanges": false
+  },
+  "examples": [
+    "feat(editor): add slash command menu",
+    "enhance(chat): improve streaming response rendering",
+    "fix(explorer): resolve drag-drop crash on nested folders",
+    "refactor(ai): extract provider factory from registry",
+    "style(design): update sidebar hover colors",
+    "docs: add database schema guide",
+    "chore(deps): bump electron to v39",
+    "build: update electron-builder config for arm64"
+  ],
+  "notes": {
+    "feat-vs-enhance": "feat = new capability that didn't exist. enhance = improving existing functionality.",
+    "multi-scope": "Omit scope when changes span multiple domains. Describe in body if needed.",
+    "scope-optional": "Scope is always optional. Omit for docs, config, or cross-cutting changes."
+  }
+}
