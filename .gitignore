@@ -17,7 +17,3 @@ out
 # Environment & secrets
 .env
 github-recovery-codes.txt
-
-#dev dashboard
-dev-dashboard
-design-dashboard

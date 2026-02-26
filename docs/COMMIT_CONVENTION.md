@@ -73,7 +73,6 @@ Scopes are **optional**. Omit when changes span multiple domains or when the typ
 | Scope | Maps to |
 |-------|---------|
 | `deps` | `package.json` dependency changes |
-| `devtools` | `design-dashboard/`, `dev-dashboard/` |
 
 ## Rules
 

@@ -40,7 +40,7 @@
     "feature": ["editor", "explorer", "chat", "settings"],
     "infrastructure": ["main", "preload", "shared", "ipc", "ai", "fs", "maek"],
     "ui": ["design", "components", "layout"],
-    "other": ["deps", "devtools"]
+    "other": ["deps"]
   },
   "rules": {
     "scopeRequired": false,

@@ -129,42 +129,6 @@ export function getAllMessages(db: Database.Database, limit: number): ChatMessag
   }))
 }
 
-// ========================================
-// Generic table introspection (for dev dashboard)
-// ========================================
-
-export interface RawTableData {
-  columns: string[]
-  rows: Record<string, unknown>[]
-  total: number
-}
-
-export function getTableNames(db: Database.Database): string[] {
-  const rows = db
-    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all() as Array<{ name: string }>
-  return rows.map((r) => r.name)
-}
-
-export function getTableRows(db: Database.Database, tableName: string, limit: number): RawTableData {
-  // Validate table name exists to prevent injection
-  const exists = db
-    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
-    .get(tableName)
-  if (!exists) return { columns: [], rows: [], total: 0 }
-
-  const info = db.pragma(`table_info("${tableName}")`) as Array<{ name: string }>
-  const columns = info.map((col) => col.name)
-
-  const countResult = db.prepare(`SELECT COUNT(*) as cnt FROM "${tableName}"`).get() as { cnt: number }
-
-  const rows = db
-    .prepare(`SELECT * FROM "${tableName}" ORDER BY rowid DESC LIMIT ?`)
-    .all(limit) as Record<string, unknown>[]
-
-  return { columns, rows, total: countResult.cnt }
-}
-
 export function getMessages(db: Database.Database, sessionId: string): ChatMessageRecord[] {
   const rows = db
     .prepare(
