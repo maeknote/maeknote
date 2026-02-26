@@ -12,8 +12,6 @@ import {
   getSessions,
   deleteSession,
   updateSessionTitle,
-  getTableNames,
-  getTableRows
 } from './db'
 
 function escapeXmlAttr(s: string): string {
@@ -295,31 +293,4 @@ export function registerChatHandlers(
     }
   )
 
-  // SQLite introspection (dev dashboard)
-  ipcMain.handle(IPC_CHANNELS.SQLITE_GET_TABLES, () => {
-    try {
-      const tables = getTableNames(db)
-      return { success: true, tables }
-    } catch (err: unknown) {
-      return {
-        success: false,
-        error: err instanceof Error ? err.message : 'Failed to get tables'
-      }
-    }
-  })
-
-  ipcMain.handle(
-    IPC_CHANNELS.SQLITE_GET_TABLE_ROWS,
-    (_, { tableName, limit }: { tableName: string; limit: number }) => {
-      try {
-        const data = getTableRows(db, tableName, limit)
-        return { success: true, data }
-      } catch (err: unknown) {
-        return {
-          success: false,
-          error: err instanceof Error ? err.message : 'Failed to get table rows'
-        }
-      }
-    }
-  )
 }

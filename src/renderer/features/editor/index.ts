@@ -15,7 +15,6 @@ export { LinkHoverMenu } from './components/link-hover-menu'
 export { SlashMenu } from './components/slash-menu'
 
 // Hooks
-export { useTestFile } from './hooks/useTestFile'
 export { useTabBridge } from './hooks/useTabBridge'
 export { useTabPersistence } from './hooks/useTabPersistence'
 export { useAutoSave, useAutoSaveStore } from './hooks/useAutoSave'

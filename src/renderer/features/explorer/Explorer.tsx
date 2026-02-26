@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useState } from 'react'
-import { Bug, FilePlus, FolderOpen, FolderPlus, Loader2, Palette, Settings } from 'lucide-react'
+import { FilePlus, FolderOpen, FolderPlus, Loader2, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { FolderSelector } from './components/FolderSelector'
@@ -17,8 +17,6 @@ import {
   useWorkspaceRestoring,
 } from './stores/workspaceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
-import { useDashboardStore } from '@design-dashboard/store'
-import { useDevDashboardStore } from '@dev-dashboard/store'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
 
@@ -270,7 +268,7 @@ export function Explorer() {
         )}
       </TreeContainer>
 
-      {/* Footer - Settings & Dashboard */}
+      {/* Footer - Settings */}
       <div className="px-3 py-2 shrink-0 border-t border-default dark:border-white/[0.5] flex items-center gap-1">
         <button
           onClick={() => useSettingsStore.getState().openSettings()}
@@ -278,20 +276,6 @@ export function Explorer() {
           aria-label="Open settings"
         >
           <Settings className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => useDashboardStore.getState().openDashboard()}
-          className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-          aria-label="Open design dashboard"
-        >
-          <Palette className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => useDevDashboardStore.getState().openDashboard()}
-          className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-          aria-label="Open dev dashboard"
-        >
-          <Bug className="w-4 h-4" />
         </button>
       </div>
     </div>
