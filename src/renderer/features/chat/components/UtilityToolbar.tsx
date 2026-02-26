@@ -55,7 +55,7 @@ export function UtilityToolbar({
           className="flex items-center gap-1 px-2 py-1 text-xs text-muted-text rounded-md hover:bg-black/[0.04] transition-colors"
           onClick={(e) => onOpenModelMenu(e.currentTarget)}
         >
-          <ProviderIcon providerId={selectedProviderId} size={16} />
+          {selectedProviderId && <ProviderIcon providerId={selectedProviderId} size={16} />}
           {!isCompact && <span className="truncate max-w-[120px]">{selectedModelLabel}</span>}
           <ChevronDown className="w-3 h-3 shrink-0" />
         </button>

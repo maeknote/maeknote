@@ -3,7 +3,8 @@ import { useIsStreaming, useSelectedModel, useChatStore } from '../stores/chatSt
 import { useAttachments, useFileContextStore } from '../stores/fileContextStore'
 import { useImageAttachments, useImageAttachmentStore } from '../stores/imageAttachmentStore'
 import { useToast } from '@renderer/shared/components'
-import { getModelById } from '@shared/ai-models'
+import { getModelById, ALL_MODELS } from '@shared/ai-models'
+import { useAppSettings, useApiKeys } from '../../settings'
 import { useChat } from '../hooks/useChat'
 import { useAutoResize } from '../hooks/useAutoResize'
 import { useMentionAutocomplete } from '../hooks/useMentionAutocomplete'
@@ -35,9 +36,33 @@ export function InputDeck() {
   const [isCompact, setIsCompact] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
+  const appSettings = useAppSettings()
+  const apiKeys = useApiKeys()
+
+  const availableModels = useMemo(
+    () =>
+      ALL_MODELS.filter(
+        (m) => appSettings.enabledModels.includes(m.id) && !!apiKeys[m.providerId]
+      ),
+    [appSettings.enabledModels, apiKeys]
+  )
+
   const modelDef = getModelById(selectedModel)
-  const selectedModelLabel = modelDef?.label ?? selectedModel
-  const selectedProviderId = modelDef?.providerId ?? ''
+  const isModelAvailable = availableModels.some((m) => m.id === selectedModel)
+
+  let selectedModelLabel: string
+  let selectedProviderId: string
+
+  if (isModelAvailable && modelDef) {
+    selectedModelLabel = modelDef.label
+    selectedProviderId = modelDef.providerId
+  } else if (availableModels.length > 0) {
+    selectedModelLabel = 'Select a model'
+    selectedProviderId = ''
+  } else {
+    selectedModelLabel = 'No models'
+    selectedProviderId = ''
+  }
 
   const pendingInlineInsert = useFileContextStore((s) => s.pendingInlineInsert)
   const inputValueRef = useRef(inputValue)
