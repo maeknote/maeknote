@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react'
 import { ResizablePanelGroup, ResizablePanel, ResizableSidebar } from '../shared/components'
 import { LayoutProvider, useLayout } from '../context'
+import { useAutoUpdate } from '../features/updater'
 
 interface MainLayoutProps {
   explorer: ReactNode
@@ -10,6 +11,7 @@ interface MainLayoutProps {
 
 function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
   const { isLeftCollapsed, isRightCollapsed } = useLayout()
+  useAutoUpdate()
 
   return (
     <div className={`w-screen h-screen overflow-hidden bg-surface pt-[6px] pb-2 ${isLeftCollapsed ? 'pl-0' : 'pl-2'} ${isRightCollapsed ? 'pr-0' : 'pr-2'}`}>

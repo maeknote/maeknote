@@ -55,10 +55,11 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
-  OpenImageDialogResult
+  OpenImageDialogResult,
+  CheckForUpdatesResult
 } from '../shared/types'
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
-import { initAutoUpdater } from './updater'
+import { initAutoUpdater, checkForUpdates } from './updater'
 
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
@@ -741,6 +742,14 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC_CHANNELS.GET_APP_VERSION, (): string => {
     return app.getVersion()
   })
+
+  // IPC Handler: Manual update check
+  ipcMain.handle(
+    IPC_CHANNELS.UPDATE_CHECK,
+    async (): Promise<CheckForUpdatesResult> => {
+      return checkForUpdates()
+    }
+  )
 
   // Initialize chat database and register chat handlers
   const chatDb = initDatabase()

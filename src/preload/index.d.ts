@@ -39,7 +39,9 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
-  OpenImageDialogResult
+  OpenImageDialogResult,
+  UpdateEventPayload,
+  CheckForUpdatesResult
 } from '../shared/types'
 
 /**
@@ -153,6 +155,11 @@ export interface MaekAPI {
 
   // App version
   getAppVersion: () => Promise<string>
+
+  // Auto-update
+  onUpdateAvailable: (callback: (payload: UpdateEventPayload) => void) => () => void
+  onUpdateDownloaded: (callback: (payload: UpdateEventPayload) => void) => () => void
+  checkForUpdates: () => Promise<CheckForUpdatesResult>
 }
 
 declare global {

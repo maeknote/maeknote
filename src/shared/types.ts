@@ -456,3 +456,16 @@ export interface RemoveWorkspaceFolderRequest {
 }
 
 export type RemoveWorkspaceFolderResult = { success: true } | { success: false; error: string }
+
+// ========================================
+// Update Types
+// ========================================
+
+export interface UpdateEventPayload {
+  version: string
+}
+
+export type CheckForUpdatesResult =
+  | { status: 'available'; version: string }
+  | { status: 'not-available' }
+  | { status: 'error'; error: string }

@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
-import { Mail, Globe, MessageCircle } from 'lucide-react'
+import { useState, useEffect, useCallback } from 'react'
+import { Mail, Globe, MessageCircle, RefreshCw, Loader2, RotateCcw } from 'lucide-react'
+import { useUpdaterStore, useUpdateStatus, useUpdateVersion, useUpdateError } from '@renderer/features/updater'
 
 function DiscordLogo({ className }: { className?: string }) {
   return (
@@ -42,10 +43,34 @@ const LINKS = [
 ]
 
 export function AboutPage() {
-  const [version, setVersion] = useState('')
+  const [appVersion, setAppVersion] = useState('')
+  const status = useUpdateStatus()
+  const updateVersion = useUpdateVersion()
+  const updateError = useUpdateError()
 
   useEffect(() => {
-    window.api.getAppVersion().then(setVersion)
+    window.api.getAppVersion().then(setAppVersion)
+  }, [])
+
+  const handleCheckForUpdates = useCallback(async () => {
+    const { setChecking, setDownloading, setUpToDate, setError } = useUpdaterStore.getState()
+    setChecking()
+    try {
+      const result = await window.api.checkForUpdates()
+      if (result.status === 'available') {
+        setDownloading(result.version)
+      } else if (result.status === 'not-available') {
+        setUpToDate()
+      } else {
+        setError(result.error)
+      }
+    } catch {
+      setError('Update check failed')
+    }
+  }, [])
+
+  const handleRestart = useCallback(() => {
+    window.close()
   }, [])
 
   return (
@@ -53,7 +78,16 @@ export function AboutPage() {
       {/* App Info */}
       <section className="text-center py-4">
         <h3 className="text-lg font-semibold text-neutral-ink">Maek Note</h3>
-        <p className="text-xs text-muted-text mt-1">{version ? `Version ${version}` : '\u00A0'}</p>
+        <p className="text-xs text-muted-text mt-1">{appVersion ? `Version ${appVersion}` : '\u00A0'}</p>
+        <div className="mt-3 flex flex-col items-center gap-1.5">
+          <UpdateControls
+            status={status}
+            version={updateVersion}
+            error={updateError}
+            onCheck={handleCheckForUpdates}
+            onRestart={handleRestart}
+          />
+        </div>
       </section>
 
       {/* Links */}
@@ -86,4 +120,87 @@ export function AboutPage() {
       </section>
     </div>
   )
+}
+
+const buttonBase =
+  'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors'
+const buttonDefault =
+  `${buttonBase} border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] hover:bg-[var(--color-overlay-bg)] text-neutral-ink`
+const buttonDisabled = `${buttonBase} border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] text-neutral-ink opacity-50 cursor-not-allowed`
+const buttonAccent =
+  `${buttonBase} border-blue-500 bg-blue-500 hover:bg-blue-600 text-white`
+
+function UpdateControls({
+  status,
+  version,
+  error,
+  onCheck,
+  onRestart,
+}: {
+  status: string
+  version: string | null
+  error: string | null
+  onCheck: () => void
+  onRestart: () => void
+}) {
+  switch (status) {
+    case 'checking':
+      return (
+        <button disabled className={buttonDisabled}>
+          <Loader2 className="w-3 h-3 animate-spin" />
+          Checking...
+        </button>
+      )
+
+    case 'downloading':
+      return (
+        <div className="flex items-center gap-1.5 text-xs text-blue-500">
+          <Loader2 className="w-3 h-3 animate-spin" />
+          Downloading update v{version}...
+        </div>
+      )
+
+    case 'downloaded':
+      return (
+        <>
+          <p className="text-xs text-green-600 dark:text-green-400">
+            Update v{version} is ready
+          </p>
+          <button onClick={onRestart} className={buttonAccent}>
+            <RotateCcw className="w-3 h-3" />
+            Restart to Update
+          </button>
+        </>
+      )
+
+    case 'up-to-date':
+      return (
+        <>
+          <p className="text-xs text-green-600 dark:text-green-400">You are up to date</p>
+          <button onClick={onCheck} className={buttonDefault}>
+            <RefreshCw className="w-3 h-3" />
+            Check for Updates
+          </button>
+        </>
+      )
+
+    case 'error':
+      return (
+        <>
+          <p className="text-xs text-red-500">{error}</p>
+          <button onClick={onCheck} className={buttonDefault}>
+            <RefreshCw className="w-3 h-3" />
+            Check for Updates
+          </button>
+        </>
+      )
+
+    default:
+      return (
+        <button onClick={onCheck} className={buttonDefault}>
+          <RefreshCw className="w-3 h-3" />
+          Check for Updates
+        </button>
+      )
+  }
 }

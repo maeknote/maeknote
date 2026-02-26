@@ -41,7 +41,9 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
-  OpenImageDialogResult
+  OpenImageDialogResult,
+  UpdateEventPayload,
+  CheckForUpdatesResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -253,7 +255,25 @@ const api = {
 
   // App version
   getAppVersion: (): Promise<string> =>
-    ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION)
+    ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),
+
+  // Auto-update
+  onUpdateAvailable: (callback: (payload: UpdateEventPayload) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: UpdateEventPayload): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.UPDATE_AVAILABLE, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_AVAILABLE, handler)
+  },
+
+  onUpdateDownloaded: (callback: (payload: UpdateEventPayload) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: UpdateEventPayload): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.UPDATE_DOWNLOADED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_DOWNLOADED, handler)
+  },
+
+  checkForUpdates: (): Promise<CheckForUpdatesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

@@ -2,6 +2,7 @@ import { BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { is } from '@electron-toolkit/utils'
 import { IPC_CHANNELS } from '../shared/constants'
+import type { CheckForUpdatesResult } from '../shared/types'
 
 /**
  * Initialize auto-updater for production builds.
@@ -45,4 +46,31 @@ export function initAutoUpdater(mainWindow: BrowserWindow): void {
       console.error('[Updater] Check failed:', err.message)
     })
   }, 3000)
+}
+
+/**
+ * Manually check for updates (triggered from renderer).
+ * Returns the result directly instead of relying on events.
+ */
+export async function checkForUpdates(): Promise<CheckForUpdatesResult> {
+  if (is.dev) {
+    return { status: 'not-available' }
+  }
+
+  try {
+    const result = await autoUpdater.checkForUpdates()
+    if (result && result.updateInfo) {
+      const currentVersion = (await import('electron')).app.getVersion()
+      if (result.updateInfo.version !== currentVersion) {
+        return { status: 'available', version: result.updateInfo.version }
+      }
+    }
+    return { status: 'not-available' }
+  } catch (err) {
+    console.error('[Updater] Manual check failed:', err)
+    return {
+      status: 'error',
+      error: err instanceof Error ? err.message : 'Update check failed'
+    }
+  }
 }

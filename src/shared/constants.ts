@@ -60,7 +60,10 @@ export const IPC_CHANNELS = {
   GET_APP_VERSION: 'app:getVersion',
   // Auto-update events (main → renderer)
   UPDATE_AVAILABLE: 'update:available',
-  UPDATE_DOWNLOADED: 'update:downloaded'
+  UPDATE_DOWNLOADED: 'update:downloaded',
+  UPDATE_NOT_AVAILABLE: 'update:not-available',
+  // Manual update check (renderer → main)
+  UPDATE_CHECK: 'update:check'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
