@@ -23,7 +23,7 @@ mac:
   target:
     - dmg
     - zip
-  identity: "Developer ID Application: yoonchul yi (RFB52Y833D)"
+  identity: "yoonchul yi (RFB52Y833D)"
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
