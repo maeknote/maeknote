@@ -8,10 +8,45 @@ on:
 jobs:
   build-mac:
     runs-on: macos-latest
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Preflight notarization endpoint connectivity
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ENDPOINT="https://appstoreconnect.apple.com/notary/v2/submissions"
+          MAX_ATTEMPTS=5
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            status_code="$(
+              curl \
+                --silent \
+                --show-error \
+                --output /dev/null \
+                --write-out "%{http_code}" \
+                --connect-timeout 10 \
+                --max-time 20 \
+                "$ENDPOINT" || true
+            )"
+
+            if [ "$status_code" != "000" ]; then
+              echo "Notary endpoint reachable: HTTP $status_code (attempt $attempt/$MAX_ATTEMPTS)."
+              exit 0
+            fi
+
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+              echo "Notary endpoint unreachable (attempt $attempt/$MAX_ATTEMPTS). Retrying in 15s."
+              sleep 15
+            fi
+          done
+
+          echo "Notary endpoint was unreachable after $MAX_ATTEMPTS attempts. Failing early."
+          exit 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -25,8 +60,35 @@ jobs:
       - name: Build app
         run: npx electron-vite build
 
-      - name: Build macOS distributables
-        run: npx electron-builder --mac --publish always
+      - name: Build macOS distributables (network-aware retry)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MAX_ATTEMPTS=3
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "electron-builder attempt $attempt/$MAX_ATTEMPTS"
+
+            if npx electron-builder --mac --publish always 2>&1 | tee builder.log; then
+              echo "electron-builder completed successfully."
+              exit 0
+            fi
+
+            if grep -Eq 'Code=-1009|No network route|The Internet connection appears to be offline' builder.log; then
+              if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+                backoff=$((attempt * 30))
+                echo "Detected transient network error during notarization. Retrying in ${backoff}s."
+                sleep "$backoff"
+              else
+                echo "Notarization failed with repeated network errors after $MAX_ATTEMPTS attempts."
+                exit 1
+              fi
+            else
+              echo "electron-builder failed for a non-network reason. Exiting without retry."
+              exit 1
+            fi
+          done
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -34,3 +96,4 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          DEBUG: electron-builder,electron-notarize*

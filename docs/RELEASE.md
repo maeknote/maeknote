@@ -111,9 +111,11 @@ If you fork this project, update `owner` and `repo` in `electron-builder.yml` to
 The release workflow (`.github/workflows/release.yml`) runs on `macos-latest` and:
 
 1. Checks out code
-2. Installs dependencies (`npm ci`)
-3. Builds the app (`electron-vite build`)
-4. Builds macOS distributables & publishes to GitHub Releases
+2. Verifies notarization endpoint reachability before heavy build
+3. Installs dependencies (`npm ci`)
+4. Builds the app (`electron-vite build`)
+5. Builds macOS distributables & publishes to GitHub Releases
+6. Retries build only when notarization fails with network route errors (`-1009`)
 
 ### Required GitHub Secrets
 
@@ -166,5 +168,17 @@ After the release:
 | Workflow not triggered | Tag doesn't match `v*` | Use `v` prefix: `v0.0.2` |
 | Build fails on CI | Missing secrets | Configure GitHub Secrets |
 | App doesn't detect update | Version not bumped | Ensure `package.json` version > current |
-| Notarization fails | Invalid Apple credentials | Verify `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` |
+| Notarization fails with `Code=-1009` or `No network route` | Runner cannot reach Apple notarization endpoint | Re-run workflow. If repeated, inspect preflight connectivity logs and GitHub Status/Apple service status |
+| Notarization fails with HTTP `401/403` | Invalid Apple credentials or permission issue | Verify `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, and account access |
 | DMG not code-signed | Missing certificate | Check `CSC_LINK` and `CSC_KEY_PASSWORD` |
+
+### Failure Classification (CI logs)
+
+- `NSURLErrorDomain Code=-1009` + `No network route`:
+  - Network path issue between runner and Apple endpoint
+  - Workflow retries this case only
+- HTTP `401/403` from notarization API:
+  - Credentials/team permission issue
+  - No automatic retry
+- Signing errors before notarization:
+  - Certificate/keychain configuration issue (`CSC_LINK`, `CSC_KEY_PASSWORD`)
