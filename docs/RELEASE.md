@@ -1,192 +1,235 @@
 # Release Guide
 
-> How to build, publish, and auto-update Maek Note
+> Local macOS build + publish assets to `maeknote/maeknote-release`
 
 ---
 
 ## 1. Overview
 
-Releases are triggered by pushing a **version tag** (e.g. `v0.1.0`) to the repository. A simple push to `main` does **not** trigger a release.
+Releases are now managed in two places:
 
-```
-code changes → version bump → push to main → create tag → push tag → CI builds & publishes
-```
+- **Code repository** (`maeknote/maeknote-app`): build and sign/notarize locally
+- **Public release repository** (`maeknote/maeknote-release`): host GitHub Release assets for download and auto-update
 
-### Build Artifacts (macOS)
-
-| Format | Filename | Purpose |
-|--------|----------|---------|
-| DMG | `MAEK.dmg` | Disk image for distribution |
-| ZIP | `Maek Note-{version}-mac.zip` | Archive (used by auto-updater) |
-
----
-
-## 2. Release Procedure
-
-### Step 1: Commit your changes
-
-```bash
-git add .
-git commit -m "feat(chat): add session export"
-```
-
-### Step 2: Bump version in `package.json`
-
-Update the `version` field following [SemVer](https://semver.org/):
-
-```
-MAJOR.MINOR.PATCH
-```
-
-- **PATCH** (0.0.1 → 0.0.2): Bug fixes, minor tweaks
-- **MINOR** (0.0.2 → 0.1.0): New features, backward-compatible
-- **MAJOR** (0.1.0 → 1.0.0): Breaking changes
-
-### Step 3: Commit the version bump
-
-```bash
-git add package.json
-git commit -m "chore: bump version to 0.0.2"
-```
-
-### Step 4: Push to main
-
-```bash
-git push origin main
-```
-
-### Step 5: Create and push a version tag
-
-The tag **must** match the `v*` pattern and should match `package.json` version:
-
-```bash
-git tag v0.0.2
-git push origin v0.0.2
-```
-
-This triggers the Release workflow in GitHub Actions.
-
----
-
-## 3. Auto-Update Mechanism
-
-### How it works
-
-`electron-updater` uses the `publish` config in `electron-builder.yml` to determine where to check for updates:
+The release source for `electron-updater` is configured in `electron-builder.yml`:
 
 ```yaml
-# electron-builder.yml
 publish:
   provider: github
   owner: maeknote
-  repo: maeknote-app
+  repo: maeknote-release
 ```
 
-When a release is published, electron-builder uploads the artifacts **and** a `latest-mac.yml` metadata file to GitHub Releases. On app launch, `electron-updater` fetches this file to detect new versions.
+---
 
-### Update flow
+## 2. Required Assets
 
-1. App launches → `autoUpdater.checkForUpdates()` after 3s delay
-2. Fetches `latest-mac.yml` from `https://github.com/maeknote/maeknote-app/releases`
-3. Compares remote version with `package.json` version baked into the app
-4. If newer → downloads in background → notifies renderer via IPC
-5. On next app quit → installs the update automatically
+Each release tag must include all of the following assets:
 
-### Key settings (`src/main/updater.ts`)
+1. `MAEK.dmg`
+2. `Maek Note-<version>-mac.zip` (or equivalent `*mac*.zip`)
+3. `latest-mac.yml`
 
-| Setting | Value | Effect |
-|---------|-------|--------|
-| `autoDownload` | `true` | Downloads update silently |
-| `autoInstallOnAppQuit` | `true` | Installs on next quit |
-| Dev mode | Skipped | No update checks in development |
-
-### Forking
-
-If you fork this project, update `owner` and `repo` in `electron-builder.yml` to point to your own GitHub repository.
+`*.blockmap` files are optional but uploaded when present.
 
 ---
 
-## 4. CI Workflow
+## 3. Local Prerequisites
 
-The release workflow (`.github/workflows/release.yml`) runs on `macos-latest` and:
+Before running release commands, ensure:
 
-1. Checks out code
-2. Verifies notarization endpoint reachability before heavy build
-3. Installs dependencies (`npm ci`)
-4. Builds the app (`electron-vite build`)
-5. Builds macOS distributables & publishes to GitHub Releases (concise logs by default)
-6. Retries build only when notarization fails with network route errors (`-1009`)
-7. Enables verbose debug logs only on retry attempts or when `RELEASE_DEBUG=1`
-
-### Required GitHub Secrets
-
-| Secret | Purpose |
-|--------|---------|
-| `CSC_LINK` | Code signing certificate (.p12), base64-encoded |
-| `CSC_KEY_PASSWORD` | Certificate password |
-| `APPLE_ID` | Apple ID email for notarization |
-| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for notarization |
-| `APPLE_TEAM_ID` | Apple Developer team ID |
-
-`GITHUB_TOKEN` is provided automatically by GitHub Actions.
+- macOS environment with signing certificate and notarization credentials
+- `gh` CLI installed and authenticated (`gh auth login`)
+- write permission to `maeknote/maeknote-release`
+- dependencies installed (`npm ci`)
 
 ---
 
-## 5. Local Build (for testing)
+## 4. Secret Handling (Local Only)
 
-Build locally without publishing:
+Use local environment variables for notarization credentials.
+
+Required variables:
+
+- `APPLE_ID`
+- `APPLE_APP_SPECIFIC_PASSWORD`
+- `APPLE_TEAM_ID`
+
+Important rules:
+
+- Never commit these secrets to the repository.
+- Do not store production secrets in tracked files.
+- Keep secrets in your shell session, keychain tooling, or an untracked local file.
+- See `.env.release.example` for variable names and local loading examples.
+
+Example (current terminal session only):
 
 ```bash
-# macOS
-npm run build:mac
+export APPLE_ID="your-apple-id-email"
+export APPLE_APP_SPECIFIC_PASSWORD="xxxx-xxxx-xxxx-xxxx"
+export APPLE_TEAM_ID="XXXXXXXXXX"
+```
 
-# Output: dist/ directory with DMG and ZIP
+Optional non-interactive auth for `gh`:
+
+```bash
+export GH_TOKEN="<token-with-release-repo-write-access>"
 ```
 
 ---
 
-## 6. Checklist
+## 5. Release Commands
 
-Before pushing a release tag, verify:
+### Build local macOS release assets (no publish)
 
-- [ ] `package.json` version is bumped
-- [ ] Tag matches version (e.g. `v0.0.2` ↔ `"version": "0.0.2"`)
-- [ ] All changes are committed and pushed to `main`
-- [ ] GitHub Secrets are configured (first release only)
+```bash
+npm run release:build:mac
+```
 
-After the release:
+This runs:
 
-- [ ] GitHub Actions workflow completed successfully
-- [ ] Artifacts (DMG, ZIP) appear in GitHub Releases
-- [ ] Existing app detects the update on launch
+- `npm run build`
+- `electron-builder --mac --publish never`
+
+### Dry-run publish (no upload)
+
+```bash
+RELEASE_DRY_RUN=1 npm run release:publish
+```
+
+### Publish assets to `maeknote/maeknote-release`
+
+```bash
+npm run release:publish
+```
+
+The publish script:
+
+1. Reads `package.json` version and uses `v<version>` as default release tag
+2. Verifies required assets under `dist/`
+3. Creates a draft release if the tag does not exist
+4. Uploads assets with `--clobber`
+5. Verifies required assets exist on the release
+
+Script path:
+
+- `scripts/release/publish-public-release.sh`
+
+Supported environment variables:
+
+- `RELEASE_REPO` (default: `maeknote/maeknote-release`)
+- `RELEASE_TAG` (default: `v<package.json version>`)
+- `RELEASE_DRY_RUN=1` to print commands without uploading
+- `DIST_DIR` (default: `./dist`)
 
 ---
 
-## 7. Troubleshooting
+## 6. Standard Runbook (dev -> main -> release)
+
+1. Finish release-related changes on `dev`
+2. Update `package.json` version
+3. Commit and push `dev`
+4. Merge `dev` into `main`
+5. Checkout `main` locally and pull latest
+6. Export required notarization environment variables in your local shell
+7. Run `npm run release:build:mac`
+8. Run `RELEASE_DRY_RUN=1 npm run release:publish`
+9. Run `npm run release:publish`
+10. Open the release in `maeknote/maeknote-release` and publish when validated
+11. Verify in-app update detection
+
+---
+
+## 7. 배포 10단계 (한국어)
+
+1. `package.json`의 `version`을 이번 배포 버전으로 올립니다.
+2. 변경사항을 커밋하고 `dev`에 푸시합니다.
+   ```bash
+   git add electron-builder.yml package.json .github/workflows/release.yml docs/RELEASE.md scripts/release/publish-public-release.sh
+   git commit -m "build: switch to local release and public release repo"
+   git push origin dev
+   ```
+3. `dev`를 `main`에 반영합니다.
+   ```bash
+   git checkout main
+   git pull origin main
+   git merge --ff-only dev
+   git push origin main
+   ```
+4. 로컬 배포 권한과 인증 상태를 확인합니다.
+   ```bash
+   gh auth status -h github.com
+   ```
+5. 로컬에서 릴리즈 빌드를 수행합니다.
+   ```bash
+   npm ci
+   npm run release:build:mac
+   ```
+6. 산출물 3종이 생성됐는지 확인합니다.
+   ```bash
+   ls -lh dist/MAEK.dmg dist/*mac*.zip dist/latest-mac.yml
+   ```
+7. 업로드 드라이런을 실행합니다.
+   ```bash
+   RELEASE_DRY_RUN=1 npm run release:publish
+   ```
+8. 실제 업로드를 실행합니다.
+   ```bash
+   npm run release:publish
+   ```
+9. 출력된 릴리즈 URL에서 draft 내용을 검토하고 Publish합니다.
+10. 배포 검증을 수행합니다.
+   - `MAEK.dmg`, `*mac*.zip`, `latest-mac.yml` 3개 자산 존재 확인
+   - 앱에서 업데이트 체크 시 신규 버전 감지 확인
+
+---
+
+## 8. Auto-Update Behavior
+
+`electron-updater` checks GitHub releases from `maeknote/maeknote-release`.
+
+Update flow:
+
+1. App starts and calls `autoUpdater.checkForUpdates()`
+2. Updater fetches release metadata (`latest-mac.yml`)
+3. If newer version exists, update zip is downloaded
+4. Update is installed on app quit (`autoInstallOnAppQuit=true`)
+
+No renderer or IPC interface changes are required for this transition.
+
+---
+
+## 9. CI Workflow Scope
+
+`.github/workflows/release.yml` is now **manual validation only**:
+
+- trigger: `workflow_dispatch`
+- runs: `npm ci`, `npm run typecheck`, `npx electron-vite build`
+- does **not** publish release assets
+
+This prevents duplicate publish paths and keeps release authority in local scripts.
+
+---
+
+## 10. Release Repository Guidance (`maeknote/maeknote-release`)
+
+Recommended setup:
+
+1. Keep repository public
+2. Use `vX.Y.Z` tags only
+3. Enforce required asset set (`MAEK.dmg`, `*mac*.zip`, `latest-mac.yml`)
+4. Optionally add a `release.published` validation workflow to fail missing assets
+
+---
+
+## 11. Troubleshooting
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
-| Workflow not triggered | Tag doesn't match `v*` | Use `v` prefix: `v0.0.2` |
-| Build fails on CI | Missing secrets | Configure GitHub Secrets |
-| App doesn't detect update | Version not bumped | Ensure `package.json` version > current |
-| Notarization fails with `Code=-1009` or `No network route` | Runner cannot reach Apple notarization endpoint | Re-run workflow. If repeated, inspect preflight connectivity logs and GitHub Status/Apple service status |
-| Notarization fails with HTTP `401/403` | Invalid Apple credentials or permission issue | Verify `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, and account access |
-| DMG not code-signed | Missing certificate | Check `CSC_LINK` and `CSC_KEY_PASSWORD` |
-
-### Failure Classification (CI logs)
-
-- `NSURLErrorDomain Code=-1009` + `No network route`:
-  - Network path issue between runner and Apple endpoint
-  - Workflow retries this case only
-- HTTP `401/403` from notarization API:
-  - Credentials/team permission issue
-  - No automatic retry
-- Signing errors before notarization:
-  - Certificate/keychain configuration issue (`CSC_LINK`, `CSC_KEY_PASSWORD`)
-
-### Log Verbosity Control
-
-- Default: concise logs (recommended for normal releases)
-- Retry attempts: verbose builder/notarize debug logs enabled automatically
-- Force verbose logs from first attempt:
-  - Set repository variable `RELEASE_DEBUG=1`
+| `gh` command not found | GitHub CLI missing | Install GitHub CLI |
+| `gh auth status` fails | Not logged in / wrong account | Run `gh auth login` with correct account |
+| Publish fails with permission error | Token/account lacks repo write access | Grant write access to `maeknote/maeknote-release` |
+| Script says required asset missing | Build incomplete or wrong output path | Re-run `npm run release:build:mac`, check `dist/` |
+| App update not detected | Missing `latest-mac.yml` or wrong publish repo | Verify release assets and `electron-builder.yml` publish repo |
+| Notarization env vars missing | Local shell has no Apple credentials | Export `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` before build |
+| Secret leaked to repo | Credentials committed accidentally | Revoke/rotate secret immediately and rewrite git history if needed |

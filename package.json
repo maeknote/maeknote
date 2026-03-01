@@ -1,6 +1,6 @@
 {
   "name": "maeknote-app",
-  "version": "0.0.4",
+  "version": "0.0.1",
   "productName": "Maek Note",
   "description": "AI-Native Context Engine - Local-first productivity tool",
   "main": "./out/main/index.js",
@@ -19,7 +19,9 @@
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "npm run build && electron-builder --mac",
-    "build:linux": "electron-vite build && electron-builder --linux"
+    "build:linux": "electron-vite build && electron-builder --linux",
+    "release:build:mac": "npm run build && electron-builder --mac --publish never",
+    "release:publish": "bash scripts/release/publish-public-release.sh"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.44",

@@ -53,6 +53,8 @@ npm run build        # Build for current platform
 npm run typecheck    # TypeScript type checking
 npm run lint         # ESLint
 npm run format       # Prettier formatting
+npm run release:build:mac  # Local mac release build (no publish)
+npm run release:publish    # Upload release assets to maeknote-release
 ```
 
 ## Commit Convention
@@ -162,7 +164,6 @@ Import features through barrel files only: `import { Explorer } from '@/features
 |----------|-------------|
 | [docs/FRONTEND.md](./docs/FRONTEND.md) | React 19 + Electron conventions, IPC patterns, state management |
 | [docs/DESIGN.md](./docs/DESIGN.md) | UI design tokens, color palette, typography, effects |
-| [docs/RELEASE.md](./docs/RELEASE.md) | Release procedure, auto-update mechanism, CI workflow |
 | [docs/RELEASE.md](./docs/RELEASE.md) | Release procedure, auto-update mechanism, CI workflow |
 
 ### Feature Documentation

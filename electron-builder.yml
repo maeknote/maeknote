@@ -51,4 +51,4 @@ npmRebuild: false
 publish:
   provider: github
   owner: maeknote
-  repo: maeknote-app
+  repo: maeknote-release
