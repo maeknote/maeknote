@@ -114,8 +114,9 @@ The release workflow (`.github/workflows/release.yml`) runs on `macos-latest` an
 2. Verifies notarization endpoint reachability before heavy build
 3. Installs dependencies (`npm ci`)
 4. Builds the app (`electron-vite build`)
-5. Builds macOS distributables & publishes to GitHub Releases
+5. Builds macOS distributables & publishes to GitHub Releases (concise logs by default)
 6. Retries build only when notarization fails with network route errors (`-1009`)
+7. Enables verbose debug logs only on retry attempts or when `RELEASE_DEBUG=1`
 
 ### Required GitHub Secrets
 
@@ -182,3 +183,10 @@ After the release:
   - No automatic retry
 - Signing errors before notarization:
   - Certificate/keychain configuration issue (`CSC_LINK`, `CSC_KEY_PASSWORD`)
+
+### Log Verbosity Control
+
+- Default: concise logs (recommended for normal releases)
+- Retry attempts: verbose builder/notarize debug logs enabled automatically
+- Force verbose logs from first attempt:
+  - Set repository variable `RELEASE_DEBUG=1`

@@ -60,20 +60,33 @@ jobs:
       - name: Build app
         run: npx electron-vite build
 
-      - name: Build macOS distributables (network-aware retry)
+      - name: Build macOS distributables (network-aware retry, concise logs)
         shell: bash
         run: |
           set -euo pipefail
 
           MAX_ATTEMPTS=3
+          DEBUG_SWITCH="${RELEASE_DEBUG:-0}"
 
           for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "electron-builder attempt $attempt/$MAX_ATTEMPTS"
+            builder_debug=""
 
-            if npx electron-builder --mac --publish always 2>&1 | tee builder.log; then
+            # Keep default logs concise.
+            # Enable verbose logs only when explicitly requested or on retries.
+            if [ "$DEBUG_SWITCH" = "1" ] || [ "$attempt" -gt 1 ]; then
+              builder_debug="electron-builder,electron-notarize*"
+              echo "Verbose debug logging enabled for attempt $attempt."
+            fi
+
+            if DEBUG="$builder_debug" npx electron-builder --mac --publish always 2>&1 | tee builder.log; then
               echo "electron-builder completed successfully."
               exit 0
             fi
+
+            echo "::group::Failure summary (filtered)"
+            grep -E 'Code=-1009|No network route|The Internet connection appears to be offline|The operation was canceled|notarytool|notariz|Error:|HTTP [45][0-9][0-9]' builder.log | tail -n 120 || true
+            echo "::endgroup::"
 
             if grep -Eq 'Code=-1009|No network route|The Internet connection appears to be offline' builder.log; then
               if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
@@ -96,4 +109,4 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          DEBUG: electron-builder,electron-notarize*
+          RELEASE_DEBUG: ${{ vars.RELEASE_DEBUG || '0' }}
