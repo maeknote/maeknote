@@ -16,3 +16,4 @@ out
 
 # Environment & secrets
 .env
+.env.release.local

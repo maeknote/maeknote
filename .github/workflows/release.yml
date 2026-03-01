@@ -1,52 +1,16 @@
-name: Release
+name: Release Validation
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
 
 jobs:
-  build-mac:
+  validate-mac-build:
     runs-on: macos-latest
-    timeout-minutes: 120
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Preflight notarization endpoint connectivity
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ENDPOINT="https://appstoreconnect.apple.com/notary/v2/submissions"
-          MAX_ATTEMPTS=5
-
-          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
-            status_code="$(
-              curl \
-                --silent \
-                --show-error \
-                --output /dev/null \
-                --write-out "%{http_code}" \
-                --connect-timeout 10 \
-                --max-time 20 \
-                "$ENDPOINT" || true
-            )"
-
-            if [ "$status_code" != "000" ]; then
-              echo "Notary endpoint reachable: HTTP $status_code (attempt $attempt/$MAX_ATTEMPTS)."
-              exit 0
-            fi
-
-            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
-              echo "Notary endpoint unreachable (attempt $attempt/$MAX_ATTEMPTS). Retrying in 15s."
-              sleep 15
-            fi
-          done
-
-          echo "Notary endpoint was unreachable after $MAX_ATTEMPTS attempts. Failing early."
-          exit 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -57,56 +21,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Type check
+        run: npm run typecheck
+
       - name: Build app
         run: npx electron-vite build
-
-      - name: Build macOS distributables (network-aware retry, concise logs)
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          MAX_ATTEMPTS=3
-          DEBUG_SWITCH="${RELEASE_DEBUG:-0}"
-
-          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
-            echo "electron-builder attempt $attempt/$MAX_ATTEMPTS"
-            builder_debug=""
-
-            # Keep default logs concise.
-            # Enable verbose logs only when explicitly requested or on retries.
-            if [ "$DEBUG_SWITCH" = "1" ] || [ "$attempt" -gt 1 ]; then
-              builder_debug="electron-builder,electron-notarize*"
-              echo "Verbose debug logging enabled for attempt $attempt."
-            fi
-
-            if DEBUG="$builder_debug" npx electron-builder --mac --publish always 2>&1 | tee builder.log; then
-              echo "electron-builder completed successfully."
-              exit 0
-            fi
-
-            echo "::group::Failure summary (filtered)"
-            grep -E 'Code=-1009|No network route|The Internet connection appears to be offline|The operation was canceled|notarytool|notariz|Error:|HTTP [45][0-9][0-9]' builder.log | tail -n 120 || true
-            echo "::endgroup::"
-
-            if grep -Eq 'Code=-1009|No network route|The Internet connection appears to be offline' builder.log; then
-              if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
-                backoff=$((attempt * 30))
-                echo "Detected transient network error during notarization. Retrying in ${backoff}s."
-                sleep "$backoff"
-              else
-                echo "Notarization failed with repeated network errors after $MAX_ATTEMPTS attempts."
-                exit 1
-              fi
-            else
-              echo "electron-builder failed for a non-network reason. Exiting without retry."
-              exit 1
-            fi
-          done
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          RELEASE_DEBUG: ${{ vars.RELEASE_DEBUG || '0' }}
