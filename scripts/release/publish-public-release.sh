@@ -36,18 +36,18 @@ if [[ ! -d "$DIST_DIR" ]]; then
   exit 1
 fi
 
-if [[ ! -f "$DIST_DIR/MAEK.dmg" ]]; then
-  echo "Error: required asset missing: $DIST_DIR/MAEK.dmg" >&2
+if [[ ! -f "$DIST_DIR/maeknote.dmg" ]]; then
+  echo "Error: required asset missing: $DIST_DIR/maeknote.dmg" >&2
   exit 1
 fi
 
 shopt -s nullglob
-zip_files=("$DIST_DIR"/*mac*.zip)
+zip_files=("$DIST_DIR"/maeknote-*-mac.zip)
 blockmap_files=("$DIST_DIR"/*.blockmap)
 shopt -u nullglob
 
 if [[ "${#zip_files[@]}" -ne 1 ]]; then
-  echo "Error: expected exactly one mac zip in $DIST_DIR, found ${#zip_files[@]}." >&2
+  echo "Error: expected exactly one maeknote mac zip in $DIST_DIR, found ${#zip_files[@]}." >&2
   if [[ "${#zip_files[@]}" -gt 0 ]]; then
     printf 'Found:\n%s\n' "${zip_files[@]}" >&2
   fi
@@ -59,7 +59,7 @@ if [[ ! -f "$DIST_DIR/latest-mac.yml" ]]; then
   exit 1
 fi
 
-asset_dmg="$DIST_DIR/MAEK.dmg"
+asset_dmg="$DIST_DIR/maeknote.dmg"
 asset_zip="${zip_files[0]}"
 asset_latest="$DIST_DIR/latest-mac.yml"
 assets=("$asset_dmg" "$asset_zip" "$asset_latest")

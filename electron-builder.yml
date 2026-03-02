@@ -20,6 +20,7 @@ nsis:
   createDesktopShortcut: always
 mac:
   category: public.app-category.productivity
+  artifactName: maeknote-${version}-mac.${ext}
   target:
     - dmg
     - zip
@@ -30,7 +31,7 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   notarize: true
 dmg:
-  artifactName: MAEK.${ext}
+  artifactName: maeknote.${ext}
   contents:
     - x: 130
       y: 220
