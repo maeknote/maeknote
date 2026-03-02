@@ -47,10 +47,12 @@ Before running release commands, ensure:
 
 ## 4. Secret Handling (Local Only)
 
-Use local environment variables for notarization credentials.
+Use local environment variables for signing + notarization credentials.
 
-Required variables:
+Recommended variable set (GitHub-secrets-style, text-based):
 
+- `CSC_LINK` (base64-encoded `.p12` certificate)
+- `CSC_KEY_PASSWORD` (`.p12` password)
 - `APPLE_ID`
 - `APPLE_APP_SPECIFIC_PASSWORD`
 - `APPLE_TEAM_ID`
@@ -62,9 +64,41 @@ Important rules:
 - Keep secrets in your shell session, keychain tooling, or an untracked local file.
 - See `.env.release.example` for variable names and local loading examples.
 
+Recommended local secret file (outside this repository):
+
+```bash
+~/Documents/maeknote/release.env
+```
+
+Create `CSC_LINK` text from a `.p12` file:
+
+```bash
+base64 -i /path/to/developer-id.p12 | tr -d '\n' > ~/Documents/maeknote/csc_link.txt
+```
+
+Then put it into `~/Documents/maeknote/release.env`:
+
+```bash
+CSC_LINK="$(cat ~/Documents/maeknote/csc_link.txt)"
+CSC_KEY_PASSWORD="your-p12-password"
+APPLE_ID="your-apple-id-email"
+APPLE_APP_SPECIFIC_PASSWORD="xxxx-xxxx-xxxx-xxxx"
+APPLE_TEAM_ID="XXXXXXXXXX"
+```
+
+Load it before running release commands:
+
+```bash
+set -a
+source ~/Documents/maeknote/release.env
+set +a
+```
+
 Example (current terminal session only):
 
 ```bash
+export CSC_LINK="<base64-p12-text>"
+export CSC_KEY_PASSWORD="<p12-password>"
 export APPLE_ID="your-apple-id-email"
 export APPLE_APP_SPECIFIC_PASSWORD="xxxx-xxxx-xxxx-xxxx"
 export APPLE_TEAM_ID="XXXXXXXXXX"
@@ -90,6 +124,7 @@ This runs:
 
 - `npm run build`
 - `electron-builder --mac --publish never`
+- Uses `CSC_LINK`/`CSC_KEY_PASSWORD` and `APPLE_*` variables from your loaded secret env.
 
 ### Dry-run publish (no upload)
 
@@ -118,9 +153,10 @@ Script path:
 Supported environment variables:
 
 - `RELEASE_REPO` (default: `maeknote/maeknote-release`)
-- `RELEASE_TAG` (default: `v<package.json version>`)
 - `RELEASE_DRY_RUN=1` to print commands without uploading
 - `DIST_DIR` (default: `./dist`)
+
+Release tag is always derived from `package.json` version as `v<version>`.
 
 ---
 
@@ -131,7 +167,7 @@ Supported environment variables:
 3. Commit and push `dev`
 4. Merge `dev` into `main`
 5. Checkout `main` locally and pull latest
-6. Export required notarization environment variables in your local shell
+6. Load your local secret file (`CSC_*` + `APPLE_*`) in the current shell
 7. Run `npm run release:build:mac`
 8. Run `RELEASE_DRY_RUN=1 npm run release:publish`
 9. Run `npm run release:publish`
@@ -158,6 +194,9 @@ Supported environment variables:
    ```
 4. 로컬 배포 권한과 인증 상태를 확인합니다.
    ```bash
+   set -a
+   source ~/Documents/maeknote/release.env
+   set +a
    gh auth status -h github.com
    ```
 5. 로컬에서 릴리즈 빌드를 수행합니다.
@@ -231,5 +270,6 @@ Recommended setup:
 | Publish fails with permission error | Token/account lacks repo write access | Grant write access to `maeknote/maeknote-release` |
 | Script says required asset missing | Build incomplete or wrong output path | Re-run `npm run release:build:mac`, check `dist/` |
 | App update not detected | Missing `latest-mac.yml` or wrong publish repo | Verify release assets and `electron-builder.yml` publish repo |
-| Notarization env vars missing | Local shell has no Apple credentials | Export `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` before build |
+| Signing env vars missing | Local shell has no signing credentials | Load `CSC_LINK` and `CSC_KEY_PASSWORD` before build |
+| Notarization env vars missing | Local shell has no Apple credentials | Load `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` before build |
 | Secret leaked to repo | Credentials committed accidentally | Revoke/rotate secret immediately and rewrite git history if needed |

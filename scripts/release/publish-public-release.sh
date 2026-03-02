@@ -18,7 +18,11 @@ fi
 
 cd "$ROOT_DIR"
 VERSION="$(node -p "require('./package.json').version")"
-RELEASE_TAG="${RELEASE_TAG:-v$VERSION}"
+if [[ -n "${RELEASE_TAG:-}" ]]; then
+  echo "Error: RELEASE_TAG override is disabled. Update package.json version instead." >&2
+  exit 1
+fi
+RELEASE_TAG="v$VERSION"
 
 if [[ "$RELEASE_DRY_RUN" != "1" ]]; then
   if ! gh auth status -h github.com >/dev/null 2>&1; then
