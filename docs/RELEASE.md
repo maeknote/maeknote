@@ -67,19 +67,31 @@ ls -lh dist/maeknote.dmg dist/maeknote-*-mac.zip dist/latest-mac.yml
 - `maeknote-*-mac.zip` 1개만 존재
 - `latest-mac.yml` 존재
 
-## 7. 업로드 드라이런
+## 7. 런타임 의존성 포함 확인 (`zod`)
+
+```bash
+APP_PATH="$(find dist -maxdepth 3 -name 'Maek Note.app' | head -n 1)"
+ASAR_PATH="$APP_PATH/Contents/Resources/app.asar"
+npx asar list "$ASAR_PATH" | rg "node_modules/zod"
+```
+
+확인 기준:
+- 출력에 `node_modules/zod`가 포함되어야 함
+- 미포함 시 배포 중단 후 의존성/빌드 절차 재확인
+
+## 8. 업로드 드라이런
 
 ```bash
 RELEASE_DRY_RUN=1 npm run release:publish
 ```
 
-## 8. 실제 업로드
+## 9. 실제 업로드
 
 ```bash
 npm run release:publish
 ```
 
-## 9. 릴리즈 발행 및 최종 검증
+## 10. 릴리즈 발행 및 최종 검증
 
 1. `maeknote/maeknote-release`의 생성된 draft release 확인
 2. 자산 3종(`maeknote.dmg`, `maeknote-*-mac.zip`, `latest-mac.yml`) 확인
