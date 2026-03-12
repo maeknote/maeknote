@@ -67,7 +67,46 @@ ls -lh dist/maeknote.dmg dist/maeknote-*-mac.zip dist/latest-mac.yml
 - `maeknote-*-mac.zip` 1개만 존재
 - `latest-mac.yml` 존재
 
-## 7. 런타임 의존성 포함 확인 (`zod`)
+## 7. `.dmg` 공증 상태 확인 및 완료 대기
+
+```bash
+xcrun notarytool history \
+  --apple-id "$APPLE_ID" \
+  --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+  --team-id "$APPLE_TEAM_ID"
+
+# 위 출력에서 최신 maeknote.dmg 제출 id를 SUBMISSION_ID로 지정
+SUBMISSION_ID="<maeknote.dmg submission id>"
+
+xcrun notarytool wait "$SUBMISSION_ID" \
+  --apple-id "$APPLE_ID" \
+  --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+  --team-id "$APPLE_TEAM_ID"
+```
+
+확인 기준:
+- `wait` 결과가 `Accepted`
+- `Invalid` 또는 `Rejected`인 경우 업로드 중단 후 로그 확인
+
+```bash
+xcrun notarytool log "$SUBMISSION_ID" \
+  --apple-id "$APPLE_ID" \
+  --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+  --team-id "$APPLE_TEAM_ID"
+```
+
+## 8. `.dmg` 스테이플 및 검증
+
+```bash
+xcrun stapler staple dist/maeknote.dmg
+xcrun stapler validate dist/maeknote.dmg
+```
+
+확인 기준:
+- `validate`가 성공해야 함
+- `does not have a ticket stapled`가 나오면 업로드 중단 후 공증 완료 상태부터 재확인
+
+## 9. 런타임 의존성 포함 확인 (`zod`)
 
 ```bash
 APP_PATH="$(find dist -maxdepth 3 -name 'Maek Note.app' | head -n 1)"
@@ -79,19 +118,19 @@ npx asar list "$ASAR_PATH" | rg "node_modules/zod"
 - 출력에 `node_modules/zod`가 포함되어야 함
 - 미포함 시 배포 중단 후 의존성/빌드 절차 재확인
 
-## 8. 업로드 드라이런
+## 10. 업로드 드라이런
 
 ```bash
 RELEASE_DRY_RUN=1 npm run release:publish
 ```
 
-## 9. 실제 업로드
+## 11. 실제 업로드
 
 ```bash
 npm run release:publish
 ```
 
-## 10. 릴리즈 발행 및 최종 검증
+## 12. 릴리즈 발행 및 최종 검증
 
 1. `maeknote/maeknote-release`의 생성된 draft release 확인
 2. 자산 3종(`maeknote.dmg`, `maeknote-*-mac.zip`, `latest-mac.yml`) 확인
