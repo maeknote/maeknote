@@ -61,9 +61,13 @@ export const IPC_CHANNELS = {
   // Auto-update events (main → renderer)
   UPDATE_AVAILABLE: 'update:available',
   UPDATE_DOWNLOADED: 'update:downloaded',
+  UPDATE_STATE_CHANGED: 'update:state:changed',
   UPDATE_NOT_AVAILABLE: 'update:not-available',
   // Manual update check (renderer → main)
-  UPDATE_CHECK: 'update:check'
+  UPDATE_CHECK: 'update:check',
+  UPDATE_STATE_GET: 'update:state:get',
+  UPDATE_STATE_SET: 'update:state:set',
+  UPDATE_INSTALL_NOW: 'update:installNow'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

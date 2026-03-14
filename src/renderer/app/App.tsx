@@ -1,11 +1,13 @@
+import type { ReactElement } from 'react'
 import { MainLayout } from '../layouts/MainLayout'
 import { Explorer } from '../features/explorer'
 import { Editor } from '../features/editor'
 import { ChatPanel } from '../features/chat'
 import { ToastProvider, ToastContainer } from '../shared/components'
 import { SettingsModal, useInitializeSettings } from '../features/settings'
+import { UpdateBanner } from '../features/updater'
 
-function App() {
+function App(): ReactElement {
   // Load settings from electron-store on startup
   useInitializeSettings()
 
@@ -13,10 +15,10 @@ function App() {
     <ToastProvider>
       <MainLayout explorer={<Explorer />} editor={<Editor />} chatPanel={<ChatPanel />} />
       <SettingsModal />
+      <UpdateBanner />
       <ToastContainer />
     </ToastProvider>
   )
 }
 
 export default App
-
