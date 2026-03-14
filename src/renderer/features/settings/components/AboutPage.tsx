@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react'
+import type { ReactElement } from 'react'
+import { useState, useEffect } from 'react'
 import { Mail, Globe, MessageCircle, RefreshCw, Loader2, RotateCcw } from 'lucide-react'
 import { useUpdaterStore, useUpdateStatus, useUpdateVersion, useUpdateError } from '@renderer/features/updater'
 
-function DiscordLogo({ className }: { className?: string }) {
+function DiscordLogo({ className }: { className?: string }): ReactElement {
   return (
     <svg
       className={className}
@@ -42,35 +43,18 @@ const LINKS = [
   },
 ]
 
-export function AboutPage() {
+export function AboutPage(): ReactElement {
   const [appVersion, setAppVersion] = useState('')
   const status = useUpdateStatus()
   const updateVersion = useUpdateVersion()
   const updateError = useUpdateError()
+  const actionPending = useUpdaterStore((s) => s.actionPending)
+  const checkForUpdatesNow = useUpdaterStore((s) => s.checkForUpdatesNow)
+  const deferUpdate = useUpdaterStore((s) => s.deferUpdate)
+  const restartToUpdate = useUpdaterStore((s) => s.restartToUpdate)
 
   useEffect(() => {
     window.api.getAppVersion().then(setAppVersion)
-  }, [])
-
-  const handleCheckForUpdates = useCallback(async () => {
-    const { setChecking, setDownloading, setUpToDate, setError } = useUpdaterStore.getState()
-    setChecking()
-    try {
-      const result = await window.api.checkForUpdates()
-      if (result.status === 'available') {
-        setDownloading(result.version)
-      } else if (result.status === 'not-available') {
-        setUpToDate()
-      } else {
-        setError(result.error)
-      }
-    } catch {
-      setError('Update check failed')
-    }
-  }, [])
-
-  const handleRestart = useCallback(() => {
-    window.close()
   }, [])
 
   return (
@@ -84,8 +68,10 @@ export function AboutPage() {
             status={status}
             version={updateVersion}
             error={updateError}
-            onCheck={handleCheckForUpdates}
-            onRestart={handleRestart}
+            actionPending={actionPending}
+            onCheck={() => void checkForUpdatesNow()}
+            onLater={() => void deferUpdate()}
+            onRestart={() => void restartToUpdate()}
           />
         </div>
       </section>
@@ -134,42 +120,80 @@ function UpdateControls({
   status,
   version,
   error,
+  actionPending,
   onCheck,
+  onLater,
   onRestart,
 }: {
   status: string
   version: string | null
   error: string | null
+  actionPending: boolean
   onCheck: () => void
+  onLater: () => void
   onRestart: () => void
-}) {
+}): ReactElement {
+  const isBusy = actionPending || status === 'checking' || status === 'downloading'
+  const versionLabel = version ? `v${version}` : 'new version'
+
   switch (status) {
+    case 'available':
+      return (
+        <>
+          <p className="text-xs text-blue-500">Update {versionLabel} is available</p>
+          <div className="flex items-center gap-2">
+            <button onClick={onCheck} disabled={isBusy} className={buttonDefault}>
+              <RefreshCw className={`w-3 h-3 ${isBusy ? 'animate-spin' : ''}`} />
+              Update now
+            </button>
+            <button onClick={onLater} disabled={actionPending} className={buttonDefault}>
+              Later
+            </button>
+          </div>
+        </>
+      )
+
     case 'checking':
       return (
-        <button disabled className={buttonDisabled}>
-          <Loader2 className="w-3 h-3 animate-spin" />
-          Checking...
-        </button>
+        <>
+          <button disabled className={buttonDisabled}>
+            <Loader2 className="w-3 h-3 animate-spin" />
+            Checking...
+          </button>
+          <button onClick={onLater} disabled={actionPending} className={buttonDefault}>
+            Later
+          </button>
+        </>
       )
 
     case 'downloading':
       return (
-        <div className="flex items-center gap-1.5 text-xs text-blue-500">
-          <Loader2 className="w-3 h-3 animate-spin" />
-          Downloading update v{version}...
-        </div>
+        <>
+          <div className="flex items-center gap-1.5 text-xs text-blue-500">
+            <Loader2 className="w-3 h-3 animate-spin" />
+            Downloading update {versionLabel}...
+          </div>
+          <button onClick={onLater} disabled={actionPending} className={buttonDefault}>
+            Later
+          </button>
+        </>
       )
 
     case 'downloaded':
       return (
         <>
           <p className="text-xs text-green-600 dark:text-green-400">
-            Update v{version} is ready
+            Update {versionLabel} is ready
           </p>
-          <button onClick={onRestart} className={buttonAccent}>
-            <RotateCcw className="w-3 h-3" />
-            Restart to Update
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={onRestart} disabled={actionPending} className={buttonAccent}>
+              <RotateCcw className="w-3 h-3" />
+              Restart to Update
+            </button>
+            <button onClick={onLater} disabled={actionPending} className={buttonDefault}>
+              Later
+            </button>
+          </div>
         </>
       )
 
@@ -188,10 +212,15 @@ function UpdateControls({
       return (
         <>
           <p className="text-xs text-red-500">{error}</p>
-          <button onClick={onCheck} className={buttonDefault}>
-            <RefreshCw className="w-3 h-3" />
-            Check for Updates
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={onCheck} disabled={isBusy} className={buttonDefault}>
+              <RefreshCw className={`w-3 h-3 ${isBusy ? 'animate-spin' : ''}`} />
+              Retry
+            </button>
+            <button onClick={onLater} disabled={actionPending} className={buttonDefault}>
+              Later
+            </button>
+          </div>
         </>
       )
 

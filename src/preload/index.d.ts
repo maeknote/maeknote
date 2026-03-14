@@ -41,7 +41,12 @@ import type {
   LoadTabSessionResult,
   OpenImageDialogResult,
   UpdateEventPayload,
-  CheckForUpdatesResult
+  CheckForUpdatesResult,
+  UpdateStateChangedPayload,
+  GetUpdateStateResult,
+  SetUpdateStateResult,
+  PersistedUpdateState,
+  InstallUpdateNowResult
 } from '../shared/types'
 
 /**
@@ -160,6 +165,10 @@ export interface MaekAPI {
   onUpdateAvailable: (callback: (payload: UpdateEventPayload) => void) => () => void
   onUpdateDownloaded: (callback: (payload: UpdateEventPayload) => void) => () => void
   checkForUpdates: () => Promise<CheckForUpdatesResult>
+  getUpdateState: () => Promise<GetUpdateStateResult>
+  setUpdateState: (patch: Partial<PersistedUpdateState>) => Promise<SetUpdateStateResult>
+  onUpdateStateChanged: (callback: (payload: UpdateStateChangedPayload) => void) => () => void
+  installUpdateNow: () => Promise<InstallUpdateNowResult>
 }
 
 declare global {

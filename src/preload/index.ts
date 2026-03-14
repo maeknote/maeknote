@@ -43,7 +43,12 @@ import type {
   LoadTabSessionResult,
   OpenImageDialogResult,
   UpdateEventPayload,
-  CheckForUpdatesResult
+  CheckForUpdatesResult,
+  UpdateStateChangedPayload,
+  GetUpdateStateResult,
+  SetUpdateStateRequest,
+  SetUpdateStateResult,
+  InstallUpdateNowResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -273,7 +278,23 @@ const api = {
   },
 
   checkForUpdates: (): Promise<CheckForUpdatesResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK)
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
+
+  getUpdateState: (): Promise<GetUpdateStateResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_STATE_GET),
+
+  setUpdateState: (patch: SetUpdateStateRequest['patch']): Promise<SetUpdateStateResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_STATE_SET, { patch }),
+
+  onUpdateStateChanged: (callback: (payload: UpdateStateChangedPayload) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: UpdateStateChangedPayload): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.UPDATE_STATE_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_STATE_CHANGED, handler)
+  },
+
+  installUpdateNow: (): Promise<InstallUpdateNowResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL_NOW)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

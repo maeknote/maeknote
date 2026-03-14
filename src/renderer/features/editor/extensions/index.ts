@@ -26,6 +26,7 @@ export function getEditorExtensions() {
     Markdown.configure({
       html: false,
       transformPastedText: true,
+      transformCopiedText: true,
     }),
     // Task list (checklist) extensions
     TaskList,

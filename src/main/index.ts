@@ -6,6 +6,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
+import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
 import { scanDirectory } from './fs/fileSystem'
 import { FileWatcher } from './fs/fileWatcher'
 import { validateMove } from './fs/moveValidation'
@@ -56,10 +57,16 @@ import type {
   SaveTabSessionResult,
   LoadTabSessionResult,
   OpenImageDialogResult,
-  CheckForUpdatesResult
+  CheckForUpdatesResult,
+  PersistedUpdateState,
+  GetUpdateStateResult,
+  SetUpdateStateRequest,
+  SetUpdateStateResult,
+  UpdateStateChangedPayload,
+  InstallUpdateNowResult
 } from '../shared/types'
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
-import { initAutoUpdater, checkForUpdates } from './updater'
+import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
@@ -85,6 +92,7 @@ interface StoreSchema {
   appSettings: AppSettingsData
   workspaceFolders: string[] // Legacy, will be migrated
   maekWorkspaces: MaekWorkspace[]
+  updateState: PersistedUpdateState
 }
 
 // Store instance - initialized in app.whenReady() to ensure Electron context is available
@@ -151,7 +159,8 @@ app.whenReady().then(() => {
       apiKeys: {},
       appSettings: DEFAULT_APP_SETTINGS,
       workspaceFolders: [],
-      maekWorkspaces: []
+      maekWorkspaces: [],
+      updateState: DEFAULT_PERSISTED_UPDATE_STATE
     }
   })
 
@@ -168,6 +177,36 @@ app.whenReady().then(() => {
       store.set('workspaceFolders', [])
       if (is.dev) console.log(`[Migration] Migrated ${oldFolders.length} workspace folders`)
     }
+  }
+
+  const getUpdateState = (): PersistedUpdateState =>
+    store.get('updateState', DEFAULT_PERSISTED_UPDATE_STATE)
+
+  const broadcastUpdateState = (state: PersistedUpdateState): void => {
+    const payload: UpdateStateChangedPayload = { state }
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send(IPC_CHANNELS.UPDATE_STATE_CHANGED, payload)
+      }
+    }
+  }
+
+  const patchUpdateState = (patch: Partial<PersistedUpdateState>): PersistedUpdateState => {
+    const current = getUpdateState()
+    const updated: PersistedUpdateState = { ...current, ...patch }
+    store.set('updateState', updated)
+    broadcastUpdateState(updated)
+    return updated
+  }
+
+  // "Later" hides only for current session; show banner again on next launch.
+  const initialUpdateState = getUpdateState()
+  if (
+    initialUpdateState.userDecision === 'deferred' &&
+    initialUpdateState.status !== 'idle' &&
+    initialUpdateState.status !== 'up-to-date'
+  ) {
+    store.set('updateState', { ...initialUpdateState, bannerVisible: true })
   }
 
   // Set app user model id for windows
@@ -743,11 +782,88 @@ app.whenReady().then(() => {
     return app.getVersion()
   })
 
+  // IPC Handler: Get persisted update state
+  ipcMain.handle(
+    IPC_CHANNELS.UPDATE_STATE_GET,
+    (): GetUpdateStateResult => {
+      try {
+        return { success: true, state: getUpdateState() }
+      } catch (err) {
+        console.error('[IPC] get update state error:', err)
+        return { success: false, error: 'Failed to retrieve update state' }
+      }
+    }
+  )
+
+  // IPC Handler: Patch persisted update state
+  ipcMain.handle(
+    IPC_CHANNELS.UPDATE_STATE_SET,
+    (_event, req: SetUpdateStateRequest): SetUpdateStateResult => {
+      try {
+        const updated = patchUpdateState(req.patch ?? {})
+        return { success: true, state: updated }
+      } catch (err) {
+        console.error('[IPC] set update state error:', err)
+        return { success: false, error: 'Failed to save update state' }
+      }
+    }
+  )
+
+  // IPC Handler: Install downloaded update immediately
+  ipcMain.handle(
+    IPC_CHANNELS.UPDATE_INSTALL_NOW,
+    (): InstallUpdateNowResult => {
+      const result = installUpdateNow()
+      if (!result.success) {
+        patchUpdateState({
+          status: 'error',
+          lastError: result.error,
+          bannerVisible: true,
+        })
+      }
+      return result
+    }
+  )
+
   // IPC Handler: Manual update check
   ipcMain.handle(
     IPC_CHANNELS.UPDATE_CHECK,
     async (): Promise<CheckForUpdatesResult> => {
-      return checkForUpdates()
+      const checkedAt = Date.now()
+      patchUpdateState({
+        status: 'checking',
+        lastCheckedAt: checkedAt,
+        lastError: null,
+        bannerVisible: true,
+      })
+
+      const result = await checkForUpdates()
+      if (result.status === 'available') {
+        patchUpdateState({
+          status: 'available',
+          targetVersion: result.version,
+          lastCheckedAt: checkedAt,
+          lastError: null,
+          bannerVisible: true,
+        })
+      } else if (result.status === 'not-available') {
+        patchUpdateState({
+          status: 'up-to-date',
+          targetVersion: null,
+          userDecision: 'none',
+          lastCheckedAt: checkedAt,
+          lastError: null,
+          bannerVisible: false,
+        })
+      } else {
+        patchUpdateState({
+          status: 'error',
+          lastCheckedAt: checkedAt,
+          lastError: result.error,
+          bannerVisible: true,
+        })
+      }
+      return result
     }
   )
 
@@ -798,7 +914,33 @@ app.whenReady().then(() => {
   const mainWindow = createWindow()
 
   // Initialize auto-updater (production only)
-  initAutoUpdater(mainWindow)
+  initAutoUpdater(mainWindow, {
+    onUpdateAvailable: (version) => {
+      patchUpdateState({
+        status: 'available',
+        targetVersion: version,
+        lastCheckedAt: Date.now(),
+        lastError: null,
+        bannerVisible: true,
+      })
+    },
+    onUpdateDownloaded: (version) => {
+      patchUpdateState({
+        status: 'downloaded',
+        targetVersion: version,
+        lastError: null,
+        bannerVisible: true,
+      })
+    },
+    onError: (message) => {
+      patchUpdateState({
+        status: 'error',
+        lastCheckedAt: Date.now(),
+        lastError: message,
+        bannerVisible: true,
+      })
+    },
+  })
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the
