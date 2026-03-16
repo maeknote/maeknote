@@ -49,14 +49,27 @@ gh auth status -h github.com
 옵션 환경 변수:
 - `RELEASE_REPO` (기본값: `maeknote/maeknote-release`)
 
-## 5. 릴리즈 빌드
+## 5. 이전 산출물 정리 (로컬 누적 방지)
+
+```bash
+rm -f dist/maeknote.dmg \
+  dist/latest-mac.yml \
+  dist/maeknote-*-mac.zip \
+  dist/*.blockmap
+```
+
+목적:
+- 버전별 zip/blockmap이 `dist/`에 누적되는 문제를 방지
+- 업로드 스크립트가 "zip 1개만 존재" 조건을 안정적으로 만족
+
+## 6. 릴리즈 빌드
 
 ```bash
 npm ci
 npm run release:build:mac
 ```
 
-## 6. 빌드 산출물 확인
+## 7. 빌드 산출물 확인
 
 ```bash
 ls -lh dist/maeknote.dmg dist/maeknote-*-mac.zip dist/latest-mac.yml
@@ -67,15 +80,26 @@ ls -lh dist/maeknote.dmg dist/maeknote-*-mac.zip dist/latest-mac.yml
 - `maeknote-*-mac.zip` 1개만 존재
 - `latest-mac.yml` 존재
 
-## 7. `.dmg` 공증 상태 확인 및 완료 대기
+## 8. `.dmg` 노타라이제이션 제출 (빌드 직후)
 
 ```bash
-xcrun notarytool history \
+xcrun notarytool submit dist/maeknote.dmg \
   --apple-id "$APPLE_ID" \
   --password "$APPLE_APP_SPECIFIC_PASSWORD" \
   --team-id "$APPLE_TEAM_ID"
+```
 
-# 위 출력에서 최신 maeknote.dmg 제출 id를 SUBMISSION_ID로 지정
+확인 기준:
+- 출력에 submission id가 표시되어야 함
+- 해당 id를 별도로 기록
+
+## 9. 세션 종료 (공증 처리 대기)
+
+공증은 즉시 끝나지 않을 수 있으므로, submission id를 기록한 뒤 여기서 세션을 종료한다.
+
+## 10. 새 세션에서 공증 완료 대기
+
+```bash
 SUBMISSION_ID="<maeknote.dmg submission id>"
 
 xcrun notarytool wait "$SUBMISSION_ID" \
@@ -95,7 +119,7 @@ xcrun notarytool log "$SUBMISSION_ID" \
   --team-id "$APPLE_TEAM_ID"
 ```
 
-## 8. `.dmg` 스테이플 및 검증
+## 11. `.dmg` 스테이플 및 검증
 
 ```bash
 xcrun stapler staple dist/maeknote.dmg
@@ -106,7 +130,7 @@ xcrun stapler validate dist/maeknote.dmg
 - `validate`가 성공해야 함
 - `does not have a ticket stapled`가 나오면 업로드 중단 후 공증 완료 상태부터 재확인
 
-## 9. 런타임 의존성 포함 확인 (`zod`)
+## 12. 런타임 의존성 포함 확인 (`zod`)
 
 ```bash
 APP_PATH="$(find dist -maxdepth 3 -name 'Maek Note.app' | head -n 1)"
@@ -118,19 +142,19 @@ npx asar list "$ASAR_PATH" | rg "node_modules/zod"
 - 출력에 `node_modules/zod`가 포함되어야 함
 - 미포함 시 배포 중단 후 의존성/빌드 절차 재확인
 
-## 10. 업로드 드라이런
+## 13. 업로드 드라이런
 
 ```bash
 RELEASE_DRY_RUN=1 npm run release:publish
 ```
 
-## 11. 실제 업로드
+## 14. 실제 업로드
 
 ```bash
 npm run release:publish
 ```
 
-## 12. 릴리즈 발행 및 최종 검증
+## 15. 릴리즈 발행 및 최종 검증
 
 1. `maeknote/maeknote-release`의 생성된 draft release 확인
 2. 자산 3종(`maeknote.dmg`, `maeknote-*-mac.zip`, `latest-mac.yml`) 확인
