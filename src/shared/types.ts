@@ -168,7 +168,23 @@ export interface ReadFileRequest {
  * Result of reading a file
  */
 export type ReadFileResult =
-  | { success: true; content: string; filePath: string }
+  | {
+      success: true
+      kind: 'markdown'
+      filePath: string
+      content: string
+      size: number
+      mime: 'text/markdown'
+      isBinary: false
+    }
+  | {
+      success: true
+      kind: 'unsupported'
+      filePath: string
+      size: number
+      mime: string | null
+      isBinary: boolean
+    }
   | { success: false; error: string }
 
 /**
@@ -385,6 +401,21 @@ export type OpenImageDialogResult =
   | { success: true; images: ChatSendImageAttachment[] }
   | { success: false; error: string; cancelled?: boolean }
 
+export interface ChatReadAttachmentRequest {
+  filePath: string
+}
+
+export type ChatReadAttachmentErrorCode =
+  | 'UNSUPPORTED_FILE_TYPE'
+  | 'FILE_TOO_LARGE'
+  | 'BINARY_FILE'
+  | 'NOT_FOUND'
+  | 'READ_FAILED'
+
+export type ChatReadAttachmentResult =
+  | { success: true; filePath: string; fileName: string; content: string }
+  | { success: false; error: string; code: ChatReadAttachmentErrorCode }
+
 export interface ChatStreamDelta {
   sessionId: string
   delta: string
@@ -414,6 +445,7 @@ export interface ChatMessageRecord {
   sessionId: string
   role: 'user' | 'assistant' | 'system'
   content: string
+  fileContexts?: ChatSendFileContext[]
   modelId: string | null
   createdAt: number
 }

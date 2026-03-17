@@ -42,6 +42,7 @@ import type {
   SaveTabSessionResult,
   LoadTabSessionResult,
   OpenImageDialogResult,
+  ChatReadAttachmentResult,
   UpdateEventPayload,
   CheckForUpdatesResult,
   UpdateStateChangedPayload,
@@ -136,9 +137,9 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.FILE_MOVE, { sourcePath, destPath }),
 
   /**
-   * Read a file's content as UTF-8 text
+   * Read a file with markdown capability detection
    * @param filePath - Absolute path to the file
-   * @returns Promise with file content or error
+   * @returns Promise with markdown content or unsupported metadata
    */
   readFile: (filePath: string): Promise<ReadFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_READ, { filePath }),
@@ -207,6 +208,9 @@ const api = {
   // Chat
   chatOpenImageDialog: (): Promise<OpenImageDialogResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.CHAT_OPEN_IMAGE_DIALOG),
+
+  chatReadAttachment: (filePath: string): Promise<ChatReadAttachmentResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_READ_ATTACHMENT, { filePath }),
 
   chatSend: (req: ChatSendRequest): Promise<ChatSendResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, req),

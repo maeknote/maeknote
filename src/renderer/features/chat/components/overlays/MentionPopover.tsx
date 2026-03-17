@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { FileText } from 'lucide-react'
 import type { FileNode } from '@shared/types'
+import { isChatAttachmentExtensionAllowed } from '@shared/chat-attachment-policy'
 import { useWorkspaceStore } from '../../../explorer/stores/workspaceStore'
 
 interface MentionPopoverProps {
@@ -70,6 +71,7 @@ export function MentionPopover({
       ) : (
         files.map((file, index) => {
           const relativePath = getRelativePath(file)
+          const isAttachable = isChatAttachmentExtensionAllowed(file.name)
           return (
             <div
               key={file.id}
@@ -79,7 +81,7 @@ export function MentionPopover({
                 index === focusedIndex
                   ? 'bg-[var(--color-overlay-bg)]'
                   : 'hover:bg-[var(--color-overlay-bg)]'
-              }`}
+              } ${isAttachable ? '' : 'opacity-60'}`}
               onMouseDown={(e) => {
                 e.preventDefault()
                 onSelect(file)

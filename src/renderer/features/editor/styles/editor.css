@@ -64,14 +64,25 @@
 .ProseMirror ul,
 .ProseMirror ol {
   padding-left: 1.5rem;
+  margin-top: 0;
   margin-bottom: 0.75rem;
 }
 
 .ProseMirror li {
-  margin-bottom: 0.25rem;
+  margin: 0;
+}
+
+.ProseMirror li + li {
+  margin-top: 0.25rem;
 }
 
 .ProseMirror li > p {
+  margin-bottom: 0;
+}
+
+.ProseMirror li > ul,
+.ProseMirror li > ol {
+  margin-top: 0.25rem;
   margin-bottom: 0;
 }
 
@@ -97,6 +108,10 @@
   align-items: flex-start;
   gap: 0.5rem;
   margin-bottom: 0.25rem;
+}
+
+.ProseMirror ul[data-type='taskList'] li + li {
+  margin-top: 0;
 }
 
 .ProseMirror ul[data-type='taskList'] li > label {
@@ -375,26 +390,27 @@
 /* ===========================================
    Code Block Styles (VS Code Dark+ Theme)
    =========================================== */
-.ProseMirror pre.tiptap-code-block {
+.ProseMirror .tiptap-code-block {
   background-color: var(--color-code-block-bg);
   color: var(--color-code-block-text);
   padding: 0;
   border-radius: 0.5rem;
   font-family: 'Fira Code', 'SF Mono', 'Consolas', monospace;
   font-size: 0.875rem;
-  overflow-x: auto;
   margin: 1rem 0;
   line-height: 1.5;
   position: relative;
 }
 
-.ProseMirror pre.tiptap-code-block code {
+.ProseMirror .tiptap-code-block .code-block-content {
   display: block;
   padding: 1rem;
   background: none;
   border-radius: 0;
   color: inherit;
   font-size: inherit;
+  overflow-x: auto;
+  white-space: pre;
 }
 
 /* Code block header bar */
@@ -475,25 +491,49 @@
 .code-block-copy-btn {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   font-size: 11px;
   color: var(--color-code-block-text-dim);
   background: transparent;
   border: none;
   border-radius: 4px;
   cursor: pointer;
+  position: relative;
   opacity: 0;
   transition: all 120ms ease;
 }
 
-pre.tiptap-code-block:hover .code-block-copy-btn {
+.tiptap-code-block:hover .code-block-copy-btn {
   opacity: 1;
 }
 
 .code-block-copy-btn:hover {
   color: var(--color-code-block-text);
   background: var(--color-hover);
+}
+
+.code-block-copy-btn[data-tooltip]:hover::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 450;
+  white-space: nowrap;
+  color: var(--color-tooltip-text);
+  background: var(--color-tooltip-bg);
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.code-block-content {
+  min-height: 1.5em;
 }
 
 /* Syntax highlighting colors (themed via CSS variables) */

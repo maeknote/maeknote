@@ -1,5 +1,12 @@
 import { useMemo, useCallback, useRef, useEffect, type ReactElement } from 'react'
-import { Tree, type TreeApi, type MoveHandler, type RenameHandler, type DeleteHandler, type NodeApi } from 'react-arborist'
+import {
+  Tree,
+  type TreeApi,
+  type MoveHandler,
+  type RenameHandler,
+  type DeleteHandler,
+  type NodeApi
+} from 'react-arborist'
 import { AutoSizer } from 'react-virtualized-auto-sizer'
 import { FileNode } from './FileNode'
 import { FolderHighlight } from './FolderHighlight'
@@ -66,8 +73,14 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
 export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElement {
   const treeData = useMemo(() => buildTree(data), [data])
   const { moveFiles } = useMoveFile()
-  const { deleteFile, copyToClipboard, pasteFile, renameFile, createNewFile, createNewFolder } =
-    useFileOperations()
+  const {
+    deleteFile,
+    copyToClipboard,
+    pasteFile,
+    renameFile,
+    createNewFileInContext,
+    createNewFolderInContext
+  } = useFileOperations()
   const treeRef = useRef<TreeApi<TreeNode>>(null)
 
   // Keyboard shortcuts
@@ -80,16 +93,36 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   useEffect(() => {
     if (!focusNodeId || !treeRef.current) return
 
-    const node = treeRef.current.get(focusNodeId)
-    if (node) {
-      node.openParents()
-      node.open()
-      treeRef.current.select(focusNodeId)
-      treeRef.current.scrollTo(focusNodeId)
+    let cancelled = false
+    const tree = treeRef.current
+    const targetNode = findNodeById(data, focusNodeId)
+    if (!targetNode) {
+      setFocusNodeId(null)
+      return
     }
 
-    setFocusNodeId(null)
-  }, [focusNodeId, setFocusNodeId])
+    if (targetNode.isDir) {
+      tree.open(focusNodeId)
+    }
+
+    const scrollTask = tree.scrollTo(focusNodeId)
+
+    const applySelection = (): void => {
+      if (cancelled) return
+      tree.select(focusNodeId)
+      setFocusNodeId(null)
+    }
+
+    if (scrollTask) {
+      scrollTask.then(applySelection).catch(applySelection)
+    } else {
+      applySelection()
+    }
+
+    return () => {
+      cancelled = true
+    }
+  }, [focusNodeId, setFocusNodeId, data])
 
   // Inline edit activation after file/folder creation
   const pendingEditNodeId = useWorkspaceStore((s) => s.pendingEditNodeId)
@@ -177,10 +210,12 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       if (!targetNode) {
         switch (actionId) {
           case 'newFile':
-            await createNewFile(rootPath)
+            useWorkspaceStore.getState().setSelectedFile(null)
+            await createNewFileInContext()
             break
           case 'newFolder':
-            await createNewFolder(rootPath)
+            useWorkspaceStore.getState().setSelectedFile(null)
+            await createNewFolderInContext()
             break
           case 'paste':
             await pasteFile(rootPath)
@@ -207,18 +242,25 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           await deleteFile(targetNode.id)
           break
         case 'newFile': {
-          const dir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
-          if (dir) await createNewFile(dir)
+          useWorkspaceStore.getState().setSelectedFile(targetNode)
+          await createNewFileInContext()
           break
         }
         case 'newFolder': {
-          const dir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
-          if (dir) await createNewFolder(dir)
+          useWorkspaceStore.getState().setSelectedFile(targetNode)
+          await createNewFolderInContext()
           break
         }
       }
     },
-    [copyToClipboard, pasteFile, deleteFile, createNewFile, createNewFolder, rootPath]
+    [
+      copyToClipboard,
+      pasteFile,
+      deleteFile,
+      createNewFileInContext,
+      createNewFolderInContext,
+      rootPath
+    ]
   )
 
   // Root area context menu handler (empty space right-click)
@@ -226,6 +268,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const handleRootContextMenu = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault()
+      useWorkspaceStore.getState().setSelectedFile(null)
       openMenu({ x: e.clientX, y: e.clientY }, null)
     },
     [openMenu]
@@ -237,6 +280,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     const target = e.target as HTMLElement
     if (!target.closest('[data-file-node]')) {
       treeRef.current?.deselectAll()
+      useWorkspaceStore.getState().setSelectedFile(null)
     }
   }, [])
 

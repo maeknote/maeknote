@@ -242,9 +242,9 @@
 │  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
 │  tabs: TabItem[]                │  openTab(id, name, parentName,        │
-│  activeTabId: string | null     │         content, isPreview)           │
-│                                 │  closeTab(id)                         │
-│                                 │  closeTabs(ids)                       │
+│  activeTabId: string | null     │         content, isPreview, viewKind?)│
+│  scrollPositionsByTabId:        │  closeTab(id)                         │
+│    Record<string, number>       │  closeTabs(ids)                       │
 │                                 │  setActiveTab(id)                     │
 │                                 │  pinTab(id)                           │
 │                                 │  updateContent(id, content)           │
@@ -264,13 +264,14 @@
 │    parentName: string,     // Parent folder name (for disambiguation)   │
 │    content: string,        // Current editor content (markdown)         │
 │    savedContent: string,   // Content at last save (for dirty detection)│
+│    viewKind: 'editor' | 'unsupported',                                  │
 │    isPreview: boolean,     // Preview tab (replaced by next preview)    │
-│    scrollTop: number,      // Scroll position (in-memory, not persisted)│
 │  }                                                                       │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Selector Hooks (Optimized re-rendering)                                 │
 │  ──────────────────────────────────────                                  │
-│  useTabs(), useActiveTabId(), useActiveTab(), useDuplicateNames()       │
+│  useTabs(), useActiveTabId(), useActiveTab(), useTabScrollTop(),        │
+│  useDuplicateNames()                                                     │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -332,7 +333,7 @@ Editor.tsx (Orchestrator)
 ├── TitleBar.tsx                   # Editable filename in editor header
 ├── Breadcrumb.tsx                 # File path display
 ├── FilePicker.tsx                 # Open existing file modal
-└── EditorPane.tsx                 # Tiptap editor wrapper (scroll position tracking)
+└── EditorPane.tsx                 # Tiptap editor wrapper (throttled scroll tracking)
     ├── BubbleToolbar.tsx          # Floating toolbar on text selection
     │   ├── Bold / Italic / Strikethrough / Code buttons
     │   ├── Link button -> LinkInput.tsx (URL input)
@@ -356,13 +357,13 @@ Editor.tsx (Orchestrator)
 | File | Purpose |
 |------|---------|
 | `Editor.tsx` | Main orchestrator, tab bridge, save/rename handlers |
-| `components/TabBar.tsx` | Tab strip, drag-drop reordering, sidebar toggle |
+| `components/TabBar.tsx` | Tab strip, drag-drop reordering, sidebar toggle, context-aware new note |
 | `components/Tab.tsx` | Individual tab (preview badge, dirty indicator) |
 | `components/TitleBar.tsx` | Editable filename in editor header |
 | `components/Breadcrumb.tsx` | File path breadcrumb display |
 | `components/NewNoteMenu.tsx` | File create/open dropdown menu |
 | `components/FilePicker.tsx` | Open existing file modal |
-| `components/EditorPane.tsx` | Tiptap initialization, content rendering, scroll position tracking/restore |
+| `components/EditorPane.tsx` | Tiptap initialization, content rendering, throttled scroll tracking/restore |
 | `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (opens right panel on "Add to Chat") |
 | `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
 | `components/code-block/CodeBlockView.tsx` | Custom code block with language selector dropdown and copy button |
@@ -381,7 +382,7 @@ Editor.tsx (Orchestrator)
 | `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
 | `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘O, ⌘W, ⌘[, ⌘], ⌘1-9) |
 | `hooks/useTestFile.ts` | Dev helper for test markdown file |
-| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position, path rebasing, session snapshot |
+| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, path rebasing, session snapshot |
 | `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
 | `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
 | `extensions/index.ts` | Extension registry (getEditorExtensions) |
@@ -403,7 +404,7 @@ Editor.tsx (Orchestrator)
 
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
-| `fs:file:read` | R->M | Read file content (returns string) |
+| `fs:file:read` | R->M | Read file content with markdown capability detection (`kind: 'markdown' | 'unsupported'`) |
 | `fs:file:write` | R->M | Write file content |
 | `fs:file:move` | R->M | Rename file (move to new name in same directory) |
 | `fs:file:contentChanged` | M->R | External file content modification notification |
@@ -420,7 +421,7 @@ Editor.tsx (Orchestrator)
 |-----------|---------|---------------|
 | StarterKit | `@tiptap/starter-kit` | `heading: { levels: [1, 2, 3] }`, `codeBlock: false`, `dropcursor: false` |
 | Placeholder | `@tiptap/extension-placeholder` | `"Type '/' for commands..."` |
-| Markdown | `tiptap-markdown` | `html: false`, `transformPastedText: true` |
+| Markdown | `tiptap-markdown` | `html: true`, `transformPastedText: true` (preserves non-serializable pasted table HTML instead of degrading to `[table]`) |
 | TaskList | `@tiptap/extension-task-list` | - |
 | TaskItem | `@tiptap/extension-task-item` | `nested: true` |
 | TaskListShortcut | Custom (`taskListInputRule.ts`) | Input rule for task list creation |

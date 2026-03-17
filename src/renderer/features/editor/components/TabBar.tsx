@@ -5,6 +5,7 @@ import { cn } from '@renderer/lib/utils'
 import { useTabs, useActiveTabId, useDuplicateNames, useTabStore } from '../stores/tabStore'
 import { useAutoSaveStore } from '../hooks/useAutoSave'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
+import { resolveCreateTargetDir } from '../../explorer/utils/createTargetDir'
 import { Tab } from './Tab'
 import { NewNoteMenu } from './NewNoteMenu'
 import { FilePicker } from './FilePicker'
@@ -19,12 +20,13 @@ interface TabBarProps {
 const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
 
 export async function createNewNote(): Promise<void> {
-  const { rootPath, files } = useWorkspaceStore.getState()
-  if (!rootPath) return
+  const { rootPath, files, createContextDir } = useWorkspaceStore.getState()
+  const targetDir = resolveCreateTargetDir({ rootPath, files, createContextDir })
+  if (!targetDir || !rootPath) return
 
   // Generate unique file name
   const existingNames = new Set(
-    files.filter((f) => !f.isDir && f.parent === rootPath).map((f) => f.name)
+    files.filter((f) => !f.isDir && f.parent === targetDir).map((f) => f.name)
   )
   let name = 'Untitled.md'
   let counter = 1
@@ -33,10 +35,11 @@ export async function createNewNote(): Promise<void> {
     counter++
   }
 
-  const filePath = rootPath + '/' + name
+  const filePath = targetDir + '/' + name
+  const parentName = targetDir === rootPath ? '' : (targetDir.split('/').pop() ?? '')
   const result = await window.api.writeFile(filePath, '')
   if (result.success) {
-    useTabStore.getState().openTab(filePath, name, '', '', false)
+    useTabStore.getState().openTab(filePath, name, parentName, '', false)
   }
 }
 

@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import type { TabItem } from '../types'
+import type { TabItem, TabViewKind } from '../types'
 import type { PersistedTab } from '@shared/types'
 
 interface TabState {
   tabs: TabItem[]
   activeTabId: string | null
+  scrollPositionsByTabId: Record<string, number>
 
   // Actions
   openTab: (
@@ -13,7 +14,8 @@ interface TabState {
     name: string,
     parentName: string,
     content: string,
-    isPreview: boolean
+    isPreview: boolean,
+    viewKind?: TabViewKind
   ) => void
   closeTab: (id: string) => void
   closeTabs: (ids: string[]) => void
@@ -35,8 +37,9 @@ export const useTabStore = create<TabState>()(
   subscribeWithSelector((set, get) => ({
     tabs: [],
     activeTabId: null,
+    scrollPositionsByTabId: {},
 
-    openTab: (id, name, parentName, content, isPreview) => {
+    openTab: (id, name, parentName, content, isPreview, viewKind = 'editor') => {
       const state = get()
 
       // Already open → activate (and pin if requested as non-preview)
@@ -60,8 +63,8 @@ export const useTabStore = create<TabState>()(
         parentName,
         content,
         savedContent: content,
+        viewKind,
         isPreview,
-        scrollTop: 0,
       }
 
       // If opening as preview and a preview tab already exists → replace it in-place
@@ -69,8 +72,19 @@ export const useTabStore = create<TabState>()(
         const previewIndex = state.tabs.findIndex((t) => t.isPreview)
         if (previewIndex !== -1) {
           const newTabs = [...state.tabs]
+          const replacedTabId = newTabs[previewIndex].id
           newTabs[previewIndex] = newTab
-          set({ tabs: newTabs, activeTabId: id })
+
+          const nextScrollPositions = { ...state.scrollPositionsByTabId }
+          if (replacedTabId !== id) {
+            delete nextScrollPositions[replacedTabId]
+          }
+
+          set({
+            tabs: newTabs,
+            activeTabId: id,
+            scrollPositionsByTabId: nextScrollPositions,
+          })
           return
         }
       }
@@ -88,6 +102,8 @@ export const useTabStore = create<TabState>()(
       if (index === -1) return
 
       const newTabs = state.tabs.filter((t) => t.id !== id)
+      const nextScrollPositions = { ...state.scrollPositionsByTabId }
+      delete nextScrollPositions[id]
 
       // Determine next active tab
       let nextActiveId: string | null = null
@@ -99,13 +115,21 @@ export const useTabStore = create<TabState>()(
         nextActiveId = state.activeTabId
       }
 
-      set({ tabs: newTabs, activeTabId: nextActiveId })
+      set({
+        tabs: newTabs,
+        activeTabId: nextActiveId,
+        scrollPositionsByTabId: nextScrollPositions,
+      })
     },
 
     closeTabs: (ids) => {
       const state = get()
       const idSet = new Set(ids)
       const newTabs = state.tabs.filter((t) => !idSet.has(t.id))
+      const nextScrollPositions = { ...state.scrollPositionsByTabId }
+      for (const id of ids) {
+        delete nextScrollPositions[id]
+      }
 
       let nextActiveId: string | null = null
       if (state.activeTabId && idSet.has(state.activeTabId)) {
@@ -119,7 +143,11 @@ export const useTabStore = create<TabState>()(
         nextActiveId = state.activeTabId
       }
 
-      set({ tabs: newTabs, activeTabId: nextActiveId })
+      set({
+        tabs: newTabs,
+        activeTabId: nextActiveId,
+        scrollPositionsByTabId: nextScrollPositions,
+      })
     },
 
     setActiveTab: (id) => {
@@ -138,7 +166,7 @@ export const useTabStore = create<TabState>()(
     updateContent: (id, content) => {
       const state = get()
       const tab = state.tabs.find((t) => t.id === id)
-      if (!tab) return
+      if (!tab || tab.viewKind !== 'editor') return
 
       // Auto-pin: editing content converts preview to normal tab
       set({
@@ -151,7 +179,7 @@ export const useTabStore = create<TabState>()(
     markSaved: (id, content) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id ? { ...t, savedContent: content } : t
+          t.id === id && t.viewKind === 'editor' ? { ...t, savedContent: content } : t
         ),
       }))
     },
@@ -159,18 +187,27 @@ export const useTabStore = create<TabState>()(
     reloadContent: (id, content) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id ? { ...t, content, savedContent: content } : t
+          t.id === id && t.viewKind === 'editor'
+            ? { ...t, content, savedContent: content }
+            : t
         ),
       }))
     },
 
     renameTab: (oldId, newId, newName) => {
       const state = get()
+      const nextScrollPositions = { ...state.scrollPositionsByTabId }
+      if (Object.prototype.hasOwnProperty.call(nextScrollPositions, oldId)) {
+        nextScrollPositions[newId] = nextScrollPositions[oldId]
+        delete nextScrollPositions[oldId]
+      }
+
       set({
         tabs: state.tabs.map((t) =>
           t.id === oldId ? { ...t, id: newId, name: newName } : t
         ),
         activeTabId: state.activeTabId === oldId ? newId : state.activeTabId,
+        scrollPositionsByTabId: nextScrollPositions,
       })
     },
 
@@ -195,13 +232,37 @@ export const useTabStore = create<TabState>()(
         newActiveTabId = newPrefix + newActiveTabId.slice(oldPrefix.length)
       }
 
-      set({ tabs: newTabs, activeTabId: newActiveTabId })
+      const nextScrollPositions: Record<string, number> = {}
+      for (const [tabId, scrollTop] of Object.entries(state.scrollPositionsByTabId)) {
+        if (tabId === oldPrefix || tabId.startsWith(oldPrefix + '/')) {
+          const newId = newPrefix + tabId.slice(oldPrefix.length)
+          nextScrollPositions[newId] = scrollTop
+        } else {
+          nextScrollPositions[tabId] = scrollTop
+        }
+      }
+
+      set({
+        tabs: newTabs,
+        activeTabId: newActiveTabId,
+        scrollPositionsByTabId: nextScrollPositions,
+      })
     },
 
     updateScrollPosition: (id, scrollTop) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) => (t.id === id ? { ...t, scrollTop } : t)),
-      }))
+      set((state) => {
+        const prev = state.scrollPositionsByTabId[id]
+        if (prev !== undefined && Math.abs(prev - scrollTop) < 1) {
+          return state
+        }
+
+        return {
+          scrollPositionsByTabId: {
+            ...state.scrollPositionsByTabId,
+            [id]: scrollTop,
+          },
+        }
+      })
     },
 
     reorderTabs: (fromIndex, toIndex) => {
@@ -223,7 +284,7 @@ export const useTabStore = create<TabState>()(
     },
 
     closeAllTabs: () => {
-      set({ tabs: [], activeTabId: null })
+      set({ tabs: [], activeTabId: null, scrollPositionsByTabId: {} })
     },
 
     getTabsUnderPath: (pathPrefix) => {
@@ -256,6 +317,10 @@ export const useActiveTab = (): TabItem | null => {
   const activeTabId = useTabStore((s) => s.activeTabId)
   return tabs.find((t) => t.id === activeTabId) ?? null
 }
+
+export const useTabScrollTop = (tabId: string | null): number =>
+  useTabStore((s) => (tabId ? s.scrollPositionsByTabId[tabId] ?? 0 : 0))
+
 export const useDuplicateNames = (): Set<string> => {
   const tabs = useTabStore((s) => s.tabs)
   const nameCount = new Map<string, number>()

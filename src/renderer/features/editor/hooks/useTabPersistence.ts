@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
+import { toTabOpenPayload } from '../utils/readFileView'
 
 const DEBOUNCE_MS = 1_000
 
@@ -85,9 +86,18 @@ export function useTabPersistence(): void {
             const { tab, r } = settled.value
             if (!r.success) continue // file deleted → skip
 
+            const tabPayload = toTabOpenPayload(r)
+
             useTabStore
               .getState()
-              .openTab(tab.id, tab.name, tab.parentName, r.content, tab.isPreview)
+              .openTab(
+                tab.id,
+                tab.name,
+                tab.parentName,
+                tabPayload.content,
+                tab.isPreview,
+                tabPayload.viewKind
+              )
           }
 
           // Restore active tab

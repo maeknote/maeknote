@@ -27,7 +27,20 @@ export function Header() {
         id: m.id,
         role: m.role as 'user' | 'assistant',
         content: m.content,
-        timestamp: m.createdAt
+        timestamp: m.createdAt,
+        ...(m.fileContexts && m.fileContexts.length > 0
+          ? {
+              attachments: m.fileContexts.map((ctx, index) => ({
+                id: `${m.id}-ctx-${index}`,
+                kind: ctx.kind,
+                filePath: ctx.filePath,
+                fileName: ctx.fileName,
+                content: ctx.content,
+                ...(ctx.startLine != null ? { startLine: ctx.startLine } : {}),
+                ...(ctx.endLine != null ? { endLine: ctx.endLine } : {})
+              }))
+            }
+          : {})
       }))
       useChatStore.getState().loadMessages(messages)
     } else {

@@ -242,6 +242,7 @@ the context menu shows only New File / New Folder actions (isRoot=true).
 │  rootName: string               │  clearWorkspace()                     │
 │  files: FileNode[]              │  setSelectedFile(node)                │
 │  selectedFile: FileNode | null  │  setFileOpenIntent(intent)            │
+│  createContextDir: string|null  │  setCreateContextDir(dir|null)        │
 │  fileOpenIntent: Intent | null  │  applyFileChanges(changes)            │
 │  isLoading: boolean             │  setLoading(bool)                     │
 │  isRestoring: boolean           │  setRestoring(bool)                   │
@@ -252,8 +253,14 @@ the context menu shows only New File / New Folder actions (isRoot=true).
 │  Selector Hooks (Optimized re-rendering)                                 │
 │  ──────────────────────────────────────                                  │
 │  useFiles(), useRootPath(), useRootName(), useSelectedFile(),           │
-│  useWorkspaceLoading(), useWorkspaceRestoring(), useWorkspaceError()    │
+│  useCreateContextDir(), useWorkspaceLoading(), useWorkspaceRestoring(), │
+│  useWorkspaceError()                                                     │
 └─────────────────────────────────────────────────────────────────────────┘
+
+`createContextDir` is the unified creation target for New File/New Folder actions.
+- Folder selected → use folder path
+- File selected → use parent folder path
+- No valid context → fallback to `rootPath`
 
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                              dragStore                                   │
@@ -315,7 +322,7 @@ FileNode[] (flat)                    TreeNode[] (nested)
 ```
 Explorer.tsx (Orchestrator)
 ├── FolderSelector.tsx            # Folder selection dropdown
-├── Action Buttons                # New File (FilePlus) + New Folder (FolderPlus) icons
+├── Action Buttons                # New File/New Folder (context-first target)
 ├── TreeContainer.tsx             # Tree container + root drop highlight
 │   ├── FolderHighlight.tsx       # Drop target visual feedback overlay
 │   └── FileTree.tsx              # react-arborist tree
@@ -351,12 +358,13 @@ Explorer.tsx (Orchestrator)
 | `hooks/useOpenDirectory.ts` | Directory picker IPC wrapper |
 | `hooks/useFileWatcher.ts` | File change subscription lifecycle |
 | `hooks/useMoveFile.ts` | File move IPC + toast notifications + tab path sync |
-| `hooks/useFileOperations.ts` | File operations (copy, paste, rename, delete, create) + tab sync |
+| `hooks/useFileOperations.ts` | File operations + unified context-based create actions |
 | `hooks/useExplorerShortcuts.ts` | Keyboard shortcuts (Cmd+C, Cmd+V, Enter, Cmd+Backspace) |
-| `stores/workspaceStore.ts` | Zustand - workspace state |
+| `stores/workspaceStore.ts` | Zustand - workspace state + create target context |
 | `stores/dragStore.ts` | Zustand - drag state |
 | `stores/contextMenuStore.ts` | Zustand - context menu state |
 | `stores/clipboardStore.ts` | Zustand - clipboard for copy/paste |
+| `utils/createTargetDir.ts` | Shared resolver for context-first create target directory |
 | `utils/surgicalUpdate.ts` | Efficient array update (O(1) lookup, sort preservation) |
 | `styles/explorer.css` | Context menu Liquid Glass styling |
 
@@ -374,6 +382,8 @@ Explorer.tsx (Orchestrator)
 | Move to Trash | O | O | X | `Cmd+Backspace` | `fs:file:delete` |
 
 Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show only New File/New Folder actions.
+
+All create entry points (header buttons, tree/root context menu, empty-state context menu, editor `⌘N`/new note) now resolve target directory through the same context-first rule.
 
 **Tab sync behaviors:**
 - **Rename**: After successful `moveFile`, calls `tabStore.rebasePaths()` to update tab IDs, names, and parent names

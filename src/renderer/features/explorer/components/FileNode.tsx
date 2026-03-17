@@ -110,6 +110,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
 
   // File open intent handler
   const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
+  const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
 
   const handleClick = useCallback(() => {
     if (isDir) {
@@ -136,9 +137,10 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       e.preventDefault()
       e.stopPropagation()
       node.tree.select(node)
+      setSelectedFile(data)
       useContextMenuStore.getState().openMenu({ x: e.clientX, y: e.clientY }, data)
     },
-    [node, data]
+    [node, data, setSelectedFile]
   )
 
   // Determine which icon to show

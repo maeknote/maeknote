@@ -7,6 +7,7 @@ import { Breadcrumb } from './components/Breadcrumb'
 import { TitleBar } from './components/TitleBar'
 import { TabBar, createNewNote } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
+import { UnsupportedFileView } from './components/UnsupportedFileView'
 import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
@@ -35,7 +36,7 @@ export function Editor() {
   // Editor content handlers wired to tabStore
   const handleUpdate = useCallback(
     (content: string) => {
-      if (activeTab) {
+      if (activeTab?.viewKind === 'editor') {
         useTabStore.getState().updateContent(activeTab.id, content)
       }
     },
@@ -45,7 +46,7 @@ export function Editor() {
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleSave = useCallback(
     async (content: string) => {
-      if (!activeTab) return
+      if (!activeTab || activeTab.viewKind !== 'editor') return
       const { setStatus } = useAutoSaveStore.getState()
       setStatus('saving')
       const result = await window.api.writeFile(activeTab.id, content)
@@ -97,13 +98,17 @@ export function Editor() {
             <TitleBar tab={activeTab} onRename={handleRename} />
             <Breadcrumb tab={activeTab} />
             <div className="flex-1 overflow-hidden">
-              <EditorPane
-                key={activeTab.id}
-                initialContent={activeTab.content}
-                initialScrollTop={activeTab.scrollTop}
-                onUpdate={handleUpdate}
-                onSave={handleSave}
-              />
+              {activeTab.viewKind === 'editor' ? (
+                <EditorPane
+                  key={activeTab.id}
+                  tabId={activeTab.id}
+                  initialContent={activeTab.content}
+                  onUpdate={handleUpdate}
+                  onSave={handleSave}
+                />
+              ) : (
+                <UnsupportedFileView />
+              )}
             </div>
           </>
         ) : (

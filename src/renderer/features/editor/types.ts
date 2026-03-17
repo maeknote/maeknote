@@ -12,11 +12,13 @@ export interface EditorState {
 }
 
 export interface EditorPaneProps {
+  tabId: string
   initialContent: string
-  initialScrollTop?: number
   onUpdate?: (content: string) => void
   onSave?: (content: string) => void
 }
+
+export type TabViewKind = 'editor' | 'unsupported'
 
 export type { Editor, JSONContent }
 
@@ -32,10 +34,10 @@ export interface TabItem {
   content: string
   /** Content at last save (for dirty detection) */
   savedContent: string
+  /** View mode for this tab */
+  viewKind: TabViewKind
   /** Whether this is a preview (temporary) tab */
   isPreview: boolean
-  /** Scroll position (in-memory only, not persisted) */
-  scrollTop: number
 }
 
 // Table types

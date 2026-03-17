@@ -21,12 +21,17 @@ Location: `{userData}/chat.db` (e.g., ~/Library/Application Support/fe/chat.db)
 | id | TEXT | PRIMARY KEY | UUID |
 | session_id | TEXT | NOT NULL, FK → sessions.id ON DELETE CASCADE | Parent session |
 | role | TEXT | NOT NULL, CHECK IN ('user','assistant','system') | Message role |
-| content | TEXT | NOT NULL | Message text content |
+| content | TEXT | NOT NULL | User-visible message text |
+| contexts_json | TEXT | NULL | JSON-serialized file/snippet contexts for user messages |
 | model_id | TEXT | | Model used for this response |
 | created_at | INTEGER | NOT NULL | Unix timestamp (ms) |
 
 ### Indexes
 - `idx_messages_session` ON messages(session_id, created_at)
+
+### Migration Note
+- `contexts_json` is added with a runtime migration in `initDatabase()` using `PRAGMA table_info(messages)` + `ALTER TABLE ... ADD COLUMN`.
+- Existing rows are kept as-is (`contexts_json = NULL`) with no backfill/parsing of legacy `content`.
 
 ---
 
@@ -38,6 +43,6 @@ Location: `{userData}/chat.db` (e.g., ~/Library/Application Support/fe/chat.db)
 | `getSessions(db)` | Get all sessions ordered by `updated_at` DESC |
 | `deleteSession(db, sessionId)` | Delete a session and cascade messages |
 | `updateSessionTitle(db, sessionId, title)` | Update session title |
-| `addMessage(db, sessionId, role, content, modelId)` | Insert a message into a session |
+| `addMessage(db, sessionId, role, content, modelId, fileContexts?)` | Insert a message into a session |
 | `getMessages(db, sessionId)` | Get messages for a session ordered by `created_at` ASC |
 | `getAllMessages(db, limit)` | Get all messages across sessions ordered by `created_at` DESC |

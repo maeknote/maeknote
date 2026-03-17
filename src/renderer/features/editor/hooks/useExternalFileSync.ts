@@ -14,9 +14,11 @@ export function useExternalFileSync(): void {
       const { tabs, reloadContent } = useTabStore.getState()
       const tab = tabs.find((t) => t.id === filePath)
       if (!tab) return
+      if (tab.viewKind !== 'editor') return
 
       const result = await window.api.readFile(filePath)
       if (!result.success) return
+      if (result.kind !== 'markdown') return
 
       const diskContent = result.content
 
