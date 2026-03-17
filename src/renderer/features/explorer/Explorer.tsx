@@ -40,7 +40,7 @@ export function Explorer() {
   const { showToast } = useToast()
 
   // File operations for root-level actions
-  const { createNewFile, createNewFolder } = useFileOperations()
+  const { createNewFileInContext, createNewFolderInContext } = useFileOperations()
 
   // Empty state context menu
   const [emptyContextMenu, setEmptyContextMenu] = useState<{ x: number; y: number } | null>(null)
@@ -55,17 +55,16 @@ export function Explorer() {
 
   const handleEmptyContextMenuAction = useCallback(
     async (actionId: ContextMenuActionId) => {
-      if (!rootPath) return
       switch (actionId) {
         case 'newFile':
-          await createNewFile(rootPath)
+          await createNewFileInContext()
           break
         case 'newFolder':
-          await createNewFolder(rootPath)
+          await createNewFolderInContext()
           break
       }
     },
-    [rootPath, createNewFile, createNewFolder]
+    [createNewFileInContext, createNewFolderInContext]
   )
 
   // Start file watcher when workspace changes
@@ -140,6 +139,14 @@ export function Explorer() {
     setSelectedFile(node)
   }
 
+  const handleCreateFileFromContext = useCallback(() => {
+    void createNewFileInContext()
+  }, [createNewFileInContext])
+
+  const handleCreateFolderFromContext = useCallback(() => {
+    void createNewFolderInContext()
+  }, [createNewFolderInContext])
+
   // Derived state
   const hasWorkspace = rootPath !== null
   const hasFiles = files.length > 0
@@ -177,7 +184,7 @@ export function Explorer() {
           <div className="flex items-center gap-0.5 shrink-0">
             <div className="relative group">
               <button
-                onClick={() => rootPath && createNewFile(rootPath)}
+                onClick={handleCreateFileFromContext}
                 className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
                 aria-label="New file"
               >
@@ -189,7 +196,7 @@ export function Explorer() {
             </div>
             <div className="relative group">
               <button
-                onClick={() => rootPath && createNewFolder(rootPath)}
+                onClick={handleCreateFolderFromContext}
                 className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
                 aria-label="New folder"
               >

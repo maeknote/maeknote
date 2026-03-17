@@ -24,7 +24,7 @@ export function getEditorExtensions() {
       placeholder: "Type '/' for commands...",
     }),
     Markdown.configure({
-      html: false,
+      html: true,
       transformPastedText: true,
       transformCopiedText: true,
     }),

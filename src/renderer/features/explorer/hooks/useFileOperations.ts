@@ -6,6 +6,7 @@ import { useTabStore } from '@renderer/features/editor/stores/tabStore'
 import { useClipboardStore } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { dirname, join } from '../../../lib/pathUtils'
+import { resolveCreateTargetDir } from '../utils/createTargetDir'
 
 interface UseFileOperationsReturn {
   deleteFile: (filePath: string) => Promise<boolean>
@@ -14,6 +15,8 @@ interface UseFileOperationsReturn {
   renameFile: (oldPath: string, newName: string) => Promise<boolean>
   createNewFile: (parentDir: string) => Promise<string | null>
   createNewFolder: (parentDir: string) => Promise<string | null>
+  createNewFileInContext: () => Promise<string | null>
+  createNewFolderInContext: () => Promise<string | null>
 }
 
 export function useFileOperations(): UseFileOperationsReturn {
@@ -157,5 +160,28 @@ export function useFileOperations(): UseFileOperationsReturn {
     [showToast]
   )
 
-  return { deleteFile, copyToClipboard, pasteFile, renameFile, createNewFile, createNewFolder }
+  const createNewFileInContext = useCallback(async (): Promise<string | null> => {
+    const { rootPath, files, createContextDir } = useWorkspaceStore.getState()
+    const targetDir = resolveCreateTargetDir({ rootPath, files, createContextDir })
+    if (!targetDir) return null
+    return createNewFile(targetDir)
+  }, [createNewFile])
+
+  const createNewFolderInContext = useCallback(async (): Promise<string | null> => {
+    const { rootPath, files, createContextDir } = useWorkspaceStore.getState()
+    const targetDir = resolveCreateTargetDir({ rootPath, files, createContextDir })
+    if (!targetDir) return null
+    return createNewFolder(targetDir)
+  }, [createNewFolder])
+
+  return {
+    deleteFile,
+    copyToClipboard,
+    pasteFile,
+    renameFile,
+    createNewFile,
+    createNewFolder,
+    createNewFileInContext,
+    createNewFolderInContext,
+  }
 }

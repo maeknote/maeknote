@@ -19,6 +19,7 @@ interface WorkspaceState {
   rootName: string | null
   files: FileNode[]
   selectedFile: FileNode | null
+  createContextDir: string | null
   fileOpenIntent: FileOpenIntent | null
 
   // Status
@@ -31,6 +32,7 @@ interface WorkspaceState {
   setWorkspace: (result: ScanResult) => void
   clearWorkspace: () => void
   setSelectedFile: (file: FileNode | null) => void
+  setCreateContextDir: (dir: string | null) => void
   setFileOpenIntent: (intent: FileOpenIntent | null) => void
   setLoading: (loading: boolean) => void
   setRestoring: (restoring: boolean) => void
@@ -55,6 +57,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     rootName: null,
     files: [],
     selectedFile: null,
+    createContextDir: null,
     fileOpenIntent: null,
     isLoading: false,
     isRestoring: true,
@@ -69,6 +72,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         rootName: result.rootName,
         files: result.files,
         selectedFile: null,
+        createContextDir: null,
         error: null,
         lastChangeSeq: 0,
       }),
@@ -79,11 +83,23 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         rootName: null,
         files: [],
         selectedFile: null,
+        createContextDir: null,
         error: null,
         lastChangeSeq: 0,
       }),
 
-    setSelectedFile: (file) => set({ selectedFile: file }),
+    setSelectedFile: (file) => {
+      const { rootPath } = get()
+
+      let createContextDir: string | null = null
+      if (file) {
+        createContextDir = file.isDir ? file.id : (file.parent ?? rootPath)
+      }
+
+      set({ selectedFile: file, createContextDir })
+    },
+
+    setCreateContextDir: (dir) => set({ createContextDir: dir }),
 
     setFileOpenIntent: (intent) => set({ fileOpenIntent: intent }),
 
@@ -123,9 +139,19 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         newSelectedFile = null
       }
 
+      let createContextDir = state.createContextDir
+      if (
+        createContextDir &&
+        createContextDir !== state.rootPath &&
+        !files.some((f) => f.id === createContextDir && f.isDir)
+      ) {
+        createContextDir = null
+      }
+
       set({
         files,
         selectedFile: newSelectedFile,
+        createContextDir,
         lastChangeSeq: changeList.seq,
       })
     },
@@ -140,5 +166,6 @@ export const useSelectedFile = (): FileNode | null => useWorkspaceStore((s) => s
 export const useWorkspaceLoading = (): boolean => useWorkspaceStore((s) => s.isLoading)
 export const useWorkspaceRestoring = (): boolean => useWorkspaceStore((s) => s.isRestoring)
 export const useWorkspaceError = (): string | null => useWorkspaceStore((s) => s.error)
+export const useCreateContextDir = (): string | null => useWorkspaceStore((s) => s.createContextDir)
 export const usePendingEditNodeId = (): string | null =>
   useWorkspaceStore((s) => s.pendingEditNodeId)

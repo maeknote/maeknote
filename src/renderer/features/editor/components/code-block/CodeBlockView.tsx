@@ -134,7 +134,7 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
   }, [isLangMenuOpen, selectedIndex])
 
   return (
-    <NodeViewWrapper as="pre" className="tiptap-code-block">
+    <NodeViewWrapper as="div" className="tiptap-code-block">
       <div className="code-block-header" contentEditable={false}>
         <button
           ref={langBtnRef}
@@ -144,9 +144,14 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
         >
           {language}
         </button>
-        <button className="code-block-copy-btn" onClick={handleCopy} type="button">
+        <button
+          className="code-block-copy-btn"
+          onClick={handleCopy}
+          type="button"
+          aria-label={copied ? 'Copied' : 'Copy'}
+          data-tooltip={copied ? 'Copied' : 'Copy'}
+        >
           {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-          {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
 
@@ -183,9 +188,7 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
         </div>
       </FloatingMenu>
 
-      <code>
-        <NodeViewContent as="div" className="code-block-content" />
-      </code>
+      <NodeViewContent as="div" className="code-block-content" />
     </NodeViewWrapper>
   )
 }

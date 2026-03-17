@@ -19,9 +19,11 @@ function getMarkdownFromEditor(editor: ReturnType<typeof useEditor>): string {
   return storage.markdown?.getMarkdown?.() ?? ''
 }
 
-export function EditorPane({ initialContent, initialScrollTop, onUpdate, onSave }: EditorPaneProps) {
+export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPaneProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const rafRef = useRef<number | null>(null)
+  const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingScrollTopRef = useRef<number | null>(null)
+  const SCROLL_SAVE_INTERVAL_MS = 120
   const { openRight } = useLayout()
   const openRightRef = useRef(openRight)
   const editor = useEditor({
@@ -87,37 +89,47 @@ export function EditorPane({ initialContent, initialScrollTop, onUpdate, onSave 
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [handleSave, editor])
 
-  // Save scroll position on scroll (rAF-throttled)
+  // Save scroll position on scroll (throttled)
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
 
+    const flushPendingScrollPosition = (): void => {
+      if (pendingScrollTopRef.current === null) return
+      useTabStore.getState().updateScrollPosition(tabId, pendingScrollTopRef.current)
+      pendingScrollTopRef.current = null
+    }
+
     const handleScroll = () => {
-      if (rafRef.current !== null) return
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = null
-        const activeTabId = useTabStore.getState().activeTabId
-        if (activeTabId && el) {
-          useTabStore.getState().updateScrollPosition(activeTabId, el.scrollTop)
-        }
-      })
+      pendingScrollTopRef.current = el.scrollTop
+      if (scrollSaveTimerRef.current !== null) return
+
+      scrollSaveTimerRef.current = setTimeout(() => {
+        scrollSaveTimerRef.current = null
+        flushPendingScrollPosition()
+      }, SCROLL_SAVE_INTERVAL_MS)
     }
 
     el.addEventListener('scroll', handleScroll, { passive: true })
     return () => {
       el.removeEventListener('scroll', handleScroll)
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+      if (scrollSaveTimerRef.current !== null) {
+        clearTimeout(scrollSaveTimerRef.current)
+        scrollSaveTimerRef.current = null
+      }
+      flushPendingScrollPosition()
     }
-  }, [])
+  }, [tabId])
 
   // Restore scroll position on mount
   useEffect(() => {
-    if (editor && initialScrollTop && scrollRef.current) {
+    const savedScrollTop = useTabStore.getState().scrollPositionsByTabId[tabId]
+    if (editor && savedScrollTop != null && scrollRef.current) {
       requestAnimationFrame(() => {
-        scrollRef.current?.scrollTo(0, initialScrollTop)
+        scrollRef.current?.scrollTo(0, savedScrollTop)
       })
     }
-  }, [editor, initialScrollTop])
+  }, [editor, tabId])
 
   // Update content when initialContent changes
   useEffect(() => {

@@ -4,11 +4,11 @@ import type { SlashCommandItem } from '../../extensions/slash-command/slashComma
 interface SlashMenuItemProps {
   item: SlashCommandItem
   isSelected: boolean
-  onClick: () => void
+  onSelect: () => void
   onMouseEnter: () => void
 }
 
-export function SlashMenuItem({ item, isSelected, onClick, onMouseEnter }: SlashMenuItemProps) {
+export function SlashMenuItem({ item, isSelected, onSelect, onMouseEnter }: SlashMenuItemProps) {
   const ref = useRef<HTMLButtonElement>(null)
   const Icon = item.icon
 
@@ -21,8 +21,12 @@ export function SlashMenuItem({ item, isSelected, onClick, onMouseEnter }: Slash
   return (
     <button
       ref={ref}
+      type="button"
       className={`maek-slash-menu-item ${isSelected ? 'selected' : ''}`}
-      onClick={onClick}
+      onMouseDown={(event) => {
+        event.preventDefault()
+        onSelect()
+      }}
       onMouseEnter={onMouseEnter}
     >
       <div className="maek-slash-menu-item-icon">

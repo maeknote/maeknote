@@ -26,13 +26,23 @@ export function CodeBlock({ language, code }: CodeBlockProps) {
       <div className="chat-code-block-header">
         <span>{language}</span>
         <div className="chat-code-block-actions">
-          <button className="chat-code-block-btn" onClick={handleCopy}>
+          <button
+            className="chat-code-block-btn"
+            onClick={handleCopy}
+            type="button"
+            aria-label={copied ? 'Copied' : 'Copy'}
+            data-tooltip={copied ? 'Copied' : 'Copy'}
+          >
             {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-            {copied ? 'Copied' : 'Copy'}
           </button>
-          <button className="chat-code-block-btn" onClick={handleInsert}>
+          <button
+            className="chat-code-block-btn"
+            onClick={handleInsert}
+            type="button"
+            aria-label="Insert"
+            data-tooltip="Insert"
+          >
             <FileInput className="w-3 h-3" />
-            Insert
           </button>
         </div>
       </div>

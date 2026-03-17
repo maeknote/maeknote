@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/core'
+import type { ChainedCommands } from '@tiptap/core'
 import {
   Heading1,
   Heading2,
@@ -19,7 +19,7 @@ export interface SlashCommandItem {
   searchTerms: string[]
   icon: LucideIcon
   shortcut?: string
-  command: (editor: Editor) => void
+  command: (chain: ChainedCommands) => ChainedCommands
 }
 
 export const slashCommandItems: SlashCommandItem[] = [
@@ -29,7 +29,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['h1', 'heading', 'title'],
     icon: Heading1,
     shortcut: '#',
-    command: (editor) => editor.chain().focus().toggleHeading({ level: 1 }).run(),
+    command: (chain) => chain.toggleHeading({ level: 1 }),
   },
   {
     title: 'Heading 2',
@@ -37,7 +37,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['h2', 'heading', 'subtitle'],
     icon: Heading2,
     shortcut: '##',
-    command: (editor) => editor.chain().focus().toggleHeading({ level: 2 }).run(),
+    command: (chain) => chain.toggleHeading({ level: 2 }),
   },
   {
     title: 'Heading 3',
@@ -45,7 +45,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['h3', 'heading'],
     icon: Heading3,
     shortcut: '###',
-    command: (editor) => editor.chain().focus().toggleHeading({ level: 3 }).run(),
+    command: (chain) => chain.toggleHeading({ level: 3 }),
   },
   {
     title: 'Bullet List',
@@ -53,7 +53,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['bullet', 'list', 'ul'],
     icon: List,
     shortcut: '-',
-    command: (editor) => editor.chain().focus().toggleBulletList().run(),
+    command: (chain) => chain.toggleBulletList(),
   },
   {
     title: 'Ordered List',
@@ -61,7 +61,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['ordered', 'number', 'list', 'ol'],
     icon: ListOrdered,
     shortcut: '1.',
-    command: (editor) => editor.chain().focus().toggleOrderedList().run(),
+    command: (chain) => chain.toggleOrderedList(),
   },
   {
     title: 'Task List',
@@ -69,7 +69,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['task', 'todo', 'checklist', 'checkbox'],
     icon: ListChecks,
     shortcut: '[]',
-    command: (editor) => editor.chain().focus().toggleTaskList().run(),
+    command: (chain) => chain.toggleTaskList(),
   },
   {
     title: 'Quote',
@@ -77,15 +77,14 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['quote', 'blockquote'],
     icon: Quote,
     shortcut: '>',
-    command: (editor) => editor.chain().focus().toggleBlockquote().run(),
+    command: (chain) => chain.toggleBlockquote(),
   },
   {
     title: 'Table',
     description: '3x3 table',
     searchTerms: ['table', 'grid'],
     icon: Table,
-    command: (editor) =>
-      editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+    command: (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
   },
   {
     title: 'Code Block',
@@ -93,7 +92,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['code', 'codeblock', 'pre'],
     icon: Code2,
     shortcut: '```',
-    command: (editor) => editor.chain().focus().toggleCodeBlock().run(),
+    command: (chain) => chain.setCodeBlock({ language: 'plaintext' }),
   },
   {
     title: 'Divider',
@@ -101,7 +100,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['divider', 'hr', 'horizontal', 'rule', 'line'],
     icon: Minus,
     shortcut: '---',
-    command: (editor) => editor.chain().focus().setHorizontalRule().run(),
+    command: (chain) => chain.setHorizontalRule(),
   },
 ]
 

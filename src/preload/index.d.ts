@@ -40,6 +40,7 @@ import type {
   SaveTabSessionResult,
   LoadTabSessionResult,
   OpenImageDialogResult,
+  ChatReadAttachmentResult,
   UpdateEventPayload,
   CheckForUpdatesResult,
   UpdateStateChangedPayload,
@@ -101,7 +102,7 @@ export interface MaekAPI {
   moveFile: (sourcePath: string, destPath: string) => Promise<MoveFileResult>
 
   /**
-   * Read a file's content as UTF-8 text
+   * Read a file with markdown capability detection
    */
   readFile: (filePath: string) => Promise<ReadFileResult>
 
@@ -140,6 +141,7 @@ export interface MaekAPI {
 
   // Chat
   chatOpenImageDialog: () => Promise<OpenImageDialogResult>
+  chatReadAttachment: (filePath: string) => Promise<ChatReadAttachmentResult>
   chatSend: (req: ChatSendRequest) => Promise<ChatSendResult>
   chatStop: (sessionId: string) => Promise<{ success: boolean }>
   onChatStreamDelta: (callback: (data: ChatStreamDelta) => void) => () => void

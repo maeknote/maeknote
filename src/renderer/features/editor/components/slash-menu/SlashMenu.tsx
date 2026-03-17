@@ -21,7 +21,7 @@ export const SlashMenu = forwardRef<HTMLDivElement, SlashMenuProps>(
             key={item.title}
             item={item}
             isSelected={index === selectedIndex}
-            onClick={() => onSelect(index)}
+            onSelect={() => onSelect(index)}
             onMouseEnter={() => onHover(index)}
           />
         ))}

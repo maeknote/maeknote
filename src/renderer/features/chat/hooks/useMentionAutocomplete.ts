@@ -1,5 +1,10 @@
 import { useState, useCallback, useMemo } from 'react'
 import type { FileNode } from '@shared/types'
+import {
+  getChatAttachmentValidationMessage,
+  isChatAttachmentExtensionAllowed
+} from '@shared/chat-attachment-policy'
+import { useToast } from '@renderer/shared/components'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { useFileContextStore } from '../stores/fileContextStore'
 import { getCaretPosition } from '../utils/textareaCaret'
@@ -27,6 +32,7 @@ export function useMentionAutocomplete({
   setInputValue,
   textareaRef
 }: UseMentionAutocompleteOptions): UseMentionAutocompleteReturn {
+  const { showToast } = useToast()
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
@@ -53,16 +59,22 @@ export function useMentionAutocomplete({
 
   const onSelect = useCallback(
     async (file: FileNode) => {
-      // Read file content (guard against very large files)
-      const MAX_FILE_SIZE = 500_000
-      const result = await window.api.readFile(file.id)
-      if (result.success) {
-        if (result.content.length > MAX_FILE_SIZE) {
-          console.warn('[Mention] File too large to attach:', file.name)
-        } else {
-          useFileContextStore.getState().addFileAttachment(file.id, file.name, result.content)
-        }
+      if (!isChatAttachmentExtensionAllowed(file.name)) {
+        showToast(getChatAttachmentValidationMessage('UNSUPPORTED_FILE_TYPE'), 'info')
+        onClose()
+        return
       }
+
+      const result = await window.api.chatReadAttachment(file.id)
+      if (!result.success) {
+        showToast(result.error, result.code === 'UNSUPPORTED_FILE_TYPE' ? 'info' : 'error')
+        onClose()
+        return
+      }
+
+      useFileContextStore
+        .getState()
+        .addFileAttachment(result.filePath, result.fileName, result.content)
 
       // Replace @query with @filename in the input
       if (mentionStart >= 0) {
@@ -83,7 +95,7 @@ export function useMentionAutocomplete({
 
       onClose()
     },
-    [mentionStart, inputValue, setInputValue, textareaRef, onClose]
+    [mentionStart, inputValue, setInputValue, textareaRef, onClose, showToast]
   )
 
   const onInputChange = useCallback(

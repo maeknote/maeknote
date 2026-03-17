@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
+import { toTabOpenPayload } from '../utils/readFileView'
 
 /**
  * Bridges file selection in the Explorer to the tab system in the Editor.
@@ -40,7 +41,10 @@ export function useTabBridge(): void {
         }
 
         const isPreview = mode === 'preview'
-        useTabStore.getState().openTab(fileId, fileName, parentName, result.content, isPreview)
+        const tabPayload = toTabOpenPayload(result)
+        useTabStore
+          .getState()
+          .openTab(fileId, fileName, parentName, tabPayload.content, isPreview, tabPayload.viewKind)
       }
     )
     return unsub

@@ -157,8 +157,7 @@ export const SlashCommand = Extension.create({
         items: ({ query }) => filterSlashItems(query),
 
         command: ({ editor, range, props: item }) => {
-          editor.chain().focus().deleteRange(range).run()
-          item.command(editor)
+          item.command(editor.chain().focus().deleteRange(range)).run()
         },
 
         render: () => slashMenuRenderer(),

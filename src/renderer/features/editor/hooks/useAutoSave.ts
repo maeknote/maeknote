@@ -20,7 +20,7 @@ export const SAVED_DISPLAY_DURATION = 1500
 /** Save a single tab by id if it has unsaved changes. Returns true if saved. */
 async function saveTabIfDirty(tabId: string): Promise<boolean> {
   const tab = useTabStore.getState().tabs.find((t) => t.id === tabId)
-  if (!tab || tab.content === tab.savedContent) return false
+  if (!tab || tab.viewKind !== 'editor' || tab.content === tab.savedContent) return false
 
   const contentToSave = tab.content
   const result = await window.api.writeFile(tab.id, contentToSave)
@@ -35,7 +35,7 @@ async function saveTabIfDirty(tabId: string): Promise<boolean> {
 function saveAllDirtyTabs(): void {
   const { tabs } = useTabStore.getState()
   for (const tab of tabs) {
-    if (tab.content !== tab.savedContent) {
+    if (tab.viewKind === 'editor' && tab.content !== tab.savedContent) {
       const contentToSave = tab.content
       window.api.writeFile(tab.id, contentToSave).then((result) => {
         if (result.success) {

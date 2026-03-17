@@ -12,7 +12,7 @@ export function UserBubble({ message }: UserBubbleProps) {
   return (
     <div className="flex flex-col items-end min-w-0 gap-1">
       {message.attachments && message.attachments.length > 0 && (
-        <div className="flex flex-wrap justify-end gap-1 ml-12">
+        <div className="flex flex-wrap justify-end gap-1 ml-12 max-w-[85%] self-end">
           {message.attachments.map((a) => (
             <span
               key={a.id}
@@ -30,7 +30,7 @@ export function UserBubble({ message }: UserBubbleProps) {
         </div>
       )}
       {hasImages && (
-        <div className="flex flex-wrap justify-end gap-1.5 ml-12">
+        <div className="flex flex-wrap justify-end gap-1.5 ml-12 max-w-[85%] self-end">
           {message.imageAttachments!.map((img) => (
             <img
               key={img.id}
@@ -42,7 +42,7 @@ export function UserBubble({ message }: UserBubbleProps) {
         </div>
       )}
       {hasText && (
-        <div className="ml-12 min-w-0 text-sm text-neutral-ink whitespace-pre-wrap break-words bg-surface-overlay rounded-2xl px-4 py-2.5">
+        <div className="ml-12 min-w-0 max-w-[85%] self-end w-fit text-sm text-neutral-ink whitespace-pre-wrap break-words break-all bg-surface-overlay rounded-2xl px-4 py-2.5">
           {message.content}
         </div>
       )}

@@ -1,4 +1,11 @@
-import { useState, useEffect } from 'react'
+import {
+  useState,
+  useEffect,
+  useRef,
+  isValidElement,
+  type ClipboardEvent,
+  type ReactNode
+} from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -15,6 +22,7 @@ interface AIBubbleProps {
 
 export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps) {
   const [copied, setCopied] = useState(false)
+  const markdownRef = useRef<HTMLDivElement>(null)
 
   if (isStreaming && isLastMessage && !message.content) {
     return <StreamingWaiting />
@@ -28,13 +36,42 @@ export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps)
     setTimeout(() => setCopied(false), 2000)
   }
 
+  const handleMarkdownCopy = (event: ClipboardEvent<HTMLDivElement>) => {
+    const container = markdownRef.current
+    const selection = window.getSelection()
+
+    if (!container || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
+      return
+    }
+
+    const range = selection.getRangeAt(0)
+    const startInContainer = container.contains(range.startContainer)
+    const endInContainer = container.contains(range.endContainer)
+
+    if (!startInContainer || !endInContainer) {
+      return
+    }
+
+    const selectedText = normalizeSelectionText(selection.toString())
+    const fullRenderedText = normalizeSelectionText(container.innerText)
+
+    if (!selectedText || selectedText !== fullRenderedText) {
+      return
+    }
+
+    event.preventDefault()
+    event.clipboardData.setData('text/plain', message.content)
+  }
+
   return (
     <div className="group relative flex justify-start min-w-0">
       <div
+        ref={markdownRef}
         className={cn(
           'mr-8 flex-1 min-w-0 overflow-hidden text-sm text-neutral-ink chat-ai-markdown',
           isStreaming && isLastMessage && 'streaming-cursor'
         )}
+        onCopy={handleMarkdownCopy}
       >
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
@@ -46,7 +83,7 @@ export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps)
                 return (
                   <CodeBlock
                     language={match[1]}
-                    code={String(children).replace(/\n$/, '')}
+                    code={extractTextContent(children).replace(/\n$/, '')}
                   />
                 )
               }
@@ -55,7 +92,7 @@ export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps)
                   {children}
                 </code>
               )
-            },
+            }
           }}
         >
           {message.content}
@@ -82,6 +119,33 @@ export function AIBubble({ message, isStreaming, isLastMessage }: AIBubbleProps)
   )
 }
 
+function extractTextContent(node: ReactNode): string {
+  if (node == null || typeof node === 'boolean') {
+    return ''
+  }
+
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node)
+  }
+
+  if (Array.isArray(node)) {
+    return node.map((child) => extractTextContent(child)).join('')
+  }
+
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return extractTextContent(node.props.children)
+  }
+
+  return ''
+}
+
+function normalizeSelectionText(text: string): string {
+  return text
+    .replace(/\u200B/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 const WAITING_PHRASES = [
   'Thinking...',
   'Generating...',
@@ -92,7 +156,7 @@ const WAITING_PHRASES = [
   'Conjuring...',
   'Assembling...',
   'Wiring neurons...',
-  'Almost there...',
+  'Almost there...'
 ]
 
 function StreamingWaiting() {

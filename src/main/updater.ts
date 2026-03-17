@@ -1,13 +1,40 @@
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { is } from '@electron-toolkit/utils'
 import { IPC_CHANNELS } from '../shared/constants'
 import type { CheckForUpdatesResult, InstallUpdateNowResult } from '../shared/types'
 
+const STARTUP_UPDATE_CHECK_DELAY_MS = 3000
+const MANUAL_UPDATE_CHECK_TIMEOUT_MS = 20_000
+
 interface UpdaterStateCallbacks {
+  onUpdateDownloading?: () => void
   onUpdateAvailable?: (version: string) => void
   onUpdateDownloaded?: (version: string) => void
+  onUpdateNotAvailable?: () => void
   onError?: (message: string) => void
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string
+): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | null = null
+
+  try {
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error(timeoutMessage))
+      }, timeoutMs)
+    })
+
+    return await Promise.race([promise, timeoutPromise])
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId)
+    }
+  }
 }
 
 /**
@@ -24,6 +51,12 @@ export function initAutoUpdater(mainWindow: BrowserWindow, callbacks: UpdaterSta
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
 
+  let hasNotifiedDownloading = false
+
+  autoUpdater.on('checking-for-update', () => {
+    hasNotifiedDownloading = false
+  })
+
   autoUpdater.on('update-available', (info) => {
     console.log('[Updater] Update available:', info.version)
     callbacks.onUpdateAvailable?.(info.version)
@@ -34,7 +67,17 @@ export function initAutoUpdater(mainWindow: BrowserWindow, callbacks: UpdaterSta
     }
   })
 
+  autoUpdater.on('download-progress', () => {
+    if (hasNotifiedDownloading) {
+      return
+    }
+
+    hasNotifiedDownloading = true
+    callbacks.onUpdateDownloading?.()
+  })
+
   autoUpdater.on('update-downloaded', (info) => {
+    hasNotifiedDownloading = false
     console.log('[Updater] Update downloaded:', info.version)
     callbacks.onUpdateDownloaded?.(info.version)
     if (!mainWindow.isDestroyed()) {
@@ -44,7 +87,19 @@ export function initAutoUpdater(mainWindow: BrowserWindow, callbacks: UpdaterSta
     }
   })
 
+  autoUpdater.on('update-not-available', (info) => {
+    hasNotifiedDownloading = false
+    console.log('[Updater] No update available:', info.version)
+    callbacks.onUpdateNotAvailable?.()
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC_CHANNELS.UPDATE_NOT_AVAILABLE, {
+        version: info.version
+      })
+    }
+  })
+
   autoUpdater.on('error', (err) => {
+    hasNotifiedDownloading = false
     console.error('[Updater] Error:', err.message)
     callbacks.onError?.(err.message)
   })
@@ -55,7 +110,7 @@ export function initAutoUpdater(mainWindow: BrowserWindow, callbacks: UpdaterSta
       console.error('[Updater] Check failed:', err.message)
       callbacks.onError?.(err.message)
     })
-  }, 3000)
+  }, STARTUP_UPDATE_CHECK_DELAY_MS)
 }
 
 /**
@@ -68,9 +123,13 @@ export async function checkForUpdates(): Promise<CheckForUpdatesResult> {
   }
 
   try {
-    const result = await autoUpdater.checkForUpdates()
+    const result = await withTimeout(
+      autoUpdater.checkForUpdates(),
+      MANUAL_UPDATE_CHECK_TIMEOUT_MS,
+      `Update check timed out after ${Math.floor(MANUAL_UPDATE_CHECK_TIMEOUT_MS / 1000)} seconds`
+    )
     if (result && result.updateInfo) {
-      const currentVersion = (await import('electron')).app.getVersion()
+      const currentVersion = app.getVersion()
       if (result.updateInfo.version !== currentVersion) {
         return { status: 'available', version: result.updateInfo.version }
       }

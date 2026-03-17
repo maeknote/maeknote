@@ -1,12 +1,17 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, nativeTheme } from 'electron'
-import { join, basename } from 'path'
+import { join, basename, extname } from 'path'
 import { existsSync, statSync } from 'fs'
-import { rename, readFile, writeFile, mkdir, copyFile as copyFileAsync, cp } from 'fs/promises'
+import { rename, readFile, writeFile, mkdir, copyFile as copyFileAsync, cp, stat } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
 import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
+import {
+  CHAT_ATTACHMENT_MAX_BYTES,
+  getChatAttachmentValidationMessage,
+  isChatAttachmentExtensionAllowed
+} from '../shared/chat-attachment-policy'
 import { scanDirectory } from './fs/fileSystem'
 import { FileWatcher } from './fs/fileWatcher'
 import { validateMove } from './fs/moveValidation'
@@ -57,6 +62,8 @@ import type {
   SaveTabSessionResult,
   LoadTabSessionResult,
   OpenImageDialogResult,
+  ChatReadAttachmentRequest,
+  ChatReadAttachmentResult,
   CheckForUpdatesResult,
   PersistedUpdateState,
   GetUpdateStateResult,
@@ -103,6 +110,30 @@ let activeWatcher: FileWatcher | null = null
 
 // Self-write tracking: paths recently written by this app (to ignore chokidar change events)
 const recentSelfWrites = new Set<string>()
+
+function isLikelyBinary(buffer: Buffer): boolean {
+  const sample = buffer.subarray(0, 2048)
+  for (let i = 0; i < sample.length; i += 1) {
+    if (sample[i] === 0) return true
+  }
+  return false
+}
+
+const MIME_BY_EXTENSION: Record<string, string> = {
+  '.md': 'text/markdown',
+  '.txt': 'text/plain',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+}
+
+function getMimeTypeFromPath(filePath: string): string | null {
+  return MIME_BY_EXTENSION[extname(filePath).toLowerCase()] ?? null
+}
 
 function createWindow(): BrowserWindow {
   // Determine initial background color based on theme to prevent white flash
@@ -199,14 +230,55 @@ app.whenReady().then(() => {
     return updated
   }
 
-  // "Later" hides only for current session; show banner again on next launch.
+  // Startup recovery:
+  // - Recover stale transient states (checking/downloading) to prevent stuck spinner.
+  // - "Later" hides only for current session; show banner again on next launch.
   const initialUpdateState = getUpdateState()
+  let normalizedUpdateState = initialUpdateState
+  let shouldPersistNormalizedState = false
+
+  const isTransientStatus =
+    normalizedUpdateState.status === 'checking' || normalizedUpdateState.status === 'downloading'
+  const isStaleTransientStatus = isTransientStatus
+
+  if (isStaleTransientStatus) {
+    shouldPersistNormalizedState = true
+
+    if (normalizedUpdateState.status === 'checking') {
+      normalizedUpdateState = {
+        ...normalizedUpdateState,
+        status: 'error',
+        targetVersion: null,
+        userDecision: 'none',
+        deferredAt: null,
+        lastCheckedAt: Date.now(),
+        lastError: 'Previous update check was interrupted. Please retry.',
+        bannerVisible: true,
+      }
+    } else {
+      normalizedUpdateState = {
+        ...normalizedUpdateState,
+        status: 'available',
+        userDecision: 'none',
+        deferredAt: null,
+        lastCheckedAt: Date.now(),
+        lastError: null,
+        bannerVisible: true,
+      }
+    }
+  }
+
   if (
-    initialUpdateState.userDecision === 'deferred' &&
-    initialUpdateState.status !== 'idle' &&
-    initialUpdateState.status !== 'up-to-date'
+    normalizedUpdateState.userDecision === 'deferred' &&
+    normalizedUpdateState.status !== 'idle' &&
+    normalizedUpdateState.status !== 'up-to-date'
   ) {
-    store.set('updateState', { ...initialUpdateState, bannerVisible: true })
+    shouldPersistNormalizedState = true
+    normalizedUpdateState = { ...normalizedUpdateState, bannerVisible: true }
+  }
+
+  if (shouldPersistNormalizedState) {
+    store.set('updateState', normalizedUpdateState)
   }
 
   // Set app user model id for windows
@@ -391,8 +463,48 @@ app.whenReady().then(() => {
         if (!existsSync(filePath)) {
           return { success: false, error: 'File not found' }
         }
-        const content = await readFile(filePath, 'utf-8')
-        return { success: true, content, filePath }
+
+        const fileStat = await stat(filePath)
+        if (!fileStat.isFile()) {
+          return { success: false, error: 'Not a file' }
+        }
+
+        const fileBuffer = await readFile(filePath)
+        const size = fileBuffer.length
+        const extension = extname(filePath).toLowerCase()
+        const mime = getMimeTypeFromPath(filePath)
+
+        if (extension !== '.md') {
+          return {
+            success: true,
+            kind: 'unsupported',
+            filePath,
+            size,
+            mime,
+            isBinary: isLikelyBinary(fileBuffer),
+          }
+        }
+
+        if (isLikelyBinary(fileBuffer)) {
+          return {
+            success: true,
+            kind: 'unsupported',
+            filePath,
+            size,
+            mime,
+            isBinary: true,
+          }
+        }
+
+        return {
+          success: true,
+          kind: 'markdown',
+          filePath,
+          content: fileBuffer.toString('utf-8'),
+          size,
+          mime: 'text/markdown',
+          isBinary: false,
+        }
       } catch (err) {
         console.error('[IPC] file read error:', err)
         return {
@@ -911,10 +1023,78 @@ app.whenReady().then(() => {
     }
   })
 
+  ipcMain.handle(
+    IPC_CHANNELS.CHAT_READ_ATTACHMENT,
+    async (_, req: ChatReadAttachmentRequest): Promise<ChatReadAttachmentResult> => {
+      try {
+        const { filePath } = req
+
+        if (!isChatAttachmentExtensionAllowed(filePath)) {
+          return {
+            success: false,
+            code: 'UNSUPPORTED_FILE_TYPE',
+            error: getChatAttachmentValidationMessage('UNSUPPORTED_FILE_TYPE')
+          }
+        }
+
+        if (!existsSync(filePath)) {
+          return { success: false, code: 'NOT_FOUND', error: 'File not found' }
+        }
+
+        const fileStat = await stat(filePath)
+        if (!fileStat.isFile()) {
+          return { success: false, code: 'READ_FAILED', error: 'Not a file' }
+        }
+
+        if (fileStat.size > CHAT_ATTACHMENT_MAX_BYTES) {
+          return {
+            success: false,
+            code: 'FILE_TOO_LARGE',
+            error: getChatAttachmentValidationMessage('FILE_TOO_LARGE')
+          }
+        }
+
+        const fileBuffer = await readFile(filePath)
+        if (isLikelyBinary(fileBuffer)) {
+          return {
+            success: false,
+            code: 'BINARY_FILE',
+            error: getChatAttachmentValidationMessage('BINARY_FILE')
+          }
+        }
+
+        return {
+          success: true,
+          filePath,
+          fileName: basename(filePath),
+          content: fileBuffer.toString('utf-8')
+        }
+      } catch (err: unknown) {
+        const nodeError = err as NodeJS.ErrnoException
+        if (nodeError.code === 'ENOENT') {
+          return { success: false, code: 'NOT_FOUND', error: 'File not found' }
+        }
+        return {
+          success: false,
+          code: 'READ_FAILED',
+          error: err instanceof Error ? err.message : 'Failed to read attachment'
+        }
+      }
+    }
+  )
+
   const mainWindow = createWindow()
 
   // Initialize auto-updater (production only)
   initAutoUpdater(mainWindow, {
+    onUpdateDownloading: () => {
+      patchUpdateState({
+        status: 'downloading',
+        lastCheckedAt: Date.now(),
+        lastError: null,
+        bannerVisible: true,
+      })
+    },
     onUpdateAvailable: (version) => {
       patchUpdateState({
         status: 'available',
@@ -930,6 +1110,16 @@ app.whenReady().then(() => {
         targetVersion: version,
         lastError: null,
         bannerVisible: true,
+      })
+    },
+    onUpdateNotAvailable: () => {
+      patchUpdateState({
+        status: 'up-to-date',
+        targetVersion: null,
+        userDecision: 'none',
+        lastCheckedAt: Date.now(),
+        lastError: null,
+        bannerVisible: false,
       })
     },
     onError: (message) => {

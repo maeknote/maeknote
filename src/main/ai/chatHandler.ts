@@ -36,6 +36,15 @@ function buildUserContent(content: string, fileContexts?: ChatSendFileContext[])
   return parts.join('\n\n')
 }
 
+function getModelMessageText(
+  role: 'user' | 'assistant' | 'system',
+  content: string,
+  fileContexts?: ChatSendFileContext[]
+): string {
+  if (role !== 'user') return content
+  return buildUserContent(content, fileContexts)
+}
+
 const activeStreams = new Map<string, AbortController>()
 
 export function cleanupChatStreams(): void {
@@ -65,11 +74,8 @@ export function registerChatHandlers(
       try {
         const apiKeys = store.get('apiKeys', {})
 
-        // Build enriched content with file contexts
-        const enrichedContent = buildUserContent(content, fileContexts)
-
-        // Save user message to DB (enriched content so history is self-contained)
-        addMessage(db, sessionId, 'user', enrichedContent, modelId)
+        // Save user message to DB (display content + structured contexts)
+        addMessage(db, sessionId, 'user', content, modelId, fileContexts)
 
         // Load conversation history from DB
         const history = getMessages(db, sessionId)
@@ -96,21 +102,22 @@ export function registerChatHandlers(
             const hasImages = images && images.length > 0
             const messages = history.map((m, idx) => {
               const role = m.role as 'user' | 'assistant' | 'system'
+              const modelContent = getModelMessageText(role, m.content, m.fileContexts)
               // Only the last user message (current send) gets multipart content with images
               if (hasImages && role === 'user' && idx === history.length - 1) {
                 const parts: Array<
                   | { type: 'text'; text: string }
                   | { type: 'image'; image: string; mediaType?: string }
                 > = []
-                if (m.content.trim()) {
-                  parts.push({ type: 'text', text: m.content })
+                if (modelContent.trim()) {
+                  parts.push({ type: 'text', text: modelContent })
                 }
                 for (const img of images!) {
                   parts.push({ type: 'image', image: img.dataUrl, mediaType: img.mimeType })
                 }
                 return { role, content: parts }
               }
-              return { role, content: m.content }
+              return { role, content: modelContent }
             })
 
             const result = streamText({

@@ -218,9 +218,14 @@ Note: Stop cancels the active stream via AbortController in the main process.
 ```
 
 Attachment sources:
-- **@mention**: Type `@` in textarea -> MentionPopover -> select file -> reads full file via IPC
+- **@mention**: Type `@` in textarea -> MentionPopover -> markdown files attach, non-markdown shows toast and is blocked
 - **Cmd+L (keyboard)**: Select text in EditorPane -> ⌘L -> adds snippet attachment
 - **BubbleToolbar**: Select text -> click "Add to Chat" button -> adds snippet attachment
+
+Mention attachment guardrails:
+- Renderer guard: blocks non-markdown selection and shows a toast (`Only Markdown files can be attached right now.`)
+- Main process guard: `chatReadAttachment` re-validates extension, size limit (500KB), and binary content before returning text
+- Persistence split: user-visible text is stored in `content`, while structured file/snippet contexts are stored in `contexts_json`
 
 ### 6. Image Attachment Flow (Button / Paste / Drag-Drop)
 
@@ -515,6 +520,7 @@ ChatPanel.tsx (Orchestrator)
 | `chat:send` | Renderer → Main | Send message (with optional `fileContexts` and `images`), receive streaming response via IPC events |
 | `chat:stop` | Renderer → Main | Abort active stream |
 | `chat:openImageDialog` | Renderer → Main | Open native file dialog for image selection (png/jpg/gif/webp, 5MB limit) |
+| `chat:readAttachment` | Renderer → Main | Read and validate markdown attachment content (`.md/.markdown/.mdx`, max 500KB, non-binary) |
 | `chat:session:create` | Renderer → Main | Create a new session |
 | `chat:session:getAll` | Renderer → Main | List all chat sessions |
 | `chat:session:delete` | Renderer → Main | Delete a session and its messages |
@@ -555,11 +561,13 @@ The chat handler (`chatHandler.ts`) includes the following error resilience:
 
 | File | Purpose |
 |------|---------|
-| `src/main/ai/chatHandler.ts` | LLM streaming chat handler; builds enriched content with XML-wrapped file contexts; multipart messages for image attachments |
+| `src/main/ai/chatHandler.ts` | LLM streaming chat handler; stores display text + structured contexts, then builds enriched content with XML-wrapped contexts only at model-call time; supports multipart image messages |
+| `src/main/index.ts` | Chat attachment IPC validation (`chat:readAttachment`) and file-reading guardrails |
 | `src/main/ai/db.ts` | SQLite database for session/message persistence |
 | `src/main/ai/registry.ts` | AI provider/model registry |
 | `src/shared/ai-models.ts` | AI provider & model definitions (shared types + constants) |
-| `src/shared/types.ts` | `ChatSendFileContext`, `ChatSendImageAttachment`, `FileAttachment`, `OpenImageDialogResult` types |
+| `src/shared/chat-attachment-policy.ts` | Shared attachment validation policy (extensions, size, user-facing validation messages) |
+| `src/shared/types.ts` | `ChatSendFileContext`, `ChatSendImageAttachment`, `FileAttachment`, `OpenImageDialogResult`, `ChatReadAttachmentResult` types |
 | `src/renderer/layouts/MainLayout.tsx` | ChatPanel right panel container |
 | `src/renderer/context/LayoutContext.tsx` | `toggleRight` (PanelToggle), `openRight` (auto-open on snippet send) |
 | `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target + ⌘L snippet send (auto-opens right panel) |
