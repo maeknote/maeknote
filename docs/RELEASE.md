@@ -80,40 +80,57 @@ ls -lh dist/maeknote.dmg dist/maeknote-*-mac.zip dist/latest-mac.yml
 - `maeknote-*-mac.zip` 1개만 존재
 - `latest-mac.yml` 존재
 
-## 8. `.dmg` 노타라이제이션 제출 (빌드 직후)
+## 8. 노타라이제이션 제출 (`.dmg` + `.zip`, 빌드 직후)
 
 ```bash
+ZIP_PATH="$(ls dist/maeknote-*-mac.zip)"
 xcrun notarytool submit dist/maeknote.dmg \
   --apple-id "$APPLE_ID" \
   --password "$APPLE_APP_SPECIFIC_PASSWORD" \
   --team-id "$APPLE_TEAM_ID"
-```
 
-확인 기준:
-- 출력에 submission id가 표시되어야 함
-- 해당 id를 별도로 기록
-
-## 9. 세션 종료 (공증 처리 대기)
-
-공증은 즉시 끝나지 않을 수 있으므로, submission id를 기록한 뒤 여기서 세션을 종료한다.
-
-## 10. 새 세션에서 공증 완료 대기
-
-```bash
-SUBMISSION_ID="<maeknote.dmg submission id>"
-
-xcrun notarytool wait "$SUBMISSION_ID" \
+xcrun notarytool submit "$ZIP_PATH" \
   --apple-id "$APPLE_ID" \
   --password "$APPLE_APP_SPECIFIC_PASSWORD" \
   --team-id "$APPLE_TEAM_ID"
 ```
 
 확인 기준:
-- `wait` 결과가 `Accepted`
+- `DMG_SUBMISSION_ID`와 `ZIP_SUBMISSION_ID` 둘 다 발급되어야 함
+- 두 id를 모두 별도로 기록
+
+## 9. 세션 종료 (공증 처리 대기)
+
+공증은 즉시 끝나지 않을 수 있으므로, 두 submission id를 기록한 뒤 여기서 세션을 종료한다.
+
+## 10. 새 세션에서 공증 완료 대기 (`.dmg` + `.zip`)
+
+```bash
+DMG_SUBMISSION_ID="<maeknote.dmg submission id>"
+ZIP_SUBMISSION_ID="<maeknote-*-mac.zip submission id>"
+
+xcrun notarytool wait "$DMG_SUBMISSION_ID" \
+  --apple-id "$APPLE_ID" \
+  --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+  --team-id "$APPLE_TEAM_ID"
+
+xcrun notarytool wait "$ZIP_SUBMISSION_ID" \
+  --apple-id "$APPLE_ID" \
+  --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+  --team-id "$APPLE_TEAM_ID"
+```
+
+확인 기준:
+- 두 `wait` 결과가 모두 `Accepted`
 - `Invalid` 또는 `Rejected`인 경우 업로드 중단 후 로그 확인
 
 ```bash
-xcrun notarytool log "$SUBMISSION_ID" \
+xcrun notarytool log "$DMG_SUBMISSION_ID" \
+  --apple-id "$APPLE_ID" \
+  --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+  --team-id "$APPLE_TEAM_ID"
+
+xcrun notarytool log "$ZIP_SUBMISSION_ID" \
   --apple-id "$APPLE_ID" \
   --password "$APPLE_APP_SPECIFIC_PASSWORD" \
   --team-id "$APPLE_TEAM_ID"
