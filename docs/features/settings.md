@@ -64,6 +64,8 @@ The settings feature manages the registered workspace list shared with Explorer:
 - Each workspace has a `.maek/config.json` with metadata
 - Explorer first-launch setup also writes into the same workspace registry
 - Workspace list is shown in Explorer folder selector
+- Display labels are normalized from `basename(workspace.path)` when rendered, so UI labels stay in
+  sync with the current folder name even if stored metadata is stale
 
 ---
 

@@ -353,9 +353,9 @@ const SlashCommand = Extension.create({
 
 | File | Purpose |
 |------|---------|
-| [EditorPane.tsx](src/renderer/features/editor/components/EditorPane.tsx) | Main editor component |
-| [extensions/index.ts](src/renderer/features/editor/extensions/index.ts) | Extension configuration |
-| [BubbleToolbar.tsx](src/renderer/features/editor/components/bubble-toolbar/BubbleToolbar.tsx) | Selection toolbar |
-| [LinkHoverMenu.tsx](src/renderer/features/editor/components/link-hover-menu/LinkHoverMenu.tsx) | Link hover popup |
-| [SlashCommand.ts](src/renderer/features/editor/extensions/slash-command/slashCommand.ts) | Slash command extension |
-| [MaekTable.ts](src/renderer/features/editor/extensions/table/MaekTable.ts) | Custom table extension |
+| [EditorPane.tsx](../../src/renderer/features/editor/components/EditorPane.tsx) | Main editor component |
+| [extensions/index.ts](../../src/renderer/features/editor/extensions/index.ts) | Extension configuration |
+| [BubbleToolbar.tsx](../../src/renderer/features/editor/components/bubble-toolbar/BubbleToolbar.tsx) | Selection toolbar |
+| [LinkHoverMenu.tsx](../../src/renderer/features/editor/components/link-hover-menu/LinkHoverMenu.tsx) | Link hover popup |
+| [SlashCommand.ts](../../src/renderer/features/editor/extensions/slash-command/slashCommand.ts) | Slash command extension |
+| [MaekTable.ts](../../src/renderer/features/editor/extensions/table/MaekTable.ts) | Custom table extension |

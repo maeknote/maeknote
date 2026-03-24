@@ -253,6 +253,9 @@ the context menu shows only New File / New Folder actions (isRoot=true).
 - File selected → use parent folder path
 - No valid context → fallback to `rootPath`
 
+Workspace labels shown in `FolderSelector` are derived from `basename(workspace.path)` at render
+time, so renamed or migrated workspace folders always display the latest on-disk folder name.
+
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                              dragStore                                   │
 ├─────────────────────────────────────────────────────────────────────────┤

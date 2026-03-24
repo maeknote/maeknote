@@ -230,7 +230,7 @@ type DeleteHandler<T> = (args: {
 
 | File | Purpose |
 |------|---------|
-| [FileTree.tsx](src/renderer/features/explorer/components/FileTree.tsx) | Main Tree component setup |
-| [FileNode.tsx](src/renderer/features/explorer/components/FileNode.tsx) | Custom node renderer |
-| [TreeContainer.tsx](src/renderer/features/explorer/components/TreeContainer.tsx) | Tree wrapper with drop zone |
-| [FolderHighlight.tsx](src/renderer/features/explorer/components/FolderHighlight.tsx) | Drop target visual feedback |
+| [FileTree.tsx](../../src/renderer/features/explorer/components/FileTree.tsx) | Main Tree component setup |
+| [FileNode.tsx](../../src/renderer/features/explorer/components/FileNode.tsx) | Custom node renderer |
+| [TreeContainer.tsx](../../src/renderer/features/explorer/components/TreeContainer.tsx) | Tree wrapper with drop zone |
+| [FolderHighlight.tsx](../../src/renderer/features/explorer/components/FolderHighlight.tsx) | Drop target visual feedback |

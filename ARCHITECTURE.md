@@ -48,6 +48,8 @@ MAEK adopts a **local-first** architecture. All data and logic run on the user's
 
 - **Format:** Standard Markdown with YAML Frontmatter (`.md`)
 - **Philosophy:** "The file is the source of truth"
+- **Embedded Assets:** Note-local images are copied into a sibling `assets/` directory and referenced
+  from markdown using relative paths
 
 ```markdown
 ---
@@ -107,6 +109,16 @@ last_modified: 2024-05-20
 1. Extract YAML + content
 2. Update `.maek/structure.json` (relationships)
 3. Update `.maek/maek.vec` (embeddings)
+
+### B2. "Asset Import" Loop
+
+**Trigger:** User inserts an image into a markdown note
+
+**Actions:**
+1. Renderer collects dropped, pasted, or picked image files
+2. Main process copies image bytes into `<note-dir>/assets/`
+3. Renderer inserts a markdown image node that points to the relative asset path
+4. The markdown file remains the source of truth while binary assets stay local on disk
 
 ### C. "Agent" Loop (Execution)
 
