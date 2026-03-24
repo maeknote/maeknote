@@ -1,6 +1,8 @@
 import { useState, useCallback } from 'react'
 import { ChevronRight, ChevronDown, Eye, EyeOff, ExternalLink, Trash2, Check, Star } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
+import { useToast } from '@renderer/shared/components'
+import type { AISmokeTestResult } from '@shared/types'
 import type { ProviderConfig, ModelConfig } from '../types'
 
 interface ProviderCardProps {
@@ -14,6 +16,8 @@ interface ProviderCardProps {
   onToggleModel: (modelId: string) => void
   onSaveApiKey: (key: string) => Promise<void>
   onDeleteApiKey: () => Promise<void>
+  onSmokeTest?: () => Promise<AISmokeTestResult>
+  smokeTestModelLabel?: string | null
 }
 
 export function ProviderCard({
@@ -27,10 +31,16 @@ export function ProviderCard({
   onToggleModel,
   onSaveApiKey,
   onDeleteApiKey,
+  onSmokeTest,
+  smokeTestModelLabel,
 }: ProviderCardProps) {
   const [inputValue, setInputValue] = useState('')
   const [isVisible, setIsVisible] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [isSmokeTesting, setIsSmokeTesting] = useState(false)
+  const [smokeTestMessage, setSmokeTestMessage] = useState<string | null>(null)
+  const [smokeTestStatus, setSmokeTestStatus] = useState<'idle' | 'passed' | 'failed'>('idle')
+  const { showToast } = useToast()
 
   const hasApiKey = !!apiKey && apiKey.length > 0
   const hasUnsavedInput = inputValue.length > 0
@@ -52,6 +62,29 @@ export function ProviderCard({
   const handleDelete = useCallback(async () => {
     await onDeleteApiKey()
   }, [onDeleteApiKey])
+
+  const handleSmokeTest = useCallback(async () => {
+    if (!onSmokeTest || !hasApiKey) return
+
+    setIsSmokeTesting(true)
+    setSmokeTestMessage(null)
+
+    const result = await onSmokeTest()
+
+    if (result.success) {
+      setSmokeTestStatus('passed')
+      setSmokeTestMessage(
+        `Passed with ${smokeTestModelLabel ?? result.modelId} in ${result.latencyMs}ms`
+      )
+      showToast(`Provider test passed for ${provider.label}`, 'success')
+    } else {
+      setSmokeTestStatus('failed')
+      setSmokeTestMessage(result.error)
+      showToast(result.error, 'error')
+    }
+
+    setIsSmokeTesting(false)
+  }, [hasApiKey, onSmokeTest, provider.label, showToast, smokeTestModelLabel])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -160,6 +193,41 @@ export function ProviderCard({
                   </button>
                 )}
               </div>
+            )}
+          </div>
+
+          <div className="mb-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-xs text-muted-text block">Smoke Test</span>
+                <span className="text-xs text-muted-text/80 block truncate">
+                  {smokeTestModelLabel
+                    ? `Uses ${smokeTestModelLabel}`
+                    : 'No active model configured for testing.'}
+                </span>
+              </div>
+              <button
+                onClick={handleSmokeTest}
+                disabled={!hasApiKey || !onSmokeTest || isSmokeTesting}
+                className={cn(
+                  'px-3 py-1 text-xs rounded-lg transition-colors',
+                  !hasApiKey || !onSmokeTest || isSmokeTesting
+                    ? 'bg-[var(--color-overlay-bg)] text-muted-text cursor-not-allowed'
+                    : 'bg-[var(--color-overlay-bg-strong)] text-neutral-ink hover:bg-[var(--color-overlay-bg)]'
+                )}
+              >
+                {isSmokeTesting ? 'Testing...' : 'Test provider'}
+              </button>
+            </div>
+            {smokeTestMessage && (
+              <p
+                className={cn(
+                  'text-xs mt-2',
+                  smokeTestStatus === 'passed' ? 'text-neutral-ink' : 'text-maek-red'
+                )}
+              >
+                {smokeTestMessage}
+              </p>
             )}
           </div>
 

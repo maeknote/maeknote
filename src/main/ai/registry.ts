@@ -2,13 +2,13 @@ import type { LanguageModel } from 'ai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
-import { ALL_MODELS } from '../../shared/ai-models'
+import { getModelById } from '../../shared/ai-models'
 
 export function createModelForChat(
   modelId: string,
   apiKeys: Partial<Record<string, string>>
 ): LanguageModel {
-  const modelDef = ALL_MODELS.find((m) => m.id === modelId)
+  const modelDef = getModelById(modelId)
   if (!modelDef) throw new Error(`Unknown model: ${modelId}`)
 
   const apiKey = apiKeys[modelDef.providerId]

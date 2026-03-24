@@ -5,7 +5,7 @@ import { FloatingMenu, MenuItem } from '@renderer/shared/components'
 import { ProviderCard } from './ProviderCard'
 import { useSettingsStore, useAppSettings, useApiKeys } from '../stores/settingsStore'
 import { useApiKeys as useApiKeyActions } from '../hooks/useApiKeys'
-import { AI_PROVIDERS, ALL_MODELS } from '@shared/ai-models'
+import { AI_PROVIDERS, ALL_MODELS, getSmokeTestModelForProvider } from '@shared/ai-models'
 import type { AIProviderId } from '@shared/ai-models'
 
 export function IntelligencePage() {
@@ -129,7 +129,9 @@ export function IntelligencePage() {
       <section>
         <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Providers</h3>
         <div className="space-y-2">
-          {AI_PROVIDERS.map((provider) => (
+          {AI_PROVIDERS.map((provider) => {
+            const smokeTestModel = getSmokeTestModelForProvider(provider.id)
+            return (
             <ProviderCard
               key={provider.id}
               provider={provider}
@@ -144,8 +146,19 @@ export function IntelligencePage() {
               onToggleModel={handleToggleModel}
               onSaveApiKey={(key) => handleSaveApiKey(provider.id, key)}
               onDeleteApiKey={() => handleDeleteApiKey(provider.id)}
+              smokeTestModelLabel={smokeTestModel?.label ?? null}
+              onSmokeTest={
+                smokeTestModel
+                  ? async () =>
+                      window.api.aiSmokeTest({
+                        providerId: provider.id,
+                        modelId: smokeTestModel.id
+                      })
+                  : undefined
+              }
             />
-          ))}
+            )
+          })}
         </div>
       </section>
     </div>
