@@ -8,10 +8,15 @@ import { SlashMenu } from '../../components/slash-menu'
 import {
   filterSlashItems,
   type SlashCommandItem,
+  type SlashCommandRunProps
 } from './slashCommandItems'
 import type { SuggestionProps, SuggestionKeyDownProps } from '@tiptap/suggestion'
 
 const slashCommandPluginKey = new PluginKey('slashCommand')
+
+interface SlashCommandOptions {
+  onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
+}
 
 function slashMenuRenderer() {
   let root: Root | null = null
@@ -127,8 +132,14 @@ function slashMenuRenderer() {
   }
 }
 
-export const SlashCommand = Extension.create({
+export const SlashCommand = Extension.create<SlashCommandOptions>({
   name: 'slashCommand',
+
+  addOptions() {
+    return {
+      onSelectImage: undefined
+    }
+  },
 
   addProseMirrorPlugins() {
     return [
@@ -154,10 +165,12 @@ export const SlashCommand = Extension.create({
           return charBefore === ' ' || charBefore === '\t' || charBefore === '\n'
         },
 
-        items: ({ query }) => filterSlashItems(query),
+        items: ({ query }) => filterSlashItems(query, { onSelectImage: this.options.onSelectImage }),
 
         command: ({ editor, range, props: item }) => {
-          item.command(editor.chain().focus().deleteRange(range)).run()
+          void Promise.resolve(item.run({ editor, range })).catch((error) => {
+            console.error('[SlashCommand] item execution failed:', error)
+          })
         },
 
         render: () => slashMenuRenderer(),

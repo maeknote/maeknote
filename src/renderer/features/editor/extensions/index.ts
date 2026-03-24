@@ -10,12 +10,19 @@ import { TableCell } from '@tiptap/extension-table-cell'
 import Link from '@tiptap/extension-link'
 import { MaekTable } from './table'
 import { MaekCodeBlock } from './code-block'
+import { MaekImage } from './image'
 import { TaskListShortcut } from './taskListInputRule'
 import { SlashCommand } from './slash-command'
+import type { SlashCommandRunProps } from './slash-command/slashCommandItems'
 import { TypographyRules } from './typographyRules'
 import { MathBlock } from './math-block'
 
-export function getEditorExtensions(): AnyExtension[] {
+interface EditorExtensionConfig {
+  notePath: string
+  onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
+}
+
+export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension[] {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
@@ -44,6 +51,9 @@ export function getEditorExtensions(): AnyExtension[] {
     // Code block with syntax highlighting + copy button
     MaekCodeBlock,
     MathBlock,
+    MaekImage.configure({
+      notePath: config.notePath
+    }),
     // Link extension
     Link.configure({
       openOnClick: false,
@@ -58,6 +68,8 @@ export function getEditorExtensions(): AnyExtension[] {
     // Typography auto-replacements (-> → →, <- → ←)
     TypographyRules,
     // Slash command menu
-    SlashCommand
+    SlashCommand.configure({
+      onSelectImage: config.onSelectImage
+    })
   ]
 }

@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react'
 import { Folder as FolderIcon, FolderOpen, ChevronsUpDown, FolderPlus, Check } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
+import { basename } from '@renderer/lib/pathUtils'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import type { MaekWorkspace } from '@shared/types'
 
@@ -108,7 +109,7 @@ export function FolderSelector({
                   <FolderIcon className="w-4 h-4" />
                 )
               }
-              label={workspace.name}
+              label={basename(workspace.path)}
               selected={isActive}
               onClick={() => handleWorkspaceClick(workspace)}
             />

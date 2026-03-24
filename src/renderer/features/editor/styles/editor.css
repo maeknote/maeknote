@@ -1127,3 +1127,42 @@
   transform: translateX(-50%);
   z-index: 1200;
 }
+
+/* ===========================================
+   Image Node
+   =========================================== */
+.ProseMirror .maek-image-node {
+  margin: 1.25rem 0;
+}
+
+.ProseMirror .maek-image-render {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-border-gray) 72%, transparent);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+}
+
+.ProseMirror .maek-image-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.95rem 1rem;
+  border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--color-border-gray) 78%, transparent);
+  background: color-mix(in srgb, var(--color-surface-overlay) 68%, white);
+  color: var(--color-muted-text);
+}
+
+.ProseMirror .maek-image-fallback-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-neutral-ink);
+}
+
+.ProseMirror .maek-image-fallback-path {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  word-break: break-all;
+}

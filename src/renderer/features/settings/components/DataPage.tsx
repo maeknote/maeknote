@@ -1,4 +1,5 @@
 import { FolderOpen, Github, Upload, Plus, X, FileText } from 'lucide-react'
+import { basename } from '@renderer/lib/pathUtils'
 import { useSettingsStore, useMaekWorkspaces } from '../stores/settingsStore'
 
 // Import source options
@@ -22,7 +23,7 @@ export function DataPage() {
         // Initialize .maek folder
         const initResult = await window.api.initMaek(rootPath)
         if (initResult.success) {
-          const workspace = { path: rootPath, name: initResult.config.name }
+          const workspace = { path: rootPath, name: basename(rootPath) }
           // Persist to electron-store
           await window.api.registerWorkspace(workspace)
           // Update local state
@@ -60,13 +61,13 @@ export function DataPage() {
             >
               <FolderOpen className="w-4 h-4 text-muted-text shrink-0" />
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-neutral-ink truncate">{workspace.name}</p>
+                <p className="text-sm text-neutral-ink truncate">{basename(workspace.path)}</p>
                 <p className="text-xs text-muted-text truncate">{workspace.path}</p>
               </div>
               <button
                 onClick={() => handleRemoveFolder(workspace.path)}
                 className="w-6 h-6 flex items-center justify-center rounded-full text-muted-text hover:text-neutral-ink hover:bg-[var(--color-overlay-bg)] transition-colors opacity-0 group-hover:opacity-100"
-                aria-label={`Remove ${workspace.name}`}
+                aria-label={`Remove ${basename(workspace.path)}`}
               >
                 <X className="w-3.5 h-3.5" />
               </button>

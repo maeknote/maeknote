@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import { FilePlus, FolderOpen, FolderPlus, Loader2, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
+import { basename } from '@renderer/lib/pathUtils'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
@@ -73,7 +74,7 @@ export function Explorer(): ReactElement {
       // Initialize .maek folder and register workspace
       const initResult = await window.api.initMaek(result.rootPath)
       if (initResult.success) {
-        const workspace = { path: result.rootPath, name: initResult.config.name }
+        const workspace = { path: result.rootPath, name: basename(result.rootPath) }
         await window.api.registerWorkspace(workspace)
         addMaekWorkspace(workspace)
       }
@@ -88,7 +89,7 @@ export function Explorer(): ReactElement {
         // Initialize .maek folder if not exists
         const initResult = await window.api.initMaek(workspace.path)
         if (initResult.success) {
-          const ws = { path: workspace.path, name: initResult.config.name }
+          const ws = { path: workspace.path, name: basename(workspace.path) }
           await window.api.registerWorkspace(ws)
           addMaekWorkspace(ws)
         }
