@@ -61,7 +61,7 @@ export function AboutPage(): ReactElement {
     <div className="space-y-6">
       {/* App Info */}
       <section className="text-center py-4">
-        <h3 className="text-lg font-semibold text-neutral-ink">Maek Note</h3>
+        <h3 className="text-lg font-semibold text-neutral-ink">MaekNote</h3>
         <p className="text-xs text-muted-text mt-1">{appVersion ? `Version ${appVersion}` : '\u00A0'}</p>
         <div className="mt-3 flex flex-col items-center gap-1.5">
           <UpdateControls
