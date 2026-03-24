@@ -7,6 +7,10 @@ export const IPC_CHANNELS = {
   // Session management
   SESSION_GET_LAST_WORKSPACE: 'session:getLastWorkspace',
   SESSION_SET_LAST_WORKSPACE: 'session:setLastWorkspace',
+  WINDOW_GET_LAUNCH_CONTEXT: 'window:getLaunchContext',
+  WINDOW_SET_WORKSPACE_CONTEXT: 'window:setWorkspaceContext',
+  WINDOW_OPEN_WORKSPACE_IN_NEW_WINDOW: 'window:openWorkspaceInNewWindow',
+  WINDOW_OPEN_PATH_IN_NEW_WINDOW: 'window:openPathInNewWindow',
   // Direct workspace operations (no dialog)
   WORKSPACE_OPEN_PATH: 'workspace:openPath',
   WORKSPACE_GET_BOOTSTRAP_STATE: 'workspace:getBootstrapState',

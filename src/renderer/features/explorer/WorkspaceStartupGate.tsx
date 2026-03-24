@@ -1,5 +1,7 @@
 import type { ReactElement } from 'react'
 import { useEffect, useState } from 'react'
+import { basename, dirname } from '@renderer/lib/pathUtils'
+import type { ScanResult, WindowLaunchContext } from '@shared/types'
 import { FirstWorkspaceSetupModal } from './components/FirstWorkspaceSetupModal'
 import { useWorkspaceStore } from './stores/workspaceStore'
 import { useSettingsStore } from '../settings'
@@ -7,6 +9,10 @@ import { useSettingsStore } from '../settings'
 export function WorkspaceStartupGate(): ReactElement {
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace)
   const setRestoring = useWorkspaceStore((state) => state.setRestoring)
+  const setSelectedFile = useWorkspaceStore((state) => state.setSelectedFile)
+  const setFileOpenIntent = useWorkspaceStore((state) => state.setFileOpenIntent)
+  const setFocusNodeId = useWorkspaceStore((state) => state.setFocusNodeId)
+  const rootPath = useWorkspaceStore((state) => state.rootPath)
   const addMaekWorkspace = useSettingsStore((state) => state.addMaekWorkspace)
 
   const [isSetupOpen, setIsSetupOpen] = useState(false)
@@ -17,10 +23,69 @@ export function WorkspaceStartupGate(): ReactElement {
   const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false)
 
   useEffect(() => {
+    void window.api.setWindowWorkspaceContext({ workspacePath: rootPath })
+  }, [rootPath])
+
+  useEffect(() => {
     let cancelled = false
+
+    async function openWorkspace(path: string): Promise<ScanResult | null> {
+      const result = await window.api.openWorkspacePath(path)
+      if (!result.success || cancelled) return null
+
+      const initResult = await window.api.initMaek(path)
+      if (initResult.success && !cancelled) {
+        const workspace = { path, name: basename(path) }
+        await window.api.registerWorkspace(workspace)
+        addMaekWorkspace(workspace)
+      }
+
+      await window.api.setLastWorkspace(path)
+      return result.data
+    }
+
+    function applyLaunchTarget(
+      scanResult: ScanResult,
+      launchContext: WindowLaunchContext | null
+    ): void {
+      if (!launchContext?.targetPath) return
+
+      if (launchContext.targetKind === 'workspace') {
+        setSelectedFile(null)
+        return
+      }
+
+      const targetNode =
+        scanResult.files.find((file) => file.id === launchContext.targetPath) ?? null
+      if (!targetNode) return
+
+      setSelectedFile(targetNode)
+      setFocusNodeId(targetNode.id)
+
+      if (launchContext.targetKind === 'file') {
+        setFileOpenIntent({
+          fileId: targetNode.id,
+          fileName: targetNode.name,
+          parentName: basename(dirname(targetNode.id)),
+          mode: 'pin'
+        })
+      }
+    }
 
     async function initializeWorkspace(): Promise<void> {
       try {
+        const launchContextResult = await window.api.getWindowLaunchContext()
+        const launchContext = launchContextResult.success ? launchContextResult.context : null
+
+        if (launchContext?.workspacePath) {
+          const scanResult = await openWorkspace(launchContext.workspacePath)
+          if (scanResult && !cancelled) {
+            setWorkspace(scanResult)
+            applyLaunchTarget(scanResult, launchContext)
+            return
+          }
+        }
+
         const bootstrapState = await window.api.getWorkspaceBootstrapState()
         if (!bootstrapState.success) {
           console.error('Failed to load workspace bootstrap state:', bootstrapState.error)
@@ -39,18 +104,9 @@ export function WorkspaceStartupGate(): ReactElement {
         const { valid, path } = await window.api.getLastWorkspace()
         if (!valid || !path || cancelled) return
 
-        const result = await window.api.openWorkspacePath(path)
-        if (!result.success || cancelled) return
-
-        const initResult = await window.api.initMaek(path)
-        if (initResult.success && !cancelled) {
-          const workspace = { path, name: initResult.config.name }
-          await window.api.registerWorkspace(workspace)
-          addMaekWorkspace(workspace)
-        }
-
-        if (!cancelled) {
-          setWorkspace(result.data)
+        const scanResult = await openWorkspace(path)
+        if (scanResult && !cancelled) {
+          setWorkspace(scanResult)
         }
       } catch (err) {
         console.error('Failed to initialize workspace startup:', err)
@@ -66,7 +122,14 @@ export function WorkspaceStartupGate(): ReactElement {
     return () => {
       cancelled = true
     }
-  }, [addMaekWorkspace, setRestoring, setWorkspace])
+  }, [
+    addMaekWorkspace,
+    setFileOpenIntent,
+    setFocusNodeId,
+    setRestoring,
+    setSelectedFile,
+    setWorkspace
+  ])
 
   async function handleChooseLocation(): Promise<void> {
     setIsPickingLocation(true)
@@ -107,6 +170,7 @@ export function WorkspaceStartupGate(): ReactElement {
 
       addMaekWorkspace(result.workspace)
       setWorkspace(result.data)
+      await window.api.setLastWorkspace(result.workspace.path)
       setIsSetupOpen(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create workspace')

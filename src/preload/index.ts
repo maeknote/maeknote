@@ -6,6 +6,11 @@ import type {
   PickDirectoryRequest,
   PickDirectoryResult,
   LastWorkspaceResult,
+  GetWindowLaunchContextResult,
+  SetWindowWorkspaceContextRequest,
+  OpenWorkspaceInNewWindowRequest,
+  OpenPathInNewWindowRequest,
+  OpenInNewWindowResult,
   OpenWorkspacePathResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
@@ -82,11 +87,37 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_LAST_WORKSPACE),
 
   /**
+   * Gets the launch context for the current window.
+   */
+  getWindowLaunchContext: (): Promise<GetWindowLaunchContextResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WINDOW_GET_LAUNCH_CONTEXT),
+
+  /**
    * Saves the current workspace path to session storage
    * @param path - Absolute path to the workspace folder
    */
   setLastWorkspace: (path: string): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_SET_LAST_WORKSPACE, path),
+
+  /**
+   * Updates the main process with the workspace currently displayed in this window.
+   */
+  setWindowWorkspaceContext: (req: SetWindowWorkspaceContextRequest): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WINDOW_SET_WORKSPACE_CONTEXT, req),
+
+  /**
+   * Opens the given workspace in a separate window.
+   */
+  openWorkspaceInNewWindow: (
+    req: OpenWorkspaceInNewWindowRequest
+  ): Promise<OpenInNewWindowResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_WORKSPACE_IN_NEW_WINDOW, req),
+
+  /**
+   * Opens the given file or folder in a separate window scoped to the same workspace.
+   */
+  openPathInNewWindow: (req: OpenPathInNewWindowRequest): Promise<OpenInNewWindowResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_PATH_IN_NEW_WINDOW, req),
 
   /**
    * Opens a workspace by path directly (no dialog)

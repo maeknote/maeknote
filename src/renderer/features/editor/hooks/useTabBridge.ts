@@ -42,9 +42,7 @@ export function useTabBridge(): void {
 
         const isPreview = mode === 'preview'
         const tabPayload = toTabOpenPayload(result)
-        useTabStore
-          .getState()
-          .openTab(fileId, fileName, parentName, tabPayload, isPreview)
+        useTabStore.getState().openTab(fileId, fileName, parentName, tabPayload, isPreview)
       }
     )
     return unsub
@@ -53,6 +51,13 @@ export function useTabBridge(): void {
   // Subscribe to workspace rootPath changes → close all tabs
   useEffect(() => {
     let prevRootPath = useWorkspaceStore.getState().rootPath
+    let shouldPersistTabs = true
+
+    void window.api.getWindowLaunchContext().then((result) => {
+      if (result.success && result.context) {
+        shouldPersistTabs = result.context.persistTabSession
+      }
+    })
 
     const unsub = useWorkspaceStore.subscribe(
       (s) => s.rootPath,
@@ -60,10 +65,12 @@ export function useTabBridge(): void {
         // Only close tabs when workspace actually changes (not initial load)
         if (prevRootPath !== null && rootPath !== prevRootPath) {
           // Save current workspace tabs before clearing
-          const snapshot = useTabStore.getState().getSessionSnapshot()
-          void window.api.saveTabSession(prevRootPath, { version: 1, ...snapshot }).then((r) => {
-            if (!r.success) console.error('[useTabBridge] Failed to save tab session:', r.error)
-          })
+          if (shouldPersistTabs) {
+            const snapshot = useTabStore.getState().getSessionSnapshot()
+            void window.api.saveTabSession(prevRootPath, { version: 1, ...snapshot }).then((r) => {
+              if (!r.success) console.error('[useTabBridge] Failed to save tab session:', r.error)
+            })
+          }
           useTabStore.getState().closeAllTabs()
         }
         prevRootPath = rootPath

@@ -4,6 +4,11 @@ import type {
   PickDirectoryRequest,
   PickDirectoryResult,
   LastWorkspaceResult,
+  GetWindowLaunchContextResult,
+  SetWindowWorkspaceContextRequest,
+  OpenWorkspaceInNewWindowRequest,
+  OpenPathInNewWindowRequest,
+  OpenInNewWindowResult,
   OpenWorkspacePathResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
@@ -77,9 +82,29 @@ export interface MaekAPI {
   getLastWorkspace: () => Promise<LastWorkspaceResult>
 
   /**
+   * Gets the launch context for the current window.
+   */
+  getWindowLaunchContext: () => Promise<GetWindowLaunchContextResult>
+
+  /**
    * Saves the current workspace path to session storage
    */
   setLastWorkspace: (path: string) => Promise<void>
+
+  /**
+   * Updates the workspace currently shown in this window.
+   */
+  setWindowWorkspaceContext: (req: SetWindowWorkspaceContextRequest) => Promise<void>
+
+  /**
+   * Opens the given workspace in a separate window.
+   */
+  openWorkspaceInNewWindow: (req: OpenWorkspaceInNewWindowRequest) => Promise<OpenInNewWindowResult>
+
+  /**
+   * Opens the given file or folder in a separate window scoped to the same workspace.
+   */
+  openPathInNewWindow: (req: OpenPathInNewWindowRequest) => Promise<OpenInNewWindowResult>
 
   /**
    * Opens a workspace by path directly (no dialog)

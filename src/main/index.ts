@@ -1,6 +1,6 @@
-import { app, shell, BrowserWindow, ipcMain, dialog, nativeTheme } from 'electron'
-import { join, basename, extname } from 'path'
-import { existsSync, statSync } from 'fs'
+import { app, shell, BrowserWindow, ipcMain, dialog, nativeTheme, Menu } from 'electron'
+import { join, basename, extname, resolve, sep } from 'path'
+import { existsSync, readdirSync, statSync } from 'fs'
 import {
   rename,
   readFile,
@@ -31,6 +31,12 @@ import type {
   PickDirectoryRequest,
   PickDirectoryResult,
   LastWorkspaceResult,
+  WindowLaunchContext,
+  GetWindowLaunchContextResult,
+  SetWindowWorkspaceContextRequest,
+  OpenWorkspaceInNewWindowRequest,
+  OpenPathInNewWindowRequest,
+  OpenInNewWindowResult,
   OpenWorkspacePathRequest,
   OpenWorkspacePathResult,
   GetWorkspaceBootstrapStateResult,
@@ -122,8 +128,11 @@ interface StoreSchema {
 // Store instance - initialized in app.whenReady() to ensure Electron context is available
 let store: InstanceType<typeof ElectronStore<StoreSchema>>
 
-// Active file watcher (one per workspace)
-let activeWatcher: FileWatcher | null = null
+// Window-scoped runtime state for multi-window behavior.
+const windowWatchers = new Map<number, FileWatcher>()
+const windowLaunchContexts = new Map<number, WindowLaunchContext | null>()
+const windowWorkspaceContexts = new Map<number, string | null>()
+let lastFocusedWindowId: number | null = null
 
 // Self-write tracking: paths recently written by this app (to ignore chokidar change events)
 const recentSelfWrites = new Set<string>()
@@ -167,11 +176,24 @@ function getValidLastWorkspacePath(): string | null {
   return path
 }
 
+function getWorkspaceDisplayName(workspacePath: string): string {
+  return basename(workspacePath)
+}
+
 function getValidRegisteredWorkspaces(): MaekWorkspace[] {
   const workspaces = store.get('maekWorkspaces', [])
-  const validWorkspaces = workspaces.filter((workspace) => existsSync(workspace.path))
+  const validWorkspaces = workspaces
+    .filter((workspace) => existsSync(workspace.path))
+    .map((workspace) => ({
+      ...workspace,
+      name: getWorkspaceDisplayName(workspace.path)
+    }))
 
-  if (validWorkspaces.length !== workspaces.length) {
+  const shouldPersistNormalizedWorkspaces =
+    validWorkspaces.length !== workspaces.length ||
+    validWorkspaces.some((workspace, index) => workspace.name !== workspaces[index]?.name)
+
+  if (shouldPersistNormalizedWorkspaces) {
     store.set('maekWorkspaces', validWorkspaces)
   }
 
@@ -202,8 +224,139 @@ function ensureInitialWorkspaceSetupState(): {
 function registerWorkspaceInStore(workspace: MaekWorkspace): void {
   const workspaces = getValidRegisteredWorkspaces()
   if (!workspaces.some((existingWorkspace) => existingWorkspace.path === workspace.path)) {
-    store.set('maekWorkspaces', [...workspaces, workspace])
+    store.set('maekWorkspaces', [
+      ...workspaces,
+      {
+        ...workspace,
+        name: getWorkspaceDisplayName(workspace.path)
+      }
+    ])
   }
+}
+
+function isDirectoryPath(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+function isPathWithinWorkspace(workspacePath: string, targetPath: string): boolean {
+  const normalizedWorkspacePath = resolve(workspacePath)
+  const normalizedTargetPath = resolve(targetPath)
+  return (
+    normalizedTargetPath === normalizedWorkspacePath ||
+    normalizedTargetPath.startsWith(normalizedWorkspacePath + sep)
+  )
+}
+
+function stopWatcherForWindow(windowId: number): void {
+  const watcher = windowWatchers.get(windowId)
+  if (!watcher) return
+
+  watcher.stop()
+  windowWatchers.delete(windowId)
+}
+
+function stopAllWindowWatchers(): void {
+  for (const [windowId, watcher] of windowWatchers.entries()) {
+    watcher.stop()
+    windowWatchers.delete(windowId)
+  }
+}
+
+function getPreferredDockWorkspacePath(): string | null {
+  const focusedWindow = BrowserWindow.getFocusedWindow()
+  const focusedWindowId = focusedWindow?.webContents.id ?? lastFocusedWindowId
+  if (focusedWindowId !== null) {
+    const focusedWorkspacePath = windowWorkspaceContexts.get(focusedWindowId)
+    if (focusedWorkspacePath && existsSync(focusedWorkspacePath)) {
+      return focusedWorkspacePath
+    }
+  }
+
+  const lastWorkspacePath = getValidLastWorkspacePath()
+  if (lastWorkspacePath) return lastWorkspacePath
+
+  return getValidRegisteredWorkspaces()[0]?.path ?? null
+}
+
+function getDockFolderEntries(workspacePath: string): MaekWorkspace[] {
+  return readdirSync(workspacePath, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((entry) => ({
+      path: join(workspacePath, entry.name),
+      name: entry.name
+    }))
+}
+
+function rebuildDockMenu(): void {
+  if (process.platform !== 'darwin') return
+
+  const workspacePath = getPreferredDockWorkspacePath()
+  const folderEntries =
+    workspacePath && existsSync(workspacePath) ? getDockFolderEntries(workspacePath) : []
+
+  const dockMenu = Menu.buildFromTemplate([
+    {
+      label: 'New Window',
+      click: () => {
+        createWindow(
+          workspacePath
+            ? {
+                launchContext: {
+                  workspacePath,
+                  targetPath: workspacePath,
+                  targetKind: 'workspace',
+                  persistTabSession: false
+                }
+              }
+            : undefined
+        )
+      }
+    },
+    {
+      label: 'Open Workspace Root in New Window',
+      enabled: Boolean(workspacePath),
+      click: () => {
+        if (!workspacePath) return
+        createWindow({
+          launchContext: {
+            workspacePath,
+            targetPath: workspacePath,
+            targetKind: 'workspace',
+            persistTabSession: false
+          }
+        })
+      }
+    },
+    { type: 'separator' },
+    {
+      label: workspacePath ? `Folders in ${basename(workspacePath)}` : 'Folders in Workspace',
+      enabled: Boolean(workspacePath),
+      submenu:
+        folderEntries.length > 0
+          ? folderEntries.map((entry) => ({
+              label: entry.name,
+              click: () => {
+                if (!workspacePath) return
+                createWindow({
+                  launchContext: {
+                    workspacePath,
+                    targetPath: entry.path,
+                    targetKind: 'folder',
+                    persistTabSession: false
+                  }
+                })
+              }
+            }))
+          : [{ label: 'No folders available', enabled: false }]
+    }
+  ])
+
+  app.dock?.setMenu(dockMenu)
 }
 
 function validateInitialFolderName(folderName: string): string | null {
@@ -231,19 +384,20 @@ async function bootstrapDefaultWorkspaceIfNeeded(): Promise<void> {
     const workspacePath = join(app.getPath('desktop'), DEFAULT_BOOTSTRAP_WORKSPACE_NAME)
     await mkdir(workspacePath, { recursive: true })
 
-    const { config } = await initMaek(workspacePath)
+    await initMaek(workspacePath)
     registerWorkspaceInStore({
       path: workspacePath,
-      name: config.name
+      name: getWorkspaceDisplayName(workspacePath)
     })
     store.set('lastWorkspacePath', workspacePath)
     store.set('hasCompletedInitialWorkspaceSetup', true)
+    rebuildDockMenu()
   } catch (error) {
     console.error('[Bootstrap] Failed to create default workspace:', error)
   }
 }
 
-function createWindow(): BrowserWindow {
+function createWindow(options?: { launchContext?: WindowLaunchContext | null }): BrowserWindow {
   // Determine initial background color based on theme to prevent white flash
   const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
   const isDark =
@@ -264,6 +418,25 @@ function createWindow(): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
     }
+  })
+
+  const windowId = mainWindow.webContents.id
+  windowLaunchContexts.set(windowId, options?.launchContext ?? null)
+  windowWorkspaceContexts.set(windowId, options?.launchContext?.workspacePath ?? null)
+
+  mainWindow.on('focus', () => {
+    lastFocusedWindowId = windowId
+    rebuildDockMenu()
+  })
+
+  mainWindow.on('closed', () => {
+    stopWatcherForWindow(windowId)
+    windowLaunchContexts.delete(windowId)
+    windowWorkspaceContexts.delete(windowId)
+    if (lastFocusedWindowId === windowId) {
+      lastFocusedWindowId = null
+    }
+    rebuildDockMenu()
   })
 
   mainWindow.on('ready-to-show', () => {
@@ -424,6 +597,7 @@ app.whenReady().then(async () => {
 
       // Save to session store for restore on next launch
       store.set('lastWorkspacePath', rootPath)
+      rebuildDockMenu()
 
       return {
         success: true,
@@ -477,10 +651,101 @@ app.whenReady().then(async () => {
     return { valid, path }
   })
 
+  ipcMain.handle(IPC_CHANNELS.WINDOW_GET_LAUNCH_CONTEXT, (event): GetWindowLaunchContextResult => {
+    try {
+      return {
+        success: true,
+        context: windowLaunchContexts.get(event.sender.id) ?? null
+      }
+    } catch (error) {
+      console.error('[IPC] get window launch context error:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get window launch context'
+      }
+    }
+  })
+
   // IPC Handler: Set last workspace path
   ipcMain.handle(IPC_CHANNELS.SESSION_SET_LAST_WORKSPACE, (_, path: string): void => {
     store.set('lastWorkspacePath', path)
+    rebuildDockMenu()
   })
+
+  ipcMain.handle(
+    IPC_CHANNELS.WINDOW_SET_WORKSPACE_CONTEXT,
+    (event, req: SetWindowWorkspaceContextRequest): void => {
+      const workspacePath =
+        req.workspacePath && existsSync(req.workspacePath) ? req.workspacePath : null
+      windowWorkspaceContexts.set(event.sender.id, workspacePath)
+      if (workspacePath) {
+        store.set('lastWorkspacePath', workspacePath)
+      }
+      rebuildDockMenu()
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.WINDOW_OPEN_WORKSPACE_IN_NEW_WINDOW,
+    (_, req: OpenWorkspaceInNewWindowRequest): OpenInNewWindowResult => {
+      try {
+        if (!existsSync(req.workspacePath) || !isDirectoryPath(req.workspacePath)) {
+          return { success: false, error: 'Workspace path does not exist' }
+        }
+
+        createWindow({
+          launchContext: {
+            workspacePath: req.workspacePath,
+            targetPath: req.workspacePath,
+            targetKind: 'workspace',
+            persistTabSession: false
+          }
+        })
+        return { success: true }
+      } catch (error) {
+        console.error('[IPC] open workspace in new window error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to open workspace in new window'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.WINDOW_OPEN_PATH_IN_NEW_WINDOW,
+    (_, req: OpenPathInNewWindowRequest): OpenInNewWindowResult => {
+      try {
+        if (!existsSync(req.workspacePath) || !isDirectoryPath(req.workspacePath)) {
+          return { success: false, error: 'Workspace path does not exist' }
+        }
+
+        if (!existsSync(req.targetPath)) {
+          return { success: false, error: 'Target path does not exist' }
+        }
+
+        if (!isPathWithinWorkspace(req.workspacePath, req.targetPath)) {
+          return { success: false, error: 'Target path must be inside the current workspace' }
+        }
+
+        createWindow({
+          launchContext: {
+            workspacePath: req.workspacePath,
+            targetPath: req.targetPath,
+            targetKind: req.targetKind,
+            persistTabSession: false
+          }
+        })
+        return { success: true }
+      } catch (error) {
+        console.error('[IPC] open path in new window error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to open path in new window'
+        }
+      }
+    }
+  )
 
   // IPC Handler: Open workspace by path (no dialog)
   ipcMain.handle(
@@ -496,6 +761,7 @@ app.whenReady().then(async () => {
           if (updated.length !== workspaces.length) {
             store.set('maekWorkspaces', updated)
           }
+          rebuildDockMenu()
           return { success: false, error: 'Path does not exist', invalidPath: true }
         }
 
@@ -575,16 +841,17 @@ app.whenReady().then(async () => {
         }
 
         await mkdir(workspacePath, { recursive: false })
-        const { config } = await initMaek(workspacePath)
+        await initMaek(workspacePath)
 
         const workspace: MaekWorkspace = {
           path: workspacePath,
-          name: config.name
+          name: getWorkspaceDisplayName(workspacePath)
         }
 
         registerWorkspaceInStore(workspace)
         store.set('lastWorkspacePath', workspacePath)
         store.set('hasCompletedInitialWorkspaceSetup', true)
+        rebuildDockMenu()
 
         return {
           success: true,
@@ -608,15 +875,12 @@ app.whenReady().then(async () => {
 
   // IPC Handler: Start watching a directory
   ipcMain.handle(IPC_CHANNELS.WATCH_START, (event, rootPath: string): { success: boolean } => {
-    // Stop existing watcher
-    if (activeWatcher) {
-      activeWatcher.stop()
-    }
-
+    const windowId = event.sender.id
+    stopWatcherForWindow(windowId)
     const webContents = event.sender
 
-    activeWatcher = new FileWatcher(rootPath)
-    activeWatcher.start(
+    const watcher = new FileWatcher(rootPath)
+    watcher.start(
       // Tree-structure changes (add/delete) via EventDam
       (changes: FileChangeList) => {
         if (!webContents.isDestroyed()) {
@@ -634,15 +898,14 @@ app.whenReady().then(async () => {
       }
     )
 
+    windowWatchers.set(windowId, watcher)
+
     return { success: true }
   })
 
   // IPC Handler: Stop watching
-  ipcMain.handle(IPC_CHANNELS.WATCH_STOP, (): { success: boolean } => {
-    if (activeWatcher) {
-      activeWatcher.stop()
-      activeWatcher = null
-    }
+  ipcMain.handle(IPC_CHANNELS.WATCH_STOP, (event): { success: boolean } => {
+    stopWatcherForWindow(event.sender.id)
     return { success: true }
   })
 
@@ -1026,13 +1289,7 @@ app.whenReady().then(async () => {
   // IPC Handler: Get all registered workspaces
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_GET_ALL, (): GetWorkspacesResult => {
     try {
-      const workspaces = store.get('maekWorkspaces', [])
-      const validWorkspaces = workspaces.filter((w) => existsSync(w.path))
-
-      if (validWorkspaces.length !== workspaces.length) {
-        store.set('maekWorkspaces', validWorkspaces)
-      }
-
+      const validWorkspaces = getValidRegisteredWorkspaces()
       return { success: true, workspaces: validWorkspaces }
     } catch (err) {
       console.error('[IPC] get workspaces error:', err)
@@ -1045,12 +1302,17 @@ app.whenReady().then(async () => {
     IPC_CHANNELS.WORKSPACE_REGISTER,
     (_, req: RegisterWorkspaceRequest): RegisterWorkspaceResult => {
       try {
-        const workspaces = store.get('maekWorkspaces', [])
-        const existing = workspaces.find((w) => w.path === req.workspace.path)
+        const workspaces = getValidRegisteredWorkspaces()
+        const normalizedWorkspace = {
+          ...req.workspace,
+          name: getWorkspaceDisplayName(req.workspace.path)
+        }
+        const existing = workspaces.find((w) => w.path === normalizedWorkspace.path)
         if (!existing) {
-          workspaces.push(req.workspace)
+          workspaces.push(normalizedWorkspace)
           store.set('maekWorkspaces', workspaces)
         }
+        rebuildDockMenu()
         return { success: true }
       } catch (err) {
         console.error('[IPC] register workspace error:', err)
@@ -1067,6 +1329,7 @@ app.whenReady().then(async () => {
         const workspaces = store.get('maekWorkspaces', [])
         const updated = workspaces.filter((w) => w.path !== req.path)
         store.set('maekWorkspaces', updated)
+        rebuildDockMenu()
         return { success: true }
       } catch (err) {
         console.error('[IPC] unregister workspace error:', err)
@@ -1305,6 +1568,7 @@ app.whenReady().then(async () => {
   )
 
   const mainWindow = createWindow()
+  rebuildDockMenu()
 
   // Initialize auto-updater (production only)
   initAutoUpdater(mainWindow, {
@@ -1364,11 +1628,7 @@ app.whenReady().then(async () => {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
-  // Clean up file watcher
-  if (activeWatcher) {
-    activeWatcher.stop()
-    activeWatcher = null
-  }
+  stopAllWindowWatchers()
 
   // Abort active chat streams
   cleanupChatStreams()

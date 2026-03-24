@@ -13,12 +13,14 @@ const DEBOUNCE_MS = 1_000
  */
 export function useTabPersistence(): void {
   const isRestoringRef = useRef(false)
+  const shouldPersistRef = useRef(true)
 
   // --- Save logic ---
   useEffect(() => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
     function saveNow(): void {
+      if (!shouldPersistRef.current) return
       const rootPath = useWorkspaceStore.getState().rootPath
       if (!rootPath || isRestoringRef.current) return
 
@@ -59,58 +61,78 @@ export function useTabPersistence(): void {
 
   // --- Restore logic ---
   useEffect(() => {
-    const unsub = useWorkspaceStore.subscribe(
-      (s) => s.rootPath,
-      async (rootPath) => {
-        if (!rootPath) return
+    let cancelled = false
 
-        const result = await window.api.loadTabSession(rootPath)
-        if (!result.success) return
+    async function restoreSession(rootPath: string): Promise<void> {
+      if (!shouldPersistRef.current || !rootPath || cancelled) return
 
-        const { session } = result
-        if (!session.tabs.length) return
+      const result = await window.api.loadTabSession(rootPath)
+      if (!result.success || cancelled) return
 
-        isRestoringRef.current = true
+      const { session } = result
+      if (!session.tabs.length) return
 
-        try {
-          // Read all files in parallel for faster restore
-          const results = await Promise.allSettled(
-            session.tabs.map((tab) =>
-              window.api.readFile(tab.id).then((r) => ({ tab, r }))
-            )
-          )
+      isRestoringRef.current = true
 
-          // Open tabs in original order
-          for (const settled of results) {
-            if (settled.status === 'rejected') continue
-            const { tab, r } = settled.value
-            if (!r.success) continue // file deleted → skip
+      try {
+        const results = await Promise.allSettled(
+          session.tabs.map((tab) => window.api.readFile(tab.id).then((r) => ({ tab, r })))
+        )
 
-            const tabPayload = toTabOpenPayload(r)
+        for (const settled of results) {
+          if (settled.status === 'rejected') continue
+          const { tab, r } = settled.value
+          if (!r.success) continue
 
-            useTabStore
-              .getState()
-              .openTab(
-                tab.id,
-                tab.name,
-                tab.parentName,
-                tabPayload,
-                tab.isPreview
-              )
-          }
-
-          // Restore active tab
-          if (session.activeTabId) {
-            const exists = useTabStore.getState().tabs.some((t) => t.id === session.activeTabId)
-            if (exists) {
-              useTabStore.getState().setActiveTab(session.activeTabId)
-            }
-          }
-        } finally {
-          isRestoringRef.current = false
+          const tabPayload = toTabOpenPayload(r)
+          useTabStore
+            .getState()
+            .openTab(tab.id, tab.name, tab.parentName, tabPayload, tab.isPreview)
         }
+
+        if (session.activeTabId) {
+          const exists = useTabStore.getState().tabs.some((t) => t.id === session.activeTabId)
+          if (exists) {
+            useTabStore.getState().setActiveTab(session.activeTabId)
+          }
+        }
+      } finally {
+        isRestoringRef.current = false
       }
-    )
-    return unsub
+    }
+
+    async function initializeRestoreFlow(): Promise<() => void> {
+      const launchContextResult = await window.api.getWindowLaunchContext()
+      if (launchContextResult.success && launchContextResult.context) {
+        shouldPersistRef.current = launchContextResult.context.persistTabSession
+      }
+
+      const currentRootPath = useWorkspaceStore.getState().rootPath
+      if (currentRootPath) {
+        await restoreSession(currentRootPath)
+      }
+
+      return useWorkspaceStore.subscribe(
+        (s) => s.rootPath,
+        (rootPath) => {
+          void restoreSession(rootPath ?? '')
+        }
+      )
+    }
+
+    let unsubscribe: (() => void) | null = null
+
+    void initializeRestoreFlow().then((unsub) => {
+      if (cancelled) {
+        unsub()
+        return
+      }
+      unsubscribe = unsub
+    })
+
+    return () => {
+      cancelled = true
+      if (unsubscribe) unsubscribe()
+    }
   }, [])
 }

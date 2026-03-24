@@ -8,6 +8,7 @@ import {
   type NodeApi
 } from 'react-arborist'
 import { AutoSizer } from 'react-virtualized-auto-sizer'
+import { useToast } from '@renderer/shared/components'
 import { FileNode } from './FileNode'
 import { FolderHighlight } from './FolderHighlight'
 import { ExplorerContextMenu, type ContextMenuActionId } from './context-menu'
@@ -72,6 +73,7 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
 
 export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElement {
   const treeData = useMemo(() => buildTree(data), [data])
+  const { showToast } = useToast()
   const { moveFiles } = useMoveFile()
   const {
     deleteFile,
@@ -225,6 +227,17 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       }
 
       switch (actionId) {
+        case 'openInNewWindow': {
+          const result = await window.api.openPathInNewWindow({
+            workspacePath: rootPath,
+            targetPath: targetNode.id,
+            targetKind: targetNode.isDir ? 'folder' : 'file'
+          })
+          if (!result.success) {
+            showToast(result.error, 'error')
+          }
+          break
+        }
         case 'copy':
           copyToClipboard(targetNode.id, targetNode.isDir)
           break
@@ -259,7 +272,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       deleteFile,
       createNewFileInContext,
       createNewFolderInContext,
-      rootPath
+      rootPath,
+      showToast
     ]
   )
 
