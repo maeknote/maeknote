@@ -3,7 +3,63 @@ import { useChatStore } from '../stores/chatStore'
 import { useSessionStore } from '../stores/sessionStore'
 import { useFileContextStore } from '../stores/fileContextStore'
 import { useImageAttachmentStore } from '../stores/imageAttachmentStore'
+import { useTabStore } from '../../editor/stores/tabStore'
+import { getTabFileContent } from '../../editor/utils/frontmatter'
+import type { FileAttachment } from '../types'
 import type { ChatSendFileContext, ChatSendImageAttachment } from '@shared/types'
+import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
+
+function getFileNameFromPath(filePath: string): string {
+  const segments = filePath.split(/[/\\]/)
+  return segments[segments.length - 1] ?? filePath
+}
+
+function toContextPath(filePath: string, rootPath: string | null): string {
+  if (!rootPath) return filePath
+  if (filePath === rootPath) return '.'
+  if (filePath.startsWith(rootPath + '/')) {
+    return filePath.slice(rootPath.length + 1)
+  }
+  return filePath
+}
+
+async function buildAutoIncludedAttachment(
+  attachments: FileAttachment[]
+): Promise<FileAttachment | null> {
+  const { activeTabId, tabs } = useTabStore.getState()
+  if (!activeTabId) return null
+
+  const activeTab = tabs.find((tab) => tab.id === activeTabId)
+  if (!activeTab) return null
+
+  if (
+    attachments.some(
+      (attachment) => attachment.kind === 'file' && attachment.filePath === activeTab.id
+    )
+  ) {
+    return null
+  }
+
+  let content: string | null = null
+
+  if (activeTab.viewKind === 'editor') {
+    content = getTabFileContent(activeTab)
+  } else {
+    const result = await window.api.readFile(activeTab.id)
+    if (!result.success || result.kind === 'unsupported') {
+      return null
+    }
+    content = result.content
+  }
+
+  return {
+    id: crypto.randomUUID(),
+    kind: 'file',
+    filePath: activeTab.id,
+    fileName: activeTab.name || getFileNameFromPath(activeTab.id),
+    content
+  }
+}
 
 export function useChat() {
   const sendMessage = useCallback(async (content: string) => {
@@ -26,12 +82,23 @@ export function useChat() {
     }
 
     // Collect file context attachments
-    const attachments = useFileContextStore.getState().attachments
+    const fileContextState = useFileContextStore.getState()
+    const attachments = fileContextState.attachments
+    const combinedAttachments = [...attachments]
+
+    if (fileContextState.autoIncludeActiveFile) {
+      const autoAttachment = await buildAutoIncludedAttachment(attachments)
+      if (autoAttachment) {
+        combinedAttachments.push(autoAttachment)
+      }
+    }
+
+    const rootPath = useWorkspaceStore.getState().rootPath
     const fileContexts: ChatSendFileContext[] | undefined =
-      attachments.length > 0
-        ? attachments.map((a) => ({
+      combinedAttachments.length > 0
+        ? combinedAttachments.map((a) => ({
             kind: a.kind,
-            filePath: a.filePath,
+            filePath: toContextPath(a.filePath, rootPath),
             fileName: a.fileName,
             content: a.content,
             ...(a.startLine != null ? { startLine: a.startLine } : {}),
@@ -54,7 +121,7 @@ export function useChat() {
     store.addMessage(
       'user',
       content,
-      attachments.length > 0 ? [...attachments] : undefined,
+      combinedAttachments.length > 0 ? combinedAttachments : undefined,
       currentImages.length > 0 ? [...currentImages] : undefined
     )
     store.setStreaming(true)

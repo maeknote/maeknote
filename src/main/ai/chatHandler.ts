@@ -11,7 +11,7 @@ import {
   createSession,
   getSessions,
   deleteSession,
-  updateSessionTitle,
+  updateSessionTitle
 } from './db'
 
 function escapeXmlAttr(s: string): string {
@@ -46,6 +46,11 @@ function getModelMessageText(
 }
 
 const activeStreams = new Map<string, AbortController>()
+
+const FILE_CONTEXT_SYSTEM_PROMPT = `You are an AI assistant in a desktop code editor.
+When files are attached in <file> or <snippet> tags, reference them by path.
+When suggesting code changes, use fenced code blocks with a filepath comment on the first line:
+// filepath: src/main/index.ts`
 
 export function cleanupChatStreams(): void {
   activeStreams.forEach((controller) => controller.abort())
@@ -120,10 +125,17 @@ export function registerChatHandlers(
               return { role, content: modelContent }
             })
 
+            const hasFileContext = history.some(
+              (message) => (message.fileContexts?.length ?? 0) > 0
+            )
+            const modelMessages = hasFileContext
+              ? [{ role: 'system' as const, content: FILE_CONTEXT_SYSTEM_PROMPT }, ...messages]
+              : messages
+
             const result = streamText({
               model,
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              messages: messages as any,
+              messages: modelMessages as any,
               maxRetries: 0,
               abortSignal: abortController.signal
             })
@@ -299,5 +311,4 @@ export function registerChatHandlers(
       }
     }
   )
-
 }

@@ -4,6 +4,7 @@ import type { FileAttachment } from '../types'
 interface FileContextState {
   attachments: FileAttachment[]
   pendingInlineInsert: string | null
+  autoIncludeActiveFile: boolean
 
   addFileAttachment: (filePath: string, fileName: string, content: string) => void
   addSnippetAttachment: (
@@ -15,12 +16,14 @@ interface FileContextState {
   ) => void
   removeAttachment: (id: string) => void
   clearAttachments: () => void
+  setAutoIncludeActiveFile: (enabled: boolean) => void
   consumePendingInlineInsert: () => string | null
 }
 
 export const useFileContextStore = create<FileContextState>()((set, get) => ({
   attachments: [],
   pendingInlineInsert: null,
+  autoIncludeActiveFile: false,
 
   addFileAttachment: (filePath, fileName, content) => {
     const state = get()
@@ -71,6 +74,8 @@ export const useFileContextStore = create<FileContextState>()((set, get) => ({
 
   clearAttachments: () => set({ attachments: [], pendingInlineInsert: null }),
 
+  setAutoIncludeActiveFile: (enabled) => set({ autoIncludeActiveFile: enabled }),
+
   consumePendingInlineInsert: () => {
     const value = get().pendingInlineInsert
     if (value !== null) {
@@ -82,3 +87,5 @@ export const useFileContextStore = create<FileContextState>()((set, get) => ({
 
 // Selector hooks
 export const useAttachments = (): FileAttachment[] => useFileContextStore((s) => s.attachments)
+export const useAutoIncludeActiveFile = (): boolean =>
+  useFileContextStore((s) => s.autoIncludeActiveFile)

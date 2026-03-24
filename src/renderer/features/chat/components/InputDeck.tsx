@@ -1,6 +1,10 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useIsStreaming, useSelectedModel, useChatStore } from '../stores/chatStore'
-import { useAttachments, useFileContextStore } from '../stores/fileContextStore'
+import {
+  useAttachments,
+  useAutoIncludeActiveFile,
+  useFileContextStore
+} from '../stores/fileContextStore'
 import { useImageAttachments, useImageAttachmentStore } from '../stores/imageAttachmentStore'
 import { useToast } from '@renderer/shared/components'
 import { getModelById, ALL_MODELS } from '@shared/ai-models'
@@ -26,6 +30,7 @@ export function InputDeck() {
   const isStreaming = useIsStreaming()
   const selectedModel = useSelectedModel()
   const attachments = useAttachments()
+  const autoIncludeActiveFile = useAutoIncludeActiveFile()
   const imageAttachments = useImageAttachments()
   const { sendMessage, stopStreaming } = useChat()
   const { resetHeight } = useAutoResize()
@@ -41,9 +46,7 @@ export function InputDeck() {
 
   const availableModels = useMemo(
     () =>
-      ALL_MODELS.filter(
-        (m) => appSettings.enabledModels.includes(m.id) && !!apiKeys[m.providerId]
-      ),
+      ALL_MODELS.filter((m) => appSettings.enabledModels.includes(m.id) && !!apiKeys[m.providerId]),
     [appSettings.enabledModels, apiKeys]
   )
 
@@ -65,6 +68,7 @@ export function InputDeck() {
   }
 
   const pendingInlineInsert = useFileContextStore((s) => s.pendingInlineInsert)
+  const setAutoIncludeActiveFile = useFileContextStore((s) => s.setAutoIncludeActiveFile)
   const inputValueRef = useRef(inputValue)
 
   useEffect(() => {
@@ -186,16 +190,12 @@ export function InputDeck() {
     (e: React.DragEvent) => {
       e.preventDefault()
       setIsDragOver(false)
-      const files = Array.from(e.dataTransfer.files).filter((f) =>
-        f.type.startsWith('image/')
-      )
+      const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'))
       for (const file of files) {
         const reader = new FileReader()
         reader.onload = () => {
           const dataUrl = reader.result as string
-          const error = useImageAttachmentStore
-            .getState()
-            .addImage(dataUrl, file.type, file.name)
+          const error = useImageAttachmentStore.getState().addImage(dataUrl, file.type, file.name)
           if (error) showToast(`${error.fileName}: ${error.reason}`, 'error')
         }
         reader.readAsDataURL(file)
@@ -231,19 +231,16 @@ export function InputDeck() {
     [handleCloseModelMenu]
   )
 
-  const handleRemoveAttachment = useCallback(
-    (attachment: FileAttachment) => {
-      useFileContextStore.getState().removeAttachment(attachment.id)
+  const handleRemoveAttachment = useCallback((attachment: FileAttachment) => {
+    useFileContextStore.getState().removeAttachment(attachment.id)
 
-      const escapedName = attachment.fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const pattern =
-        attachment.kind === 'snippet' && attachment.startLine != null && attachment.endLine != null
-          ? `@${escapedName}:${attachment.startLine}-${attachment.endLine}\\s?`
-          : `@${escapedName}(?!:\\d)\\s?`
-      setInputValue((prev) => prev.replace(new RegExp(pattern, 'g'), ''))
-    },
-    []
-  )
+    const escapedName = attachment.fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const pattern =
+      attachment.kind === 'snippet' && attachment.startLine != null && attachment.endLine != null
+        ? `@${escapedName}:${attachment.startLine}-${attachment.endLine}\\s?`
+        : `@${escapedName}(?!:\\d)\\s?`
+    setInputValue((prev) => prev.replace(new RegExp(pattern, 'g'), ''))
+  }, [])
 
   const handleAtMention = useCallback(() => {
     const textarea = textareaRef.current
@@ -291,12 +288,16 @@ export function InputDeck() {
           selectedModelLabel={selectedModelLabel}
           selectedProviderId={selectedProviderId}
           isCompact={isCompact}
-          hasInput={inputValue.trim().length > 0 || attachments.length > 0 || imageAttachments.length > 0}
+          autoIncludeActiveFile={autoIncludeActiveFile}
+          hasInput={
+            inputValue.trim().length > 0 || attachments.length > 0 || imageAttachments.length > 0
+          }
           onSend={handleSend}
           onStop={handleStop}
           onOpenModelMenu={handleOpenModelMenu}
           onAtMention={handleAtMention}
           onImageAttach={handleImageAttach}
+          onToggleAutoIncludeActiveFile={() => setAutoIncludeActiveFile(!autoIncludeActiveFile)}
         />
       </div>
 
