@@ -1,4 +1,5 @@
-import { useEffect, useCallback, useState } from 'react'
+import type { ReactElement } from 'react'
+import { useCallback, useState } from 'react'
 import { FilePlus, FolderOpen, FolderPlus, Loader2, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
@@ -14,13 +15,13 @@ import {
   useFiles,
   useRootPath,
   useRootName,
-  useWorkspaceRestoring,
+  useWorkspaceRestoring
 } from './stores/workspaceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
 
-export function Explorer() {
+export function Explorer(): ReactElement {
   const { toggleLeft } = useLayout()
   const { openDirectory, isLoading, error } = useOpenDirectory()
 
@@ -34,7 +35,6 @@ export function Explorer() {
   // Store actions
   const setWorkspace = useWorkspaceStore((s) => s.setWorkspace)
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
-  const setRestoring = useWorkspaceStore((s) => s.setRestoring)
   const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
   const removeMaekWorkspace = useSettingsStore((s) => s.removeMaekWorkspace)
   const { showToast } = useToast()
@@ -45,16 +45,13 @@ export function Explorer() {
   // Empty state context menu
   const [emptyContextMenu, setEmptyContextMenu] = useState<{ x: number; y: number } | null>(null)
 
-  const handleEmptyContextMenu = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault()
-      setEmptyContextMenu({ x: e.clientX, y: e.clientY })
-    },
-    []
-  )
+  const handleEmptyContextMenu = useCallback((e: React.MouseEvent): void => {
+    e.preventDefault()
+    setEmptyContextMenu({ x: e.clientX, y: e.clientY })
+  }, [])
 
   const handleEmptyContextMenuAction = useCallback(
-    async (actionId: ContextMenuActionId) => {
+    async (actionId: ContextMenuActionId): Promise<void> => {
       switch (actionId) {
         case 'newFile':
           await createNewFileInContext()
@@ -70,36 +67,7 @@ export function Explorer() {
   // Start file watcher when workspace changes
   useFileWatcher()
 
-  // Restore last workspace on mount
-  useEffect(() => {
-    const restoreLastWorkspace = async () => {
-      try {
-        const { valid, path } = await window.api.getLastWorkspace()
-
-        if (valid && path) {
-          const result = await window.api.openWorkspacePath(path)
-          if (result.success) {
-            // Initialize .maek folder and register workspace
-            const initResult = await window.api.initMaek(path)
-            if (initResult.success) {
-              const workspace = { path, name: initResult.config.name }
-              await window.api.registerWorkspace(workspace)
-              addMaekWorkspace(workspace)
-            }
-            setWorkspace(result.data)
-          }
-        }
-      } catch (err) {
-        console.error('Failed to restore workspace:', err)
-      } finally {
-        setRestoring(false)
-      }
-    }
-
-    restoreLastWorkspace()
-  }, [setWorkspace, setRestoring, addMaekWorkspace])
-
-  const handleOpenFolder = async () => {
+  const handleOpenFolder = async (): Promise<void> => {
     const result = await openDirectory()
     if (result) {
       // Initialize .maek folder and register workspace
@@ -113,7 +81,7 @@ export function Explorer() {
     }
   }
 
-  const handleSelectWorkspace = async (workspace: MaekWorkspace) => {
+  const handleSelectWorkspace = async (workspace: MaekWorkspace): Promise<void> => {
     try {
       const result = await window.api.openWorkspacePath(workspace.path)
       if (result.success) {
@@ -135,7 +103,7 @@ export function Explorer() {
     }
   }
 
-  const handleFileSelect = (node: FileNode | null) => {
+  const handleFileSelect = (node: FileNode | null): void => {
     setSelectedFile(node)
   }
 

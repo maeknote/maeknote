@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { MainLayout } from '../layouts/MainLayout'
-import { Explorer } from '../features/explorer'
+import { Explorer, WorkspaceStartupGate } from '../features/explorer'
 import { Editor } from '../features/editor'
 import { ChatPanel } from '../features/chat'
 import { ToastProvider, ToastContainer } from '../shared/components'
@@ -14,6 +14,7 @@ function App(): ReactElement {
   return (
     <ToastProvider>
       <MainLayout explorer={<Explorer />} editor={<Editor />} chatPanel={<ChatPanel />} />
+      <WorkspaceStartupGate />
       <SettingsModal />
       <UpdateBanner />
       <ToastContainer />

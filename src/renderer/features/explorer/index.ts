@@ -1,5 +1,6 @@
 // Main component
 export { Explorer } from './Explorer'
+export { WorkspaceStartupGate } from './WorkspaceStartupGate'
 
 // Sub-components (for reuse)
 export { FolderSelector } from './components/FolderSelector'
