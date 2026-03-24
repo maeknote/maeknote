@@ -5,6 +5,8 @@
 import { useEffect } from 'react'
 import { useTabStore } from '../stores/tabStore'
 import { useToast } from '@renderer/shared/components'
+import { getTabFileContent, isTabDirty } from '../utils/frontmatter'
+import { toTabOpenPayload } from '../utils/readFileView'
 
 export function useExternalFileSync(): void {
   const { showToast } = useToast()
@@ -21,21 +23,22 @@ export function useExternalFileSync(): void {
       if (result.kind !== 'markdown') return
 
       const diskContent = result.content
+      const diskPayload = toTabOpenPayload(result)
 
       // Disk content matches what we last saved — duplicate event, ignore
-      if (diskContent === tab.savedContent) return
+      if (diskContent === getTabFileContent({ ...tab, bodyContent: tab.savedBodyContent, frontmatter: { ...tab.frontmatter, raw: tab.frontmatter.savedRaw } })) return
 
-      const isDirty = tab.content !== tab.savedContent
+      const isDirty = isTabDirty(tab)
 
       if (!isDirty) {
         // Clean tab: silent reload
-        reloadContent(tab.id, diskContent)
+        reloadContent(tab.id, diskPayload)
       } else {
         // Dirty tab: notify user with reload option
         showToast(`${tab.name} modified externally`, 'info', {
           label: 'Reload',
           onClick: () => {
-            useTabStore.getState().reloadContent(tab.id, diskContent)
+            useTabStore.getState().reloadContent(tab.id, diskPayload)
           },
         })
       }

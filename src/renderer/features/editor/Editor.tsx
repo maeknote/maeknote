@@ -4,6 +4,7 @@ import { FileText, FilePlus, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { EditorPane } from './components/EditorPane'
 import { Breadcrumb } from './components/Breadcrumb'
+import { FrontmatterPanel } from './components/FrontmatterPanel'
 import { TitleBar } from './components/TitleBar'
 import { TabBar, createNewNote } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
@@ -13,6 +14,7 @@ import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useActiveTab, useTabStore } from './stores/tabStore'
+import { composeMarkdownFile } from './utils/frontmatter'
 
 export function Editor() {
   const { isLeftCollapsed, isRightCollapsed, toggleLeft, toggleRight } = useLayout()
@@ -37,7 +39,7 @@ export function Editor() {
   const handleUpdate = useCallback(
     (content: string) => {
       if (activeTab?.viewKind === 'editor') {
-        useTabStore.getState().updateContent(activeTab.id, content)
+        useTabStore.getState().updateBodyContent(activeTab.id, content)
       }
     },
     [activeTab]
@@ -47,11 +49,23 @@ export function Editor() {
   const handleSave = useCallback(
     async (content: string) => {
       if (!activeTab || activeTab.viewKind !== 'editor') return
+      const currentTab =
+        useTabStore.getState().tabs.find((tab) => tab.id === activeTab.id) ?? activeTab
+      if (currentTab.bodyContent !== content) {
+        useTabStore.getState().updateBodyContent(activeTab.id, content)
+      }
+
+      const nextContent = composeMarkdownFile(
+        currentTab.frontmatter.raw,
+        content,
+        currentTab.frontmatter.lineEnding
+      )
+
       const { setStatus } = useAutoSaveStore.getState()
       setStatus('saving')
-      const result = await window.api.writeFile(activeTab.id, content)
+      const result = await window.api.writeFile(activeTab.id, nextContent)
       if (result.success) {
-        useTabStore.getState().markSaved(activeTab.id, content)
+        useTabStore.getState().markSaved(activeTab.id)
         setStatus('saved')
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
         savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_DURATION)
@@ -99,13 +113,20 @@ export function Editor() {
             <Breadcrumb tab={activeTab} />
             <div className="flex-1 overflow-hidden">
               {activeTab.viewKind === 'editor' ? (
-                <EditorPane
-                  key={activeTab.id}
-                  tabId={activeTab.id}
-                  initialContent={activeTab.content}
-                  onUpdate={handleUpdate}
-                  onSave={handleSave}
-                />
+                <div className="flex h-full flex-col overflow-hidden">
+                  {activeTab.frontmatter.hasFrontmatter && (
+                    <FrontmatterPanel tab={activeTab} onSave={() => void handleSave(activeTab.bodyContent)} />
+                  )}
+                  <div className="flex-1 overflow-hidden">
+                    <EditorPane
+                      key={activeTab.id}
+                      tabId={activeTab.id}
+                      initialContent={activeTab.bodyContent}
+                      onUpdate={handleUpdate}
+                      onSave={handleSave}
+                    />
+                  </div>
+                </div>
               ) : (
                 <UnsupportedFileView />
               )}

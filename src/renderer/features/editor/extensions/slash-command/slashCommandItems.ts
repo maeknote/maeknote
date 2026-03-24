@@ -10,7 +10,8 @@ import {
   Table,
   Code2,
   Minus,
-  type LucideIcon,
+  Sigma,
+  type LucideIcon
 } from 'lucide-react'
 
 export interface SlashCommandItem {
@@ -29,7 +30,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['h1', 'heading', 'title'],
     icon: Heading1,
     shortcut: '#',
-    command: (chain) => chain.toggleHeading({ level: 1 }),
+    command: (chain) => chain.toggleHeading({ level: 1 })
   },
   {
     title: 'Heading 2',
@@ -37,7 +38,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['h2', 'heading', 'subtitle'],
     icon: Heading2,
     shortcut: '##',
-    command: (chain) => chain.toggleHeading({ level: 2 }),
+    command: (chain) => chain.toggleHeading({ level: 2 })
   },
   {
     title: 'Heading 3',
@@ -45,7 +46,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['h3', 'heading'],
     icon: Heading3,
     shortcut: '###',
-    command: (chain) => chain.toggleHeading({ level: 3 }),
+    command: (chain) => chain.toggleHeading({ level: 3 })
   },
   {
     title: 'Bullet List',
@@ -53,7 +54,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['bullet', 'list', 'ul'],
     icon: List,
     shortcut: '-',
-    command: (chain) => chain.toggleBulletList(),
+    command: (chain) => chain.toggleBulletList()
   },
   {
     title: 'Ordered List',
@@ -61,7 +62,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['ordered', 'number', 'list', 'ol'],
     icon: ListOrdered,
     shortcut: '1.',
-    command: (chain) => chain.toggleOrderedList(),
+    command: (chain) => chain.toggleOrderedList()
   },
   {
     title: 'Task List',
@@ -69,7 +70,7 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['task', 'todo', 'checklist', 'checkbox'],
     icon: ListChecks,
     shortcut: '[]',
-    command: (chain) => chain.toggleTaskList(),
+    command: (chain) => chain.toggleTaskList()
   },
   {
     title: 'Quote',
@@ -77,14 +78,14 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['quote', 'blockquote'],
     icon: Quote,
     shortcut: '>',
-    command: (chain) => chain.toggleBlockquote(),
+    command: (chain) => chain.toggleBlockquote()
   },
   {
     title: 'Table',
     description: '3x3 table',
     searchTerms: ['table', 'grid'],
     icon: Table,
-    command: (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+    command: (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true })
   },
   {
     title: 'Code Block',
@@ -92,7 +93,15 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['code', 'codeblock', 'pre'],
     icon: Code2,
     shortcut: '```',
-    command: (chain) => chain.setCodeBlock({ language: 'plaintext' }),
+    command: (chain) => chain.setCodeBlock({ language: 'plaintext' })
+  },
+  {
+    title: 'Math Block',
+    description: 'Display math rendered with KaTeX',
+    searchTerms: ['math', 'equation', 'formula', 'latex', 'katex'],
+    icon: Sigma,
+    shortcut: '$$',
+    command: (chain) => chain.insertContent({ type: 'mathBlock', attrs: { latex: '' } })
   },
   {
     title: 'Divider',
@@ -100,8 +109,8 @@ export const slashCommandItems: SlashCommandItem[] = [
     searchTerms: ['divider', 'hr', 'horizontal', 'rule', 'line'],
     icon: Minus,
     shortcut: '---',
-    command: (chain) => chain.setHorizontalRule(),
-  },
+    command: (chain) => chain.setHorizontalRule()
+  }
 ]
 
 export function filterSlashItems(query: string): SlashCommandItem[] {

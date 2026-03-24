@@ -1,3 +1,4 @@
+import type { AnyExtension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Markdown } from 'tiptap-markdown'
@@ -12,26 +13,27 @@ import { MaekCodeBlock } from './code-block'
 import { TaskListShortcut } from './taskListInputRule'
 import { SlashCommand } from './slash-command'
 import { TypographyRules } from './typographyRules'
+import { MathBlock } from './math-block'
 
-export function getEditorExtensions() {
+export function getEditorExtensions(): AnyExtension[] {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
       codeBlock: false, // Use CodeBlockLowlight instead
-      dropcursor: false, // Disable default drop cursor (conflicts with tab/explorer drag)
+      dropcursor: false // Disable default drop cursor (conflicts with tab/explorer drag)
     }),
     Placeholder.configure({
-      placeholder: "Type '/' for commands...",
+      placeholder: "Type '/' for commands..."
     }),
     Markdown.configure({
       html: true,
       transformPastedText: true,
-      transformCopiedText: true,
+      transformCopiedText: true
     }),
     // Task list (checklist) extensions
     TaskList,
     TaskItem.configure({
-      nested: true,
+      nested: true
     }),
     TaskListShortcut,
     // Table extensions (MAEK custom table with no manual resize)
@@ -41,6 +43,7 @@ export function getEditorExtensions() {
     TableCell,
     // Code block with syntax highlighting + copy button
     MaekCodeBlock,
+    MathBlock,
     // Link extension
     Link.configure({
       openOnClick: false,
@@ -49,12 +52,12 @@ export function getEditorExtensions() {
       HTMLAttributes: {
         class: 'maek-link',
         rel: 'noopener noreferrer',
-        target: null,
-      },
+        target: null
+      }
     }),
     // Typography auto-replacements (-> → →, <- → ←)
     TypographyRules,
     // Slash command menu
-    SlashCommand,
+    SlashCommand
   ]
 }

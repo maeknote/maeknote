@@ -64,9 +64,8 @@ export function FilePicker({ onClose }: FilePickerProps) {
             file.id,
             file.name,
             parentName,
-            tabPayload.content,
-            false,
-            tabPayload.viewKind
+            tabPayload,
+            false
           )
       }
       onClose()

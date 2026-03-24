@@ -9,6 +9,7 @@ import { resolveCreateTargetDir } from '../../explorer/utils/createTargetDir'
 import { Tab } from './Tab'
 import { NewNoteMenu } from './NewNoteMenu'
 import { FilePicker } from './FilePicker'
+import { createEmptyTabOpenPayload } from '../utils/frontmatter'
 
 interface TabBarProps {
   isLeftCollapsed: boolean
@@ -39,7 +40,7 @@ export async function createNewNote(): Promise<void> {
   const parentName = targetDir === rootPath ? '' : (targetDir.split('/').pop() ?? '')
   const result = await window.api.writeFile(filePath, '')
   if (result.success) {
-    useTabStore.getState().openTab(filePath, name, parentName, '', false)
+    useTabStore.getState().openTab(filePath, name, parentName, createEmptyTabOpenPayload(), false)
   }
 }
 

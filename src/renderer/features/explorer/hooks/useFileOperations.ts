@@ -3,6 +3,7 @@
 import { useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
+import { isTabDirty } from '@renderer/features/editor/utils/frontmatter'
 import { useClipboardStore } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { dirname, join } from '../../../lib/pathUtils'
@@ -29,7 +30,7 @@ export function useFileOperations(): UseFileOperationsReturn {
         const affectedTabs = tabState.getTabsUnderPath(filePath)
 
         // Block if any affected tab has unsaved changes
-        const unsaved = affectedTabs.filter((t) => t.content !== t.savedContent)
+        const unsaved = affectedTabs.filter((t) => isTabDirty(t))
         if (unsaved.length > 0) {
           showToast('Cannot delete: file has unsaved changes', 'error')
           return false

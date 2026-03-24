@@ -94,9 +94,8 @@ export function useTabPersistence(): void {
                 tab.id,
                 tab.name,
                 tab.parentName,
-                tabPayload.content,
-                tab.isPreview,
-                tabPayload.viewKind
+                tabPayload,
+                tab.isPreview
               )
           }
 

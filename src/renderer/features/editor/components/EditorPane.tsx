@@ -6,6 +6,7 @@ import { BubbleToolbar } from './bubble-toolbar'
 import { getEditorSelectionContext } from '../utils/editorSelection'
 import { LinkHoverMenu } from './link-hover-menu'
 import { useTabStore } from '../stores/tabStore'
+import { useEditorRuntimeStore } from '../stores/editorRuntimeStore'
 import { useFileContextStore } from '../../chat/stores/fileContextStore'
 import { useLayout } from '@renderer/context'
 import type { EditorPaneProps } from '../types'
@@ -53,6 +54,25 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
   useEffect(() => {
     openRightRef.current = openRight
   }, [openRight])
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+
+    const insertText = (text: string): boolean => {
+      if (editor.isDestroyed) return false
+      editor.commands.focus()
+      const { state, view } = editor
+      const transaction = state.tr.insertText(text, state.selection.from, state.selection.to)
+      view.dispatch(transaction)
+      return true
+    }
+
+    useEditorRuntimeStore.getState().registerEditor(tabId, insertText)
+
+    return () => {
+      useEditorRuntimeStore.getState().clearEditor(tabId)
+    }
+  }, [editor, tabId])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -133,10 +153,10 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
 
   // Update content when initialContent changes
   useEffect(() => {
-    if (editor && initialContent && !editor.isDestroyed) {
+    if (editor && !editor.isDestroyed) {
       const currentContent = getMarkdownFromEditor(editor)
       if (currentContent !== initialContent) {
-        editor.commands.setContent(initialContent)
+        editor.commands.setContent(initialContent, { emitUpdate: false })
       }
     }
   }, [editor, initialContent])

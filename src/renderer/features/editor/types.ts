@@ -19,8 +19,25 @@ export interface EditorPaneProps {
 }
 
 export type TabViewKind = 'editor' | 'unsupported'
+export type LineEnding = '\n' | '\r\n'
 
 export type { Editor, JSONContent }
+
+export interface FrontmatterState {
+  hasFrontmatter: boolean
+  raw: string | null
+  savedRaw: string | null
+  expanded: boolean
+  wrap: boolean
+  validationError: string | null
+  lineEnding: LineEnding
+}
+
+export interface TabOpenPayload {
+  bodyContent: string
+  frontmatter: FrontmatterState
+  viewKind: TabViewKind
+}
 
 // Tab types
 export interface TabItem {
@@ -30,10 +47,12 @@ export interface TabItem {
   name: string
   /** Parent folder name (for disambiguation when duplicate names exist) */
   parentName: string
-  /** Current editor content */
-  content: string
-  /** Content at last save (for dirty detection) */
-  savedContent: string
+  /** Current editor body content */
+  bodyContent: string
+  /** Body content at last save */
+  savedBodyContent: string
+  /** YAML front matter state */
+  frontmatter: FrontmatterState
   /** View mode for this tab */
   viewKind: TabViewKind
   /** Whether this is a preview (temporary) tab */

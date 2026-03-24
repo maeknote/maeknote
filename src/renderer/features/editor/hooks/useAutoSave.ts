@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { create } from 'zustand'
 import { useTabStore } from '../stores/tabStore'
+import { getTabFileContent, isTabDirty } from '../utils/frontmatter'
 
 type SaveStatus = 'idle' | 'saving' | 'saved'
 
@@ -20,12 +21,12 @@ export const SAVED_DISPLAY_DURATION = 1500
 /** Save a single tab by id if it has unsaved changes. Returns true if saved. */
 async function saveTabIfDirty(tabId: string): Promise<boolean> {
   const tab = useTabStore.getState().tabs.find((t) => t.id === tabId)
-  if (!tab || tab.viewKind !== 'editor' || tab.content === tab.savedContent) return false
+  if (!tab || tab.viewKind !== 'editor' || !isTabDirty(tab)) return false
 
-  const contentToSave = tab.content
+  const contentToSave = getTabFileContent(tab)
   const result = await window.api.writeFile(tab.id, contentToSave)
   if (result.success) {
-    useTabStore.getState().markSaved(tab.id, contentToSave)
+    useTabStore.getState().markSaved(tab.id)
     return true
   }
   return false
@@ -35,11 +36,11 @@ async function saveTabIfDirty(tabId: string): Promise<boolean> {
 function saveAllDirtyTabs(): void {
   const { tabs } = useTabStore.getState()
   for (const tab of tabs) {
-    if (tab.viewKind === 'editor' && tab.content !== tab.savedContent) {
-      const contentToSave = tab.content
+    if (tab.viewKind === 'editor' && isTabDirty(tab)) {
+      const contentToSave = getTabFileContent(tab)
       window.api.writeFile(tab.id, contentToSave).then((result) => {
         if (result.success) {
-          useTabStore.getState().markSaved(tab.id, contentToSave)
+          useTabStore.getState().markSaved(tab.id)
         }
       })
     }
@@ -56,7 +57,8 @@ export function useAutoSave(): void {
     const unsubscribe = useTabStore.subscribe(
       (state) => {
         const activeTab = state.tabs.find((t) => t.id === state.activeTabId)
-        return activeTab?.content ?? null
+        if (!activeTab || activeTab.viewKind !== 'editor') return null
+        return getTabFileContent(activeTab)
       },
       () => {
         // Content changed — reset debounce timer
@@ -68,7 +70,7 @@ export function useAutoSave(): void {
 
           // Re-check dirty state (Cmd+S may have already saved)
           const tab = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
-          if (!tab || tab.content === tab.savedContent) return
+          if (!tab || !isTabDirty(tab)) return
 
           const { setStatus } = useAutoSaveStore.getState()
           setStatus('saving')

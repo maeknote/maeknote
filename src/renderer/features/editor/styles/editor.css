@@ -1,3 +1,5 @@
+@import 'katex/dist/katex.min.css';
+
 /* Tab bar scrollbar hide */
 .tab-scroll-hide {
   scrollbar-width: none; /* Firefox */
@@ -356,7 +358,9 @@
   color: var(--color-text-dim);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 150ms ease, background 150ms ease;
+  transition:
+    opacity 150ms ease,
+    background 150ms ease;
   pointer-events: auto;
 }
 
@@ -508,6 +512,105 @@
 
 .tiptap-code-block:hover .code-block-copy-btn {
   opacity: 1;
+}
+
+/* ===========================================
+   Math Block Styles
+   =========================================== */
+
+.ProseMirror .tiptap-math-block {
+  margin: 1.25rem 0;
+}
+
+.ProseMirror .tiptap-math-block .math-block-shell {
+  border: 1px solid var(--color-table-border);
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--color-surface-elevated, #fff) 88%, transparent);
+  overflow: hidden;
+}
+
+.ProseMirror .tiptap-math-block.is-selected .math-block-shell {
+  border-color: var(--color-destructive);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-destructive) 35%, transparent);
+}
+
+.ProseMirror .tiptap-math-block .math-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-table-border);
+  background: color-mix(in srgb, var(--color-muted, #f5f5f5) 70%, transparent);
+}
+
+.ProseMirror .tiptap-math-block .math-block-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+
+.ProseMirror .tiptap-math-block .math-block-hint {
+  font-size: 0.75rem;
+  color: var(--color-text-dim);
+}
+
+.ProseMirror .tiptap-math-block .math-block-source {
+  display: block;
+  width: 100%;
+  min-height: 8rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-table-border);
+  padding: 1rem;
+  background: transparent;
+  color: var(--color-text);
+  resize: vertical;
+  font-family: 'Fira Code', 'SF Mono', 'Consolas', monospace;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  outline: none;
+}
+
+.ProseMirror .tiptap-math-block .math-block-source::placeholder {
+  color: var(--color-text-dim);
+}
+
+.ProseMirror .tiptap-math-block .math-block-preview-shell {
+  padding: 1rem 1.125rem;
+  background: color-mix(in srgb, var(--color-surface, #fff) 90%, transparent);
+}
+
+.ProseMirror .tiptap-math-block .math-block-preview {
+  overflow-x: auto;
+}
+
+.ProseMirror .tiptap-math-block .math-block-preview .katex-display {
+  margin: 0;
+}
+
+.ProseMirror .tiptap-math-block .math-block-placeholder {
+  font-size: 0.9rem;
+  color: var(--color-text-dim);
+}
+
+.ProseMirror .tiptap-math-block .math-block-error {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--color-destructive);
+}
+
+.ProseMirror .tiptap-math-block .math-block-error-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ProseMirror .tiptap-math-block .math-block-error-message {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
 }
 
 .code-block-copy-btn:hover {

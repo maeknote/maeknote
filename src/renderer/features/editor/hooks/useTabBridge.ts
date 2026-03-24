@@ -44,7 +44,7 @@ export function useTabBridge(): void {
         const tabPayload = toTabOpenPayload(result)
         useTabStore
           .getState()
-          .openTab(fileId, fileName, parentName, tabPayload.content, isPreview, tabPayload.viewKind)
+          .openTab(fileId, fileName, parentName, tabPayload, isPreview)
       }
     )
     return unsub

@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import type { TabItem, TabViewKind } from '../types'
+import type { TabItem, TabOpenPayload } from '../types'
 import type { PersistedTab } from '@shared/types'
+import { validateFrontmatterYaml } from '../utils/frontmatter'
 
 interface TabState {
   tabs: TabItem[]
@@ -13,17 +14,19 @@ interface TabState {
     id: string,
     name: string,
     parentName: string,
-    content: string,
-    isPreview: boolean,
-    viewKind?: TabViewKind
+    payload: TabOpenPayload,
+    isPreview: boolean
   ) => void
   closeTab: (id: string) => void
   closeTabs: (ids: string[]) => void
   setActiveTab: (id: string) => void
   pinTab: (id: string) => void
-  updateContent: (id: string, content: string) => void
-  markSaved: (id: string, content: string) => void
-  reloadContent: (id: string, content: string) => void
+  updateBodyContent: (id: string, content: string) => void
+  updateFrontmatterRaw: (id: string, raw: string) => void
+  toggleFrontmatterExpanded: (id: string) => void
+  toggleFrontmatterWrap: (id: string) => void
+  markSaved: (id: string) => void
+  reloadContent: (id: string, payload: TabOpenPayload) => void
   renameTab: (oldId: string, newId: string, newName: string) => void
   rebasePaths: (oldPrefix: string, newPrefix: string) => void
   updateScrollPosition: (id: string, scrollTop: number) => void
@@ -39,7 +42,7 @@ export const useTabStore = create<TabState>()(
     activeTabId: null,
     scrollPositionsByTabId: {},
 
-    openTab: (id, name, parentName, content, isPreview, viewKind = 'editor') => {
+    openTab: (id, name, parentName, payload, isPreview) => {
       const state = get()
 
       // Already open → activate (and pin if requested as non-preview)
@@ -61,9 +64,10 @@ export const useTabStore = create<TabState>()(
         id,
         name,
         parentName,
-        content,
-        savedContent: content,
-        viewKind,
+        bodyContent: payload.bodyContent,
+        savedBodyContent: payload.bodyContent,
+        frontmatter: payload.frontmatter,
+        viewKind: payload.viewKind,
         isPreview,
       }
 
@@ -163,7 +167,7 @@ export const useTabStore = create<TabState>()(
       })
     },
 
-    updateContent: (id, content) => {
+    updateBodyContent: (id, content) => {
       const state = get()
       const tab = state.tabs.find((t) => t.id === id)
       if (!tab || tab.viewKind !== 'editor') return
@@ -171,24 +175,96 @@ export const useTabStore = create<TabState>()(
       // Auto-pin: editing content converts preview to normal tab
       set({
         tabs: state.tabs.map((t) =>
-          t.id === id ? { ...t, content, isPreview: false } : t
+          t.id === id ? { ...t, bodyContent: content, isPreview: false } : t
         ),
       })
     },
 
-    markSaved: (id, content) => {
+    updateFrontmatterRaw: (id, raw) => {
+      const state = get()
+      const tab = state.tabs.find((t) => t.id === id)
+      if (!tab || tab.viewKind !== 'editor') return
+
+      set({
+        tabs: state.tabs.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                frontmatter: {
+                  ...t.frontmatter,
+                  raw,
+                  validationError: validateFrontmatterYaml(raw),
+                },
+                isPreview: false,
+              }
+            : t
+        ),
+      })
+    },
+
+    toggleFrontmatterExpanded: (id) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'editor' ? { ...t, savedContent: content } : t
+          t.id === id && t.viewKind === 'editor'
+            ? {
+                ...t,
+                frontmatter: {
+                  ...t.frontmatter,
+                  expanded: !t.frontmatter.expanded,
+                },
+              }
+            : t
         ),
       }))
     },
 
-    reloadContent: (id, content) => {
+    toggleFrontmatterWrap: (id) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
           t.id === id && t.viewKind === 'editor'
-            ? { ...t, content, savedContent: content }
+            ? {
+                ...t,
+                frontmatter: {
+                  ...t.frontmatter,
+                  wrap: !t.frontmatter.wrap,
+                },
+              }
+            : t
+        ),
+      }))
+    },
+
+    markSaved: (id) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === id && t.viewKind === 'editor'
+            ? {
+                ...t,
+                savedBodyContent: t.bodyContent,
+                frontmatter: {
+                  ...t.frontmatter,
+                  savedRaw: t.frontmatter.raw,
+                },
+              }
+            : t
+        ),
+      }))
+    },
+
+    reloadContent: (id, payload) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === id && t.viewKind === 'editor'
+            ? {
+                ...t,
+                bodyContent: payload.bodyContent,
+                savedBodyContent: payload.bodyContent,
+                frontmatter: {
+                  ...payload.frontmatter,
+                  expanded: t.frontmatter.expanded,
+                  wrap: t.frontmatter.wrap,
+                },
+              }
             : t
         ),
       }))

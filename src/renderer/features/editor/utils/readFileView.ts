@@ -1,15 +1,11 @@
 import type { ReadFileResult } from '@shared/types'
-import type { TabViewKind } from '../types'
-
-interface TabOpenPayload {
-  content: string
-  viewKind: TabViewKind
-}
+import type { TabOpenPayload } from '../types'
+import { createEmptyTabOpenPayload, splitFrontmatter } from './frontmatter'
 
 export function toTabOpenPayload(result: Extract<ReadFileResult, { success: true }>): TabOpenPayload {
   if (result.kind === 'markdown') {
-    return { content: result.content, viewKind: 'editor' }
+    return splitFrontmatter(result.content)
   }
 
-  return { content: '', viewKind: 'unsupported' }
+  return { ...createEmptyTabOpenPayload(), viewKind: 'unsupported' }
 }

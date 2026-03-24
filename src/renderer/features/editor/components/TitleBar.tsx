@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react'
 import { getDisplayName, toFileName } from '../utils/displayName'
 import { useToast } from '@renderer/shared/components'
 import type { TabItem } from '../types'
+import { getTabFileContent } from '../utils/frontmatter'
 
 interface TitleBarProps {
   tab: TabItem
@@ -66,14 +67,14 @@ export function TitleBar({ tab, onRename }: TitleBarProps) {
 
   const handleCopyMarkdown = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(tab.content)
+      await navigator.clipboard.writeText(getTabFileContent(tab))
       setCopied(true)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
       copyTimerRef.current = setTimeout(() => setCopied(false), 2000)
     } catch {
       showToast('Failed to copy file content', 'error')
     }
-  }, [tab.content, showToast])
+  }, [tab, showToast])
 
   return (
     <div className="px-8 pt-6 shrink-0">

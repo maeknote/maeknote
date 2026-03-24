@@ -5,6 +5,7 @@ import { useTabStore } from '../stores/tabStore'
 import { getFileIcon } from '../utils/fileIcons'
 import type { TabItem } from '../types'
 import { getDisplayName } from '../utils/displayName'
+import { isTabDirty } from '../utils/frontmatter'
 
 interface TabProps {
   tab: TabItem
@@ -30,7 +31,7 @@ export function Tab({
   onDrop,
 }: TabProps) {
   const { setActiveTab, closeTab, pinTab } = useTabStore()
-  const isDirty = tab.content !== tab.savedContent
+  const isDirty = isTabDirty(tab)
   const { icon: FileIcon, color: iconColor } = getFileIcon(tab.name)
 
   const handleClick = useCallback(() => {
