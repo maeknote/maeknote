@@ -28,7 +28,7 @@
 │  │  │  │  ├── Thinking state (cursor blink / streaming)        │  ││    │
 │  │  │  │  └── CodeBlock                                        │  ││    │
 │  │  │  │      ├── Header (language: ts, python ...)            │  ││    │
-│  │  │  │      └── Actions: [Copy] [Insert]                     │  ││    │
+│  │  │  │      └── Actions: [Apply] [Copy] [Insert]             │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
@@ -45,7 +45,7 @@
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
 │  │  │  │ UtilityToolbar                                        │  ││    │
-│  │  │  │  [📷 Image] [@ Mention]  [Model v]        [Send/Stop] │  ││    │
+│  │  │  │  [📷 Image] [@ Mention] [Auto file] [Model v] [Send]  │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -69,7 +69,7 @@
 ┌──────────────▼───────────────────────────────────────────────────────────┐
 │                           LLM Providers (Direct)                          │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────────┐   │
-│  │  Anthropic API  │  │  OpenAI API     │  │  Google/Groq/...        │   │
+│  │  Anthropic API  │  │  OpenAI API     │  │  Google API             │   │
 │  │  (SSE stream)   │  │  (SSE stream)   │  │  (SSE stream)           │   │
 │  └─────────────────┘  └─────────────────┘  └─────────────────────────┘   │
 └───────────────────────────────────────────────────────────────────────────┘
@@ -284,27 +284,29 @@ Multipart message construction (in `chatHandler.ts`):
 - Images are sent as data URLs; the AI SDK parses them internally
 - Text-only DB storage — images are not persisted
 
-### 7. Code Block Insert Flow (Chat -> Editor)
+### 7. Code Block Insert and Apply Flow (Chat -> Editor / File System)
 
 ```
 ┌──────────┐     ┌──────────────────┐     ┌─────────────────┐     ┌──────────────┐
-│   User   │     │   CodeBlock      │     │  useCodeInsert  │     │  EditorPane  │
+│   User   │     │   CodeBlock      │     │  useCodeInsert  │     │ Editor/File  │
 └────┬─────┘     └────────┬─────────┘     └────────┬────────┘     └──────┬───────┘
      │                    │                        │                     │
      │  Click [Insert]    │                        │                     │
      │ ──────────────────>│                        │                     │
-     │                    │                        │                     │
      │                    │ insertToEditor(code)   │                     │
      │                    │ ──────────────────────>│                     │
+     │                    │                        │ runtime insertText() │
+     │                    │                        │ if active editor     │
+     │                    │                        │─────────────────────>│
+     │                    │                        │ else clipboard write │
      │                    │                        │                     │
-     │                    │                        │ Get active editor   │
-     │                    │                        │ instance            │
-     │                    │                        │──────────>          │
-     │                    │                        │                     │
-     │                    │                        │ insertContent()     │
-     │                    │                        │ ───────────────────>│
-     │                    │                        │                     │
-     │<──── Code inserted at editor cursor position ──────────────────────
+     │  Click [Apply]     │                        │                     │
+     │ ──────────────────>│ show DiffPreview       │                     │
+     │                    │─────────────────────────────────────────────>│
+     │                    │                        │ readFile() + diff    │
+     │                    │                        │ + writeFile()        │
+     │                    │                        │ + reload open tab    │
+     │<──── editor insertion or file apply confirmed ─────────────────────
 ```
 
 ---
@@ -322,7 +324,7 @@ Multipart message construction (in `chatHandler.ts`):
 │  messages: ChatMessage[]        │  addMessage(role, content, attach?,   │
 │                                 │             imageAttach?)              │
 │  isStreaming: boolean           │  appendToken(token)                   │
-│  selectedModel: ModelId         │  setStreaming(bool)                   │
+│  selectedModel: string          │  setStreaming(bool)                   │
 │  streamError: string | null     │  setStreamError(error)                │
 │                                 │  setModel(modelId)                    │
 │                                 │  clearMessages()                      │
@@ -336,8 +338,6 @@ Multipart message construction (in `chatHandler.ts`):
 │    attachments?: FileAttachment[],  // file/snippet metadata            │
 │    imageAttachments?: ImageAttachment[],  // image data (ephemeral)     │
 │  }                                                                       │
-│                                                                          │
-│  ModelId = 'gpt-4o' | 'claude-3.5-sonnet' | 'llama-3-local' | ...       │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Selector Hooks (Optimized re-rendering)                                 │
 │  ──────────────────────────────────────                                  │
@@ -383,7 +383,8 @@ Multipart message construction (in `chatHandler.ts`):
 │  ─────                          │  ───────                              │
 │  attachments: FileAttachment[]  │  addFileAttachment(path, name, text)  │
 │  pendingInlineInsert: str|null  │  addSnippetAttachment(path, name,     │
-│                                 │         text, startLine, endLine)     │
+│  autoIncludeActiveFile: boolean │         text, startLine, endLine)     │
+│                                 │  setAutoIncludeActiveFile(enabled)     │
 │                                 │  removeAttachment(id)                 │
 │                                 │  clearAttachments()                   │
 │                                 │  consumePendingInlineInsert()          │
@@ -400,7 +401,7 @@ Multipart message construction (in `chatHandler.ts`):
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Selector Hooks                                                          │
 │  ──────────────────────────────────────                                  │
-│  useAttachments()                                                        │
+│  useAttachments(), useAutoIncludeActiveFile()                            │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -454,7 +455,8 @@ ChatPanel.tsx (Orchestrator)
 │       ├── (Thinking state)         # Cursor blink during streaming
 │       └── CodeBlock                # Code block (syntax highlighting)
 │           ├── CodeBlockHeader      # Language name display
-│           └── CodeBlockActions     # [Copy] [Insert] buttons
+│           ├── DiffPreview          # Inline unified diff / create-file preview
+│           └── CodeBlockActions     # [Apply] [Copy] [Insert] buttons
 ├── InputDeck                        # Input area container (border, rounded-md, paste/drag-drop)
 │   ├── AutoResizeTextarea           # Auto-height textarea + mention highlight backdrop
 │   ├── FileContextChips             # Attached file/snippet chip badges (removable)
@@ -488,23 +490,24 @@ ChatPanel.tsx (Orchestrator)
 | `components/MessageList.tsx` | Message scroll area, flex-col layout |
 | `components/UserBubble.tsx` | User message bubble (right, file chips + image thumbnails + text) |
 | `components/AIBubble.tsx` | AI response bubble (left, markdown rendering, streaming) |
-| `components/CodeBlock.tsx` | Code block (syntax highlighting + copy/insert actions) |
+| `components/CodeBlock.tsx` | Code block with filepath parsing and apply/copy/insert actions |
+| `components/DiffPreview.tsx` | Diff viewer and apply-to-file confirmation UI |
 | `components/InputDeck.tsx` | Input container (textarea + toolbar + mention popover + file/image chips + paste/drag-drop) |
 | `components/AutoResizeTextarea.tsx` | Auto-height textarea with mention highlight backdrop |
 | `components/FileContextChips.tsx` | Removable chip badges for attached files/snippets (syncs removal with textarea @mentions) |
 | `components/ImagePreviewChips.tsx` | Removable image thumbnails (56x56) for pending image attachments |
-| `components/UtilityToolbar.tsx` | Bottom toolbar (image attach, mention, model, send) |
+| `components/UtilityToolbar.tsx` | Bottom toolbar (image attach, mention, auto-file toggle, model, send) |
 | `components/overlays/HistoryPopover.tsx` | Session history popover |
 | `components/overlays/ModelMenu.tsx` | Model selection dropdown menu |
 | `components/overlays/MentionPopover.tsx` | @mention file autocomplete popover (portal) |
 | `hooks/useChat.ts` | Message sending orchestration (IPC → main process → LLM) |
 | `hooks/useAutoResize.ts` | Textarea auto-height logic |
 | `hooks/useMentionAutocomplete.ts` | @mention trigger detection, file filtering, keyboard navigation |
-| `hooks/useCodeInsert.ts` | Code block -> editor insert bridge |
+| `hooks/useCodeInsert.ts` | Code block -> active editor runtime insert with clipboard fallback |
 | `hooks/useScrollToBottom.ts` | Message list auto-scroll |
 | `stores/chatStore.ts` | Zustand - messages, streaming state, model selection |
 | `stores/sessionStore.ts` | Zustand - session list, active session, search |
-| `stores/fileContextStore.ts` | Zustand - file/snippet attachments, pending inline inserts |
+| `stores/fileContextStore.ts` | Zustand - file/snippet attachments, pending inline inserts, auto-include state |
 | `stores/imageAttachmentStore.ts` | Zustand - image attachments with validation (MIME, size, count) |
 | `utils/mentionHighlight.ts` | HTML generation for @mention highlighting in textarea backdrop |
 | `utils/textareaCaret.ts` | Pixel-level caret position calculation (mirror div technique) |
@@ -552,6 +555,7 @@ The chat handler (`chatHandler.ts`) includes the following error resilience:
 | `react-markdown` | AI response markdown rendering |
 | `remark-gfm` | GFM (tables, strikethrough, etc.) support |
 | `rehype-highlight` | Code block syntax highlighting |
+| `diff` | DiffPreview unified line diff rendering |
 | `zustand` | State management |
 | `lucide-react` | Icons |
 
@@ -561,16 +565,17 @@ The chat handler (`chatHandler.ts`) includes the following error resilience:
 
 | File | Purpose |
 |------|---------|
-| `src/main/ai/chatHandler.ts` | LLM streaming chat handler; stores display text + structured contexts, then builds enriched content with XML-wrapped contexts only at model-call time; supports multipart image messages |
+| `src/main/ai/chatHandler.ts` | LLM streaming chat handler; injects file-aware system prompt when contexts exist, stores display text + structured contexts, then builds enriched content with XML-wrapped contexts only at model-call time |
 | `src/main/index.ts` | Chat attachment IPC validation (`chat:readAttachment`) and file-reading guardrails |
 | `src/main/ai/db.ts` | SQLite database for session/message persistence |
 | `src/main/ai/registry.ts` | AI provider/model registry |
-| `src/shared/ai-models.ts` | AI provider & model definitions (shared types + constants) |
+| `src/shared/ai-models.ts` | Stable AI catalog compatibility exports |
 | `src/shared/chat-attachment-policy.ts` | Shared attachment validation policy (extensions, size, user-facing validation messages) |
 | `src/shared/types.ts` | `ChatSendFileContext`, `ChatSendImageAttachment`, `FileAttachment`, `OpenImageDialogResult`, `ChatReadAttachmentResult` types |
 | `src/renderer/layouts/MainLayout.tsx` | ChatPanel right panel container |
 | `src/renderer/context/LayoutContext.tsx` | `toggleRight` (PanelToggle), `openRight` (auto-open on snippet send) |
 | `src/renderer/features/editor/components/EditorPane.tsx` | Code insert target + ⌘L snippet send (auto-opens right panel) |
+| `src/renderer/features/editor/stores/editorRuntimeStore.ts` | Active editor runtime registration for inline insert |
 | `src/renderer/features/editor/components/bubble-toolbar/BubbleToolbar.tsx` | "Add to Chat" button for selected text (auto-opens right panel) |
 | `src/renderer/features/editor/utils/editorSelection.ts` | Extract selected text with line numbers from editor |
 | `src/renderer/features/editor/stores/tabStore.ts` | Active tab info (referenced during insert and snippet context) |

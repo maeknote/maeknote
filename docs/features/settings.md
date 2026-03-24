@@ -17,14 +17,14 @@ features/settings/
 │   ├── IntelligencePage.tsx   # API keys, model selection and management
 │   ├── DataPage.tsx           # Workspace folders, GitHub, import
 │   ├── AboutPage.tsx          # App info and links
-│   └── ApiKeyInput.tsx        # Per-provider API key input row
+│   ├── ApiKeyInput.tsx        # Per-provider API key input row
+│   └── ProviderCard.tsx       # Provider accordion, API key state, smoke test
 ├── hooks/
 │   ├── useApiKeys.ts          # Load/save/delete API keys via IPC
 │   └── useInitializeSettings.ts # Load settings on app start
 ├── stores/
 │   └── settingsStore.ts       # Modal state, API keys, app settings (Zustand)
 ├── types.ts                   # SettingsPage, ProviderConfig, AppSettings, KeyColor
-├── README.md
 └── index.ts                   # Public API
 ```
 
@@ -35,7 +35,7 @@ features/settings/
 | Page | Description |
 |------|-------------|
 | General | Appearance (theme, key color), editor settings (font, size, spacing), keybinding reference |
-| Intelligence | LLM API key management, model enable/disable, default model selection |
+| Intelligence | LLM API key management, catalog-driven model enable/disable, default model selection, provider smoke tests |
 | Data | Workspace folder management (.maek), GitHub connection, import options |
 | About | App version, website/GitHub links |
 
@@ -59,10 +59,10 @@ features/settings/
 
 ### Workspace Management
 
-The settings feature manages `.maek` workspace folders:
+The settings feature manages the registered workspace list shared with Explorer:
 - Workspaces are registered in `electron-store`
 - Each workspace has a `.maek/config.json` with metadata
-- Data page supports adding/removing workspace folders
+- Explorer first-launch setup also writes into the same workspace registry
 - Workspace list is shown in Explorer folder selector
 
 ---
@@ -74,6 +74,7 @@ The settings feature manages `.maek` workspace folders:
 | `settings:getApiKeys` | Load all saved API keys |
 | `settings:setApiKey` | Save API key for provider |
 | `settings:deleteApiKey` | Remove API key for provider |
+| `settings:ai:smokeTest` | Run a lightweight provider/model smoke test |
 | `settings:getAppSettings` | Load app settings |
 | `settings:setAppSettings` | Save app settings (partial update) |
 | `workspace:getAll` | Get all registered workspaces |
@@ -94,18 +95,24 @@ The app supports dynamic accent colors via CSS variables:
 
 ## LLM Providers
 
-Anthropic, OpenAI, Google, Groq, Mistral, Cohere
+The current catalog is defined in `src/shared/ai/catalog.ts` and exposes three providers:
+
+- Anthropic
+- OpenAI
+- Google
 
 ## Available Models
 
 | Provider | Models |
 |----------|--------|
-| Anthropic | Claude 4 Opus, Claude 4 Sonnet, Claude 4 Haiku |
-| OpenAI | GPT-4o, GPT-4o Mini |
-| Google | Gemini 2.0 Flash, Gemini 2.0 Pro |
-| Groq | Llama 3.3 70B, Mixtral 8x7B |
-| Mistral | Mistral Large, Mistral Medium |
-| Cohere | Command R+, Command R |
+| Anthropic | Claude Opus 4.6, Claude Sonnet 4.6, Claude Haiku 4.5 |
+| OpenAI | GPT 5.2 Pro, GPT 5.2, GPT 5 Mini, GPT 5 Nano |
+| Google | Gemini 3 Pro, Gemini 3 Flash |
+
+Smoke test behavior:
+- The provider card picks the recommended active model for the provider when available
+- The main process runs a short `generateText()` request with a provider-specific API key
+- The UI shows latency and a bounded preview or an actionable error
 
 ---
 
@@ -114,6 +121,8 @@ Anthropic, OpenAI, Google, Groq, Mistral, Cohere
 | File | Purpose |
 |------|---------|
 | `src/main/index.ts` | IPC handlers for settings operations |
+| `src/main/ai/smokeTest.ts` | Shared provider smoke-test runner |
 | `src/preload/index.ts` | IPC bridge |
-| `src/shared/types.ts` | AppSettings type |
+| `src/shared/types.ts` | AppSettings and smoke-test IPC contracts |
+| `src/shared/ai/catalog.ts` | Provider/model catalog source of truth |
 | `src/main/maek/maekManager.ts` | `.maek` folder initialization |

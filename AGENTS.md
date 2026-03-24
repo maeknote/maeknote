@@ -7,7 +7,7 @@ AI-Native Context Engine - A desktop-only, local-first productivity tool combini
 - **Runtime**: Electron 39 + React 19 + TypeScript 5.9 + Vite
 - **State**: Zustand (client) + TanStack Query (server)
 - **Styling**: Tailwind CSS + Shadcn/UI
-- **LLM Providers**: Anthropic, OpenAI, Groq, Cohere, Mistral, Google (BYOK)
+- **LLM Providers**: Anthropic, OpenAI, Google (BYOK)
 
 ## Project Structure
 
@@ -21,7 +21,7 @@ maeknote-app/
 │   │   ├── fs/              # File system operations
 │   │   └── maek/            # .maek folder management
 │   ├── preload/             # IPC bridge (security layer)
-│   ├── shared/              # Types, constants, AI model definitions
+│   ├── shared/              # IPC types/constants + shared AI catalog
 │   └── renderer/            # React UI
 │       ├── shared/          # Design system & shared components
 │       │   ├── design/      # Design tokens (colors, typography, effects)
@@ -53,6 +53,7 @@ npm run build        # Build for current platform
 npm run typecheck    # TypeScript type checking
 npm run lint         # ESLint
 npm run format       # Prettier formatting
+npm run ai:catalog:validate  # Validate shared AI catalog invariants
 npm run release:build:mac  # Local mac release build (no publish)
 npm run release:publish    # Upload release assets to maeknote-release
 ```
@@ -127,9 +128,12 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/main/ai/chatHandler.ts` | LLM streaming chat handler |
 | `src/main/ai/db.ts` | SQLite database operations (sessions, messages) |
 | `src/main/ai/registry.ts` | AI provider/model registry |
-| `src/shared/ai-models.ts` | AI provider & model definitions (types + constants) |
+| `src/main/ai/smokeTest.ts` | Provider/model smoke-test execution |
+| `src/shared/ai-models.ts` | Stable AI catalog compatibility exports |
+| `src/shared/ai/catalog.ts` | Shared provider/model catalog source of truth |
 | `src/main/fs/fileSystem.ts` | Directory scanning |
 | `src/main/maek/maekManager.ts` | .maek folder initialization, config management, and tab session persistence |
+| `src/renderer/features/explorer/WorkspaceStartupGate.tsx` | First-launch workspace bootstrap and restore gate |
 | `src/renderer/layouts/MainLayout.tsx` | 3-column layout |
 | `src/renderer/shared/design/index.ts` | Design system tokens export |
 | `src/renderer/shared/components/index.ts` | Shared UI components export |
@@ -170,10 +174,10 @@ Import features through barrel files only: `import { Explorer } from '@/features
 
 | Feature | Document | Description |
 |---------|----------|-------------|
-| Editor | [docs/features/editor.md](./docs/features/editor.md) | Tiptap text editor, tab system, slash commands |
-| Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | File tree sidebar, drag and drop, context menu |
-| Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings, API keys, workspace management |
-| Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, streaming, session history |
+| Editor | [docs/features/editor.md](./docs/features/editor.md) | Tiptap editor, tab persistence, YAML frontmatter, math blocks |
+| Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
+| Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings, AI provider keys, model catalog management |
+| Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, file-aware context, apply-to-file flow |
 
 ### Planning & Tracking
 

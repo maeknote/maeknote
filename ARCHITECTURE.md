@@ -29,7 +29,7 @@ MAEK adopts a **local-first** architecture. All data and logic run on the user's
                          ┌──────────┴──────────┐
                          │   LLM Providers     │
                          │ (OpenAI, Anthropic, │
-                         │  Google, Groq...)   │
+                         │      Google)        │
                          └─────────────────────┘
 ```
 
@@ -62,7 +62,7 @@ last_modified: 2024-05-20
 ### B. `.maek` Folder (Hidden Structure)
 
 - **Role:** Store workspace settings and "connective tissue" that can't be represented in Markdown
-- **Location:** Created in each root folder when a workspace is opened
+- **Location:** Created when a workspace is initialized, either after manual folder open or during first-workspace setup
 
 | File | Purpose |
 |------|---------|
@@ -75,13 +75,31 @@ last_modified: 2024-05-20
 
 - All opened workspaces are registered in `electron-store` (`maekWorkspaces` array)
 - Each workspace entry contains `{ path, name }`
+- `lastWorkspacePath` stores the restore target for the next launch
+- `hasCompletedInitialWorkspaceSetup` prevents bootstrap logic from re-running after the first successful setup
 - Managed via IPC: `workspace:register`, `workspace:unregister`, `workspace:getAll`
+
+### D. AI Catalog
+
+- Provider/model metadata lives in `src/shared/ai/catalog.ts` and `src/shared/ai/providers/*`
+- `src/shared/ai-models.ts` is a compatibility wrapper consumed by renderer and main
+- Provider smoke tests run in the main process via `src/main/ai/smokeTest.ts`
 
 ---
 
 ## 3. Key Data Flows
 
-### A. "Sync" Loop (Indexing)
+### A. Workspace Startup Loop
+
+**Trigger:** App launch
+
+**Actions:**
+1. Normalize persisted workspace state in `electron-store`
+2. Decide whether first-workspace setup is required
+3. Either restore `lastWorkspacePath` or show the first-workspace setup modal
+4. Initialize `.maek` and register the workspace before the renderer starts normal file watching
+
+### B. "Sync" Loop (Indexing)
 
 **Trigger:** User saves a file
 
@@ -90,15 +108,18 @@ last_modified: 2024-05-20
 2. Update `.maek/structure.json` (relationships)
 3. Update `.maek/maek.vec` (embeddings)
 
-### B. "Agent" Loop (Execution)
+### C. "Agent" Loop (Execution)
 
 **Trigger:** User asks a question in chat
 
 **Actions:**
 1. Search relevant context from local `.maek/maek.vec`
 2. Read structural context from `structure.json`
-3. Call LLM provider directly with **user's API key**
-4. Display streaming response in UI
+3. Serialize attached files/snippets into structured prompt content
+4. Call LLM provider directly with **user's API key**
+5. Optionally stream multipart image input for the most recent user message
+6. Suggest file edits using filepath-annotated fenced code blocks so the renderer can preview/apply them
+7. Display streaming response in UI
 
 ---
 
@@ -122,7 +143,7 @@ maeknote-app/
 │   │   ├── fs/          # File system operations
 │   │   └── maek/        # .maek folder management
 │   ├── preload/         # IPC bridge (security layer)
-│   ├── shared/          # Types, constants, AI model definitions
+│   ├── shared/          # IPC contracts + shared AI catalog
 │   └── renderer/        # React UI
 │       ├── shared/      # Design system & shared components
 │       ├── features/    # Feature modules (editor, explorer, settings, chat)

@@ -57,42 +57,33 @@
 
 ## Data Flow Diagrams
 
-### 1. Workspace Loading Flow
+### 1. Workspace Startup and Loading Flow
 
-Flow when app starts or user clicks "Open Folder"
+Flow when the app starts or the user opens a folder manually
 
 ```
-┌──────────┐     ┌──────────────────┐     ┌─────────────┐     ┌──────────────┐
-│   User   │     │   Explorer.tsx   │     │    Hooks    │     │ Main Process │
-└────┬─────┘     └────────┬─────────┘     └──────┬──────┘     └──────┬───────┘
-     │                    │                      │                   │
-     │  App start         │                      │                   │
-     │ ──────────────────>│                      │                   │
-     │                    │                      │                   │
-     │                    │  useEffect()         │                   │
-     │                    │ ────────────────────>│                   │
-     │                    │                      │                   │
-     │                    │                      │ getLastWorkspace()│
-     │                    │                      │ ─────────────────>│
-     │                    │                      │                   │
-     │                    │                      │ <─── path | null  │
-     │                    │                      │                   │
-     │                    │                      │ openWorkspacePath │
-     │                    │                      │ ─────────────────>│
-     │                    │                      │                   │
-     │                    │                      │    ┌──────────────┴──────┐
-     │                    │                      │    │ 1. Scan directory   │
-     │                    │                      │    │ 2. Build FileNode[] │
-     │                    │                      │    │ 3. Start watcher    │
-     │                    │                      │    └──────────────┬──────┘
-     │                    │                      │                   │
-     │                    │                      │ <── ScanResult    │
-     │                    │                      │                   │
-     │                    │  setWorkspace()      │                   │
-     │                    │ <────────────────────│                   │
-     │                    │                      │                   │
-     │  <─── UI Update    │                      │                   │
-     │      (FileTree)    │                      │                   │
+┌──────────┐     ┌──────────────────────┐     ┌──────────────┐     ┌──────────────┐
+│   User   │     │ WorkspaceStartupGate │     │  Explorer.tsx │     │ Main Process │
+└────┬─────┘     └──────────┬───────────┘     └──────┬───────┘     └──────┬───────┘
+     │                      │                          │                    │
+     │  App start           │                          │                    │
+     │ ────────────────────>│                          │                    │
+     │                      │ getWorkspaceBootstrapState()                  │
+     │                      │──────────────────────────────────────────────>│
+     │                      │                          │                    │
+     │                      │ <── requiresSetup / restore target ──────────│
+     │                      │                          │                    │
+     │                      │ show FirstWorkspaceSetupModal                │
+     │                      │ or restore getLastWorkspace()                │
+     │                      │──────────────────────────────────────────────>│
+     │                      │                          │                    │
+     │                      │ <── openWorkspacePath / createInitial result │
+     │                      │                          │                    │
+     │                      │ setWorkspace()           │                    │
+     │                      │─────────────────────────>│                    │
+     │                      │                          │ start watcher      │
+     │                      │                          │ via useFileWatcher │
+     │  <────────────── UI Update: modal or file tree ready ───────────────│
 ```
 
 ### 2. File Watching Flow
@@ -321,6 +312,8 @@ FileNode[] (flat)                    TreeNode[] (nested)
 
 ```
 Explorer.tsx (Orchestrator)
+├── WorkspaceStartupGate.tsx     # First-launch workspace restore/setup gate
+│   └── FirstWorkspaceSetupModal # Choose parent folder + initial workspace name
 ├── FolderSelector.tsx            # Folder selection dropdown
 ├── Action Buttons                # New File/New Folder (context-first target)
 ├── TreeContainer.tsx             # Tree container + root drop highlight
@@ -348,7 +341,9 @@ Explorer.tsx (Orchestrator)
 
 | File | Purpose |
 |------|---------|
-| `Explorer.tsx` | Main orchestrator, state restoration, layout |
+| `Explorer.tsx` | Main explorer UI, workspace actions, layout |
+| `WorkspaceStartupGate.tsx` | Restore last workspace or show first-workspace setup flow |
+| `components/FirstWorkspaceSetupModal.tsx` | First-launch modal for creating the initial workspace |
 | `components/FileTree.tsx` | react-arborist wrapper, flat->nested, all handlers |
 | `components/FileNode.tsx` | Node renderer, context menu, inline rename |
 | `components/FolderSelector.tsx` | Workspace selection dropdown |
@@ -397,9 +392,12 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
 | `dialog:openDirectory` | R->M | Open folder picker |
+| `dialog:pickDirectory` | R->M | Pick a parent folder without opening it as a workspace |
 | `session:getLastWorkspace` | R->M | Get saved path |
 | `session:setLastWorkspace` | R->M | Save workspace path |
 | `workspace:openPath` | R->M | Open specific path |
+| `workspace:getBootstrapState` | R->M | Determine whether first-workspace setup is required |
+| `workspace:createInitial` | R->M | Create and open the initial workspace under a chosen parent directory |
 | `fs:watch:start` | R->M | Start file watcher |
 | `fs:watch:stop` | R->M | Stop file watcher |
 | `fs:changes` | M->R | File tree structure changes broadcast |

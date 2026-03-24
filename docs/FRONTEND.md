@@ -40,8 +40,9 @@ src/
 │
 ├── shared/                   # [Shared] Main + Renderer common code
 │   ├── types.ts              # - IPC interfaces, domain models
-│   └── constants.ts          # - IPC channel names
-│                             # Note: Types/constants only, no logic
+│   ├── constants.ts          # - IPC channel names
+│   └── ai/                   # - Provider/model catalog + validators
+│                             # Note: Electron-free shared contracts and logic only
 │
 └── renderer/                 # [Renderer] React UI
     │
@@ -99,6 +100,7 @@ features/<feature-name>/
 - Provide complete and explicit types; prefer **type aliases** & **interfaces** over `any`
 - Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`
 - **IPC communication types**: Always define in `src/shared/types.ts` (single source of truth)
+- **Shared AI metadata**: Keep provider/model catalog logic under `src/shared/ai/` and re-export compatibility APIs from `src/shared/ai-models.ts`
 - Type all IPC communication channels in preload scripts
 - No duplicate type definitions between Main and Renderer - use `src/shared`
 

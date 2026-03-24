@@ -19,6 +19,7 @@
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
 │  │  │ TitleBar + Breadcrumb                                       ││    │
+│  │  │ FrontmatterPanel (optional YAML editor)                     ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
 │  │  │ EditorPane (Tiptap)                                         ││    │
@@ -28,7 +29,8 @@
 │  │  │  └──────────────┘ │  - Tables (grip handles + context menu)│││    │
 │  │  │  ┌──────────────┐ │  - Code blocks (syntax highlighting)   │││    │
 │  │  │  │LinkHoverMenu │ │  - Task lists (checklists)             │││    │
-│  │  │  │(+copy link)  │ │  - Slash command menu (/)              │││    │
+│  │  │  │(+copy link)  │ │  - Math blocks (KaTeX preview)         │││    │
+│  │  │  │              │ │  - Slash command menu (/)              │││    │
 │  │  │  └──────────────┘ │  - Typography rules (→, ←)             │││    │
 │  │  │                   └────────────────────────────────────────┘││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
@@ -131,6 +133,8 @@
      │                  │                    │ setStatus('saving')│
      │                  │                    │──────────>         │
      │                  │                    │                    │
+     │                  │                    │ composeMarkdownFile│
+     │                  │                    │ (frontmatter+body) │
      │                  │                    │ writeFile()        │
      │                  │                    │───────────────────>│
      │                  │                    │                    │
@@ -178,12 +182,12 @@
 │   App's own writes are tracked in recentSelfWrites set (2s TTL)         │
 │   → chokidar change events for self-writes are suppressed               │
 │                                                                          │
-│   CLEAN TAB (content === savedContent):                                 │
-│   → Silent reload: reloadContent(id, diskContent)                       │
+│   CLEAN TAB (composed markdown === last saved file):                    │
+│   → Silent reload: reloadContent(id, parsedPayload)                     │
 │                                                                          │
-│   DIRTY TAB (content !== savedContent):                                 │
+│   DIRTY TAB (body or frontmatter changed):                              │
 │   → Toast: "{name} modified externally" with [Reload] action button    │
-│   → User clicks Reload → reloadContent(id, diskContent)                │
+│   → User clicks Reload → reloadContent(id, parsedPayload)              │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -200,11 +204,11 @@
        │                    │ getMarkdown()      │                    │
        │                    │────────────────────│                    │
        │                    │                    │                    │
-       │                    │ updateContent()    │                    │
+       │                    │ updateBodyContent()│                    │
        │                    │───────────────────>│                    │
        │                    │                    │                    │
-       │                    │                    │ content !==        │
-       │                    │                    │ savedContent?      │
+       │                    │                    │ isTabDirty()       │
+       │                    │                    │ (body/raw YAML)?   │
        │                    │                    │───────────────────>│
        │                    │                    │    Show dirty      │
        │                    │                    │    indicator (dot) │
@@ -242,14 +246,17 @@
 │  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
 │  tabs: TabItem[]                │  openTab(id, name, parentName,        │
-│  activeTabId: string | null     │         content, isPreview, viewKind?)│
+│  activeTabId: string | null     │         payload, isPreview)           │
 │  scrollPositionsByTabId:        │  closeTab(id)                         │
 │    Record<string, number>       │  closeTabs(ids)                       │
 │                                 │  setActiveTab(id)                     │
 │                                 │  pinTab(id)                           │
-│                                 │  updateContent(id, content)           │
-│                                 │  markSaved(id, content)               │
-│                                 │  reloadContent(id, content)           │
+│                                 │  updateBodyContent(id, content)       │
+│                                 │  updateFrontmatterRaw(id, raw)        │
+│                                 │  toggleFrontmatterExpanded(id)        │
+│                                 │  toggleFrontmatterWrap(id)            │
+│                                 │  markSaved(id)                        │
+│                                 │  reloadContent(id, payload)           │
 │                                 │  renameTab(oldId, newId, newName)     │
 │                                 │  rebasePaths(oldPrefix, newPrefix)    │
 │                                 │  updateScrollPosition(id, scrollTop)  │
@@ -262,8 +269,11 @@
 │    id: string,             // Absolute file path (unique ID)            │
 │    name: string,           // Filename with extension                   │
 │    parentName: string,     // Parent folder name (for disambiguation)   │
-│    content: string,        // Current editor content (markdown)         │
-│    savedContent: string,   // Content at last save (for dirty detection)│
+│    bodyContent: string,    // Current markdown body                     │
+│    savedBodyContent: string, // Body at last save                       │
+│    frontmatter: {          // YAML frontmatter state                    │
+│      raw, savedRaw, expanded, wrap, validationError, lineEnding         │
+│    },                                                                   │
 │    viewKind: 'editor' | 'unsupported',                                  │
 │    isPreview: boolean,     // Preview tab (replaced by next preview)    │
 │  }                                                                       │
@@ -332,6 +342,7 @@ Editor.tsx (Orchestrator)
 │   └── NewNoteMenu.tsx            # File create/open dropdown
 ├── TitleBar.tsx                   # Editable filename in editor header
 ├── Breadcrumb.tsx                 # File path display
+├── FrontmatterPanel.tsx           # Raw YAML editor for markdown frontmatter
 ├── FilePicker.tsx                 # Open existing file modal
 └── EditorPane.tsx                 # Tiptap editor wrapper (throttled scroll tracking)
     ├── BubbleToolbar.tsx          # Floating toolbar on text selection
@@ -341,6 +352,7 @@ Editor.tsx (Orchestrator)
     │   └── "Add to Chat" button (⌘L) -> sends snippet + opens right panel
     ├── LinkHoverMenu.tsx          # Link hover popup (URL + copy/edit/unlink)
     ├── CodeBlockView.tsx          # Custom code block (language selector + copy button)
+    ├── MathBlockView.tsx          # KaTeX-backed block math node view
     ├── TableOverlay.tsx           # Table controls container
     │   ├── RowGrip.tsx            # Row handle (left)
     │   ├── ColumnGrip.tsx         # Column handle (top)
@@ -361,6 +373,7 @@ Editor.tsx (Orchestrator)
 | `components/Tab.tsx` | Individual tab (preview badge, dirty indicator) |
 | `components/TitleBar.tsx` | Editable filename in editor header |
 | `components/Breadcrumb.tsx` | File path breadcrumb display |
+| `components/FrontmatterPanel.tsx` | Raw YAML frontmatter editor with validation state |
 | `components/NewNoteMenu.tsx` | File create/open dropdown menu |
 | `components/FilePicker.tsx` | Open existing file modal |
 | `components/EditorPane.tsx` | Tiptap initialization, content rendering, throttled scroll tracking/restore |
@@ -368,6 +381,7 @@ Editor.tsx (Orchestrator)
 | `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
 | `components/code-block/CodeBlockView.tsx` | Custom code block with language selector dropdown and copy button |
 | `components/code-block/index.ts` | Barrel export for CodeBlockView |
+| `components/math-block/MathBlockView.tsx` | Block math node view with editable LaTeX source and KaTeX preview |
 | `components/link-hover-menu/LinkHoverMenu.tsx` | Link hover popup (copy/edit/unlink) |
 | `components/slash-menu/SlashMenu.tsx` | Command palette menu |
 | `components/slash-menu/SlashMenuItem.tsx` | Individual command item |
@@ -381,12 +395,14 @@ Editor.tsx (Orchestrator)
 | `hooks/useAutoSave.ts` | Auto-save hook (debounce, tab switch, blur, beforeunload) + `useAutoSaveStore` |
 | `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
 | `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘O, ⌘W, ⌘[, ⌘], ⌘1-9) |
-| `hooks/useTestFile.ts` | Dev helper for test markdown file |
 | `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, path rebasing, session snapshot |
+| `stores/editorRuntimeStore.ts` | Active editor runtime bridge for inline insert operations |
 | `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
+| `utils/frontmatter.ts` | Split/compose markdown frontmatter, validation, dirty detection helpers |
 | `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
 | `extensions/index.ts` | Extension registry (getEditorExtensions) |
 | `extensions/code-block/index.ts` | MaekCodeBlock extension (CodeBlockLowlight + ReactNodeViewRenderer) |
+| `extensions/math-block/index.ts` | Math block markdown parse/serialize + node view registration |
 | `extensions/taskListInputRule.ts` | Custom input rule for task lists |
 | `extensions/typographyRules.ts` | Typography auto-replacements (`->` → `→`, `<-` → `←`) |
 | `extensions/slash-command/slashCommand.ts` | Slash command Tiptap extension |
@@ -404,7 +420,7 @@ Editor.tsx (Orchestrator)
 
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
-| `fs:file:read` | R->M | Read file content with markdown capability detection (`kind: 'markdown' | 'unsupported'`) |
+| `fs:file:read` | R->M | Read file content with capability detection (`kind: 'markdown' | 'text' | 'unsupported'`) |
 | `fs:file:write` | R->M | Write file content |
 | `fs:file:move` | R->M | Rename file (move to new name in same directory) |
 | `fs:file:contentChanged` | M->R | External file content modification notification |
@@ -430,6 +446,7 @@ Editor.tsx (Orchestrator)
 | TableHeader | `@tiptap/extension-table-header` | - |
 | TableCell | `@tiptap/extension-table-cell` | - |
 | MaekCodeBlock | Custom (`code-block/index.ts`) | Extends `CodeBlockLowlight` with `ReactNodeViewRenderer(CodeBlockView)` — language selector dropdown, copy button, `lowlight` for common languages, default: `plaintext` |
+| MathBlock | Custom (`math-block/index.ts`) | Parses `$$...$$` markdown blocks, stores raw LaTeX, renders live KaTeX preview |
 | Link | `@tiptap/extension-link` | `openOnClick: false`, `autolink: true`, `linkOnPaste: true` |
 | TypographyRules | Custom (`typographyRules.ts`) | Input rules: `->` → `→`, `<-` → `←` |
 | SlashCommand | Custom (`slash-command/slashCommand.ts`) | Triggered by `/`, renders command palette |
@@ -447,6 +464,7 @@ Editor.tsx (Orchestrator)
 | Blockquote | Quote block | > | quote, blockquote |
 | Table | 3x3 table | - | table, grid |
 | Code Block | Syntax highlighting | ``` | code, codeblock, pre |
+| Math Block | Display math rendered with KaTeX | $$ | math, equation, formula, latex, katex |
 | Divider | Horizontal line | --- | divider, hr, horizontal, rule, line |
 
 ---
@@ -466,8 +484,10 @@ Editor.tsx (Orchestrator)
 | `@tiptap/extension-task-list` | Task list (checklist) support |
 | `@tiptap/extension-task-item` | Task list item node |
 | `@tiptap/extension-link` | Link handling |
+| `katex` | Block math rendering in `MathBlockView` |
 | `lowlight` | Syntax highlighting engine |
 | `tiptap-markdown` | Markdown import/export |
+| `yaml` | Frontmatter validation and parsing helpers |
 | `zustand` | State management |
 
 ---
