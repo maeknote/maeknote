@@ -1,3 +1,5 @@
+import type { AIProviderId } from './ai-models'
+
 // Shared Types for IPC Communication
 // Both Main and Renderer processes should import from here
 
@@ -42,6 +44,22 @@ export type OpenDirectoryResult =
       cancelled?: boolean
     }
 
+export interface PickDirectoryRequest {
+  defaultPath?: string
+  title?: string
+}
+
+export type PickDirectoryResult =
+  | {
+      success: true
+      path: string
+    }
+  | {
+      success: false
+      error: string
+      cancelled?: boolean
+    }
+
 /**
  * Result of checking the last workspace path
  */
@@ -65,6 +83,39 @@ export interface OpenWorkspacePathRequest {
 export type OpenWorkspacePathResult =
   | { success: true; data: ScanResult }
   | { success: false; error: string; invalidPath?: boolean }
+
+export interface WorkspaceBootstrapState {
+  requiresSetup: boolean
+  suggestedRootPath: string
+  defaultFolderName: string
+}
+
+export type GetWorkspaceBootstrapStateResult =
+  | { success: true; state: WorkspaceBootstrapState }
+  | { success: false; error: string }
+
+export interface CreateInitialWorkspaceRequest {
+  parentPath: string
+  folderName: string
+}
+
+export type CreateInitialWorkspaceErrorCode =
+  | 'ALREADY_EXISTS'
+  | 'INVALID_PARENT'
+  | 'INVALID_NAME'
+  | 'UNKNOWN'
+
+export type CreateInitialWorkspaceResult =
+  | {
+      success: true
+      data: ScanResult
+      workspace: MaekWorkspace
+    }
+  | {
+      success: false
+      error: string
+      code: CreateInitialWorkspaceErrorCode
+    }
 
 // ========================================
 // File Watcher Types
@@ -175,6 +226,15 @@ export type ReadFileResult =
       content: string
       size: number
       mime: 'text/markdown'
+      isBinary: false
+    }
+  | {
+      success: true
+      kind: 'text'
+      filePath: string
+      content: string
+      size: number
+      mime: string | null
       isBinary: false
     }
   | {
@@ -291,6 +351,27 @@ export type GetAppSettingsResult =
   | { success: false; error: string }
 
 export type SetAppSettingsResult = { success: true } | { success: false; error: string }
+
+export interface AISmokeTestRequest {
+  providerId: AIProviderId
+  modelId: string
+}
+
+export type AISmokeTestResult =
+  | {
+      success: true
+      providerId: AIProviderId
+      modelId: string
+      latencyMs: number
+      outputPreview: string
+    }
+  | {
+      success: false
+      providerId: AIProviderId
+      modelId: string
+      error: string
+      latencyMs?: number
+    }
 
 // ========================================
 // .maek Workspace Types
@@ -538,7 +619,7 @@ export const DEFAULT_PERSISTED_UPDATE_STATE: PersistedUpdateState = {
   deferredAt: null,
   lastCheckedAt: null,
   lastError: null,
-  bannerVisible: false,
+  bannerVisible: false
 }
 
 export interface UpdateEventPayload {

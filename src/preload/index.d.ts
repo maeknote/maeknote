@@ -1,8 +1,13 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   OpenDirectoryResult,
+  PickDirectoryRequest,
+  PickDirectoryResult,
   LastWorkspaceResult,
   OpenWorkspacePathResult,
+  GetWorkspaceBootstrapStateResult,
+  CreateInitialWorkspaceRequest,
+  CreateInitialWorkspaceResult,
   FileChangeList,
   MoveFileResult,
   ReadFileResult,
@@ -14,6 +19,8 @@ import type {
   GetApiKeysResult,
   SetApiKeyResult,
   DeleteApiKeyResult,
+  AISmokeTestRequest,
+  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -60,6 +67,11 @@ export interface MaekAPI {
   openDirectory: () => Promise<OpenDirectoryResult>
 
   /**
+   * Opens a native directory picker dialog without scanning the selected folder
+   */
+  pickDirectory: (req: PickDirectoryRequest) => Promise<PickDirectoryResult>
+
+  /**
    * Gets the last opened workspace path from session storage
    */
   getLastWorkspace: () => Promise<LastWorkspaceResult>
@@ -73,6 +85,18 @@ export interface MaekAPI {
    * Opens a workspace by path directly (no dialog)
    */
   openWorkspacePath: (path: string) => Promise<OpenWorkspacePathResult>
+
+  /**
+   * Returns whether the first-workspace setup modal should be shown
+   */
+  getWorkspaceBootstrapState: () => Promise<GetWorkspaceBootstrapStateResult>
+
+  /**
+   * Creates and opens the first workspace under the selected parent path
+   */
+  createInitialWorkspace: (
+    req: CreateInitialWorkspaceRequest
+  ) => Promise<CreateInitialWorkspaceResult>
 
   /**
    * Start watching a directory for file changes
@@ -123,6 +147,7 @@ export interface MaekAPI {
   getApiKeys: () => Promise<GetApiKeysResult>
   setApiKey: (provider: string, apiKey: string) => Promise<SetApiKeyResult>
   deleteApiKey: (provider: string) => Promise<DeleteApiKeyResult>
+  aiSmokeTest: (req: AISmokeTestRequest) => Promise<AISmokeTestResult>
 
   // Settings - App Settings
   getAppSettings: () => Promise<GetAppSettingsResult>

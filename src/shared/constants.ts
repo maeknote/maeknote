@@ -3,11 +3,14 @@
 
 export const IPC_CHANNELS = {
   OPEN_DIRECTORY: 'dialog:openDirectory',
+  PICK_DIRECTORY: 'dialog:pickDirectory',
   // Session management
   SESSION_GET_LAST_WORKSPACE: 'session:getLastWorkspace',
   SESSION_SET_LAST_WORKSPACE: 'session:setLastWorkspace',
   // Direct workspace operations (no dialog)
   WORKSPACE_OPEN_PATH: 'workspace:openPath',
+  WORKSPACE_GET_BOOTSTRAP_STATE: 'workspace:getBootstrapState',
+  WORKSPACE_CREATE_INITIAL: 'workspace:createInitial',
   // File watcher
   FILE_CHANGES: 'fs:changes',
   WATCH_START: 'fs:watch:start',
@@ -26,6 +29,7 @@ export const IPC_CHANNELS = {
   SETTINGS_GET_API_KEYS: 'settings:getApiKeys',
   SETTINGS_SET_API_KEY: 'settings:setApiKey',
   SETTINGS_DELETE_API_KEY: 'settings:deleteApiKey',
+  SETTINGS_AI_SMOKE_TEST: 'settings:ai:smokeTest',
   // Settings - App Settings
   SETTINGS_GET_APP_SETTINGS: 'settings:getAppSettings',
   SETTINGS_SET_APP_SETTINGS: 'settings:setAppSettings',

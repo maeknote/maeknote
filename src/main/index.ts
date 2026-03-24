@@ -1,7 +1,15 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, nativeTheme } from 'electron'
 import { join, basename, extname } from 'path'
 import { existsSync, statSync } from 'fs'
-import { rename, readFile, writeFile, mkdir, copyFile as copyFileAsync, cp, stat } from 'fs/promises'
+import {
+  rename,
+  readFile,
+  writeFile,
+  mkdir,
+  copyFile as copyFileAsync,
+  cp,
+  stat
+} from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
@@ -17,11 +25,17 @@ import { FileWatcher } from './fs/fileWatcher'
 import { validateMove } from './fs/moveValidation'
 import { initDatabase } from './ai/db'
 import { registerChatHandlers, cleanupChatStreams } from './ai/chatHandler'
+import { runAISmokeTest } from './ai/smokeTest'
 import type {
   OpenDirectoryResult,
+  PickDirectoryRequest,
+  PickDirectoryResult,
   LastWorkspaceResult,
   OpenWorkspacePathRequest,
   OpenWorkspacePathResult,
+  GetWorkspaceBootstrapStateResult,
+  CreateInitialWorkspaceRequest,
+  CreateInitialWorkspaceResult,
   FileChangeList,
   MoveFileRequest,
   MoveFileResult,
@@ -42,6 +56,8 @@ import type {
   SetApiKeyResult,
   DeleteApiKeyRequest,
   DeleteApiKeyResult,
+  AISmokeTestRequest,
+  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -82,19 +98,20 @@ const DEFAULT_APP_SETTINGS: AppSettingsData = {
   editor: {
     fontFamily: 'Inter',
     fontSize: 14,
-    lineSpacing: 1.5,
+    lineSpacing: 1.5
   },
   defaultModel: null,
   enabledModels: [],
   layout: {
     isLeftCollapsed: false,
-    isRightCollapsed: false,
-  },
+    isRightCollapsed: false
+  }
 }
 
 // Store schema for session persistence
 interface StoreSchema {
   lastWorkspacePath: string | null
+  hasCompletedInitialWorkspaceSetup: boolean
   apiKeys: Partial<Record<string, string>>
   appSettings: AppSettingsData
   workspaceFolders: string[] // Legacy, will be migrated
@@ -128,18 +145,109 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
-  '.pdf': 'application/pdf',
+  '.pdf': 'application/pdf'
 }
 
 function getMimeTypeFromPath(filePath: string): string | null {
   return MIME_BY_EXTENSION[extname(filePath).toLowerCase()] ?? null
 }
 
+const DEFAULT_BOOTSTRAP_WORKSPACE_NAME = 'maeknote'
+const DEFAULT_FIRST_WORKSPACE_FOLDER_NAME = DEFAULT_BOOTSTRAP_WORKSPACE_NAME
+
+function getValidLastWorkspacePath(): string | null {
+  const path = store.get('lastWorkspacePath')
+  if (!path) return null
+
+  if (!existsSync(path)) {
+    store.delete('lastWorkspacePath')
+    return null
+  }
+
+  return path
+}
+
+function getValidRegisteredWorkspaces(): MaekWorkspace[] {
+  const workspaces = store.get('maekWorkspaces', [])
+  const validWorkspaces = workspaces.filter((workspace) => existsSync(workspace.path))
+
+  if (validWorkspaces.length !== workspaces.length) {
+    store.set('maekWorkspaces', validWorkspaces)
+  }
+
+  return validWorkspaces
+}
+
+function ensureInitialWorkspaceSetupState(): {
+  lastWorkspacePath: string | null
+  workspaces: MaekWorkspace[]
+  hasCompletedInitialWorkspaceSetup: boolean
+} {
+  const lastWorkspacePath = getValidLastWorkspacePath()
+  const workspaces = getValidRegisteredWorkspaces()
+
+  let hasCompletedInitialWorkspaceSetup = store.get('hasCompletedInitialWorkspaceSetup', false)
+  if (!hasCompletedInitialWorkspaceSetup && (lastWorkspacePath || workspaces.length > 0)) {
+    hasCompletedInitialWorkspaceSetup = true
+    store.set('hasCompletedInitialWorkspaceSetup', true)
+  }
+
+  return {
+    lastWorkspacePath,
+    workspaces,
+    hasCompletedInitialWorkspaceSetup
+  }
+}
+
+function registerWorkspaceInStore(workspace: MaekWorkspace): void {
+  const workspaces = getValidRegisteredWorkspaces()
+  if (!workspaces.some((existingWorkspace) => existingWorkspace.path === workspace.path)) {
+    store.set('maekWorkspaces', [...workspaces, workspace])
+  }
+}
+
+function validateInitialFolderName(folderName: string): string | null {
+  const trimmedName = folderName.trim()
+  if (!trimmedName || trimmedName === '.' || trimmedName === '..') {
+    return null
+  }
+
+  if (trimmedName.includes('/') || trimmedName.includes('\\')) {
+    return null
+  }
+
+  return trimmedName
+}
+
+async function bootstrapDefaultWorkspaceIfNeeded(): Promise<void> {
+  const { lastWorkspacePath, workspaces, hasCompletedInitialWorkspaceSetup } =
+    ensureInitialWorkspaceSetupState()
+
+  if (hasCompletedInitialWorkspaceSetup || lastWorkspacePath || workspaces.length > 0) {
+    return
+  }
+
+  try {
+    const workspacePath = join(app.getPath('desktop'), DEFAULT_BOOTSTRAP_WORKSPACE_NAME)
+    await mkdir(workspacePath, { recursive: true })
+
+    const { config } = await initMaek(workspacePath)
+    registerWorkspaceInStore({
+      path: workspacePath,
+      name: config.name
+    })
+    store.set('lastWorkspacePath', workspacePath)
+    store.set('hasCompletedInitialWorkspaceSetup', true)
+  } catch (error) {
+    console.error('[Bootstrap] Failed to create default workspace:', error)
+  }
+}
+
 function createWindow(): BrowserWindow {
   // Determine initial background color based on theme to prevent white flash
   const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
-  const isDark = settings.theme === 'dark' ||
-    (settings.theme === 'system' && nativeTheme.shouldUseDarkColors)
+  const isDark =
+    settings.theme === 'dark' || (settings.theme === 'system' && nativeTheme.shouldUseDarkColors)
 
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -147,6 +255,7 @@ function createWindow(): BrowserWindow {
     height: 740,
     show: false,
     autoHideMenuBar: true,
+    title: 'MaekNote',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 19 },
     backgroundColor: isDark ? '#1C1B1A' : '#FFFFFF',
@@ -180,13 +289,15 @@ function createWindow(): BrowserWindow {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Initialize electron-store after app is ready (required for Electron context)
-  const Store = (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
+  const Store =
+    (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
   store = new Store<StoreSchema>({
     name: 'maeknote-app-config',
     defaults: {
       lastWorkspacePath: null,
+      hasCompletedInitialWorkspaceSetup: false,
       apiKeys: {},
       appSettings: DEFAULT_APP_SETTINGS,
       workspaceFolders: [],
@@ -202,13 +313,16 @@ app.whenReady().then(() => {
     if (existingWorkspaces.length === 0) {
       const migrated: MaekWorkspace[] = oldFolders.map((path) => ({
         path,
-        name: basename(path),
+        name: basename(path)
       }))
       store.set('maekWorkspaces', migrated)
       store.set('workspaceFolders', [])
       if (is.dev) console.log(`[Migration] Migrated ${oldFolders.length} workspace folders`)
     }
   }
+
+  ensureInitialWorkspaceSetupState()
+  await bootstrapDefaultWorkspaceIfNeeded()
 
   const getUpdateState = (): PersistedUpdateState =>
     store.get('updateState', DEFAULT_PERSISTED_UPDATE_STATE)
@@ -253,7 +367,7 @@ app.whenReady().then(() => {
         deferredAt: null,
         lastCheckedAt: Date.now(),
         lastError: 'Previous update check was interrupted. Please retry.',
-        bannerVisible: true,
+        bannerVisible: true
       }
     } else {
       normalizedUpdateState = {
@@ -263,7 +377,7 @@ app.whenReady().then(() => {
         deferredAt: null,
         lastCheckedAt: Date.now(),
         lastError: null,
-        bannerVisible: true,
+        bannerVisible: true
       }
     }
   }
@@ -282,7 +396,7 @@ app.whenReady().then(() => {
   }
 
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.maeknote.app')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
@@ -296,7 +410,7 @@ app.whenReady().then(() => {
     try {
       const result = await dialog.showOpenDialog({
         properties: ['openDirectory'],
-        title: 'Select a folder to open',
+        title: 'Select a folder to open'
       })
 
       // User cancelled the dialog
@@ -313,41 +427,60 @@ app.whenReady().then(() => {
 
       return {
         success: true,
-        data: { rootPath, rootName, files },
+        data: { rootPath, rootName, files }
       }
     } catch (error) {
       console.error('[IPC] openDirectory error:', error)
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error occurred',
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
       }
     }
   })
 
-  // IPC Handler: Get last workspace path (with validation)
   ipcMain.handle(
-    IPC_CHANNELS.SESSION_GET_LAST_WORKSPACE,
-    (): LastWorkspaceResult => {
-      const path = store.get('lastWorkspacePath')
-      if (!path) return { valid: false, path: null }
+    IPC_CHANNELS.PICK_DIRECTORY,
+    async (_, req: PickDirectoryRequest): Promise<PickDirectoryResult> => {
+      try {
+        const result = await dialog.showOpenDialog({
+          properties: ['openDirectory'],
+          defaultPath: req.defaultPath,
+          title: req.title ?? 'Select a folder'
+        })
 
-      const valid = existsSync(path)
-      if (!valid) {
-        // Clear invalid path from store
-        store.delete('lastWorkspacePath')
+        if (result.canceled || result.filePaths.length === 0) {
+          return { success: false, error: 'cancelled', cancelled: true }
+        }
+
+        return { success: true, path: result.filePaths[0] }
+      } catch (error) {
+        console.error('[IPC] pickDirectory error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error occurred'
+        }
       }
-
-      return { valid, path }
     }
   )
+
+  // IPC Handler: Get last workspace path (with validation)
+  ipcMain.handle(IPC_CHANNELS.SESSION_GET_LAST_WORKSPACE, (): LastWorkspaceResult => {
+    const path = store.get('lastWorkspacePath')
+    if (!path) return { valid: false, path: null }
+
+    const valid = existsSync(path)
+    if (!valid) {
+      // Clear invalid path from store
+      store.delete('lastWorkspacePath')
+    }
+
+    return { valid, path }
+  })
 
   // IPC Handler: Set last workspace path
-  ipcMain.handle(
-    IPC_CHANNELS.SESSION_SET_LAST_WORKSPACE,
-    (_, path: string): void => {
-      store.set('lastWorkspacePath', path)
-    }
-  )
+  ipcMain.handle(IPC_CHANNELS.SESSION_SET_LAST_WORKSPACE, (_, path: string): void => {
+    store.set('lastWorkspacePath', path)
+  })
 
   // IPC Handler: Open workspace by path (no dialog)
   ipcMain.handle(
@@ -374,45 +507,135 @@ app.whenReady().then(() => {
         console.error('[IPC] openWorkspacePath error:', error)
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Unknown error occurred',
+          error: error instanceof Error ? error.message : 'Unknown error occurred'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_GET_BOOTSTRAP_STATE,
+    (): GetWorkspaceBootstrapStateResult => {
+      try {
+        const { lastWorkspacePath, workspaces, hasCompletedInitialWorkspaceSetup } =
+          ensureInitialWorkspaceSetupState()
+
+        return {
+          success: true,
+          state: {
+            requiresSetup:
+              !hasCompletedInitialWorkspaceSetup && !lastWorkspacePath && workspaces.length === 0,
+            suggestedRootPath: app.getPath('desktop'),
+            defaultFolderName: DEFAULT_FIRST_WORKSPACE_FOLDER_NAME
+          }
+        }
+      } catch (error) {
+        console.error('[IPC] get bootstrap state error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to determine bootstrap state'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_CREATE_INITIAL,
+    async (_, req: CreateInitialWorkspaceRequest): Promise<CreateInitialWorkspaceResult> => {
+      try {
+        const normalizedFolderName = validateInitialFolderName(req.folderName)
+        if (!normalizedFolderName) {
+          return { success: false, error: 'Folder name is invalid', code: 'INVALID_NAME' }
+        }
+
+        if (!existsSync(req.parentPath)) {
+          return {
+            success: false,
+            error: 'Selected parent folder does not exist',
+            code: 'INVALID_PARENT'
+          }
+        }
+
+        const parentStats = await stat(req.parentPath)
+        if (!parentStats.isDirectory()) {
+          return {
+            success: false,
+            error: 'Selected parent path is not a folder',
+            code: 'INVALID_PARENT'
+          }
+        }
+
+        const workspacePath = join(req.parentPath, normalizedFolderName)
+        if (existsSync(workspacePath)) {
+          return {
+            success: false,
+            error: 'A folder with that name already exists in the selected location',
+            code: 'ALREADY_EXISTS'
+          }
+        }
+
+        await mkdir(workspacePath, { recursive: false })
+        const { config } = await initMaek(workspacePath)
+
+        const workspace: MaekWorkspace = {
+          path: workspacePath,
+          name: config.name
+        }
+
+        registerWorkspaceInStore(workspace)
+        store.set('lastWorkspacePath', workspacePath)
+        store.set('hasCompletedInitialWorkspaceSetup', true)
+
+        return {
+          success: true,
+          data: {
+            rootPath: workspacePath,
+            rootName: basename(workspacePath),
+            files: scanDirectory(workspacePath)
+          },
+          workspace
+        }
+      } catch (error) {
+        console.error('[IPC] create initial workspace error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to create initial workspace',
+          code: 'UNKNOWN'
         }
       }
     }
   )
 
   // IPC Handler: Start watching a directory
-  ipcMain.handle(
-    IPC_CHANNELS.WATCH_START,
-    (event, rootPath: string): { success: boolean } => {
-      // Stop existing watcher
-      if (activeWatcher) {
-        activeWatcher.stop()
-      }
-
-      const webContents = event.sender
-
-      activeWatcher = new FileWatcher(rootPath)
-      activeWatcher.start(
-        // Tree-structure changes (add/delete) via EventDam
-        (changes: FileChangeList) => {
-          if (!webContents.isDestroyed()) {
-            webContents.send(IPC_CHANNELS.FILE_CHANGES, changes)
-          }
-        },
-        // File content changes (bypasses EventDam)
-        (filePath: string) => {
-          // Ignore self-writes (auto-save from this app)
-          if (recentSelfWrites.has(filePath)) return
-
-          if (!webContents.isDestroyed()) {
-            webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
-          }
-        }
-      )
-
-      return { success: true }
+  ipcMain.handle(IPC_CHANNELS.WATCH_START, (event, rootPath: string): { success: boolean } => {
+    // Stop existing watcher
+    if (activeWatcher) {
+      activeWatcher.stop()
     }
-  )
+
+    const webContents = event.sender
+
+    activeWatcher = new FileWatcher(rootPath)
+    activeWatcher.start(
+      // Tree-structure changes (add/delete) via EventDam
+      (changes: FileChangeList) => {
+        if (!webContents.isDestroyed()) {
+          webContents.send(IPC_CHANNELS.FILE_CHANGES, changes)
+        }
+      },
+      // File content changes (bypasses EventDam)
+      (filePath: string) => {
+        // Ignore self-writes (auto-save from this app)
+        if (recentSelfWrites.has(filePath)) return
+
+        if (!webContents.isDestroyed()) {
+          webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
+        }
+      }
+    )
+
+    return { success: true }
+  })
 
   // IPC Handler: Stop watching
   ipcMain.handle(IPC_CHANNELS.WATCH_STOP, (): { success: boolean } => {
@@ -435,7 +658,7 @@ app.whenReady().then(() => {
         return {
           success: false,
           error: validation.errorMessage!,
-          code: validation.errorCode!,
+          code: validation.errorCode!
         }
       }
 
@@ -448,7 +671,7 @@ app.whenReady().then(() => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to move file',
-          code: 'UNKNOWN',
+          code: 'UNKNOWN'
         }
       }
     }
@@ -474,17 +697,6 @@ app.whenReady().then(() => {
         const extension = extname(filePath).toLowerCase()
         const mime = getMimeTypeFromPath(filePath)
 
-        if (extension !== '.md') {
-          return {
-            success: true,
-            kind: 'unsupported',
-            filePath,
-            size,
-            mime,
-            isBinary: isLikelyBinary(fileBuffer),
-          }
-        }
-
         if (isLikelyBinary(fileBuffer)) {
           return {
             success: true,
@@ -492,7 +704,19 @@ app.whenReady().then(() => {
             filePath,
             size,
             mime,
-            isBinary: true,
+            isBinary: true
+          }
+        }
+
+        if (extension !== '.md') {
+          return {
+            success: true,
+            kind: 'text',
+            filePath,
+            content: fileBuffer.toString('utf-8'),
+            size,
+            mime,
+            isBinary: false
           }
         }
 
@@ -503,13 +727,13 @@ app.whenReady().then(() => {
           content: fileBuffer.toString('utf-8'),
           size,
           mime: 'text/markdown',
-          isBinary: false,
+          isBinary: false
         }
       } catch (err) {
         console.error('[IPC] file read error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to read file',
+          error: err instanceof Error ? err.message : 'Failed to read file'
         }
       }
     }
@@ -532,7 +756,7 @@ app.whenReady().then(() => {
         console.error('[IPC] file write error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to write file',
+          error: err instanceof Error ? err.message : 'Failed to write file'
         }
       }
     }
@@ -554,7 +778,7 @@ app.whenReady().then(() => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to delete',
-          code: 'UNKNOWN',
+          code: 'UNKNOWN'
         }
       }
     }
@@ -596,7 +820,7 @@ app.whenReady().then(() => {
         console.error('[IPC] file copy error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to copy',
+          error: err instanceof Error ? err.message : 'Failed to copy'
         }
       }
     }
@@ -617,7 +841,7 @@ app.whenReady().then(() => {
         console.error('[IPC] file create error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to create file',
+          error: err instanceof Error ? err.message : 'Failed to create file'
         }
       }
     }
@@ -638,41 +862,35 @@ app.whenReady().then(() => {
         console.error('[IPC] folder create error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to create folder',
+          error: err instanceof Error ? err.message : 'Failed to create folder'
         }
       }
     }
   )
 
   // IPC Handler: Get all stored API keys
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_GET_API_KEYS,
-    (): GetApiKeysResult => {
-      try {
-        const keys = store.get('apiKeys', {})
-        return { success: true, keys }
-      } catch (err) {
-        console.error('[IPC] get API keys error:', err)
-        return { success: false, error: 'Failed to retrieve API keys' }
-      }
+  ipcMain.handle(IPC_CHANNELS.SETTINGS_GET_API_KEYS, (): GetApiKeysResult => {
+    try {
+      const keys = store.get('apiKeys', {})
+      return { success: true, keys }
+    } catch (err) {
+      console.error('[IPC] get API keys error:', err)
+      return { success: false, error: 'Failed to retrieve API keys' }
     }
-  )
+  })
 
   // IPC Handler: Set an API key for a provider
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_SET_API_KEY,
-    (_, req: SetApiKeyRequest): SetApiKeyResult => {
-      try {
-        const keys = store.get('apiKeys', {})
-        keys[req.provider] = req.apiKey
-        store.set('apiKeys', keys)
-        return { success: true }
-      } catch (err) {
-        console.error('[IPC] set API key error:', err)
-        return { success: false, error: 'Failed to save API key' }
-      }
+  ipcMain.handle(IPC_CHANNELS.SETTINGS_SET_API_KEY, (_, req: SetApiKeyRequest): SetApiKeyResult => {
+    try {
+      const keys = store.get('apiKeys', {})
+      keys[req.provider] = req.apiKey
+      store.set('apiKeys', keys)
+      return { success: true }
+    } catch (err) {
+      console.error('[IPC] set API key error:', err)
+      return { success: false, error: 'Failed to save API key' }
     }
-  )
+  })
 
   // IPC Handler: Delete an API key for a provider
   ipcMain.handle(
@@ -690,19 +908,34 @@ app.whenReady().then(() => {
     }
   )
 
-  // IPC Handler: Get app settings
   ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_GET_APP_SETTINGS,
-    (): GetAppSettingsResult => {
+    IPC_CHANNELS.SETTINGS_AI_SMOKE_TEST,
+    async (_, req: AISmokeTestRequest): Promise<AISmokeTestResult> => {
       try {
-        const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
-        return { success: true, settings }
+        const keys = store.get('apiKeys', {})
+        return await runAISmokeTest(req, keys)
       } catch (err) {
-        console.error('[IPC] get app settings error:', err)
-        return { success: false, error: 'Failed to retrieve app settings' }
+        console.error('[IPC] AI smoke test error:', err)
+        return {
+          success: false,
+          providerId: req.providerId,
+          modelId: req.modelId,
+          error: err instanceof Error ? err.message : 'Failed to run smoke test'
+        }
       }
     }
   )
+
+  // IPC Handler: Get app settings
+  ipcMain.handle(IPC_CHANNELS.SETTINGS_GET_APP_SETTINGS, (): GetAppSettingsResult => {
+    try {
+      const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
+      return { success: true, settings }
+    } catch (err) {
+      console.error('[IPC] get app settings error:', err)
+      return { success: false, error: 'Failed to retrieve app settings' }
+    }
+  })
 
   // IPC Handler: Set app settings
   ipcMain.handle(
@@ -721,18 +954,15 @@ app.whenReady().then(() => {
   )
 
   // IPC Handler: Get workspace folders
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_GET_WORKSPACE_FOLDERS,
-    (): GetWorkspaceFoldersResult => {
-      try {
-        const folders = store.get('workspaceFolders', [])
-        return { success: true, folders }
-      } catch (err) {
-        console.error('[IPC] get workspace folders error:', err)
-        return { success: false, error: 'Failed to retrieve workspace folders' }
-      }
+  ipcMain.handle(IPC_CHANNELS.SETTINGS_GET_WORKSPACE_FOLDERS, (): GetWorkspaceFoldersResult => {
+    try {
+      const folders = store.get('workspaceFolders', [])
+      return { success: true, folders }
+    } catch (err) {
+      console.error('[IPC] get workspace folders error:', err)
+      return { success: false, error: 'Failed to retrieve workspace folders' }
     }
-  )
+  })
 
   // IPC Handler: Add workspace folder
   ipcMain.handle(
@@ -787,31 +1017,28 @@ app.whenReady().then(() => {
         console.error('[IPC] maek init error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to initialize .maek folder',
+          error: err instanceof Error ? err.message : 'Failed to initialize .maek folder'
         }
       }
     }
   )
 
   // IPC Handler: Get all registered workspaces
-  ipcMain.handle(
-    IPC_CHANNELS.WORKSPACE_GET_ALL,
-    (): GetWorkspacesResult => {
-      try {
-        const workspaces = store.get('maekWorkspaces', [])
-        const validWorkspaces = workspaces.filter((w) => existsSync(w.path))
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_GET_ALL, (): GetWorkspacesResult => {
+    try {
+      const workspaces = store.get('maekWorkspaces', [])
+      const validWorkspaces = workspaces.filter((w) => existsSync(w.path))
 
-        if (validWorkspaces.length !== workspaces.length) {
-          store.set('maekWorkspaces', validWorkspaces)
-        }
-
-        return { success: true, workspaces: validWorkspaces }
-      } catch (err) {
-        console.error('[IPC] get workspaces error:', err)
-        return { success: false, error: 'Failed to retrieve workspaces' }
+      if (validWorkspaces.length !== workspaces.length) {
+        store.set('maekWorkspaces', validWorkspaces)
       }
+
+      return { success: true, workspaces: validWorkspaces }
+    } catch (err) {
+      console.error('[IPC] get workspaces error:', err)
+      return { success: false, error: 'Failed to retrieve workspaces' }
     }
-  )
+  })
 
   // IPC Handler: Register a workspace
   ipcMain.handle(
@@ -855,7 +1082,10 @@ app.whenReady().then(() => {
   // IPC Handler: Save tab session to .maek/tabs.json
   ipcMain.handle(
     IPC_CHANNELS.TABS_SAVE_SESSION,
-    async (_, req: { workspacePath: string; session: TabSession }): Promise<SaveTabSessionResult> => {
+    async (
+      _,
+      req: { workspacePath: string; session: TabSession }
+    ): Promise<SaveTabSessionResult> => {
       try {
         await saveTabSession(req.workspacePath, req.session)
         return { success: true }
@@ -863,7 +1093,7 @@ app.whenReady().then(() => {
         console.error('[IPC] save tab session error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to save tab session',
+          error: err instanceof Error ? err.message : 'Failed to save tab session'
         }
       }
     }
@@ -883,7 +1113,7 @@ app.whenReady().then(() => {
         console.error('[IPC] load tab session error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to load tab session',
+          error: err instanceof Error ? err.message : 'Failed to load tab session'
         }
       }
     }
@@ -895,17 +1125,14 @@ app.whenReady().then(() => {
   })
 
   // IPC Handler: Get persisted update state
-  ipcMain.handle(
-    IPC_CHANNELS.UPDATE_STATE_GET,
-    (): GetUpdateStateResult => {
-      try {
-        return { success: true, state: getUpdateState() }
-      } catch (err) {
-        console.error('[IPC] get update state error:', err)
-        return { success: false, error: 'Failed to retrieve update state' }
-      }
+  ipcMain.handle(IPC_CHANNELS.UPDATE_STATE_GET, (): GetUpdateStateResult => {
+    try {
+      return { success: true, state: getUpdateState() }
+    } catch (err) {
+      console.error('[IPC] get update state error:', err)
+      return { success: false, error: 'Failed to retrieve update state' }
     }
-  )
+  })
 
   // IPC Handler: Patch persisted update state
   ipcMain.handle(
@@ -922,62 +1149,56 @@ app.whenReady().then(() => {
   )
 
   // IPC Handler: Install downloaded update immediately
-  ipcMain.handle(
-    IPC_CHANNELS.UPDATE_INSTALL_NOW,
-    (): InstallUpdateNowResult => {
-      const result = installUpdateNow()
-      if (!result.success) {
-        patchUpdateState({
-          status: 'error',
-          lastError: result.error,
-          bannerVisible: true,
-        })
-      }
-      return result
+  ipcMain.handle(IPC_CHANNELS.UPDATE_INSTALL_NOW, (): InstallUpdateNowResult => {
+    const result = installUpdateNow()
+    if (!result.success) {
+      patchUpdateState({
+        status: 'error',
+        lastError: result.error,
+        bannerVisible: true
+      })
     }
-  )
+    return result
+  })
 
   // IPC Handler: Manual update check
-  ipcMain.handle(
-    IPC_CHANNELS.UPDATE_CHECK,
-    async (): Promise<CheckForUpdatesResult> => {
-      const checkedAt = Date.now()
+  ipcMain.handle(IPC_CHANNELS.UPDATE_CHECK, async (): Promise<CheckForUpdatesResult> => {
+    const checkedAt = Date.now()
+    patchUpdateState({
+      status: 'checking',
+      lastCheckedAt: checkedAt,
+      lastError: null,
+      bannerVisible: true
+    })
+
+    const result = await checkForUpdates()
+    if (result.status === 'available') {
       patchUpdateState({
-        status: 'checking',
+        status: 'available',
+        targetVersion: result.version,
         lastCheckedAt: checkedAt,
         lastError: null,
-        bannerVisible: true,
+        bannerVisible: true
       })
-
-      const result = await checkForUpdates()
-      if (result.status === 'available') {
-        patchUpdateState({
-          status: 'available',
-          targetVersion: result.version,
-          lastCheckedAt: checkedAt,
-          lastError: null,
-          bannerVisible: true,
-        })
-      } else if (result.status === 'not-available') {
-        patchUpdateState({
-          status: 'up-to-date',
-          targetVersion: null,
-          userDecision: 'none',
-          lastCheckedAt: checkedAt,
-          lastError: null,
-          bannerVisible: false,
-        })
-      } else {
-        patchUpdateState({
-          status: 'error',
-          lastCheckedAt: checkedAt,
-          lastError: result.error,
-          bannerVisible: true,
-        })
-      }
-      return result
+    } else if (result.status === 'not-available') {
+      patchUpdateState({
+        status: 'up-to-date',
+        targetVersion: null,
+        userDecision: 'none',
+        lastCheckedAt: checkedAt,
+        lastError: null,
+        bannerVisible: false
+      })
+    } else {
+      patchUpdateState({
+        status: 'error',
+        lastCheckedAt: checkedAt,
+        lastError: result.error,
+        bannerVisible: true
+      })
     }
-  )
+    return result
+  })
 
   // Initialize chat database and register chat handlers
   const chatDb = initDatabase()
@@ -1092,7 +1313,7 @@ app.whenReady().then(() => {
         status: 'downloading',
         lastCheckedAt: Date.now(),
         lastError: null,
-        bannerVisible: true,
+        bannerVisible: true
       })
     },
     onUpdateAvailable: (version) => {
@@ -1101,7 +1322,7 @@ app.whenReady().then(() => {
         targetVersion: version,
         lastCheckedAt: Date.now(),
         lastError: null,
-        bannerVisible: true,
+        bannerVisible: true
       })
     },
     onUpdateDownloaded: (version) => {
@@ -1109,7 +1330,7 @@ app.whenReady().then(() => {
         status: 'downloaded',
         targetVersion: version,
         lastError: null,
-        bannerVisible: true,
+        bannerVisible: true
       })
     },
     onUpdateNotAvailable: () => {
@@ -1119,7 +1340,7 @@ app.whenReady().then(() => {
         userDecision: 'none',
         lastCheckedAt: Date.now(),
         lastError: null,
-        bannerVisible: false,
+        bannerVisible: false
       })
     },
     onError: (message) => {
@@ -1127,9 +1348,9 @@ app.whenReady().then(() => {
         status: 'error',
         lastCheckedAt: Date.now(),
         lastError: message,
-        bannerVisible: true,
+        bannerVisible: true
       })
-    },
+    }
   })
 
   app.on('activate', function () {

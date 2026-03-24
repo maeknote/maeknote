@@ -3,8 +3,13 @@ import { electronAPI } from '@electron-toolkit/preload'
 import { IPC_CHANNELS } from '../shared/constants'
 import type {
   OpenDirectoryResult,
+  PickDirectoryRequest,
+  PickDirectoryResult,
   LastWorkspaceResult,
   OpenWorkspacePathResult,
+  GetWorkspaceBootstrapStateResult,
+  CreateInitialWorkspaceRequest,
+  CreateInitialWorkspaceResult,
   FileChangeList,
   MoveFileResult,
   ReadFileResult,
@@ -16,6 +21,8 @@ import type {
   GetApiKeysResult,
   SetApiKeyResult,
   DeleteApiKeyResult,
+  AISmokeTestRequest,
+  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -62,6 +69,12 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.OPEN_DIRECTORY),
 
   /**
+   * Opens a native directory picker dialog without scanning or persisting the result
+   */
+  pickDirectory: (req: PickDirectoryRequest): Promise<PickDirectoryResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.PICK_DIRECTORY, req),
+
+  /**
    * Gets the last opened workspace path from session storage
    * @returns Promise with validation result and stored path
    */
@@ -82,6 +95,20 @@ const api = {
    */
   openWorkspacePath: (path: string): Promise<OpenWorkspacePathResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_PATH, { path }),
+
+  /**
+   * Returns whether first-workspace setup must be shown
+   */
+  getWorkspaceBootstrapState: (): Promise<GetWorkspaceBootstrapStateResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_BOOTSTRAP_STATE),
+
+  /**
+   * Creates and opens the initial workspace under the chosen parent path
+   */
+  createInitialWorkspace: (
+    req: CreateInitialWorkspaceRequest
+  ): Promise<CreateInitialWorkspaceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_CREATE_INITIAL, req),
 
   /**
    * Start watching a directory for file changes
@@ -175,6 +202,9 @@ const api = {
   deleteApiKey: (provider: string): Promise<DeleteApiKeyResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_DELETE_API_KEY, { provider }),
 
+  aiSmokeTest: (req: AISmokeTestRequest): Promise<AISmokeTestResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_AI_SMOKE_TEST, req),
+
   // Settings - App Settings
   getAppSettings: (): Promise<GetAppSettingsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_APP_SETTINGS),
@@ -263,8 +293,7 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.TABS_LOAD_SESSION, { workspacePath }),
 
   // App version
-  getAppVersion: (): Promise<string> =>
-    ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),
+  getAppVersion: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),
 
   // Auto-update
   onUpdateAvailable: (callback: (payload: UpdateEventPayload) => void): (() => void) => {
