@@ -15,7 +15,7 @@ interface TabState {
     name: string,
     parentName: string,
     payload: TabOpenPayload,
-    isPreview: boolean
+    isEphemeral: boolean
   ) => void
   closeTab: (id: string) => void
   closeTabs: (ids: string[]) => void
@@ -30,6 +30,7 @@ interface TabState {
   renameTab: (oldId: string, newId: string, newName: string) => void
   rebasePaths: (oldPrefix: string, newPrefix: string) => void
   updateScrollPosition: (id: string, scrollTop: number) => void
+  invalidatePreview: (id: string) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
   closeAllTabs: () => void
   getTabsUnderPath: (pathPrefix: string) => TabItem[]
@@ -42,16 +43,16 @@ export const useTabStore = create<TabState>()(
     activeTabId: null,
     scrollPositionsByTabId: {},
 
-    openTab: (id, name, parentName, payload, isPreview) => {
+    openTab: (id, name, parentName, payload, isEphemeral) => {
       const state = get()
 
-      // Already open → activate (and pin if requested as non-preview)
+      // Already open → activate (and pin if requested as non-ephemeral)
       const existingIndex = state.tabs.findIndex((t) => t.id === id)
       if (existingIndex !== -1) {
-        if (!isPreview && state.tabs[existingIndex].isPreview) {
-          // Pin the existing preview tab
+        if (!isEphemeral && state.tabs[existingIndex].isEphemeral) {
+          // Pin the existing ephemeral tab
           set({
-            tabs: state.tabs.map((t) => (t.id === id ? { ...t, isPreview: false } : t)),
+            tabs: state.tabs.map((t) => (t.id === id ? { ...t, isEphemeral: false } : t)),
             activeTabId: id,
           })
         } else {
@@ -68,16 +69,18 @@ export const useTabStore = create<TabState>()(
         savedBodyContent: payload.bodyContent,
         frontmatter: payload.frontmatter,
         viewKind: payload.viewKind,
-        isPreview,
+        previewFormat: payload.previewFormat,
+        previewNonce: 0,
+        isEphemeral,
       }
 
-      // If opening as preview and a preview tab already exists → replace it in-place
-      if (isPreview) {
-        const previewIndex = state.tabs.findIndex((t) => t.isPreview)
-        if (previewIndex !== -1) {
+      // If opening as ephemeral and an ephemeral tab already exists → replace it in-place
+      if (isEphemeral) {
+        const ephemeralIndex = state.tabs.findIndex((t) => t.isEphemeral)
+        if (ephemeralIndex !== -1) {
           const newTabs = [...state.tabs]
-          const replacedTabId = newTabs[previewIndex].id
-          newTabs[previewIndex] = newTab
+          const replacedTabId = newTabs[ephemeralIndex].id
+          newTabs[ephemeralIndex] = newTab
 
           const nextScrollPositions = { ...state.scrollPositionsByTabId }
           if (replacedTabId !== id) {
@@ -162,7 +165,7 @@ export const useTabStore = create<TabState>()(
       const state = get()
       set({
         tabs: state.tabs.map((t) =>
-          t.id === id ? { ...t, isPreview: false } : t
+          t.id === id ? { ...t, isEphemeral: false } : t
         ),
       })
     },
@@ -175,7 +178,7 @@ export const useTabStore = create<TabState>()(
       // Auto-pin: editing content converts preview to normal tab
       set({
         tabs: state.tabs.map((t) =>
-          t.id === id ? { ...t, bodyContent: content, isPreview: false } : t
+          t.id === id ? { ...t, bodyContent: content, isEphemeral: false } : t
         ),
       })
     },
@@ -195,7 +198,7 @@ export const useTabStore = create<TabState>()(
                   raw,
                   validationError: validateFrontmatterYaml(raw),
                 },
-                isPreview: false,
+                isEphemeral: false,
               }
             : t
         ),
@@ -341,6 +344,16 @@ export const useTabStore = create<TabState>()(
       })
     },
 
+    invalidatePreview: (id) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === id && t.viewKind === 'preview'
+            ? { ...t, previewNonce: t.previewNonce + 1 }
+            : t
+        ),
+      }))
+    },
+
     reorderTabs: (fromIndex, toIndex) => {
       const state = get()
       if (
@@ -378,7 +391,7 @@ export const useTabStore = create<TabState>()(
           id: t.id,
           name: t.name,
           parentName: t.parentName,
-          isPreview: t.isPreview,
+          isEphemeral: t.isEphemeral,
         })),
       }
     },

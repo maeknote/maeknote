@@ -13,9 +13,15 @@ export function useExternalFileSync(): void {
 
   useEffect(() => {
     const unsub = window.api.onFileContentChanged(async (filePath) => {
-      const { tabs, reloadContent } = useTabStore.getState()
+      const { tabs, reloadContent, invalidatePreview } = useTabStore.getState()
       const tab = tabs.find((t) => t.id === filePath)
       if (!tab) return
+
+      if (tab.viewKind === 'preview') {
+        invalidatePreview(tab.id)
+        return
+      }
+
       if (tab.viewKind !== 'editor') return
 
       const result = await window.api.readFile(filePath)

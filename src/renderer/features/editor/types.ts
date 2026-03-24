@@ -18,7 +18,8 @@ export interface EditorPaneProps {
   onSave?: (content: string) => void
 }
 
-export type TabViewKind = 'editor' | 'unsupported'
+export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx'
+export type TabViewKind = 'editor' | 'preview' | 'unsupported'
 export type LineEnding = '\n' | '\r\n'
 
 export type { Editor, JSONContent }
@@ -37,6 +38,7 @@ export interface TabOpenPayload {
   bodyContent: string
   frontmatter: FrontmatterState
   viewKind: TabViewKind
+  previewFormat: PreviewFormat | null
 }
 
 // Tab types
@@ -55,8 +57,12 @@ export interface TabItem {
   frontmatter: FrontmatterState
   /** View mode for this tab */
   viewKind: TabViewKind
-  /** Whether this is a preview (temporary) tab */
-  isPreview: boolean
+  /** Preview format when this tab is a read-only preview */
+  previewFormat: PreviewFormat | null
+  /** Increments when a preview should reload its source bytes */
+  previewNonce: number
+  /** Whether this is a temporary tab that is replaced by the next ephemeral open */
+  isEphemeral: boolean
 }
 
 // Table types

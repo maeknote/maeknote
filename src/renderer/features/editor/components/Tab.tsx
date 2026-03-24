@@ -59,10 +59,10 @@ export function Tab({
 
   // Double click to pin preview tab
   const handleDoubleClick = useCallback(() => {
-    if (tab.isPreview) {
+    if (tab.isEphemeral) {
       pinTab(tab.id)
     }
-  }, [pinTab, tab.id, tab.isPreview])
+  }, [pinTab, tab.id, tab.isEphemeral])
 
   return (
     <div
@@ -98,10 +98,10 @@ export function Tab({
       />
 
       {/* File name */}
-      <span
+        <span
         className={cn(
           'text-xs font-medium whitespace-nowrap',
-          tab.isPreview && 'italic'
+          tab.isEphemeral && 'italic'
         )}
       >
         {getDisplayName(tab.name)}

@@ -12,6 +12,7 @@ interface TitleBarProps {
 
 export function TitleBar({ tab, onRename }: TitleBarProps) {
   const displayName = getDisplayName(tab.name)
+  const isEditableTitle = tab.viewKind === 'editor'
   const [title, setTitle] = useState(displayName)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -33,6 +34,11 @@ export function TitleBar({ tab, onRename }: TitleBarProps) {
   const handleSubmit = useCallback(async () => {
     const trimmed = title.trim()
 
+    if (!isEditableTitle) {
+      setTitle(displayName)
+      return
+    }
+
     // Empty or unchanged → revert
     if (!trimmed || trimmed === displayName) {
       setTitle(displayName)
@@ -50,7 +56,7 @@ export function TitleBar({ tab, onRename }: TitleBarProps) {
     } finally {
       setIsSubmitting(false)
     }
-  }, [title, displayName, tab.name, onRename])
+  }, [title, displayName, tab.name, onRename, isEditableTitle])
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -66,6 +72,7 @@ export function TitleBar({ tab, onRename }: TitleBarProps) {
   )
 
   const handleCopyMarkdown = useCallback(async () => {
+    if (tab.viewKind !== 'editor') return
     try {
       await navigator.clipboard.writeText(getTabFileContent(tab))
       setCopied(true)
@@ -86,21 +93,23 @@ export function TitleBar({ tab, onRename }: TitleBarProps) {
           onChange={(e) => setTitle(e.target.value)}
           onBlur={handleSubmit}
           onKeyDown={handleKeyDown}
-          disabled={isSubmitting}
+          disabled={isSubmitting || !isEditableTitle}
           spellCheck={false}
           className="flex-1 min-w-0 text-3xl font-bold text-neutral-ink bg-transparent placeholder:text-muted-text disabled:opacity-50 caret-neutral-ink"
           style={{ outline: 'none', boxShadow: 'none' }}
           placeholder="Untitled"
         />
-        <button
-          type="button"
-          onClick={handleCopyMarkdown}
-          className="maek-title-copy-btn h-8 w-8 rounded-md hover:bg-surface-overlay transition-colors text-muted-text hover:text-neutral-ink flex items-center justify-center shrink-0"
-          aria-label="Copy note"
-          title="Copy note"
-        >
-          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-        </button>
+        {tab.viewKind === 'editor' && (
+          <button
+            type="button"
+            onClick={handleCopyMarkdown}
+            className="maek-title-copy-btn h-8 w-8 rounded-md hover:bg-surface-overlay transition-colors text-muted-text hover:text-neutral-ink flex items-center justify-center shrink-0"
+            aria-label="Copy note"
+            title="Copy note"
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          </button>
+        )}
       </div>
     </div>
   )

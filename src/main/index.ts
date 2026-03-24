@@ -47,6 +47,11 @@ import type {
   MoveFileResult,
   ReadFileRequest,
   ReadFileResult,
+  GetFileViewKindRequest,
+  GetFileViewKindResult,
+  ReadPreviewSourceRequest,
+  ReadPreviewSourceResult,
+  PreviewFormat,
   WriteFileRequest,
   WriteFileResult,
   DeleteFileRequest,
@@ -57,6 +62,10 @@ import type {
   CreateFileResult,
   CreateFolderRequest,
   CreateFolderResult,
+  OpenEditorImageDialogRequest,
+  OpenEditorImageDialogResult,
+  ImportNoteImagesRequest,
+  ImportNoteImagesResult,
   GetApiKeysResult,
   SetApiKeyRequest,
   SetApiKeyResult,
@@ -96,6 +105,7 @@ import type {
 } from '../shared/types'
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
+import { importNoteImages } from './fs/noteImageImport'
 
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
@@ -149,6 +159,10 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   '.md': 'text/markdown',
   '.txt': 'text/plain',
   '.json': 'application/json',
+  '.csv': 'text/csv',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -159,6 +173,46 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 function getMimeTypeFromPath(filePath: string): string | null {
   return MIME_BY_EXTENSION[extname(filePath).toLowerCase()] ?? null
+}
+
+const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
+  '.pdf': 'pdf',
+  '.docx': 'docx',
+  '.csv': 'csv',
+  '.xlsx': 'xlsx',
+  '.pptx': 'pptx'
+}
+
+const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
+  pdf: 100 * 1024 * 1024,
+  docx: 40 * 1024 * 1024,
+  csv: 10 * 1024 * 1024,
+  xlsx: 40 * 1024 * 1024,
+  pptx: 40 * 1024 * 1024
+}
+
+function getPreviewFormatFromPath(filePath: string): PreviewFormat | null {
+  return PREVIEW_EXTENSION_TO_FORMAT[extname(filePath).toLowerCase()] ?? null
+}
+
+function resolveFileViewKind(filePath: string): Extract<GetFileViewKindResult, { success: true }> {
+  const extension = extname(filePath).toLowerCase()
+  if (extension === '.md') {
+    return { success: true, viewKind: 'editor', previewFormat: null }
+  }
+
+  const previewFormat = getPreviewFormatFromPath(filePath)
+  if (previewFormat) {
+    return { success: true, viewKind: 'preview', previewFormat }
+  }
+
+  return { success: true, viewKind: 'unsupported', previewFormat: null }
+}
+
+function bufferToArrayBuffer(buffer: Buffer): ArrayBuffer {
+  const output = new Uint8Array(buffer.byteLength)
+  output.set(buffer)
+  return output.buffer
 }
 
 const DEFAULT_BOOTSTRAP_WORKSPACE_NAME = 'maeknote'
@@ -1002,6 +1056,77 @@ app.whenReady().then(async () => {
     }
   )
 
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_GET_VIEW_KIND,
+    async (_, req: GetFileViewKindRequest): Promise<GetFileViewKindResult> => {
+      try {
+        const { filePath } = req
+        if (!existsSync(filePath)) {
+          return { success: false, error: 'File not found' }
+        }
+
+        const fileStat = await stat(filePath)
+        if (!fileStat.isFile()) {
+          return { success: false, error: 'Not a file' }
+        }
+
+        return resolveFileViewKind(filePath)
+      } catch (err) {
+        console.error('[IPC] file get view kind error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to resolve file view kind'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE,
+    async (_, req: ReadPreviewSourceRequest): Promise<ReadPreviewSourceResult> => {
+      try {
+        const { filePath } = req
+        if (!existsSync(filePath)) {
+          return { success: false, error: 'File not found' }
+        }
+
+        const fileStat = await stat(filePath)
+        if (!fileStat.isFile()) {
+          return { success: false, error: 'Not a file' }
+        }
+
+        const format = getPreviewFormatFromPath(filePath)
+        if (!format) {
+          return { success: false, error: 'Unsupported preview format' }
+        }
+
+        const maxBytes = PREVIEW_MAX_BYTES_BY_FORMAT[format]
+        if (fileStat.size > maxBytes) {
+          return {
+            success: false,
+            error: `File is too large to preview (${Math.ceil(maxBytes / (1024 * 1024))}MB max)`
+          }
+        }
+
+        const bytes = await readFile(filePath)
+        return {
+          success: true,
+          filePath,
+          format,
+          size: bytes.length,
+          mime: getMimeTypeFromPath(filePath),
+          bytes: bufferToArrayBuffer(bytes)
+        }
+      } catch (err) {
+        console.error('[IPC] file read preview source error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to read preview source'
+        }
+      }
+    }
+  )
+
   // IPC Handler: Write file content
   ipcMain.handle(
     IPC_CHANNELS.FILE_WRITE,
@@ -1126,6 +1251,56 @@ app.whenReady().then(async () => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to create folder'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EDITOR_OPEN_IMAGE_DIALOG,
+    async (_, req: OpenEditorImageDialogRequest): Promise<OpenEditorImageDialogResult> => {
+      try {
+        const result = await dialog.showOpenDialog({
+          defaultPath: req.defaultPath,
+          properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
+        })
+
+        if (result.canceled || result.filePaths.length === 0) {
+          return { success: false, error: 'cancelled', cancelled: true }
+        }
+
+        return { success: true, filePaths: result.filePaths }
+      } catch (err) {
+        console.error('[IPC] editor open image dialog error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to open image dialog'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EDITOR_IMPORT_NOTE_IMAGES,
+    async (_, req: ImportNoteImagesRequest): Promise<ImportNoteImagesResult> => {
+      try {
+        if (!existsSync(req.notePath)) {
+          return { success: false, error: 'Note not found' }
+        }
+
+        const noteStat = await stat(req.notePath)
+        if (!noteStat.isFile()) {
+          return { success: false, error: 'Target note path is not a file' }
+        }
+
+        const { imported, errors } = await importNoteImages(req)
+        return { success: true, imported, errors }
+      } catch (err) {
+        console.error('[IPC] editor import note images error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to import note images'
         }
       }
     }

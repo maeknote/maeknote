@@ -16,11 +16,17 @@ import type {
   FileChangeList,
   MoveFileResult,
   ReadFileResult,
+  GetFileViewKindResult,
+  ReadPreviewSourceResult,
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
   CreateFileResult,
   CreateFolderResult,
+  OpenEditorImageDialogRequest,
+  OpenEditorImageDialogResult,
+  ImportNoteImagesRequest,
+  ImportNoteImagesResult,
   GetApiKeysResult,
   SetApiKeyResult,
   DeleteApiKeyResult,
@@ -156,6 +162,16 @@ export interface MaekAPI {
   readFile: (filePath: string) => Promise<ReadFileResult>
 
   /**
+   * Resolves which view kind should be used when opening a file.
+   */
+  getFileViewKind: (filePath: string) => Promise<GetFileViewKindResult>
+
+  /**
+   * Reads the raw source bytes for a supported preview file.
+   */
+  readPreviewSource: (filePath: string) => Promise<ReadPreviewSourceResult>
+
+  /**
    * Write content to a file (UTF-8)
    */
   writeFile: (filePath: string, content: string) => Promise<WriteFileResult>
@@ -167,6 +183,10 @@ export interface MaekAPI {
   createFile: (filePath: string) => Promise<CreateFileResult>
 
   createFolder: (folderPath: string) => Promise<CreateFolderResult>
+
+  editorOpenImageDialog: (req: OpenEditorImageDialogRequest) => Promise<OpenEditorImageDialogResult>
+
+  editorImportNoteImages: (req: ImportNoteImagesRequest) => Promise<ImportNoteImagesResult>
 
   // Settings - API Keys
   getApiKeys: () => Promise<GetApiKeysResult>

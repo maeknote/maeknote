@@ -24,11 +24,15 @@ export const IPC_CHANNELS = {
   // File operations
   FILE_MOVE: 'fs:file:move',
   FILE_READ: 'fs:file:read',
+  FILE_GET_VIEW_KIND: 'fs:file:getViewKind',
+  FILE_READ_PREVIEW_SOURCE: 'fs:file:readPreviewSource',
   FILE_WRITE: 'fs:file:write',
   FILE_DELETE: 'fs:file:delete',
   FILE_COPY: 'fs:file:copy',
   FILE_CREATE: 'fs:file:create',
   FOLDER_CREATE: 'fs:folder:create',
+  EDITOR_OPEN_IMAGE_DIALOG: 'editor:openImageDialog',
+  EDITOR_IMPORT_NOTE_IMAGES: 'editor:importNoteImages',
   // Settings - API Keys
   SETTINGS_GET_API_KEYS: 'settings:getApiKeys',
   SETTINGS_SET_API_KEY: 'settings:setApiKey',

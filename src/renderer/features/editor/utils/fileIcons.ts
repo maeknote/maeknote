@@ -36,6 +36,10 @@ const ICON_MAP: Record<string, FileIconInfo> = {
   '.toml': { icon: FileJson, color: '#9C4121' },
   '.xml': { icon: FileJson, color: '#E44D26' },
   '.csv': { icon: FileSpreadsheet, color: '#22863A' },
+  '.xlsx': { icon: FileSpreadsheet, color: '#1f7a43' },
+  '.pdf': { icon: FileText, color: '#d32f2f' },
+  '.docx': { icon: FileText, color: '#2563eb' },
+  '.pptx': { icon: FileType, color: '#ea580c' },
 
   // Styles
   '.css': { icon: FileType, color: '#264DE4' },

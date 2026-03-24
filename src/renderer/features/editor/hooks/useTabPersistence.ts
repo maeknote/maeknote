@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
-import { toTabOpenPayload } from '../utils/readFileView'
+import { resolveTabOpenPayload } from '../utils/openFileTab'
 
 const DEBOUNCE_MS = 1_000
 
@@ -28,7 +28,7 @@ export function useTabPersistence(): void {
       // Don't overwrite a valid session with empty tabs (workspace switch triggers closeAllTabs
       // which would fire before the new workspace's restore; useTabBridge saves explicitly first)
       if (snapshot.tabs.length === 0) return
-      window.api.saveTabSession(rootPath, { version: 1, ...snapshot })
+      window.api.saveTabSession(rootPath, { version: 2, ...snapshot })
     }
 
     function debouncedSave(): void {
@@ -76,18 +76,25 @@ export function useTabPersistence(): void {
 
       try {
         const results = await Promise.allSettled(
-          session.tabs.map((tab) => window.api.readFile(tab.id).then((r) => ({ tab, r })))
+          session.tabs.map(async (tab) => ({
+            tab,
+            payload: await resolveTabOpenPayload(tab.id)
+          }))
         )
 
         for (const settled of results) {
           if (settled.status === 'rejected') continue
-          const { tab, r } = settled.value
-          if (!r.success) continue
+          const { tab, payload } = settled.value
+          if (!payload) continue
 
-          const tabPayload = toTabOpenPayload(r)
+          const persistedEphemeral =
+            'isEphemeral' in tab
+              ? tab.isEphemeral
+              : ((tab as { isPreview?: boolean }).isPreview ?? false)
+
           useTabStore
             .getState()
-            .openTab(tab.id, tab.name, tab.parentName, tabPayload, tab.isPreview)
+            .openTab(tab.id, tab.name, tab.parentName, payload, persistedEphemeral)
         }
 
         if (session.activeTabId) {

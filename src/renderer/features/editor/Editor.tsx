@@ -9,6 +9,7 @@ import { TitleBar } from './components/TitleBar'
 import { TabBar, createNewNote } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
+import { PreviewPane } from './components/preview'
 import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
@@ -127,6 +128,8 @@ export function Editor() {
                     />
                   </div>
                 </div>
+              ) : activeTab.viewKind === 'preview' ? (
+                <PreviewPane tab={activeTab} />
               ) : (
                 <UnsupportedFileView />
               )}

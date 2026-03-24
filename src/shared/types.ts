@@ -244,6 +244,33 @@ export interface ReadFileRequest {
   filePath: string
 }
 
+export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx'
+
+export interface GetFileViewKindRequest {
+  filePath: string
+}
+
+export type GetFileViewKindResult =
+  | { success: true; viewKind: 'editor'; previewFormat: null }
+  | { success: true; viewKind: 'preview'; previewFormat: PreviewFormat }
+  | { success: true; viewKind: 'unsupported'; previewFormat: null }
+  | { success: false; error: string }
+
+export interface ReadPreviewSourceRequest {
+  filePath: string
+}
+
+export type ReadPreviewSourceResult =
+  | {
+      success: true
+      filePath: string
+      format: PreviewFormat
+      size: number
+      mime: string | null
+      bytes: ArrayBuffer
+    }
+  | { success: false; error: string }
+
 /**
  * Result of reading a file
  */
@@ -329,6 +356,49 @@ export interface CreateFolderRequest {
 }
 
 export type CreateFolderResult = { success: true } | { success: false; error: string }
+
+// ========================================
+// Editor Image Import Types
+// ========================================
+
+export interface OpenEditorImageDialogRequest {
+  defaultPath?: string
+}
+
+export type OpenEditorImageDialogResult =
+  | { success: true; filePaths: string[] }
+  | { success: false; error: string; cancelled?: boolean }
+
+export interface NoteImageImportFileSource {
+  kind: 'file'
+  filePath: string
+}
+
+export interface NoteImageImportClipboardSource {
+  kind: 'clipboard'
+  fileName: string
+  mimeType: string
+  dataBase64: string
+}
+
+export type NoteImageImportSource = NoteImageImportFileSource | NoteImageImportClipboardSource
+
+export interface ImportNoteImagesRequest {
+  notePath: string
+  sources: NoteImageImportSource[]
+}
+
+export interface ImportedNoteImage {
+  fileName: string
+  assetPath: string
+  relativePath: string
+  mimeType: string
+  alt: string
+}
+
+export type ImportNoteImagesResult =
+  | { success: true; imported: ImportedNoteImage[]; errors: string[] }
+  | { success: false; error: string }
 
 // ========================================
 // Settings Types
@@ -466,7 +536,7 @@ export interface PersistedTab {
   id: string
   name: string
   parentName: string
-  isPreview: boolean
+  isEphemeral: boolean
 }
 
 export interface TabSession {

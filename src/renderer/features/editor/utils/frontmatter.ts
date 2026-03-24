@@ -41,7 +41,8 @@ export function splitFrontmatter(rawFile: string): TabOpenPayload {
     return {
       bodyContent: rawFile,
       frontmatter: createEmptyFrontmatterState(lineEnding),
-      viewKind: 'editor'
+      viewKind: 'editor',
+      previewFormat: null
     }
   }
 
@@ -50,7 +51,8 @@ export function splitFrontmatter(rawFile: string): TabOpenPayload {
     return {
       bodyContent: rawFile,
       frontmatter: createEmptyFrontmatterState(lineEnding),
-      viewKind: 'editor'
+      viewKind: 'editor',
+      previewFormat: null
     }
   }
 
@@ -68,7 +70,8 @@ export function splitFrontmatter(rawFile: string): TabOpenPayload {
       validationError: validateFrontmatterYaml(frontmatterRaw),
       lineEnding
     },
-    viewKind: 'editor'
+    viewKind: 'editor',
+    previewFormat: null
   }
 }
 
@@ -91,7 +94,8 @@ export function createEmptyTabOpenPayload(): TabOpenPayload {
   return {
     bodyContent: '',
     frontmatter: createEmptyFrontmatterState(),
-    viewKind: 'editor'
+    viewKind: 'editor',
+    previewFormat: null
   }
 }
 

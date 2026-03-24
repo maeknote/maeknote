@@ -18,11 +18,17 @@ import type {
   FileChangeList,
   MoveFileResult,
   ReadFileResult,
+  GetFileViewKindResult,
+  ReadPreviewSourceResult,
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
   CreateFileResult,
   CreateFolderResult,
+  OpenEditorImageDialogRequest,
+  OpenEditorImageDialogResult,
+  ImportNoteImagesRequest,
+  ImportNoteImagesResult,
   GetApiKeysResult,
   SetApiKeyResult,
   DeleteApiKeyResult,
@@ -203,6 +209,18 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.FILE_READ, { filePath }),
 
   /**
+   * Resolves which view kind should be used when opening a file.
+   */
+  getFileViewKind: (filePath: string): Promise<GetFileViewKindResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_GET_VIEW_KIND, { filePath }),
+
+  /**
+   * Reads the raw source bytes for a supported preview file.
+   */
+  readPreviewSource: (filePath: string): Promise<ReadPreviewSourceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE, { filePath }),
+
+  /**
    * Write content to a file (UTF-8)
    * @param filePath - Absolute path to the file
    * @param content - Text content to write
@@ -222,6 +240,16 @@ const api = {
 
   createFolder: (folderPath: string): Promise<CreateFolderResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FOLDER_CREATE, { folderPath }),
+
+  editorOpenImageDialog: (
+    req: OpenEditorImageDialogRequest
+  ): Promise<OpenEditorImageDialogResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EDITOR_OPEN_IMAGE_DIALOG, req),
+
+  editorImportNoteImages: (
+    req: ImportNoteImagesRequest
+  ): Promise<ImportNoteImagesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EDITOR_IMPORT_NOTE_IMAGES, req),
 
   // Settings - API Keys
   getApiKeys: (): Promise<GetApiKeysResult> =>

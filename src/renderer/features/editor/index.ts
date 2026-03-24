@@ -54,6 +54,7 @@ export type {
   EditorPaneProps,
   Editor as EditorType,
   JSONContent,
+  PreviewFormat,
   TabItem,
   TableInfo,
   GripPosition,

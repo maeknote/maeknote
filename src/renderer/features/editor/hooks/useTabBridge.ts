@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
-import { toTabOpenPayload } from '../utils/readFileView'
+import { resolveTabOpenPayload } from '../utils/openFileTab'
 
 /**
  * Bridges file selection in the Explorer to the tab system in the Editor.
@@ -33,16 +33,14 @@ export function useTabBridge(): void {
           // Tab not found yet (still loading from single-click) → open as pinned
         }
 
-        // Read file content via IPC
-        const result = await window.api.readFile(fileId)
-        if (!result.success) {
-          console.error('[useTabBridge] Failed to read file:', result.error)
+        const isEphemeral = mode === 'preview'
+        const tabPayload = await resolveTabOpenPayload(fileId)
+        if (!tabPayload) {
+          console.error('[useTabBridge] Failed to resolve tab payload for:', fileId)
           return
         }
 
-        const isPreview = mode === 'preview'
-        const tabPayload = toTabOpenPayload(result)
-        useTabStore.getState().openTab(fileId, fileName, parentName, tabPayload, isPreview)
+        useTabStore.getState().openTab(fileId, fileName, parentName, tabPayload, isEphemeral)
       }
     )
     return unsub
@@ -67,7 +65,7 @@ export function useTabBridge(): void {
           // Save current workspace tabs before clearing
           if (shouldPersistTabs) {
             const snapshot = useTabStore.getState().getSessionSnapshot()
-            void window.api.saveTabSession(prevRootPath, { version: 1, ...snapshot }).then((r) => {
+            void window.api.saveTabSession(prevRootPath, { version: 2, ...snapshot }).then((r) => {
               if (!r.success) console.error('[useTabBridge] Failed to save tab session:', r.error)
             })
           }

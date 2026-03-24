@@ -5,7 +5,7 @@ import { cn } from '@renderer/lib/utils'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { useTabStore } from '../stores/tabStore'
 import { getDisplayName } from '../utils/displayName'
-import { toTabOpenPayload } from '../utils/readFileView'
+import { resolveTabOpenPayload } from '../utils/openFileTab'
 import type { FileNode } from '../../../../shared/types'
 
 interface FilePickerProps {
@@ -54,20 +54,19 @@ export function FilePicker({ onClose }: FilePickerProps) {
 
   const handleSelect = useCallback(
     async (file: FileNode) => {
-      const result = await window.api.readFile(file.id)
-      if (result.success) {
-        const parentName = file.parent ? file.parent.split('/').pop() ?? '' : ''
-        const tabPayload = toTabOpenPayload(result)
-        useTabStore
-          .getState()
-          .openTab(
-            file.id,
-            file.name,
-            parentName,
-            tabPayload,
-            false
-          )
-      }
+      const tabPayload = await resolveTabOpenPayload(file.id)
+      if (!tabPayload) return
+
+      const parentName = file.parent ? file.parent.split('/').pop() ?? '' : ''
+      useTabStore
+        .getState()
+        .openTab(
+          file.id,
+          file.name,
+          parentName,
+          tabPayload,
+          false
+        )
       onClose()
     },
     [onClose]
