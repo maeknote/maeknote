@@ -21,6 +21,8 @@ import { ImagePreviewChips } from './ImagePreviewChips'
 import { ModelMenu } from './overlays/ModelMenu'
 import { MentionPopover } from './overlays/MentionPopover'
 
+const MENTION_DOUBLE_CLICK_DELAY_MS = 220
+
 export function InputDeck() {
   const [inputValue, setInputValue] = useState('')
   const [modelMenuAnchor, setModelMenuAnchor] = useState<HTMLButtonElement | null>(null)
@@ -70,10 +72,19 @@ export function InputDeck() {
   const pendingInlineInsert = useFileContextStore((s) => s.pendingInlineInsert)
   const setAutoIncludeActiveFile = useFileContextStore((s) => s.setAutoIncludeActiveFile)
   const inputValueRef = useRef(inputValue)
+  const mentionClickTimeoutRef = useRef<number | null>(null)
 
   useEffect(() => {
     inputValueRef.current = inputValue
   }, [inputValue])
+
+  useEffect(() => {
+    return () => {
+      if (mentionClickTimeoutRef.current !== null) {
+        window.clearTimeout(mentionClickTimeoutRef.current)
+      }
+    }
+  }, [])
 
   const mention = useMentionAutocomplete({
     inputValue,
@@ -242,7 +253,7 @@ export function InputDeck() {
     setInputValue((prev) => prev.replace(new RegExp(pattern, 'g'), ''))
   }, [])
 
-  const handleAtMention = useCallback(() => {
+  const handleAtMentionImmediate = useCallback(() => {
     const textarea = textareaRef.current
     if (!textarea) return
 
@@ -261,6 +272,26 @@ export function InputDeck() {
       mention.onInputChange(newValue)
     })
   }, [inputValue, mention])
+
+  const handleAtMention = useCallback(() => {
+    if (mentionClickTimeoutRef.current !== null) {
+      window.clearTimeout(mentionClickTimeoutRef.current)
+    }
+
+    mentionClickTimeoutRef.current = window.setTimeout(() => {
+      mentionClickTimeoutRef.current = null
+      handleAtMentionImmediate()
+    }, MENTION_DOUBLE_CLICK_DELAY_MS)
+  }, [handleAtMentionImmediate])
+
+  const handleAtMentionDoubleClick = useCallback(() => {
+    if (mentionClickTimeoutRef.current !== null) {
+      window.clearTimeout(mentionClickTimeoutRef.current)
+      mentionClickTimeoutRef.current = null
+    }
+
+    setAutoIncludeActiveFile(!autoIncludeActiveFile)
+  }, [autoIncludeActiveFile, setAutoIncludeActiveFile])
 
   return (
     <div ref={containerRef} className="px-4 pb-4">
@@ -296,8 +327,8 @@ export function InputDeck() {
           onStop={handleStop}
           onOpenModelMenu={handleOpenModelMenu}
           onAtMention={handleAtMention}
+          onAtMentionDoubleClick={handleAtMentionDoubleClick}
           onImageAttach={handleImageAttach}
-          onToggleAutoIncludeActiveFile={() => setAutoIncludeActiveFile(!autoIncludeActiveFile)}
         />
       </div>
 

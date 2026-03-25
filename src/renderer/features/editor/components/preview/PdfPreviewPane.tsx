@@ -1,24 +1,40 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Minus, Plus } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import {
   GlobalWorkerOptions,
   getDocument,
   type PDFDocumentProxy,
-  type RenderTask,
+  type RenderTask
 } from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { PreviewFormatProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
+import { PagedPreviewFrame } from './PagedPreviewFrame'
+import { PreviewSurface } from './PreviewSurface'
+import {
+  BundledCMapReaderFactory,
+  BundledStandardFontDataFactory,
+  BundledWasmFactory
+} from './pdfAssetFactories'
+import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
+import { usePagedPreviewNavigation } from './usePagedPreviewNavigation'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+
+const MIN_SCALE = 0.6
+const MAX_SCALE = 2.4
+
+function clampScale(value: number): number {
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))
+}
 
 interface PageCanvasProps {
   document: PDFDocumentProxy
   pageNumber: number
   scale: number
+  onRenderError: (message: string) => void
 }
 
-function PageCanvas({ document, pageNumber, scale }: PageCanvasProps) {
+function PageCanvas({ document, pageNumber, scale, onRenderError }: PageCanvasProps): ReactElement {
   const [canvasRef, setCanvasRef] = useState<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
@@ -27,53 +43,84 @@ function PageCanvas({ document, pageNumber, scale }: PageCanvasProps) {
     let cancelled = false
     let currentRender: RenderTask | null = null
 
-    void document.getPage(pageNumber).then((page) => {
-      if (cancelled) return
+    void document
+      .getPage(pageNumber)
+      .then((page) => {
+        if (cancelled) return
 
-      const viewport = page.getViewport({ scale })
-      const context = canvasRef.getContext('2d')
-      if (!context) return
+        const viewport = page.getViewport({ scale })
+        const outputScale = window.devicePixelRatio || 1
+        const transform = outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0]
 
-      const outputScale = window.devicePixelRatio || 1
-      canvasRef.width = Math.floor(viewport.width * outputScale)
-      canvasRef.height = Math.floor(viewport.height * outputScale)
-      canvasRef.style.width = `${viewport.width}px`
-      canvasRef.style.height = `${viewport.height}px`
-      context.setTransform(outputScale, 0, 0, outputScale, 0, 0)
+        canvasRef.width = Math.floor(viewport.width * outputScale)
+        canvasRef.height = Math.floor(viewport.height * outputScale)
+        canvasRef.style.width = `${viewport.width}px`
+        canvasRef.style.height = `${viewport.height}px`
 
-      currentRender = page.render({ canvasContext: context, viewport, canvas: canvasRef })
-      void currentRender.promise.catch((error: unknown) => {
-        if ((error as { name?: string }).name !== 'RenderingCancelledException') {
-          console.error('[PdfPreviewPane] render error:', error)
-        }
+        currentRender = page.render({ canvas: canvasRef, viewport, transform })
+        void currentRender.promise.catch((error: unknown) => {
+          if ((error as { name?: string }).name !== 'RenderingCancelledException') {
+            const message = error instanceof Error ? error.message : 'Failed to render PDF page'
+            console.error('[PdfPreviewPane] render error:', error)
+            onRenderError(message)
+          }
+        })
       })
-    })
+      .catch((error: unknown) => {
+        if (cancelled) return
+        const message = error instanceof Error ? error.message : 'Failed to load PDF page'
+        console.error('[PdfPreviewPane] page load error:', error)
+        onRenderError(message)
+      })
 
     return () => {
       cancelled = true
       currentRender?.cancel()
     }
-  }, [canvasRef, document, pageNumber, scale])
+  }, [canvasRef, document, onRenderError, pageNumber, scale])
 
-  return <canvas ref={setCanvasRef} className="rounded-lg shadow-[0_12px_36px_rgba(15,23,42,0.12)]" />
+  return <canvas ref={setCanvasRef} className="block" />
 }
 
-export function PdfPreviewPane({ source }: PreviewFormatProps) {
+export function PdfPreviewPane({ source }: PreviewFormatProps): ReactElement {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [scale, setScale] = useState(1.1)
+  const [renderError, setRenderError] = useState<string | null>(null)
+  const [scale, setScale] = useState(1)
 
-  const bytes = useMemo(() => new Uint8Array(source.bytes), [source.bytes])
+  const bytes = useMemo(() => source.bytes.slice(0), [source.bytes])
+  const {
+    itemInput,
+    scrollContainerRef,
+    setItemRef,
+    setItemInput,
+    startEditingItemInput,
+    commitItemInput,
+    handleItemInputKeyDown
+  } = usePagedPreviewNavigation({
+    itemCount: document?.numPages ?? 0,
+    layoutVersion: scale,
+    resetKey: bytes
+  })
+
+  useAnchoredPreviewZoom({ scrollContainerRef, scale, setScale, clampScale })
 
   useEffect(() => {
     let cancelled = false
-    const task = getDocument({ data: bytes })
+    const task = getDocument({
+      data: new Uint8Array(bytes),
+      CMapReaderFactory: BundledCMapReaderFactory,
+      StandardFontDataFactory: BundledStandardFontDataFactory,
+      WasmFactory: BundledWasmFactory,
+      useWorkerFetch: false
+    })
 
     void task.promise
       .then((nextDocument) => {
         if (!cancelled) {
           setDocument(nextDocument)
           setError(null)
+          setRenderError(null)
         }
       })
       .catch((nextError: Error) => {
@@ -93,6 +140,10 @@ export function PdfPreviewPane({ source }: PreviewFormatProps) {
     return <PreviewErrorView message={error} />
   }
 
+  if (renderError) {
+    return <PreviewErrorView message={renderError} />
+  }
+
   if (!document) {
     return (
       <div className="h-full flex items-center justify-center bg-surface">
@@ -102,39 +153,36 @@ export function PdfPreviewPane({ source }: PreviewFormatProps) {
   }
 
   return (
-    <div className="h-full flex flex-col bg-[#d7d9df]">
-      <div className="h-12 shrink-0 border-b border-black/10 bg-white/75 backdrop-blur px-6 flex items-center justify-between">
-        <div className="text-xs text-muted-text">
-          {document.numPages} page{document.numPages === 1 ? '' : 's'}
+    <PagedPreviewFrame
+      totalItems={document.numPages}
+      itemInput={itemInput}
+      scale={scale}
+      scrollContainerRef={scrollContainerRef}
+      inputAriaLabel="Current page"
+      onItemInputChange={setItemInput}
+      onItemInputFocus={startEditingItemInput}
+      onItemInputBlur={commitItemInput}
+      onItemInputKeyDown={handleItemInputKeyDown}
+      onZoomOut={() => setScale((value) => clampScale(value - 0.1))}
+      onZoomIn={() => setScale((value) => clampScale(value + 0.1))}
+    >
+      {Array.from({ length: document.numPages }, (_, index) => (
+        <div
+          key={index + 1}
+          ref={(element) => {
+            setItemRef(index, element)
+          }}
+        >
+          <PreviewSurface>
+            <PageCanvas
+              document={document}
+              pageNumber={index + 1}
+              scale={scale}
+              onRenderError={setRenderError}
+            />
+          </PreviewSurface>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setScale((value) => Math.max(0.6, value - 0.1))}
-            className="w-8 h-8 rounded-full hover:bg-surface-overlay flex items-center justify-center text-muted-text hover:text-neutral-ink transition-colors"
-            aria-label="Zoom out"
-          >
-            <Minus className="w-4 h-4" />
-          </button>
-          <span className="w-14 text-center text-xs text-neutral-ink">{Math.round(scale * 100)}%</span>
-          <button
-            type="button"
-            onClick={() => setScale((value) => Math.min(2.4, value + 0.1))}
-            className="w-8 h-8 rounded-full hover:bg-surface-overlay flex items-center justify-center text-muted-text hover:text-neutral-ink transition-colors"
-            aria-label="Zoom in"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-auto px-6 py-6">
-        <div className="flex flex-col items-center gap-6">
-          {Array.from({ length: document.numPages }, (_, index) => (
-            <PageCanvas key={index + 1} document={document} pageNumber={index + 1} scale={scale} />
-          ))}
-        </div>
-      </div>
-    </div>
+      ))}
+    </PagedPreviewFrame>
   )
 }

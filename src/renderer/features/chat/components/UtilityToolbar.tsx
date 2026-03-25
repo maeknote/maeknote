@@ -1,4 +1,4 @@
-import { ImagePlus, AtSign, ChevronDown, ArrowUp, Square, FileText } from 'lucide-react'
+import { ImagePlus, AtSign, ChevronDown, ArrowUp, Square } from 'lucide-react'
 import { Button } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
 import { ProviderIcon } from './ProviderIcon'
@@ -14,8 +14,8 @@ interface UtilityToolbarProps {
   onStop: () => void
   onOpenModelMenu: (anchorEl: HTMLButtonElement) => void
   onAtMention?: () => void
+  onAtMentionDoubleClick?: () => void
   onImageAttach?: () => void
-  onToggleAutoIncludeActiveFile?: () => void
 }
 
 export function UtilityToolbar({
@@ -29,8 +29,8 @@ export function UtilityToolbar({
   onStop,
   onOpenModelMenu,
   onAtMention,
-  onImageAttach,
-  onToggleAutoIncludeActiveFile
+  onAtMentionDoubleClick,
+  onImageAttach
 }: UtilityToolbarProps) {
   return (
     <div className="flex items-center justify-between px-1 pt-1">
@@ -48,27 +48,18 @@ export function UtilityToolbar({
         <Button
           variant="ghost"
           size="icon"
-          className="h-7 w-7"
+          className={cn(
+            'h-7 w-7',
+            autoIncludeActiveFile &&
+              'bg-maek-red/10 text-maek-red hover:bg-maek-red/15 hover:text-maek-red'
+          )}
           aria-label="Mention"
+          aria-pressed={autoIncludeActiveFile}
           onClick={onAtMention}
+          onDoubleClick={onAtMentionDoubleClick}
         >
           <AtSign className="w-4 h-4" />
         </Button>
-        <button
-          type="button"
-          className={cn(
-            'flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors',
-            autoIncludeActiveFile
-              ? 'bg-maek-red/10 text-maek-red'
-              : 'text-muted-text hover:bg-black/[0.04]'
-          )}
-          aria-pressed={autoIncludeActiveFile}
-          aria-label="Toggle auto include active file"
-          onClick={onToggleAutoIncludeActiveFile}
-        >
-          <FileText className="w-3.5 h-3.5 shrink-0" />
-          {!isCompact && <span className="truncate">Auto file</span>}
-        </button>
 
         <button
           className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-text transition-colors hover:bg-black/[0.04]"

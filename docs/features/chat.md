@@ -45,7 +45,8 @@
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  │  ┌───────────────────────────────────────────────────────┐  ││    │
 │  │  │  │ UtilityToolbar                                        │  ││    │
-│  │  │  │  [📷 Image] [@ Mention] [Auto file] [Model v] [Send]  │  ││    │
+│  │  │  │  [📷 Image] [@ Mention*] [Model v] [Send]             │  ││    │
+│  │  │  │  * double-click toggles active-file auto include      │  ││    │
 │  │  │  └───────────────────────────────────────────────────────┘  ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -496,7 +497,7 @@ ChatPanel.tsx (Orchestrator)
 | `components/AutoResizeTextarea.tsx` | Auto-height textarea with mention highlight backdrop |
 | `components/FileContextChips.tsx` | Removable chip badges for attached files/snippets (syncs removal with textarea @mentions) |
 | `components/ImagePreviewChips.tsx` | Removable image thumbnails (56x56) for pending image attachments |
-| `components/UtilityToolbar.tsx` | Bottom toolbar (image attach, mention, auto-file toggle, model, send) |
+| `components/UtilityToolbar.tsx` | Bottom toolbar (image attach, mention with auto-file double-click toggle, model, send) |
 | `components/overlays/HistoryPopover.tsx` | Session history popover |
 | `components/overlays/ModelMenu.tsx` | Model selection dropdown menu |
 | `components/overlays/MentionPopover.tsx` | @mention file autocomplete popover (portal) |
@@ -507,7 +508,7 @@ ChatPanel.tsx (Orchestrator)
 | `hooks/useScrollToBottom.ts` | Message list auto-scroll |
 | `stores/chatStore.ts` | Zustand - messages, streaming state, model selection |
 | `stores/sessionStore.ts` | Zustand - session list, active session, search |
-| `stores/fileContextStore.ts` | Zustand - file/snippet attachments, pending inline inserts, auto-include state |
+| `stores/fileContextStore.ts` | Zustand - file/snippet attachments, pending inline inserts, active-file auto-include state |
 | `stores/imageAttachmentStore.ts` | Zustand - image attachments with validation (MIME, size, count) |
 | `utils/mentionHighlight.ts` | HTML generation for @mention highlighting in textarea backdrop |
 | `utils/textareaCaret.ts` | Pixel-level caret position calculation (mirror div technique) |

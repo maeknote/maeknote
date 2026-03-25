@@ -1,11 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import JSZip from 'jszip'
-import type {
-  PptxDeckData,
-  PptxSlideBlock,
-  PptxSlideData,
-  PreviewFormatProps,
-} from './types'
+import type { PptxDeckData, PptxSlideBlock, PptxSlideData, PreviewFormatProps } from './types'
 import {
   arrayBufferToBase64,
   getElementsByLocalName,
@@ -13,11 +8,21 @@ import {
   getTextFromDescendants,
   inferMimeFromPath,
   resolveZipPath,
-  toUint8Array,
+  toUint8Array
 } from './utils'
 import { PreviewErrorView } from './PreviewErrorView'
+import { PagedPreviewFrame } from './PagedPreviewFrame'
+import { PreviewSurface } from './PreviewSurface'
+import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
+import { usePagedPreviewNavigation } from './usePagedPreviewNavigation'
 
 const EMU_PER_PX = 9525
+const MIN_SCALE = 0.6
+const MAX_SCALE = 2.4
+
+function clampScale(value: number): number {
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))
+}
 
 interface RelationshipMap {
   [relationshipId: string]: string
@@ -49,7 +54,11 @@ function parseColor(element: Element | null): string | null {
   return rgb ? `#${rgb}` : null
 }
 
-function parseTransform(element: Element | null, slideWidth: number, slideHeight: number) {
+function parseTransform(
+  element: Element | null,
+  slideWidth: number,
+  slideHeight: number
+): { xPct: number; yPct: number; widthPct: number; heightPct: number } {
   const xfrm = element ? getFirstElementByLocalName(element, 'xfrm') : null
   const off = xfrm ? getFirstElementByLocalName(xfrm, 'off') : null
   const ext = xfrm ? getFirstElementByLocalName(xfrm, 'ext') : null
@@ -63,7 +72,7 @@ function parseTransform(element: Element | null, slideWidth: number, slideHeight
     xPct: slideWidth > 0 ? (x / slideWidth) * 100 : 0,
     yPct: slideHeight > 0 ? (y / slideHeight) * 100 : 0,
     widthPct: slideWidth > 0 ? (cx / slideWidth) * 100 : 0,
-    heightPct: slideHeight > 0 ? (cy / slideHeight) * 100 : 0,
+    heightPct: slideHeight > 0 ? (cy / slideHeight) * 100 : 0
   }
 }
 
@@ -94,7 +103,10 @@ async function parsePptxDeck(bytes: ArrayBuffer): Promise<PptxDeckData> {
   for (let index = 0; index < slideIds.length; index += 1) {
     const slideRelationId =
       slideIds[index]?.getAttribute('r:id') ??
-      slideIds[index]?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')
+      slideIds[index]?.getAttributeNS(
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+        'id'
+      )
     if (!slideRelationId) continue
 
     const relativeSlidePath = presentationRels[slideRelationId]
@@ -113,7 +125,11 @@ async function parsePptxDeck(bytes: ArrayBuffer): Promise<PptxDeckData> {
     for (const shape of getElementsByLocalName(slideDoc, 'sp')) {
       const text = getTextFromDescendants(shape)
       if (!text) continue
-      const transform = parseTransform(getFirstElementByLocalName(shape, 'spPr'), slideWidth, slideHeight)
+      const transform = parseTransform(
+        getFirstElementByLocalName(shape, 'spPr'),
+        slideWidth,
+        slideHeight
+      )
       blocks.push({
         id: `${index}-text-${blocks.length}`,
         kind: 'text',
@@ -121,16 +137,23 @@ async function parsePptxDeck(bytes: ArrayBuffer): Promise<PptxDeckData> {
         fontSizePx: parseFontSize(shape),
         color: parseColor(getFirstElementByLocalName(shape, 'txBody')),
         fill: parseColor(getFirstElementByLocalName(shape, 'spPr')),
-        ...transform,
+        ...transform
       })
     }
 
     for (const picture of getElementsByLocalName(slideDoc, 'pic')) {
-      const transform = parseTransform(getFirstElementByLocalName(picture, 'spPr'), slideWidth, slideHeight)
+      const transform = parseTransform(
+        getFirstElementByLocalName(picture, 'spPr'),
+        slideWidth,
+        slideHeight
+      )
       const blip = getFirstElementByLocalName(picture, 'blip')
       const embedId =
         blip?.getAttribute('r:embed') ??
-        blip?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed')
+        blip?.getAttributeNS(
+          'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+          'embed'
+        )
       if (!embedId) continue
 
       const relativeImagePath = slideRels[embedId]
@@ -145,7 +168,7 @@ async function parsePptxDeck(bytes: ArrayBuffer): Promise<PptxDeckData> {
         id: `${index}-image-${blocks.length}`,
         kind: 'image',
         dataUrl: `data:${inferMimeFromPath(imagePath)};base64,${arrayBufferToBase64(imageBytes)}`,
-        ...transform,
+        ...transform
       })
     }
 
@@ -163,7 +186,7 @@ async function parsePptxDeck(bytes: ArrayBuffer): Promise<PptxDeckData> {
         id: `${index}-table-${blocks.length}`,
         kind: 'table',
         rows,
-        ...transform,
+        ...transform
       })
     }
 
@@ -176,24 +199,24 @@ async function parsePptxDeck(bytes: ArrayBuffer): Promise<PptxDeckData> {
       id: `${index + 1}`,
       title: titleShape ? getTextFromDescendants(titleShape) : `Slide ${index + 1}`,
       background: parseColor(getFirstElementByLocalName(slideDoc, 'bgPr')),
-      blocks,
+      blocks
     })
   }
 
   return {
     width: Math.max(1, slideWidth / EMU_PER_PX),
     height: Math.max(1, slideHeight / EMU_PER_PX),
-    slides,
+    slides
   }
 }
 
-function SlideBlockView({ block }: { block: PptxSlideBlock }) {
+function SlideBlockView({ block }: { block: PptxSlideBlock }): ReactElement {
   const style = {
     left: `${block.xPct}%`,
     top: `${block.yPct}%`,
     width: `${block.widthPct}%`,
     height: `${block.heightPct}%`,
-    position: 'absolute' as const,
+    position: 'absolute' as const
   }
 
   if (block.kind === 'image') {
@@ -209,7 +232,10 @@ function SlideBlockView({ block }: { block: PptxSlideBlock }) {
 
   if (block.kind === 'table') {
     return (
-      <div style={style} className="overflow-hidden rounded-md border border-neutral-200 bg-white/90">
+      <div
+        style={style}
+        className="overflow-hidden rounded-md border border-neutral-200 bg-white/90"
+      >
         <table className="w-full text-[10px] border-collapse">
           <tbody>
             {block.rows.map((row, rowIndex) => (
@@ -236,7 +262,7 @@ function SlideBlockView({ block }: { block: PptxSlideBlock }) {
         ...style,
         fontSize: `${block.fontSizePx}px`,
         color: block.color ?? '#111827',
-        background: block.fill ?? 'transparent',
+        background: block.fill ?? 'transparent'
       }}
       className="overflow-hidden whitespace-pre-wrap rounded-sm px-1 py-0.5"
     >
@@ -245,12 +271,27 @@ function SlideBlockView({ block }: { block: PptxSlideBlock }) {
   )
 }
 
-export function PptxFlatPreviewPane({ source }: PreviewFormatProps) {
+export function PptxFlatPreviewPane({ source }: PreviewFormatProps): ReactElement {
   const [deck, setDeck] = useState<PptxDeckData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [activeSlideId, setActiveSlideId] = useState<string>('1')
+  const [scale, setScale] = useState(1)
 
   const bytes = useMemo(() => source.bytes, [source.bytes])
+  const {
+    itemInput,
+    scrollContainerRef,
+    setItemRef,
+    setItemInput,
+    startEditingItemInput,
+    commitItemInput,
+    handleItemInputKeyDown
+  } = usePagedPreviewNavigation({
+    itemCount: deck?.slides.length ?? 0,
+    layoutVersion: scale,
+    resetKey: bytes
+  })
+
+  useAnchoredPreviewZoom({ scrollContainerRef, scale, setScale, clampScale })
 
   useEffect(() => {
     let cancelled = false
@@ -259,7 +300,6 @@ export function PptxFlatPreviewPane({ source }: PreviewFormatProps) {
         if (cancelled) return
         setDeck(nextDeck)
         setError(null)
-        setActiveSlideId(nextDeck.slides[0]?.id ?? '1')
       })
       .catch((nextError: Error) => {
         if (cancelled) return
@@ -284,47 +324,55 @@ export function PptxFlatPreviewPane({ source }: PreviewFormatProps) {
     )
   }
 
-  const activeSlide = deck.slides.find((slide) => slide.id === activeSlideId) ?? deck.slides[0]
-  if (!activeSlide) {
+  if (!deck.slides.length) {
     return <PreviewErrorView message="This presentation does not contain any slides." />
   }
 
   return (
-    <div className="h-full flex bg-[#e9e5db]">
-      <aside className="w-56 shrink-0 border-r border-black/8 bg-white/60 backdrop-blur overflow-auto p-3 space-y-3">
-        {deck.slides.map((slide, index) => (
-          <button
-            key={slide.id}
-            type="button"
-            onClick={() => setActiveSlideId(slide.id)}
-            className={
-              slide.id === activeSlide.id
-                ? 'w-full rounded-xl border border-maek-red/20 bg-white px-3 py-3 text-left shadow-sm'
-                : 'w-full rounded-xl border border-transparent bg-white/70 px-3 py-3 text-left hover:border-border-gray transition-colors'
-            }
-          >
-            <div className="text-[10px] uppercase tracking-[0.18em] text-muted-text">Slide {index + 1}</div>
-            <div className="mt-1 text-sm text-neutral-ink line-clamp-2">
-              {slide.title || `Slide ${index + 1}`}
-            </div>
-          </button>
-        ))}
-      </aside>
-
-      <div className="flex-1 overflow-auto p-6">
+    <PagedPreviewFrame
+      totalItems={deck.slides.length}
+      itemInput={itemInput}
+      scale={scale}
+      scrollContainerRef={scrollContainerRef}
+      inputAriaLabel="Current slide"
+      onItemInputChange={setItemInput}
+      onItemInputFocus={startEditingItemInput}
+      onItemInputBlur={commitItemInput}
+      onItemInputKeyDown={handleItemInputKeyDown}
+      onZoomOut={() => setScale((value) => clampScale(value - 0.1))}
+      onZoomIn={() => setScale((value) => clampScale(value + 0.1))}
+    >
+      {deck.slides.map((slide, index) => (
         <div
-          className="mx-auto relative rounded-[28px] border border-black/8 bg-white shadow-[0_30px_80px_rgba(31,41,55,0.12)] overflow-hidden"
-          style={{
-            width: `${deck.width}px`,
-            height: `${deck.height}px`,
-            background: activeSlide.background ?? '#ffffff',
+          key={slide.id}
+          ref={(element) => {
+            setItemRef(index, element)
           }}
         >
-          {activeSlide.blocks.map((block) => (
-            <SlideBlockView key={block.id} block={block} />
-          ))}
+          <PreviewSurface
+            className="relative"
+            style={{
+              width: `${deck.width * scale}px`,
+              height: `${deck.height * scale}px`
+            }}
+          >
+            <div
+              className="relative overflow-hidden"
+              style={{
+                width: `${deck.width}px`,
+                height: `${deck.height}px`,
+                background: slide.background ?? '#ffffff',
+                transform: `scale(${scale})`,
+                transformOrigin: 'top left'
+              }}
+            >
+              {slide.blocks.map((block) => (
+                <SlideBlockView key={block.id} block={block} />
+              ))}
+            </div>
+          </PreviewSurface>
         </div>
-      </div>
-    </div>
+      ))}
+    </PagedPreviewFrame>
   )
 }
