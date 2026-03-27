@@ -1,4 +1,5 @@
 import type { Editor, Range } from '@tiptap/core'
+import { createMathBlockContent } from '../math-block'
 import {
   Heading1,
   Heading2,
@@ -18,6 +19,7 @@ import {
 export interface SlashCommandRunProps {
   editor: Editor
   range: Range
+  insertPos?: number
 }
 
 export interface SlashCommandItemOptions {
@@ -30,10 +32,12 @@ export interface SlashCommandItem {
   searchTerms: string[]
   icon: LucideIcon
   shortcut?: string
+  disabled?: boolean
+  badge?: string
   run: (props: SlashCommandRunProps) => void | Promise<void>
 }
 
-export function createSlashCommandItems(options: SlashCommandItemOptions): SlashCommandItem[] {
+export function createSlashCommandItems(_options: SlashCommandItemOptions): SlashCommandItem[] {
   const items: SlashCommandItem[] = [
     {
       title: 'Heading 1',
@@ -140,7 +144,7 @@ export function createSlashCommandItems(options: SlashCommandItemOptions): Slash
           .chain()
           .focus()
           .deleteRange(range)
-          .insertContent({ type: 'mathBlock', attrs: { latex: '' } })
+          .insertContent(createMathBlockContent(true))
           .run()
       }
     },
@@ -156,15 +160,15 @@ export function createSlashCommandItems(options: SlashCommandItemOptions): Slash
     }
   ]
 
-  if (options.onSelectImage) {
-    items.push({
-      title: 'Image',
-      description: 'Import image files into this note',
-      searchTerms: ['image', 'photo', 'picture', 'media', 'asset'],
-      icon: ImageIcon,
-      run: ({ editor, range }) => options.onSelectImage?.({ editor, range })
-    })
-  }
+  items.push({
+    title: 'Image',
+    description: 'Note image import is temporarily unavailable',
+    searchTerms: ['image', 'photo', 'picture', 'media', 'asset'],
+    icon: ImageIcon,
+    disabled: true,
+    badge: 'Coming soon',
+    run: () => {}
+  })
 
   return items
 }

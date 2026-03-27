@@ -31,8 +31,9 @@ const KEYBINDINGS = [
     bindings: [
       { keys: '⌘ S', action: 'Save current note' },
       { keys: '⌘ N', action: 'Create new note' },
-      { keys: '⌘ O', action: 'Open file picker' },
+      { keys: '⌘ P', action: 'Search notes by title' },
       { keys: '⌘ W', action: 'Close current tab' },
+      { keys: '⌘ ⇧ T', action: 'Reopen last closed tab' },
     ],
   },
   {
@@ -40,6 +41,8 @@ const KEYBINDINGS = [
     bindings: [
       { keys: '⌘ B', action: 'Bold' },
       { keys: '⌘ I', action: 'Italic' },
+      { keys: '⌘ U', action: 'Underline' },
+      { keys: '⌘ ⇧ X', action: 'Strikethrough' },
       { keys: '⌘ Z', action: 'Undo' },
       { keys: '⌘ ⇧ Z', action: 'Redo' },
     ],

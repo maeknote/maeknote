@@ -25,18 +25,29 @@ function slashMenuRenderer() {
   let currentItems: SlashCommandItem[] = []
   let currentCommand: ((props: SlashCommandItem) => void) | null = null
   let isKeyboardNav = false
+  let frameId: number | null = null
+
+  function cancelScheduledPositionUpdate() {
+    if (frameId !== null) {
+      cancelAnimationFrame(frameId)
+      frameId = null
+    }
+  }
 
   function renderMenu() {
     if (!root) return
+    const itemsForRender = currentItems
+    const commandForRender = currentCommand
+
     root.render(
       createElement(SlashMenu, {
-        items: currentItems,
+        items: itemsForRender,
         selectedIndex,
         keyboardNav: isKeyboardNav,
         onSelect: (index: number) => {
-          const item = currentItems[index]
-          if (item && currentCommand) {
-            currentCommand(item)
+          const item = itemsForRender[index]
+          if (item && !item.disabled && commandForRender) {
+            commandForRender(item)
           }
         },
         onHover: (index: number) => {
@@ -48,22 +59,44 @@ function slashMenuRenderer() {
     )
   }
 
-  function updatePosition(props: SuggestionProps<SlashCommandItem>) {
-    if (!container || !props.clientRect) return
+  function getFallbackRect(props: SuggestionProps<SlashCommandItem>): DOMRect | null {
+    const coords = props.editor.view.coordsAtPos(props.range.from)
 
-    const getReferenceRect = props.clientRect
+    try {
+      return new DOMRect(coords.left, coords.top, coords.right - coords.left, coords.bottom - coords.top)
+    } catch {
+      return null
+    }
+  }
+
+  function updatePosition(props: SuggestionProps<SlashCommandItem>) {
+    if (!container) return
+
+    const getReferenceRect = props.clientRect ?? (() => getFallbackRect(props))
     const virtualElement = {
-      getBoundingClientRect: () => getReferenceRect() ?? new DOMRect(),
+      getBoundingClientRect: () => getReferenceRect() ?? getFallbackRect(props) ?? new DOMRect(),
     }
 
-    computePosition(virtualElement, container, {
+    void computePosition(virtualElement, container, {
       placement: 'bottom-start',
       middleware: [offset(8), flip({ padding: 16 }), shift({ padding: 16 })],
-    }).then(({ x, y }) => {
-      if (container) {
-        container.style.left = `${x}px`
-        container.style.top = `${y}px`
-      }
+    })
+      .then(({ x, y }) => {
+        if (container) {
+          container.style.left = `${x}px`
+          container.style.top = `${y}px`
+        }
+      })
+      .catch((error) => {
+        console.error('[SlashCommand] failed to position menu:', error)
+      })
+  }
+
+  function schedulePositionUpdate(props: SuggestionProps<SlashCommandItem>) {
+    cancelScheduledPositionUpdate()
+    frameId = requestAnimationFrame(() => {
+      frameId = null
+      updatePosition(props)
     })
   }
 
@@ -80,7 +113,7 @@ function slashMenuRenderer() {
       selectedIndex = 0
 
       renderMenu()
-      updatePosition(props)
+      schedulePositionUpdate(props)
     },
 
     onUpdate(props: SuggestionProps<SlashCommandItem>) {
@@ -89,11 +122,12 @@ function slashMenuRenderer() {
       selectedIndex = 0
 
       renderMenu()
-      updatePosition(props)
+      schedulePositionUpdate(props)
     },
 
     onKeyDown(props: SuggestionKeyDownProps) {
       const { event } = props
+      if (currentItems.length === 0) return false
 
       if (event.key === 'ArrowUp') {
         isKeyboardNav = true
@@ -111,7 +145,7 @@ function slashMenuRenderer() {
 
       if (event.key === 'Enter') {
         const item = currentItems[selectedIndex]
-        if (item && currentCommand) {
+        if (item && !item.disabled && currentCommand) {
           currentCommand(item)
         }
         return true
@@ -121,6 +155,7 @@ function slashMenuRenderer() {
     },
 
     onExit() {
+      cancelScheduledPositionUpdate()
       root?.unmount()
       container?.remove()
       root = null
@@ -148,7 +183,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
         pluginKey: slashCommandPluginKey,
         char: '/',
         allowSpaces: false,
-        allowedPrefixes: [' '],
+        allowedPrefixes: null,
         startOfLine: false,
 
         allow: ({ state, range }) => {
@@ -160,7 +195,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
 
           // Check that '/' is at start of line or after whitespace
           const slashOffset = range.from - $from.start()
-          if (slashOffset === 0) return true // start of node (line)
+          if (slashOffset === 0) return true
           const charBefore = $from.parent.textContent[slashOffset - 1]
           return charBefore === ' ' || charBefore === '\t' || charBefore === '\n'
         },

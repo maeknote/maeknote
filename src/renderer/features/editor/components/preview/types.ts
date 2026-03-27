@@ -66,5 +66,12 @@ export interface PptxDeckData {
 }
 
 export function isPreviewFormat(value: string): value is PreviewFormat {
-  return value === 'pdf' || value === 'docx' || value === 'csv' || value === 'xlsx' || value === 'pptx'
+  return (
+    value === 'pdf' ||
+    value === 'docx' ||
+    value === 'csv' ||
+    value === 'xlsx' ||
+    value === 'pptx' ||
+    value === 'image'
+  )
 }

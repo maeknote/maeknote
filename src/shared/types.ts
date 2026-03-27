@@ -134,6 +134,10 @@ export interface SetWindowWorkspaceContextRequest {
   workspacePath: string | null
 }
 
+export interface SetPinchZoomEnabledRequest {
+  enabled: boolean
+}
+
 export interface OpenWorkspaceInNewWindowRequest {
   workspacePath: string
 }
@@ -244,7 +248,7 @@ export interface ReadFileRequest {
   filePath: string
 }
 
-export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx'
+export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image'
 
 export interface GetFileViewKindRequest {
   filePath: string
@@ -387,6 +391,10 @@ export interface ImportNoteImagesRequest {
   notePath: string
   sources: NoteImageImportSource[]
 }
+
+export type ReadEditorClipboardSourcesResult =
+  | { success: true; sources: NoteImageImportSource[] }
+  | { success: false; error: string }
 
 export interface ImportedNoteImage {
   fileName: string

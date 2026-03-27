@@ -19,6 +19,7 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
           e.preventDefault()
           createNewNote()
           break
+        case 'p':
         case 'o':
           e.preventDefault()
           onOpenFilePicker()
@@ -29,6 +30,12 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
             const { activeTabId, closeTab } = useTabStore.getState()
             if (activeTabId) closeTab(activeTabId)
           }
+          break
+        case 'T':
+        case 't':
+          if (!e.shiftKey) return
+          e.preventDefault()
+          useTabStore.getState().reopenLastClosedTab()
           break
         case '[':
           e.preventDefault()

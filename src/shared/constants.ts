@@ -9,6 +9,7 @@ export const IPC_CHANNELS = {
   SESSION_SET_LAST_WORKSPACE: 'session:setLastWorkspace',
   WINDOW_GET_LAUNCH_CONTEXT: 'window:getLaunchContext',
   WINDOW_SET_WORKSPACE_CONTEXT: 'window:setWorkspaceContext',
+  WINDOW_SET_PINCH_ZOOM_ENABLED: 'window:setPinchZoomEnabled',
   WINDOW_OPEN_WORKSPACE_IN_NEW_WINDOW: 'window:openWorkspaceInNewWindow',
   WINDOW_OPEN_PATH_IN_NEW_WINDOW: 'window:openPathInNewWindow',
   // Direct workspace operations (no dialog)
@@ -32,6 +33,7 @@ export const IPC_CHANNELS = {
   FILE_CREATE: 'fs:file:create',
   FOLDER_CREATE: 'fs:folder:create',
   EDITOR_OPEN_IMAGE_DIALOG: 'editor:openImageDialog',
+  EDITOR_READ_CLIPBOARD_SOURCES: 'editor:readClipboardSources',
   EDITOR_IMPORT_NOTE_IMAGES: 'editor:importNoteImages',
   // Settings - API Keys
   SETTINGS_GET_API_KEYS: 'settings:getApiKeys',

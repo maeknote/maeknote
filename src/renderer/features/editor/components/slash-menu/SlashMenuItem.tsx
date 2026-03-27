@@ -22,9 +22,12 @@ export function SlashMenuItem({ item, isSelected, onSelect, onMouseEnter }: Slas
     <button
       ref={ref}
       type="button"
-      className={`maek-slash-menu-item ${isSelected ? 'selected' : ''}`}
+      className={`maek-slash-menu-item ${isSelected ? 'selected' : ''} ${item.disabled ? 'disabled' : ''}`}
+      disabled={item.disabled}
       onMouseDown={(event) => {
         event.preventDefault()
+        event.stopPropagation()
+        if (item.disabled) return
         onSelect()
       }}
       onMouseEnter={onMouseEnter}
@@ -36,6 +39,7 @@ export function SlashMenuItem({ item, isSelected, onSelect, onMouseEnter }: Slas
         <span className="maek-slash-menu-item-title">{item.title}</span>
         <span className="maek-slash-menu-item-description">{item.description}</span>
       </div>
+      {item.badge && <span className="maek-slash-menu-item-badge">{item.badge}</span>}
       {item.shortcut && (
         <span className="maek-slash-menu-item-shortcut">{item.shortcut}</span>
       )}

@@ -1,51 +1,81 @@
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
-import katex from 'katex'
-import { useMemo } from 'react'
-
-function renderMathPreview(latex: string): { html: string | null; error: string | null } {
-  if (!latex.trim()) {
-    return { html: null, error: null }
-  }
-
-  try {
-    return {
-      html: katex.renderToString(latex, {
-        displayMode: true,
-        throwOnError: true,
-        strict: 'ignore'
-      }),
-      error: null
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Invalid LaTeX'
-    return { html: null, error: message }
-  }
-}
+import { Check, Pencil } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { renderMathPreview } from '../../utils/mathPreview'
 
 export function MathBlockView({
   node,
   updateAttributes,
-  selected
+  selected,
+  editor
 }: NodeViewProps): React.ReactElement {
+  const [isEditing, setIsEditing] = useState(false)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const latex = typeof node.attrs.latex === 'string' ? node.attrs.latex : ''
+  const startInEditMode = node.attrs.startInEditMode === true
 
-  const preview = useMemo(() => renderMathPreview(latex), [latex])
+  const preview = useMemo(() => renderMathPreview(latex, { displayMode: true }), [latex])
+
+  useEffect(() => {
+    if (!startInEditMode) return
+    setIsEditing(true)
+    updateAttributes({ startInEditMode: false })
+  }, [startInEditMode, updateAttributes])
+
+  useEffect(() => {
+    if (!isEditing) return
+    textareaRef.current?.focus()
+  }, [isEditing])
+
+  const handleEnterEditMode = useCallback(() => {
+    setIsEditing(true)
+  }, [])
+
+  const handleExitEditMode = useCallback(() => {
+    setIsEditing(false)
+    editor.commands.focus()
+  }, [editor])
+
+  const handleSourceKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      handleExitEditMode()
+    },
+    [handleExitEditMode]
+  )
 
   return (
-    <NodeViewWrapper className={`tiptap-math-block ${selected ? 'is-selected' : ''}`}>
-      <div className="math-block-shell" contentEditable={false}>
-        <div className="math-block-header">
-          <span className="math-block-label">Math Block</span>
-          <span className="math-block-hint">Saved as raw $$...$$ Markdown</span>
-        </div>
+    <NodeViewWrapper
+      className={`tiptap-math-block ${selected ? 'is-selected' : ''} ${isEditing ? 'is-editing' : 'is-preview-only'}`}
+    >
+      <div
+        className="math-block-shell"
+        contentEditable={false}
+        onDoubleClick={isEditing ? undefined : handleEnterEditMode}
+      >
+        <button
+          type="button"
+          className="math-block-toggle"
+          onClick={isEditing ? handleExitEditMode : handleEnterEditMode}
+          aria-label={isEditing ? 'Done editing math block' : 'Edit math block'}
+          data-tooltip={isEditing ? 'Done' : 'Edit'}
+        >
+          {isEditing ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+        </button>
 
-        <textarea
-          className="math-block-source"
-          value={latex}
-          placeholder="Type LaTeX..."
-          spellCheck={false}
-          onChange={(event) => updateAttributes({ latex: event.target.value })}
-        />
+        {isEditing && (
+          <textarea
+            ref={textareaRef}
+            className="math-block-source"
+            value={latex}
+            placeholder="Type LaTeX..."
+            spellCheck={false}
+            onChange={(event) => updateAttributes({ latex: event.target.value })}
+            onKeyDown={handleSourceKeyDown}
+          />
+        )}
 
         <div className="math-block-preview-shell">
           {preview.error ? (

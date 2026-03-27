@@ -10,12 +10,13 @@ import { TableCell } from '@tiptap/extension-table-cell'
 import Link from '@tiptap/extension-link'
 import { MaekTable } from './table'
 import { MaekCodeBlock } from './code-block'
-import { MaekImage } from './image'
 import { TaskListShortcut } from './taskListInputRule'
 import { SlashCommand } from './slash-command'
 import type { SlashCommandRunProps } from './slash-command/slashCommandItems'
 import { TypographyRules } from './typographyRules'
 import { MathBlock } from './math-block'
+import { MathInline } from './math-inline'
+import { MaekHeading } from './heading'
 
 interface EditorExtensionConfig {
   notePath: string
@@ -25,10 +26,11 @@ interface EditorExtensionConfig {
 export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension[] {
   return [
     StarterKit.configure({
-      heading: { levels: [1, 2, 3] },
+      heading: false,
       codeBlock: false, // Use CodeBlockLowlight instead
       dropcursor: false // Disable default drop cursor (conflicts with tab/explorer drag)
     }),
+    MaekHeading,
     Placeholder.configure({
       placeholder: "Type '/' for commands..."
     }),
@@ -50,10 +52,8 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     TableCell,
     // Code block with syntax highlighting + copy button
     MaekCodeBlock,
+    MathInline,
     MathBlock,
-    MaekImage.configure({
-      notePath: config.notePath
-    }),
     // Link extension
     Link.configure({
       openOnClick: false,

@@ -14,7 +14,6 @@ interface FirstWorkspaceSetupModalProps {
   onFolderNameChange: (value: string) => void
   onChooseLocation: () => void
   onCreate: () => void
-  onSkip: () => void
 }
 
 export function FirstWorkspaceSetupModal({
@@ -26,8 +25,7 @@ export function FirstWorkspaceSetupModal({
   isCreatingWorkspace,
   onFolderNameChange,
   onChooseLocation,
-  onCreate,
-  onSkip
+  onCreate
 }: FirstWorkspaceSetupModalProps): ReactElement | null {
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -47,7 +45,7 @@ export function FirstWorkspaceSetupModal({
         <div className="border-b border-[var(--glass-border)] px-6 py-4">
           <p className="text-sm font-medium text-neutral-ink">Create your first workspace</p>
           <p className="mt-1 text-sm text-muted-text">
-            Choose where MaekNote should create your first folder.
+            Review the default Desktop location or choose a different parent folder.
           </p>
         </div>
 
@@ -111,16 +109,7 @@ export function FirstWorkspaceSetupModal({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between border-t border-[var(--glass-border)] px-6 py-4">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onSkip}
-            disabled={isCreatingWorkspace}
-            className="text-muted-text hover:text-neutral-ink"
-          >
-            Skip for now
-          </Button>
+        <div className="flex items-center justify-end border-t border-[var(--glass-border)] px-6 py-4">
           <Button type="button" onClick={onCreate} disabled={isCreatingWorkspace}>
             {isCreatingWorkspace ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Create workspace

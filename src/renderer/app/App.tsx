@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useEffect, type ReactElement } from 'react'
 import { MainLayout } from '../layouts/MainLayout'
 import { Explorer, WorkspaceStartupGate } from '../features/explorer'
 import { Editor } from '../features/editor'
@@ -6,10 +6,16 @@ import { ChatPanel } from '../features/chat'
 import { ToastProvider, ToastContainer } from '../shared/components'
 import { SettingsModal, useInitializeSettings } from '../features/settings'
 import { UpdateBanner } from '../features/updater'
+import { useRootName } from '../features/explorer/stores/workspaceStore'
 
 function App(): ReactElement {
   // Load settings from electron-store on startup
   useInitializeSettings()
+  const rootName = useRootName()
+
+  useEffect(() => {
+    document.title = rootName ?? 'MaekNote'
+  }, [rootName])
 
   return (
     <ToastProvider>

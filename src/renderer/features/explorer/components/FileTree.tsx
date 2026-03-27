@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useRef, useEffect, type ReactElement } from 'react'
+import { useMemo, useCallback, useRef, useEffect, useState, type ReactElement } from 'react'
 import {
   Tree,
   type TreeApi,
@@ -83,7 +83,14 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     createNewFileInContext,
     createNewFolderInContext
   } = useFileOperations()
-  const treeRef = useRef<TreeApi<TreeNode>>(null)
+  const treeRef = useRef<TreeApi<TreeNode> | null>(null)
+  const [treeApi, setTreeApi] = useState<TreeApi<TreeNode> | null>(null)
+
+  const handleTreeRef = useCallback((tree: TreeApi<TreeNode> | null | undefined): void => {
+    const nextTree = tree ?? null
+    treeRef.current = nextTree
+    setTreeApi(nextTree)
+  }, [])
 
   // Keyboard shortcuts
   useExplorerShortcuts(treeRef)
@@ -93,27 +100,31 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const setFocusNodeId = useWorkspaceStore((s) => s.setFocusNodeId)
 
   useEffect(() => {
-    if (!focusNodeId || !treeRef.current) return
+    if (!focusNodeId || !treeApi) return
 
     let cancelled = false
-    const tree = treeRef.current
+    const tree = treeApi
     const targetNode = findNodeById(data, focusNodeId)
     if (!targetNode) {
       setFocusNodeId(null)
       return
     }
 
-    if (targetNode.isDir) {
-      tree.open(focusNodeId)
+    const applySelection = (): void => {
+      if (cancelled) return
+      const treeNode = tree.get(focusNodeId)
+      if (!treeNode) return
+
+      treeNode.openParents()
+      if (treeNode.data.isDir) {
+        treeNode.open()
+      }
+
+      tree.select(treeNode)
+      setFocusNodeId(null)
     }
 
     const scrollTask = tree.scrollTo(focusNodeId)
-
-    const applySelection = (): void => {
-      if (cancelled) return
-      tree.select(focusNodeId)
-      setFocusNodeId(null)
-    }
 
     if (scrollTask) {
       scrollTask.then(applySelection).catch(applySelection)
@@ -124,7 +135,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     return () => {
       cancelled = true
     }
-  }, [focusNodeId, setFocusNodeId, data])
+  }, [focusNodeId, setFocusNodeId, data, treeApi])
 
   // Inline edit activation after file/folder creation
   const pendingEditNodeId = useWorkspaceStore((s) => s.pendingEditNodeId)
@@ -342,7 +353,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
               <FolderHighlight />
 
               <Tree<TreeNode>
-                ref={treeRef}
+                ref={handleTreeRef}
                 data={treeData}
                 idAccessor="id"
                 openByDefault={false}

@@ -6,6 +6,7 @@ import { PdfPreviewPane } from './PdfPreviewPane'
 import { DocxPreviewPane } from './DocxPreviewPane'
 import { SheetPreviewPane } from './SheetPreviewPane'
 import { PptxFlatPreviewPane } from './PptxFlatPreviewPane'
+import { ImagePreviewPane } from './ImagePreviewPane'
 
 export function PreviewPane({ tab }: PreviewPaneProps) {
   const { source, loading, error } = usePreviewSource(tab.id, tab.previewNonce)
@@ -36,6 +37,10 @@ export function PreviewPane({ tab }: PreviewPaneProps) {
 
   if (source.format === 'pptx') {
     return <PptxFlatPreviewPane tab={tab} source={source} />
+  }
+
+  if (source.format === 'image') {
+    return <ImagePreviewPane tab={tab} source={source} />
   }
 
   return <PreviewErrorView message="This preview format is not supported yet." />

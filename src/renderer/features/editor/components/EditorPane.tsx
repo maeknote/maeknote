@@ -1,5 +1,4 @@
 import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react'
-import type { Range } from '@tiptap/core'
 import { useEffect, useCallback, useRef } from 'react'
 import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
@@ -10,14 +9,7 @@ import { useTabStore } from '../stores/tabStore'
 import { useEditorRuntimeStore } from '../stores/editorRuntimeStore'
 import { useFileContextStore } from '../../chat/stores/fileContextStore'
 import { useLayout } from '@renderer/context'
-import { useToast } from '@renderer/shared/components'
 import type { EditorPaneProps } from '../types'
-import {
-  filesToImportSources,
-  importAndInsertNoteImages,
-  isSupportedImageFile,
-  pickImageImportSources
-} from '../services/noteImageImport'
 import '../styles/editor.css'
 
 // Helper to get markdown from editor (tiptap-markdown storage)
@@ -28,124 +20,23 @@ function getMarkdownFromEditor(editor: TiptapEditor | null): string {
   return storage.markdown?.getMarkdown?.() ?? ''
 }
 
-function collectClipboardImageFiles(event: ClipboardEvent): File[] {
-  return Array.from(event.clipboardData?.items ?? [])
-    .map((item) => item.getAsFile())
-    .filter((file): file is File => file !== null && isSupportedImageFile(file))
-}
-
-function collectDroppedImageFiles(event: DragEvent): File[] {
-  return Array.from(event.dataTransfer?.files ?? []).filter((file) => isSupportedImageFile(file))
-}
-
 export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPaneProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingScrollTopRef = useRef<number | null>(null)
   const SCROLL_SAVE_INTERVAL_MS = 120
   const { openRight } = useLayout()
-  const { showToast } = useToast()
   const openRightRef = useRef(openRight)
   const editorRef = useRef<TiptapEditor | null>(null)
 
-  const showImportError = useCallback(
-    (message: string) => {
-      showToast(message, 'error')
-    },
-    [showToast]
-  )
-
-  const importImageSources = useCallback(
-    async ({
-      sources,
-      range,
-      insertPos
-    }: {
-      sources: Awaited<ReturnType<typeof filesToImportSources>>
-      range?: Range
-      insertPos?: number | null
-    }) => {
-      const editorInstance = editorRef.current
-      if (!editorInstance || editorInstance.isDestroyed || sources.length === 0) return false
-
-      try {
-        const { inserted, errors } = await importAndInsertNoteImages({
-          editor: editorInstance,
-          notePath: tabId,
-          sources,
-          range,
-          insertPos
-        })
-
-        if (errors.length > 0) {
-          showImportError(errors[0])
-        }
-
-        return inserted > 0
-      } catch (error) {
-        showImportError(error instanceof Error ? error.message : 'Failed to import images')
-        return false
-      }
-    },
-    [showImportError, tabId]
-  )
-
-  const importImageFiles = useCallback(
-    async ({
-      files,
-      range,
-      insertPos
-    }: {
-      files: File[]
-      range?: Range
-      insertPos?: number | null
-    }) => {
-      const sources = await filesToImportSources(files)
-      return importImageSources({ sources, range, insertPos })
-    },
-    [importImageSources]
-  )
-
-  const pickAndImportImages = useCallback(
-    async (range?: Range) => {
-      try {
-        const sources = await pickImageImportSources(tabId)
-        if (!sources || sources.length === 0) return false
-        return importImageSources({ sources, range })
-      } catch (error) {
-        showImportError(error instanceof Error ? error.message : 'Failed to import images')
-        return false
-      }
-    },
-    [importImageSources, showImportError, tabId]
-  )
-
   const editor = useEditor({
     extensions: getEditorExtensions({
-      notePath: tabId,
-      onSelectImage: async ({ range }) => {
-        await pickAndImportImages(range)
-      }
+      notePath: tabId
     }),
     content: initialContent,
     editorProps: {
       attributes: {
         class: 'prose prose-neutral max-w-none focus:outline-none'
-      },
-      handlePaste: (_view, event) => {
-        const files = collectClipboardImageFiles(event)
-        if (files.length === 0) return false
-
-        void importImageFiles({ files })
-        return true
-      },
-      handleDrop: (view, event) => {
-        const files = collectDroppedImageFiles(event)
-        if (files.length === 0) return false
-
-        const insertPos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null
-        void importImageFiles({ files, insertPos })
-        return true
       }
     },
     onCreate: ({ editor }) => {
@@ -207,6 +98,16 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault()
         handleSave()
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'x') {
+        if (!editor || !editor.isFocused) return
+        e.preventDefault()
+        editor.chain().focus().toggleStrike().run()
+        return
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+        if (!editor || !editor.isFocused) return
+        return
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'l') {
         e.preventDefault()

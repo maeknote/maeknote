@@ -6,6 +6,7 @@ import type {
   LastWorkspaceResult,
   GetWindowLaunchContextResult,
   SetWindowWorkspaceContextRequest,
+  SetPinchZoomEnabledRequest,
   OpenWorkspaceInNewWindowRequest,
   OpenPathInNewWindowRequest,
   OpenInNewWindowResult,
@@ -25,6 +26,7 @@ import type {
   CreateFolderResult,
   OpenEditorImageDialogRequest,
   OpenEditorImageDialogResult,
+  ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
   GetApiKeysResult,
@@ -101,6 +103,11 @@ export interface MaekAPI {
    * Updates the workspace currently shown in this window.
    */
   setWindowWorkspaceContext: (req: SetWindowWorkspaceContextRequest) => Promise<void>
+
+  /**
+   * Enables or disables pinch gesture dispatch for the current window.
+   */
+  setPinchZoomEnabled: (req: SetPinchZoomEnabledRequest) => Promise<void>
 
   /**
    * Opens the given workspace in a separate window.
@@ -185,6 +192,8 @@ export interface MaekAPI {
   createFolder: (folderPath: string) => Promise<CreateFolderResult>
 
   editorOpenImageDialog: (req: OpenEditorImageDialogRequest) => Promise<OpenEditorImageDialogResult>
+
+  editorReadClipboardSources: () => ReadEditorClipboardSourcesResult
 
   editorImportNoteImages: (req: ImportNoteImagesRequest) => Promise<ImportNoteImagesResult>
 

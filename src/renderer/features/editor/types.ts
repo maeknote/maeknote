@@ -18,7 +18,7 @@ export interface EditorPaneProps {
   onSave?: (content: string) => void
 }
 
-export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx'
+export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image'
 export type TabViewKind = 'editor' | 'preview' | 'unsupported'
 export type LineEnding = '\n' | '\r\n'
 
@@ -29,7 +29,6 @@ export interface FrontmatterState {
   raw: string | null
   savedRaw: string | null
   expanded: boolean
-  wrap: boolean
   validationError: string | null
   lineEnding: LineEnding
 }

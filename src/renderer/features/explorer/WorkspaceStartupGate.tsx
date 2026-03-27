@@ -1,10 +1,40 @@
 import type { ReactElement } from 'react'
 import { useEffect, useState } from 'react'
 import { basename, dirname } from '@renderer/lib/pathUtils'
-import type { ScanResult, WindowLaunchContext } from '@shared/types'
+import type { FileNode, ScanResult, WindowLaunchContext } from '@shared/types'
 import { FirstWorkspaceSetupModal } from './components/FirstWorkspaceSetupModal'
 import { useWorkspaceStore } from './stores/workspaceStore'
 import { useSettingsStore } from '../settings'
+
+function findLaunchTargetNode(
+  scanResult: ScanResult,
+  launchContext: WindowLaunchContext
+): FileNode | null {
+  return scanResult.files.find((file) => file.id === launchContext.targetPath) ?? null
+}
+
+function resolveExplorerSelectionTarget(
+  scanResult: ScanResult,
+  launchContext: WindowLaunchContext
+): FileNode | null {
+  const targetNode = findLaunchTargetNode(scanResult, launchContext)
+  if (!targetNode) return null
+
+  if (launchContext.targetKind === 'folder') {
+    return targetNode
+  }
+
+  if (launchContext.targetKind === 'file') {
+    const parentPath = targetNode.parent
+    if (!parentPath || parentPath === scanResult.rootPath) {
+      return null
+    }
+
+    return scanResult.files.find((file) => file.id === parentPath && file.isDir) ?? null
+  }
+
+  return null
+}
 
 export function WorkspaceStartupGate(): ReactElement {
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace)
@@ -52,15 +82,16 @@ export function WorkspaceStartupGate(): ReactElement {
 
       if (launchContext.targetKind === 'workspace') {
         setSelectedFile(null)
+        setFocusNodeId(null)
         return
       }
 
-      const targetNode =
-        scanResult.files.find((file) => file.id === launchContext.targetPath) ?? null
+      const targetNode = findLaunchTargetNode(scanResult, launchContext)
       if (!targetNode) return
 
-      setSelectedFile(targetNode)
-      setFocusNodeId(targetNode.id)
+      const explorerTarget = resolveExplorerSelectionTarget(scanResult, launchContext)
+      setSelectedFile(explorerTarget)
+      setFocusNodeId(explorerTarget?.id ?? null)
 
       if (launchContext.targetKind === 'file') {
         setFileOpenIntent({
@@ -179,11 +210,6 @@ export function WorkspaceStartupGate(): ReactElement {
     }
   }
 
-  function handleSkip(): void {
-    setError(null)
-    setIsSetupOpen(false)
-  }
-
   return (
     <FirstWorkspaceSetupModal
       isOpen={isSetupOpen}
@@ -195,7 +221,6 @@ export function WorkspaceStartupGate(): ReactElement {
       onFolderNameChange={setFolderName}
       onChooseLocation={() => void handleChooseLocation()}
       onCreate={() => void handleCreateWorkspace()}
-      onSkip={handleSkip}
     />
   )
 }

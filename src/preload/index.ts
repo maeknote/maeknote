@@ -8,6 +8,7 @@ import type {
   LastWorkspaceResult,
   GetWindowLaunchContextResult,
   SetWindowWorkspaceContextRequest,
+  SetPinchZoomEnabledRequest,
   OpenWorkspaceInNewWindowRequest,
   OpenPathInNewWindowRequest,
   OpenInNewWindowResult,
@@ -27,6 +28,7 @@ import type {
   CreateFolderResult,
   OpenEditorImageDialogRequest,
   OpenEditorImageDialogResult,
+  ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
   GetApiKeysResult,
@@ -110,6 +112,12 @@ const api = {
    */
   setWindowWorkspaceContext: (req: SetWindowWorkspaceContextRequest): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.WINDOW_SET_WORKSPACE_CONTEXT, req),
+
+  /**
+   * Enables or disables pinch gesture dispatch for the current window.
+   */
+  setPinchZoomEnabled: (req: SetPinchZoomEnabledRequest): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WINDOW_SET_PINCH_ZOOM_ENABLED, req),
 
   /**
    * Opens the given workspace in a separate window.
@@ -245,6 +253,9 @@ const api = {
     req: OpenEditorImageDialogRequest
   ): Promise<OpenEditorImageDialogResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.EDITOR_OPEN_IMAGE_DIALOG, req),
+
+  editorReadClipboardSources: (): ReadEditorClipboardSourcesResult =>
+    ipcRenderer.sendSync(IPC_CHANNELS.EDITOR_READ_CLIPBOARD_SOURCES),
 
   editorImportNoteImages: (
     req: ImportNoteImagesRequest

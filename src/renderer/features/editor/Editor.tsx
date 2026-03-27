@@ -22,7 +22,7 @@ export function Editor() {
   const activeTab = useActiveTab()
   const [showFilePicker, setShowFilePicker] = useState(false)
 
-  // Global keyboard shortcuts (⌘N, ⌘O, ⌘W, ⌘[, ⌘], ⌘1-9)
+  // Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9)
   useGlobalShortcuts({
     onOpenFilePicker: useCallback(() => setShowFilePicker(true), []),
   })

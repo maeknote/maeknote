@@ -28,7 +28,6 @@ export function createEmptyFrontmatterState(lineEnding: LineEnding = '\n'): Fron
     raw: null,
     savedRaw: null,
     expanded: false,
-    wrap: false,
     validationError: null,
     lineEnding
   }
@@ -66,7 +65,6 @@ export function splitFrontmatter(rawFile: string): TabOpenPayload {
       raw: frontmatterRaw,
       savedRaw: frontmatterRaw,
       expanded: false,
-      wrap: false,
       validationError: validateFrontmatterYaml(frontmatterRaw),
       lineEnding
     },

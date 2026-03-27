@@ -64,5 +64,14 @@ export function resolvePath(baseDir: string, targetPath: string): string {
  * Convert a local absolute file path to a file:// URL.
  */
 export function toFileUrl(path: string): string {
-  return encodeURI(`file://${normalizePath(path)}`)
+  const normalizedPath = normalizePath(path)
+  const encodedPath = normalizedPath
+    .split('/')
+    .map((segment, index) => {
+      if (index === 0 && segment === '') return ''
+      return encodeURIComponent(segment)
+    })
+    .join('/')
+
+  return `file://${encodedPath}`
 }

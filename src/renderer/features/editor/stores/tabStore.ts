@@ -4,10 +4,20 @@ import type { TabItem, TabOpenPayload } from '../types'
 import type { PersistedTab } from '@shared/types'
 import { validateFrontmatterYaml } from '../utils/frontmatter'
 
+interface ClosedTabSnapshot {
+  tab: TabItem
+  scrollTop: number
+}
+
+interface CloseTabOptions {
+  preserveInHistory?: boolean
+}
+
 interface TabState {
   tabs: TabItem[]
   activeTabId: string | null
   scrollPositionsByTabId: Record<string, number>
+  recentlyClosedTabs: ClosedTabSnapshot[]
 
   // Actions
   openTab: (
@@ -17,14 +27,13 @@ interface TabState {
     payload: TabOpenPayload,
     isEphemeral: boolean
   ) => void
-  closeTab: (id: string) => void
-  closeTabs: (ids: string[]) => void
+  closeTab: (id: string, options?: CloseTabOptions) => void
+  closeTabs: (ids: string[], options?: CloseTabOptions) => void
   setActiveTab: (id: string) => void
   pinTab: (id: string) => void
   updateBodyContent: (id: string, content: string) => void
   updateFrontmatterRaw: (id: string, raw: string) => void
   toggleFrontmatterExpanded: (id: string) => void
-  toggleFrontmatterWrap: (id: string) => void
   markSaved: (id: string) => void
   reloadContent: (id: string, payload: TabOpenPayload) => void
   renameTab: (oldId: string, newId: string, newName: string) => void
@@ -32,9 +41,23 @@ interface TabState {
   updateScrollPosition: (id: string, scrollTop: number) => void
   invalidatePreview: (id: string) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
-  closeAllTabs: () => void
+  closeAllTabs: (options?: CloseTabOptions) => void
+  reopenLastClosedTab: () => boolean
   getTabsUnderPath: (pathPrefix: string) => TabItem[]
   getSessionSnapshot: () => { activeTabId: string | null; tabs: PersistedTab[] }
+}
+
+const MAX_RECENTLY_CLOSED_TABS = 20
+
+function buildRecentlyClosedTabs(
+  current: ClosedTabSnapshot[],
+  nextEntries: ClosedTabSnapshot[]
+): ClosedTabSnapshot[] {
+  if (nextEntries.length === 0) return current
+
+  const nextIds = new Set(nextEntries.map((entry) => entry.tab.id))
+  const deduped = current.filter((entry) => !nextIds.has(entry.tab.id))
+  return [...deduped, ...nextEntries].slice(-MAX_RECENTLY_CLOSED_TABS)
 }
 
 export const useTabStore = create<TabState>()(
@@ -42,6 +65,7 @@ export const useTabStore = create<TabState>()(
     tabs: [],
     activeTabId: null,
     scrollPositionsByTabId: {},
+    recentlyClosedTabs: [],
 
     openTab: (id, name, parentName, payload, isEphemeral) => {
       const state = get()
@@ -103,13 +127,16 @@ export const useTabStore = create<TabState>()(
       })
     },
 
-    closeTab: (id) => {
+    closeTab: (id, options) => {
       const state = get()
       const index = state.tabs.findIndex((t) => t.id === id)
       if (index === -1) return
 
+      const preserveInHistory = options?.preserveInHistory ?? true
+      const closedTab = state.tabs[index]
       const newTabs = state.tabs.filter((t) => t.id !== id)
       const nextScrollPositions = { ...state.scrollPositionsByTabId }
+      const scrollTop = state.scrollPositionsByTabId[id] ?? 0
       delete nextScrollPositions[id]
 
       // Determine next active tab
@@ -126,14 +153,25 @@ export const useTabStore = create<TabState>()(
         tabs: newTabs,
         activeTabId: nextActiveId,
         scrollPositionsByTabId: nextScrollPositions,
+        recentlyClosedTabs: preserveInHistory
+          ? buildRecentlyClosedTabs(state.recentlyClosedTabs, [{ tab: closedTab, scrollTop }])
+          : state.recentlyClosedTabs,
       })
     },
 
-    closeTabs: (ids) => {
+    closeTabs: (ids, options) => {
       const state = get()
       const idSet = new Set(ids)
       const newTabs = state.tabs.filter((t) => !idSet.has(t.id))
       const nextScrollPositions = { ...state.scrollPositionsByTabId }
+      const preserveInHistory = options?.preserveInHistory ?? false
+      const closedTabs = state.tabs
+        .filter((t) => idSet.has(t.id))
+        .map((tab) => ({
+          tab,
+          scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0,
+        }))
+
       for (const id of ids) {
         delete nextScrollPositions[id]
       }
@@ -154,6 +192,9 @@ export const useTabStore = create<TabState>()(
         tabs: newTabs,
         activeTabId: nextActiveId,
         scrollPositionsByTabId: nextScrollPositions,
+        recentlyClosedTabs: preserveInHistory
+          ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
+          : state.recentlyClosedTabs,
       })
     },
 
@@ -221,22 +262,6 @@ export const useTabStore = create<TabState>()(
       }))
     },
 
-    toggleFrontmatterWrap: (id) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'editor'
-            ? {
-                ...t,
-                frontmatter: {
-                  ...t.frontmatter,
-                  wrap: !t.frontmatter.wrap,
-                },
-              }
-            : t
-        ),
-      }))
-    },
-
     markSaved: (id) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
@@ -265,7 +290,6 @@ export const useTabStore = create<TabState>()(
                 frontmatter: {
                   ...payload.frontmatter,
                   expanded: t.frontmatter.expanded,
-                  wrap: t.frontmatter.wrap,
                 },
               }
             : t
@@ -372,8 +396,47 @@ export const useTabStore = create<TabState>()(
       set({ tabs: newTabs })
     },
 
-    closeAllTabs: () => {
-      set({ tabs: [], activeTabId: null, scrollPositionsByTabId: {} })
+    closeAllTabs: (options) => {
+      const state = get()
+      const preserveInHistory = options?.preserveInHistory ?? false
+      const closedTabs = state.tabs.map((tab) => ({
+        tab,
+        scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0,
+      }))
+
+      set({
+        tabs: [],
+        activeTabId: null,
+        scrollPositionsByTabId: {},
+        recentlyClosedTabs: preserveInHistory
+          ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
+          : state.recentlyClosedTabs,
+      })
+    },
+
+    reopenLastClosedTab: () => {
+      const state = get()
+      const snapshot = state.recentlyClosedTabs[state.recentlyClosedTabs.length - 1]
+      if (!snapshot) return false
+
+      const { tab, scrollTop } = snapshot
+      const payload: TabOpenPayload = {
+        bodyContent: tab.bodyContent,
+        frontmatter: { ...tab.frontmatter },
+        viewKind: tab.viewKind,
+        previewFormat: tab.previewFormat,
+      }
+
+      get().openTab(tab.id, tab.name, tab.parentName, payload, false)
+      if (scrollTop > 0) {
+        get().updateScrollPosition(tab.id, scrollTop)
+      }
+
+      set({
+        recentlyClosedTabs: state.recentlyClosedTabs.slice(0, -1),
+      })
+
+      return true
     },
 
     getTabsUnderPath: (pathPrefix) => {

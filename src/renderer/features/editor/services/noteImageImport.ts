@@ -1,10 +1,12 @@
 import type { Range } from '@tiptap/core'
 import type { Editor } from '@tiptap/react'
 import { dirname } from '@renderer/lib/pathUtils'
-import type {
-  ImportedNoteImage,
-  NoteImageImportSource
-} from '@shared/types'
+import type { ImportedNoteImage, NoteImageImportSource } from '@shared/types'
+import {
+  addNoteImagePlaceholder,
+  findNoteImagePlaceholderPos,
+  removeNoteImagePlaceholder
+} from '../extensions/image'
 
 interface ImportAndInsertNoteImagesOptions {
   editor: Editor
@@ -12,45 +14,11 @@ interface ImportAndInsertNoteImagesOptions {
   sources: NoteImageImportSource[]
   range?: Range
   insertPos?: number | null
+  anchorId?: string
 }
 
-interface FileWithPath extends File {
-  path?: string
-}
-
-function getDefaultClipboardFileName(mimeType: string): string {
-  switch (mimeType) {
-    case 'image/jpeg':
-      return 'pasted-image.jpg'
-    case 'image/gif':
-      return 'pasted-image.gif'
-    case 'image/webp':
-      return 'pasted-image.webp'
-    default:
-      return 'pasted-image.png'
-  }
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const result = reader.result
-      if (typeof result !== 'string') {
-        reject(new Error('Failed to read image data'))
-        return
-      }
-
-      const commaIndex = result.indexOf(',')
-      resolve(commaIndex === -1 ? result : result.slice(commaIndex + 1))
-    }
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read image data'))
-    reader.readAsDataURL(file)
-  })
-}
-
-function isAllowedImageMime(mimeType: string): boolean {
-  return ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(mimeType)
+function createAnchorId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `note-image-${Date.now()}-${Math.random()}`
 }
 
 function isAllowedImageExtension(fileName: string): boolean {
@@ -59,35 +27,90 @@ function isAllowedImageExtension(fileName: string): boolean {
   )
 }
 
-export function isSupportedImageFile(file: File): boolean {
-  const fileWithPath = file as FileWithPath
-  return isAllowedImageMime(file.type) || isAllowedImageExtension(fileWithPath.path ?? file.name)
+function isFileUrl(value: string): boolean {
+  return /^file:\/\//i.test(value)
 }
 
-export async function filesToImportSources(files: File[]): Promise<NoteImageImportSource[]> {
-  const sources = await Promise.all(
-    files.map(async (file): Promise<NoteImageImportSource | null> => {
-      if (!isSupportedImageFile(file)) return null
+function toFilePathFromUrl(value: string): string | null {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'file:') return null
+    return decodeURIComponent(url.pathname)
+  } catch {
+    return null
+  }
+}
 
-      const fileWithPath = file as FileWithPath
-      if (fileWithPath.path) {
-        return {
-          kind: 'file',
-          filePath: fileWithPath.path
-        }
-      }
+function normalizePotentialFilePath(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (isFileUrl(trimmed)) {
+    return toFilePathFromUrl(trimmed)
+  }
+  if (trimmed.startsWith('/')) {
+    return trimmed
+  }
+  return null
+}
 
-      const mimeType = isAllowedImageMime(file.type) ? file.type : 'image/png'
-      return {
-        kind: 'clipboard',
-        fileName: file.name || getDefaultClipboardFileName(mimeType),
-        mimeType,
-        dataBase64: await readFileAsBase64(file)
-      }
-    })
-  )
+function parseUriList(value: string): string[] {
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+}
 
-  return sources.filter((source): source is NoteImageImportSource => source !== null)
+function buildImageNodes(imported: ImportedNoteImage[]) {
+  return imported.map((image) => ({
+    src: image.relativePath,
+    alt: image.alt,
+    title: image.fileName
+  }))
+}
+
+function insertImportedImagesAtAnchor(
+  editor: Editor,
+  anchorId: string,
+  imported: ImportedNoteImage[]
+): void {
+  if (findNoteImagePlaceholderPos(editor, anchorId) == null) {
+    throw new Error('Image insertion target was lost')
+  }
+
+  const insertedSuccessfully = editor.commands.insertImportedImages({
+    anchorId,
+    images: buildImageNodes(imported)
+  })
+
+  if (!insertedSuccessfully) {
+    throw new Error('Failed to insert images into the editor')
+  }
+}
+
+export function createNoteImageInsertionAnchor(
+  editor: Editor,
+  { range, insertPos }: { range?: Range; insertPos?: number | null }
+): string {
+  const anchorId = createAnchorId()
+  addNoteImagePlaceholder(editor, { id: anchorId, range, insertPos })
+  return anchorId
+}
+
+export function clearNoteImageInsertionAnchor(editor: Editor, anchorId: string): void {
+  removeNoteImagePlaceholder(editor, anchorId)
+}
+
+export function getImportSourcesFromUriPayload(value: string): NoteImageImportSource[] {
+  const seen = new Set<string>()
+  const candidates = parseUriList(value)
+    .map(normalizePotentialFilePath)
+    .filter((filePath): filePath is string => !!filePath && isAllowedImageExtension(filePath))
+
+  return candidates.flatMap((filePath) => {
+    if (seen.has(filePath)) return []
+    seen.add(filePath)
+    return [{ kind: 'file' as const, filePath }]
+  })
 }
 
 export async function pickImageImportSources(notePath: string): Promise<NoteImageImportSource[] | null> {
@@ -98,23 +121,9 @@ export async function pickImageImportSources(notePath: string): Promise<NoteImag
   }
 
   return result.filePaths.map((filePath) => ({
-    kind: 'file',
+    kind: 'file' as const,
     filePath
   }))
-}
-
-function buildImageNodes(imported: ImportedNoteImage[]) {
-  return [
-    ...imported.map((image) => ({
-      type: 'image',
-      attrs: {
-        src: image.relativePath,
-        alt: image.alt,
-        title: image.fileName
-      }
-    })),
-    { type: 'paragraph' }
-  ]
 }
 
 export async function importAndInsertNoteImages({
@@ -122,30 +131,28 @@ export async function importAndInsertNoteImages({
   notePath,
   sources,
   range,
-  insertPos
+  insertPos,
+  anchorId
 }: ImportAndInsertNoteImagesOptions): Promise<{ inserted: number; errors: string[] }> {
-  const result = await window.api.editorImportNoteImages({ notePath, sources })
-  if (!result.success) {
-    throw new Error(result.error)
-  }
+  const activeAnchorId = anchorId ?? createNoteImageInsertionAnchor(editor, { range, insertPos })
 
-  if (result.imported.length > 0) {
-    const content = buildImageNodes(result.imported)
-    let chain = editor.chain().focus()
-
-    if (range) {
-      chain = chain.deleteRange(range).insertContent(content)
-    } else if (insertPos != null) {
-      chain = chain.insertContentAt(insertPos, content)
-    } else {
-      chain = chain.insertContent(content)
+  try {
+    const result = await window.api.editorImportNoteImages({ notePath, sources })
+    if (!result.success) {
+      throw new Error(result.error)
     }
 
-    chain.run()
-  }
+    if (result.imported.length > 0) {
+      insertImportedImagesAtAnchor(editor, activeAnchorId, result.imported)
+    } else if (result.errors.length === 0) {
+      throw new Error('No images were imported')
+    }
 
-  return {
-    inserted: result.imported.length,
-    errors: result.errors
+    return {
+      inserted: result.imported.length,
+      errors: result.errors
+    }
+  } finally {
+    clearNoteImageInsertionAnchor(editor, activeAnchorId)
   }
 }

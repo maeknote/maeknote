@@ -1,6 +1,16 @@
-import { app, shell, BrowserWindow, ipcMain, dialog, nativeTheme, Menu } from 'electron'
-import { join, basename, extname, resolve, sep } from 'path'
-import { existsSync, readdirSync, statSync } from 'fs'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  clipboard,
+  nativeTheme,
+  Menu
+} from 'electron'
+import type { MenuItemConstructorOptions, OpenDialogOptions } from 'electron'
+import { join, basename, dirname, extname, resolve, sep } from 'path'
+import { existsSync, statSync } from 'fs'
 import {
   rename,
   readFile,
@@ -34,6 +44,7 @@ import type {
   WindowLaunchContext,
   GetWindowLaunchContextResult,
   SetWindowWorkspaceContextRequest,
+  SetPinchZoomEnabledRequest,
   OpenWorkspaceInNewWindowRequest,
   OpenPathInNewWindowRequest,
   OpenInNewWindowResult,
@@ -64,6 +75,7 @@ import type {
   CreateFolderResult,
   OpenEditorImageDialogRequest,
   OpenEditorImageDialogResult,
+  ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
   GetApiKeysResult,
@@ -175,12 +187,116 @@ function getMimeTypeFromPath(filePath: string): string | null {
   return MIME_BY_EXTENSION[extname(filePath).toLowerCase()] ?? null
 }
 
+function isAllowedNoteImageExtension(filePath: string): boolean {
+  return ['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(extname(filePath).toLowerCase())
+}
+
+function parseFilePathCandidates(value: string): string[] {
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .flatMap((line) => {
+      if (line.startsWith('file://')) {
+        try {
+          const url = new URL(line)
+          if (url.protocol !== 'file:') return []
+          return [decodeURIComponent(url.pathname)]
+        } catch {
+          return []
+        }
+      }
+
+      if (line.startsWith('/')) {
+        return [line]
+      }
+
+      return []
+    })
+}
+
+function readClipboardImportSources(): ReadEditorClipboardSourcesResult {
+  try {
+    const image = clipboard.readImage()
+    if (!image.isEmpty()) {
+      return {
+        success: true,
+        sources: [
+          {
+            kind: 'clipboard',
+            fileName: 'pasted-image.png',
+            mimeType: 'image/png',
+            dataBase64: image.toPNG().toString('base64')
+          }
+        ]
+      }
+    }
+
+    const candidates = new Set<string>()
+
+    const bookmark = clipboard.readBookmark()
+    if (bookmark?.url) {
+      for (const filePath of parseFilePathCandidates(bookmark.url)) {
+        candidates.add(filePath)
+      }
+    }
+
+    for (const filePath of parseFilePathCandidates(clipboard.readText())) {
+      candidates.add(filePath)
+    }
+
+    for (const format of clipboard.availableFormats()) {
+      const lowerFormat = format.toLowerCase()
+      if (!lowerFormat.includes('file') && !lowerFormat.includes('url') && !lowerFormat.includes('uri')) {
+        continue
+      }
+
+      try {
+        const value = clipboard.read(format)
+        for (const filePath of parseFilePathCandidates(value)) {
+          candidates.add(filePath)
+        }
+      } catch {
+        // Some formats are not readable as text; ignore and continue.
+      }
+
+      try {
+        const buffer = clipboard.readBuffer(format)
+        for (const filePath of parseFilePathCandidates(buffer.toString('utf8'))) {
+          candidates.add(filePath)
+        }
+      } catch {
+        // Ignore binary-only clipboard representations.
+      }
+    }
+
+    const sources = Array.from(candidates)
+      .filter((filePath) => isAllowedNoteImageExtension(filePath))
+      .map((filePath) => ({
+        kind: 'file' as const,
+        filePath
+      }))
+
+    return { success: true, sources }
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Failed to read clipboard images'
+    }
+  }
+}
+
 const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
   '.pdf': 'pdf',
   '.docx': 'docx',
   '.csv': 'csv',
   '.xlsx': 'xlsx',
-  '.pptx': 'pptx'
+  '.pptx': 'pptx',
+  '.png': 'image',
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.gif': 'image',
+  '.webp': 'image'
 }
 
 const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
@@ -188,7 +304,8 @@ const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
   docx: 40 * 1024 * 1024,
   csv: 10 * 1024 * 1024,
   xlsx: 40 * 1024 * 1024,
-  pptx: 40 * 1024 * 1024
+  pptx: 40 * 1024 * 1024,
+  image: 40 * 1024 * 1024
 }
 
 function getPreviewFormatFromPath(filePath: string): PreviewFormat | null {
@@ -215,8 +332,7 @@ function bufferToArrayBuffer(buffer: Buffer): ArrayBuffer {
   return output.buffer
 }
 
-const DEFAULT_BOOTSTRAP_WORKSPACE_NAME = 'maeknote'
-const DEFAULT_FIRST_WORKSPACE_FOLDER_NAME = DEFAULT_BOOTSTRAP_WORKSPACE_NAME
+const DEFAULT_FIRST_WORKSPACE_FOLDER_NAME = 'maeknote'
 
 function getValidLastWorkspacePath(): string | null {
   const path = store.get('lastWorkspacePath')
@@ -336,22 +452,34 @@ function getPreferredDockWorkspacePath(): string | null {
   return getValidRegisteredWorkspaces()[0]?.path ?? null
 }
 
-function getDockFolderEntries(workspacePath: string): MaekWorkspace[] {
-  return readdirSync(workspacePath, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+function getDockWorkspaceEntries(): MaekWorkspace[] {
+  return getValidRegisteredWorkspaces()
+    .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((entry) => ({
-      path: join(workspacePath, entry.name),
-      name: entry.name
-    }))
 }
 
 function rebuildDockMenu(): void {
   if (process.platform !== 'darwin') return
 
   const workspacePath = getPreferredDockWorkspacePath()
-  const folderEntries =
-    workspacePath && existsSync(workspacePath) ? getDockFolderEntries(workspacePath) : []
+  const workspaceEntries = getDockWorkspaceEntries()
+
+  const workspaceMenuItems: MenuItemConstructorOptions[] =
+    workspaceEntries.length > 0
+      ? workspaceEntries.map((entry) => ({
+          label: entry.name,
+          click: () => {
+            createWindow({
+              launchContext: {
+                workspacePath: entry.path,
+                targetPath: entry.path,
+                targetKind: 'workspace',
+                persistTabSession: false
+              }
+            })
+          }
+        }))
+      : [{ label: 'No workspaces available', enabled: false }]
 
   const dockMenu = Menu.buildFromTemplate([
     {
@@ -371,43 +499,8 @@ function rebuildDockMenu(): void {
         )
       }
     },
-    {
-      label: 'Open Workspace Root in New Window',
-      enabled: Boolean(workspacePath),
-      click: () => {
-        if (!workspacePath) return
-        createWindow({
-          launchContext: {
-            workspacePath,
-            targetPath: workspacePath,
-            targetKind: 'workspace',
-            persistTabSession: false
-          }
-        })
-      }
-    },
     { type: 'separator' },
-    {
-      label: workspacePath ? `Folders in ${basename(workspacePath)}` : 'Folders in Workspace',
-      enabled: Boolean(workspacePath),
-      submenu:
-        folderEntries.length > 0
-          ? folderEntries.map((entry) => ({
-              label: entry.name,
-              click: () => {
-                if (!workspacePath) return
-                createWindow({
-                  launchContext: {
-                    workspacePath,
-                    targetPath: entry.path,
-                    targetKind: 'folder',
-                    persistTabSession: false
-                  }
-                })
-              }
-            }))
-          : [{ label: 'No folders available', enabled: false }]
-    }
+    ...workspaceMenuItems
   ])
 
   app.dock?.setMenu(dockMenu)
@@ -424,31 +517,6 @@ function validateInitialFolderName(folderName: string): string | null {
   }
 
   return trimmedName
-}
-
-async function bootstrapDefaultWorkspaceIfNeeded(): Promise<void> {
-  const { lastWorkspacePath, workspaces, hasCompletedInitialWorkspaceSetup } =
-    ensureInitialWorkspaceSetupState()
-
-  if (hasCompletedInitialWorkspaceSetup || lastWorkspacePath || workspaces.length > 0) {
-    return
-  }
-
-  try {
-    const workspacePath = join(app.getPath('desktop'), DEFAULT_BOOTSTRAP_WORKSPACE_NAME)
-    await mkdir(workspacePath, { recursive: true })
-
-    await initMaek(workspacePath)
-    registerWorkspaceInStore({
-      path: workspacePath,
-      name: getWorkspaceDisplayName(workspacePath)
-    })
-    store.set('lastWorkspacePath', workspacePath)
-    store.set('hasCompletedInitialWorkspaceSetup', true)
-    rebuildDockMenu()
-  } catch (error) {
-    console.error('[Bootstrap] Failed to create default workspace:', error)
-  }
 }
 
 function createWindow(options?: { launchContext?: WindowLaunchContext | null }): BrowserWindow {
@@ -549,7 +617,6 @@ app.whenReady().then(async () => {
   }
 
   ensureInitialWorkspaceSetupState()
-  await bootstrapDefaultWorkspaceIfNeeded()
 
   const getUpdateState = (): PersistedUpdateState =>
     store.get('updateState', DEFAULT_PERSISTED_UPDATE_STATE)
@@ -736,6 +803,18 @@ app.whenReady().then(async () => {
         store.set('lastWorkspacePath', workspacePath)
       }
       rebuildDockMenu()
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.WINDOW_SET_PINCH_ZOOM_ENABLED,
+    async (event, req: SetPinchZoomEnabledRequest): Promise<void> => {
+      if (req.enabled) {
+        await event.sender.setVisualZoomLevelLimits(1, 3)
+        return
+      }
+
+      await event.sender.setVisualZoomLevelLimits(1, 1)
     }
   )
 
@@ -1260,11 +1339,12 @@ app.whenReady().then(async () => {
     IPC_CHANNELS.EDITOR_OPEN_IMAGE_DIALOG,
     async (_, req: OpenEditorImageDialogRequest): Promise<OpenEditorImageDialogResult> => {
       try {
-        const result = await dialog.showOpenDialog({
+        const dialogOptions: OpenDialogOptions = {
           defaultPath: req.defaultPath,
           properties: ['openFile', 'multiSelections'],
           filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
-        })
+        }
+        const result = await dialog.showOpenDialog(dialogOptions)
 
         if (result.canceled || result.filePaths.length === 0) {
           return { success: false, error: 'cancelled', cancelled: true }
@@ -1281,17 +1361,24 @@ app.whenReady().then(async () => {
     }
   )
 
+  ipcMain.on(IPC_CHANNELS.EDITOR_READ_CLIPBOARD_SOURCES, (event) => {
+    event.returnValue = readClipboardImportSources()
+  })
+
   ipcMain.handle(
     IPC_CHANNELS.EDITOR_IMPORT_NOTE_IMAGES,
     async (_, req: ImportNoteImagesRequest): Promise<ImportNoteImagesResult> => {
       try {
-        if (!existsSync(req.notePath)) {
-          return { success: false, error: 'Note not found' }
+        const noteDir = dirname(req.notePath)
+        if (!existsSync(noteDir)) {
+          return { success: false, error: 'Target note directory does not exist' }
         }
 
-        const noteStat = await stat(req.notePath)
-        if (!noteStat.isFile()) {
-          return { success: false, error: 'Target note path is not a file' }
+        if (existsSync(req.notePath)) {
+          const noteStat = await stat(req.notePath)
+          if (!noteStat.isFile()) {
+            return { success: false, error: 'Target note path is not a file' }
+          }
         }
 
         const { imported, errors } = await importNoteImages(req)

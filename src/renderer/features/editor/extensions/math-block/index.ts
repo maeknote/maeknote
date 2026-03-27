@@ -1,8 +1,19 @@
-import { Node, mergeAttributes } from '@tiptap/core'
+import { InputRule, Node, mergeAttributes } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import { MathBlockView } from '../../components/math-block'
 
 const MATH_BLOCK_DOM_TAG = 'div[data-type="mathBlock"]'
+const MATH_BLOCK_TRIGGER = /^\$\$\s$/
+
+export function createMathBlockContent(startInEditMode = false) {
+  return {
+    type: 'mathBlock',
+    attrs: {
+      latex: '',
+      startInEditMode
+    }
+  } as const
+}
 
 function normalizeMathLatex(latex: string): string {
   return latex.replace(/^\n+/, '').replace(/\n+$/, '')
@@ -160,6 +171,9 @@ export const MathBlock = Node.create({
     return {
       latex: {
         default: ''
+      },
+      startInEditMode: {
+        default: false
       }
     }
   },
@@ -176,7 +190,7 @@ export const MathBlock = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    const { latex, ...restHTMLAttributes } = HTMLAttributes
+    const { latex, startInEditMode, ...restHTMLAttributes } = HTMLAttributes
 
     return [
       'div',
@@ -189,6 +203,31 @@ export const MathBlock = Node.create({
 
   addNodeView() {
     return ReactNodeViewRenderer(MathBlockView)
+  },
+
+  addInputRules() {
+    return [
+      new InputRule({
+        find: MATH_BLOCK_TRIGGER,
+        handler: ({ chain, range }) => {
+          chain()
+            .deleteRange(range)
+            .insertContent(createMathBlockContent(true))
+            .run()
+        }
+      })
+    ]
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      'Mod-Alt-m': () =>
+        this.editor
+          .chain()
+          .focus()
+          .insertContent(createMathBlockContent(true))
+          .run()
+    }
   },
 
   addStorage() {
