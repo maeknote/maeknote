@@ -11,10 +11,10 @@ import {
   toUint8Array
 } from './utils'
 import { PreviewErrorView } from './PreviewErrorView'
-import { PagedPreviewFrame } from './PagedPreviewFrame'
 import { PreviewSurface } from './PreviewSurface'
 import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
 import { usePagedPreviewNavigation } from './usePagedPreviewNavigation'
+import { DocumentViewer } from './DocumentViewer'
 
 const EMU_PER_PX = 9525
 const MIN_SCALE = 0.6
@@ -329,18 +329,22 @@ export function PptxFlatPreviewPane({ source }: PreviewFormatProps): ReactElemen
   }
 
   return (
-    <PagedPreviewFrame
-      totalItems={deck.slides.length}
-      itemInput={itemInput}
-      scale={scale}
+    <DocumentViewer
       scrollContainerRef={scrollContainerRef}
-      inputAriaLabel="Current slide"
-      onItemInputChange={setItemInput}
-      onItemInputFocus={startEditingItemInput}
-      onItemInputBlur={commitItemInput}
-      onItemInputKeyDown={handleItemInputKeyDown}
-      onZoomOut={() => setScale((value) => clampScale(value - 0.1))}
-      onZoomIn={() => setScale((value) => clampScale(value + 0.1))}
+      itemNavigation={{
+        totalItems: deck.slides.length,
+        itemInput,
+        inputAriaLabel: 'Current slide',
+        onItemInputChange: setItemInput,
+        onItemInputFocus: startEditingItemInput,
+        onItemInputBlur: commitItemInput,
+        onItemInputKeyDown: handleItemInputKeyDown
+      }}
+      zoom={{
+        scale,
+        onZoomOut: () => setScale((value) => clampScale(value - 0.1)),
+        onZoomIn: () => setScale((value) => clampScale(value + 0.1))
+      }}
     >
       {deck.slides.map((slide, index) => (
         <div
@@ -366,13 +370,11 @@ export function PptxFlatPreviewPane({ source }: PreviewFormatProps): ReactElemen
                 transformOrigin: 'top left'
               }}
             >
-              {slide.blocks.map((block) => (
-                <SlideBlockView key={block.id} block={block} />
-              ))}
+              {slide.blocks.map((block) => <SlideBlockView key={block.id} block={block} />)}
             </div>
           </PreviewSurface>
         </div>
       ))}
-    </PagedPreviewFrame>
+    </DocumentViewer>
   )
 }

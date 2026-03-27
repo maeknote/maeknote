@@ -103,7 +103,7 @@ export async function loadTabSession(
       typeof parsed !== 'object' ||
       parsed === null ||
       typeof parsed.version !== 'number' ||
-      parsed.version !== 1 ||
+      (parsed.version !== 1 && parsed.version !== 2) ||
       !Array.isArray(parsed.tabs)
     ) {
       return null

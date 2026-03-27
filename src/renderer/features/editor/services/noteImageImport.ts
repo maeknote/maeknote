@@ -1,6 +1,6 @@
 import type { Range } from '@tiptap/core'
 import type { Editor } from '@tiptap/react'
-import { dirname } from '@renderer/lib/pathUtils'
+import { dirname, toFileUrl } from '@renderer/lib/pathUtils'
 import type { ImportedNoteImage, NoteImageImportSource } from '@shared/types'
 import {
   addNoteImagePlaceholder,
@@ -62,10 +62,63 @@ function parseUriList(value: string): string[] {
 
 function buildImageNodes(imported: ImportedNoteImage[]) {
   return imported.map((image) => ({
-    src: image.relativePath,
+    src: toFileUrl(image.assetPath),
     alt: image.alt,
     title: image.fileName
   }))
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = reader.result
+      if (typeof result === 'string') {
+        resolve(result)
+        return
+      }
+
+      reject(new Error(`Failed to read ${file.name}`))
+    }
+    reader.onerror = () => reject(new Error(`Failed to read ${file.name}`))
+    reader.readAsDataURL(file)
+  })
+}
+
+function extractBase64FromDataUrl(dataUrl: string): string {
+  const delimiterIndex = dataUrl.indexOf(',')
+  if (delimiterIndex === -1) {
+    throw new Error('Invalid image payload')
+  }
+
+  return dataUrl.slice(delimiterIndex + 1)
+}
+
+export async function readImageFilesAsImportSources(
+  files: File[]
+): Promise<{ sources: NoteImageImportSource[]; errors: string[] }> {
+  const sources: NoteImageImportSource[] = []
+  const errors: string[] = []
+
+  for (const file of files) {
+    if (!file.type.startsWith('image/') && !isAllowedImageExtension(file.name)) {
+      continue
+    }
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file)
+      sources.push({
+        kind: 'clipboard',
+        fileName: file.name || 'pasted-image.png',
+        mimeType: file.type || 'image/png',
+        dataBase64: extractBase64FromDataUrl(dataUrl)
+      })
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : `Failed to read ${file.name || 'image'}`)
+    }
+  }
+
+  return { sources, errors }
 }
 
 function insertImportedImagesAtAnchor(

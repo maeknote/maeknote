@@ -38,10 +38,12 @@
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
 │  │  │ PreviewPane (read-only)                                    ││    │
-│  │  │  - PDF.js document preview                                 ││    │
-│  │  │  - DOCX HTML preview                                       ││    │
+│  │  │  - Shared DocumentViewer chrome                            ││    │
+│  │  │  - PDF.js paged preview                                    ││    │
+│  │  │  - DOCX HTML document preview                              ││    │
 │  │  │  - CSV/XLSX table preview                                  ││    │
 │  │  │  - PPTX flat slide preview                                 ││    │
+│  │  │  - Text / code preview                                     ││    │
 │  │  │  - PNG/JPG/JPEG/GIF/WEBP image preview                     ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -290,7 +292,7 @@
 │      raw, savedRaw, expanded, validationError, lineEnding               │
 │    },                                                                   │
 │    viewKind: 'editor' | 'preview' | 'unsupported',                      │
-│    previewFormat: 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | null, │
+│    previewFormat: 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | 'text' | 'code' | null, │
 │    previewNonce: number,   // Incremented to force preview reload       │
 │    isEphemeral: boolean,   // Temporary tab replaced by next ephemeral  │
 │  }                                                                       │
@@ -400,13 +402,15 @@ Editor.tsx (Orchestrator)
 | `components/EditorPane.tsx` | Tiptap initialization, markdown editing, keyboard shortcuts, throttled scroll tracking |
 | `components/image/ImageView.tsx` | Placeholder node view for markdown image blocks while in-editor embeds are unavailable |
 | `components/math-inline/MathInlineView.tsx` | Inline math node view with edit/preview toggle |
+| `components/preview/DocumentViewer.tsx` | Shared read-only preview shell with glass background, right-aligned page controls, and zoom controls |
 | `components/preview/PreviewPane.tsx` | Read-only preview router for supported non-markdown formats |
 | `components/preview/ImagePreviewPane.tsx` | Read-only image preview for PNG/JPG/JPEG/GIF/WEBP files |
-| `components/preview/PdfPreviewPane.tsx` | PDF.js-backed paged document preview |
-| `components/preview/DocxPreviewPane.tsx` | Mammoth + DOMPurify document preview |
-| `components/preview/SheetPreviewPane.tsx` | CSV/XLSX read-only table preview |
-| `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview built from OOXML parts |
-| `components/preview/useAnchoredPreviewZoom.ts` | Trackpad pinch / Ctrl+wheel anchored zoom for paged previews |
+| `components/preview/PdfPreviewPane.tsx` | PDF.js-backed paged document preview with text layer, page navigation, and zoom |
+| `components/preview/DocxPreviewPane.tsx` | Mammoth + DOMPurify document preview rendered inside the shared preview shell with zoom controls |
+| `components/preview/SheetPreviewPane.tsx` | CSV/XLSX read-only table preview rendered inside the shared preview shell with zoom controls |
+| `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview built from OOXML parts and rendered inside the shared preview shell |
+| `components/preview/TextPreviewPane.tsx` | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action |
+| `components/preview/useAnchoredPreviewZoom.ts` | Trackpad pinch / Ctrl+wheel anchored zoom for preview surfaces that opt into shared zoom state |
 | `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (opens right panel on "Add to Chat") |
 | `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
 | `components/code-block/CodeBlockView.tsx` | Custom code block with language selector dropdown and copy button |
@@ -459,7 +463,7 @@ Editor.tsx (Orchestrator)
 |---------|-----------|---------|
 | `fs:file:read` | R->M | Read text/markdown content for editing, chat context, and diffing |
 | `fs:file:getViewKind` | R->M | Resolve whether a path opens as `editor`, `preview`, or `unsupported` |
-| `fs:file:readPreviewSource` | R->M | Read raw bytes for supported preview formats, including images |
+| `fs:file:readPreviewSource` | R->M | Read preview bytes plus resolved renderer metadata for supported preview formats |
 | `fs:file:write` | R->M | Write file content |
 | `fs:file:move` | R->M | Rename file (move to new name in same directory) |
 | `fs:file:contentChanged` | M->R | External file content modification notification |
@@ -554,9 +558,10 @@ planned editor capabilities without exposing a broken entry point.
 |------|---------|
 | `src/main/index.ts` | IPC handlers for file operations, preview source loading, image import plumbing, preview pinch-zoom gating, and tab session persistence |
 | `src/main/fs/noteImageImport.ts` | Copies dropped/pasted/picked images into note-local `assets/` folders |
-| `src/main/maek/maekManager.ts` | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` |
+| `src/main/preview/previewResolver.ts` | Maps previewable file paths to preview formats, renderer kinds, byte limits, and source metadata |
+| `src/main/maek/maekManager.ts` | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` with support for session payload versions 1 and 2 |
 | `src/preload/index.ts` | IPC bridge for file I/O, preview source reads, preview zoom gating, and image import dialogs |
-| `src/shared/types.ts` | ReadFileResult, preview/image contracts, note-image import types, TabSession, PersistedTab types |
+| `src/shared/types.ts` | ReadFileResult, preview format/renderer contracts, note-image import types, TabSession, PersistedTab types |
 | `src/shared/constants.ts` | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels |
 | `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription |
 | `src/renderer/features/chat/stores/fileContextStore.ts` | Target store for "Add to Chat" snippet action |

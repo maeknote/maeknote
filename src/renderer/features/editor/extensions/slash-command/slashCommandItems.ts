@@ -37,7 +37,7 @@ export interface SlashCommandItem {
   run: (props: SlashCommandRunProps) => void | Promise<void>
 }
 
-export function createSlashCommandItems(_options: SlashCommandItemOptions): SlashCommandItem[] {
+export function createSlashCommandItems(options: SlashCommandItemOptions): SlashCommandItem[] {
   const items: SlashCommandItem[] = [
     {
       title: 'Heading 1',
@@ -162,12 +162,12 @@ export function createSlashCommandItems(_options: SlashCommandItemOptions): Slas
 
   items.push({
     title: 'Image',
-    description: 'Note image import is temporarily unavailable',
+    description: options.onSelectImage ? 'Import an image into this note' : 'Note image import is temporarily unavailable',
     searchTerms: ['image', 'photo', 'picture', 'media', 'asset'],
     icon: ImageIcon,
-    disabled: true,
-    badge: 'Coming soon',
-    run: () => {}
+    disabled: !options.onSelectImage,
+    badge: options.onSelectImage ? undefined : 'Coming soon',
+    run: (props) => options.onSelectImage?.(props)
   })
 
   return items

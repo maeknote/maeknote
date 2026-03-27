@@ -248,7 +248,9 @@ export interface ReadFileRequest {
   filePath: string
 }
 
-export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image'
+export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | 'text' | 'code'
+export type PreviewRendererKind = 'pdf' | 'docx-html' | 'pptx-flat' | 'sheet' | 'image' | 'text'
+export type PreviewSourceOrigin = 'original' | 'derived'
 
 export interface GetFileViewKindRequest {
   filePath: string
@@ -268,7 +270,11 @@ export type ReadPreviewSourceResult =
   | {
       success: true
       filePath: string
-      format: PreviewFormat
+      originalFormat: PreviewFormat
+      rendererKind: PreviewRendererKind
+      sourceOrigin: PreviewSourceOrigin
+      derivedFromFormat: Exclude<PreviewFormat, 'pdf' | 'csv' | 'xlsx' | 'image'> | null
+      fallbackReason: string | null
       size: number
       mime: string | null
       bytes: ArrayBuffer

@@ -958,6 +958,45 @@
   color: var(--color-syntax-regexp);
 }
 
+.text-preview-shell {
+  min-height: 100%;
+  background:
+    linear-gradient(180deg, rgba(245, 246, 249, 0.9) 0%, rgba(252, 252, 253, 0.96) 100%);
+}
+
+.text-preview-pre {
+  margin: 0;
+  min-height: 100%;
+  padding: 28px 32px;
+  overflow: auto;
+}
+
+.text-preview-code {
+  display: block;
+  color: var(--color-neutral-ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.text-preview-shell.is-wrapped .text-preview-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.text-preview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 24px;
+  color: var(--color-muted-text);
+  font-size: 13px;
+}
+
 /* ===========================================
    Link Styles
    =========================================== */

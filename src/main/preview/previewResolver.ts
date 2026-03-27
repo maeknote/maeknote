@@ -1,0 +1,110 @@
+import { basename, extname } from 'path'
+import { readFile, stat } from 'fs/promises'
+import type { PreviewFormat, ReadPreviewSourceResult } from '../../shared/types'
+
+export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
+  '.pdf': 'pdf',
+  '.docx': 'docx',
+  '.csv': 'csv',
+  '.xlsx': 'xlsx',
+  '.pptx': 'pptx',
+  '.txt': 'text',
+  '.log': 'text',
+  '.json': 'code',
+  '.yaml': 'code',
+  '.yml': 'code',
+  '.toml': 'code',
+  '.xml': 'code',
+  '.ini': 'code',
+  '.js': 'code',
+  '.jsx': 'code',
+  '.ts': 'code',
+  '.tsx': 'code',
+  '.css': 'code',
+  '.html': 'code',
+  '.py': 'code',
+  '.sh': 'code',
+  '.sql': 'code',
+  '.png': 'image',
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.gif': 'image',
+  '.webp': 'image'
+}
+
+export const PREVIEW_BASENAME_TO_FORMAT: Record<string, PreviewFormat> = {
+  '.env': 'code',
+  '.gitignore': 'text',
+  dockerfile: 'code',
+  makefile: 'code'
+}
+
+export const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
+  pdf: 100 * 1024 * 1024,
+  docx: 40 * 1024 * 1024,
+  csv: 10 * 1024 * 1024,
+  xlsx: 40 * 1024 * 1024,
+  pptx: 40 * 1024 * 1024,
+  image: 40 * 1024 * 1024,
+  text: 5 * 1024 * 1024,
+  code: 2 * 1024 * 1024
+}
+
+export function getPreviewFormatFromPath(filePath: string): PreviewFormat | null {
+  const lowerBaseName = basename(filePath).toLowerCase()
+  return (
+    PREVIEW_BASENAME_TO_FORMAT[lowerBaseName] ??
+    PREVIEW_EXTENSION_TO_FORMAT[extname(filePath).toLowerCase()] ??
+    null
+  )
+}
+
+function bufferToArrayBuffer(buffer: Buffer): ArrayBuffer {
+  const output = new Uint8Array(buffer.byteLength)
+  output.set(buffer)
+  return output.buffer
+}
+
+function getRendererKind(
+  format: PreviewFormat
+): Extract<ReadPreviewSourceResult, { success: true }>['rendererKind'] {
+  if (format === 'pdf') return 'pdf'
+  if (format === 'docx') return 'docx-html'
+  if (format === 'pptx') return 'pptx-flat'
+  if (format === 'csv' || format === 'xlsx') return 'sheet'
+  if (format === 'text' || format === 'code') return 'text'
+  return 'image'
+}
+
+export async function resolvePreviewSource(
+  filePath: string,
+  getMimeTypeFromPath: (filePath: string) => string | null
+): Promise<ReadPreviewSourceResult> {
+  const format = getPreviewFormatFromPath(filePath)
+  if (!format) {
+    return { success: false, error: 'Unsupported preview format' }
+  }
+
+  const fileStat = await stat(filePath)
+  const maxBytes = PREVIEW_MAX_BYTES_BY_FORMAT[format]
+  if (fileStat.size > maxBytes) {
+    return {
+      success: false,
+      error: `File is too large to preview (${Math.ceil(maxBytes / (1024 * 1024))}MB max)`
+    }
+  }
+
+  const bytes = await readFile(filePath)
+  return {
+    success: true,
+    filePath,
+    originalFormat: format,
+    rendererKind: getRendererKind(format),
+    sourceOrigin: 'original',
+    derivedFromFormat: null,
+    fallbackReason: null,
+    size: bytes.length,
+    mime: getMimeTypeFromPath(filePath),
+    bytes: bufferToArrayBuffer(bytes)
+  }
+}

@@ -153,6 +153,7 @@ maeknote-app/
 │   ├── main/            # Electron main process
 │   │   ├── ai/          # LLM integration (chat handler, SQLite DB, provider registry)
 │   │   ├── fs/          # File system operations
+│   │   ├── preview/     # Preview source resolution and renderer strategy selection
 │   │   └── maek/        # .maek folder management
 │   ├── preload/         # IPC bridge (security layer)
 │   ├── shared/          # IPC contracts + shared AI catalog

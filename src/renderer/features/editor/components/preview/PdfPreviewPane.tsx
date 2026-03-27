@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import {
   GlobalWorkerOptions,
+  TextLayer,
   getDocument,
   type PDFDocumentProxy,
+  type PDFPageProxy,
   type RenderTask
 } from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { PreviewFormatProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
-import { PagedPreviewFrame } from './PagedPreviewFrame'
 import { PreviewSurface } from './PreviewSurface'
 import {
   BundledCMapReaderFactory,
@@ -17,6 +18,7 @@ import {
 } from './pdfAssetFactories'
 import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
 import { usePagedPreviewNavigation } from './usePagedPreviewNavigation'
+import { DocumentViewer } from './DocumentViewer'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
@@ -36,16 +38,18 @@ interface PageCanvasProps {
 
 function PageCanvas({ document, pageNumber, scale, onRenderError }: PageCanvasProps): ReactElement {
   const [canvasRef, setCanvasRef] = useState<HTMLCanvasElement | null>(null)
+  const [textLayerRef, setTextLayerRef] = useState<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!canvasRef) return
+    if (!canvasRef || !textLayerRef) return
 
     let cancelled = false
     let currentRender: RenderTask | null = null
+    let currentTextLayer: TextLayer | null = null
 
     void document
       .getPage(pageNumber)
-      .then((page) => {
+      .then(async (page: PDFPageProxy) => {
         if (cancelled) return
 
         const viewport = page.getViewport({ scale })
@@ -57,29 +61,48 @@ function PageCanvas({ document, pageNumber, scale, onRenderError }: PageCanvasPr
         canvasRef.style.width = `${viewport.width}px`
         canvasRef.style.height = `${viewport.height}px`
 
+        textLayerRef.replaceChildren()
+        textLayerRef.style.width = `${viewport.width}px`
+        textLayerRef.style.height = `${viewport.height}px`
+
         currentRender = page.render({ canvas: canvasRef, viewport, transform })
-        void currentRender.promise.catch((error: unknown) => {
-          if ((error as { name?: string }).name !== 'RenderingCancelledException') {
-            const message = error instanceof Error ? error.message : 'Failed to render PDF page'
-            console.error('[PdfPreviewPane] render error:', error)
-            onRenderError(message)
-          }
+        const textContent = await page.getTextContent()
+        if (cancelled) return
+
+        currentTextLayer = new TextLayer({
+          textContentSource: textContent,
+          container: textLayerRef,
+          viewport
         })
+
+        await Promise.all([currentRender.promise, currentTextLayer.render()])
       })
       .catch((error: unknown) => {
-        if (cancelled) return
-        const message = error instanceof Error ? error.message : 'Failed to load PDF page'
-        console.error('[PdfPreviewPane] page load error:', error)
+        if ((error as { name?: string }).name === 'RenderingCancelledException' || cancelled) {
+          return
+        }
+        const message = error instanceof Error ? error.message : 'Failed to render PDF page'
+        console.error('[PdfPreviewPane] render error:', error)
         onRenderError(message)
       })
 
     return () => {
       cancelled = true
       currentRender?.cancel()
+      currentTextLayer?.cancel()
     }
-  }, [canvasRef, document, onRenderError, pageNumber, scale])
+  }, [canvasRef, document, onRenderError, pageNumber, scale, textLayerRef])
 
-  return <canvas ref={setCanvasRef} className="block" />
+  return (
+    <div className="relative">
+      <canvas ref={setCanvasRef} className="block" />
+      <div
+        ref={setTextLayerRef}
+        className="absolute inset-0 select-text overflow-hidden"
+        style={{ color: 'transparent', mixBlendMode: 'multiply' }}
+      />
+    </div>
+  )
 }
 
 export function PdfPreviewPane({ source }: PreviewFormatProps): ReactElement {
@@ -153,36 +176,44 @@ export function PdfPreviewPane({ source }: PreviewFormatProps): ReactElement {
   }
 
   return (
-    <PagedPreviewFrame
-      totalItems={document.numPages}
-      itemInput={itemInput}
-      scale={scale}
+    <DocumentViewer
       scrollContainerRef={scrollContainerRef}
-      inputAriaLabel="Current page"
-      onItemInputChange={setItemInput}
-      onItemInputFocus={startEditingItemInput}
-      onItemInputBlur={commitItemInput}
-      onItemInputKeyDown={handleItemInputKeyDown}
-      onZoomOut={() => setScale((value) => clampScale(value - 0.1))}
-      onZoomIn={() => setScale((value) => clampScale(value + 0.1))}
+      itemNavigation={{
+        totalItems: document.numPages,
+        itemInput,
+        inputAriaLabel: 'Current page',
+        onItemInputChange: setItemInput,
+        onItemInputFocus: startEditingItemInput,
+        onItemInputBlur: commitItemInput,
+        onItemInputKeyDown: handleItemInputKeyDown
+      }}
+      zoom={{
+        scale,
+        onZoomOut: () => setScale((value) => clampScale(value - 0.1)),
+        onZoomIn: () => setScale((value) => clampScale(value + 0.1))
+      }}
     >
-      {Array.from({ length: document.numPages }, (_, index) => (
-        <div
-          key={index + 1}
-          ref={(element) => {
-            setItemRef(index, element)
-          }}
-        >
-          <PreviewSurface>
-            <PageCanvas
-              document={document}
-              pageNumber={index + 1}
-              scale={scale}
-              onRenderError={setRenderError}
-            />
-          </PreviewSurface>
-        </div>
-      ))}
-    </PagedPreviewFrame>
+      {Array.from({ length: document.numPages }, (_, index) => {
+        const pageNumber = index + 1
+
+        return (
+          <div
+            key={pageNumber}
+            ref={(element) => {
+              setItemRef(index, element)
+            }}
+          >
+            <PreviewSurface>
+              <PageCanvas
+                document={document}
+                pageNumber={pageNumber}
+                scale={scale}
+                onRenderError={setRenderError}
+              />
+            </PreviewSurface>
+          </div>
+        )
+      })}
+    </DocumentViewer>
   )
 }

@@ -19,6 +19,7 @@ maeknote-app/
 │   ├── main/                # Electron main process
 │   │   ├── ai/              # LLM integration (chat handler, SQLite DB, provider registry)
 │   │   ├── fs/              # File system operations
+│   │   ├── preview/         # Preview source resolution and renderer strategy selection
 │   │   └── maek/            # .maek folder management
 │   ├── preload/             # IPC bridge (security layer)
 │   ├── shared/              # IPC types/constants + shared AI catalog
@@ -132,6 +133,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/shared/ai-models.ts` | Stable AI catalog compatibility exports |
 | `src/shared/ai/catalog.ts` | Shared provider/model catalog source of truth |
 | `src/main/fs/fileSystem.ts` | Directory scanning |
+| `src/main/preview/previewResolver.ts` | Preview source resolution (format -> renderer strategy + byte payload) |
 | `src/main/maek/maekManager.ts` | .maek folder initialization, config management, and tab session persistence |
 | `src/renderer/features/explorer/WorkspaceStartupGate.tsx` | First-launch workspace bootstrap and restore gate |
 | `src/renderer/layouts/MainLayout.tsx` | 3-column layout |

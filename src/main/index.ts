@@ -62,7 +62,6 @@ import type {
   GetFileViewKindResult,
   ReadPreviewSourceRequest,
   ReadPreviewSourceResult,
-  PreviewFormat,
   WriteFileRequest,
   WriteFileResult,
   DeleteFileRequest,
@@ -118,6 +117,10 @@ import type {
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
+import {
+  getPreviewFormatFromPath,
+  resolvePreviewSource
+} from './preview/previewResolver'
 
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
@@ -170,7 +173,22 @@ function isLikelyBinary(buffer: Buffer): boolean {
 const MIME_BY_EXTENSION: Record<string, string> = {
   '.md': 'text/markdown',
   '.txt': 'text/plain',
+  '.log': 'text/plain',
   '.json': 'application/json',
+  '.yaml': 'application/yaml',
+  '.yml': 'application/yaml',
+  '.toml': 'application/toml',
+  '.xml': 'application/xml',
+  '.ini': 'text/plain',
+  '.js': 'text/javascript',
+  '.jsx': 'text/javascript',
+  '.ts': 'text/plain',
+  '.tsx': 'text/plain',
+  '.css': 'text/css',
+  '.html': 'text/html',
+  '.py': 'text/x-python',
+  '.sh': 'application/x-sh',
+  '.sql': 'application/sql',
   '.csv': 'text/csv',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -286,32 +304,6 @@ function readClipboardImportSources(): ReadEditorClipboardSourcesResult {
   }
 }
 
-const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
-  '.pdf': 'pdf',
-  '.docx': 'docx',
-  '.csv': 'csv',
-  '.xlsx': 'xlsx',
-  '.pptx': 'pptx',
-  '.png': 'image',
-  '.jpg': 'image',
-  '.jpeg': 'image',
-  '.gif': 'image',
-  '.webp': 'image'
-}
-
-const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
-  pdf: 100 * 1024 * 1024,
-  docx: 40 * 1024 * 1024,
-  csv: 10 * 1024 * 1024,
-  xlsx: 40 * 1024 * 1024,
-  pptx: 40 * 1024 * 1024,
-  image: 40 * 1024 * 1024
-}
-
-function getPreviewFormatFromPath(filePath: string): PreviewFormat | null {
-  return PREVIEW_EXTENSION_TO_FORMAT[extname(filePath).toLowerCase()] ?? null
-}
-
 function resolveFileViewKind(filePath: string): Extract<GetFileViewKindResult, { success: true }> {
   const extension = extname(filePath).toLowerCase()
   if (extension === '.md') {
@@ -324,12 +316,6 @@ function resolveFileViewKind(filePath: string): Extract<GetFileViewKindResult, {
   }
 
   return { success: true, viewKind: 'unsupported', previewFormat: null }
-}
-
-function bufferToArrayBuffer(buffer: Buffer): ArrayBuffer {
-  const output = new Uint8Array(buffer.byteLength)
-  output.set(buffer)
-  return output.buffer
 }
 
 const DEFAULT_FIRST_WORKSPACE_FOLDER_NAME = 'maeknote'
@@ -1174,28 +1160,7 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Not a file' }
         }
 
-        const format = getPreviewFormatFromPath(filePath)
-        if (!format) {
-          return { success: false, error: 'Unsupported preview format' }
-        }
-
-        const maxBytes = PREVIEW_MAX_BYTES_BY_FORMAT[format]
-        if (fileStat.size > maxBytes) {
-          return {
-            success: false,
-            error: `File is too large to preview (${Math.ceil(maxBytes / (1024 * 1024))}MB max)`
-          }
-        }
-
-        const bytes = await readFile(filePath)
-        return {
-          success: true,
-          filePath,
-          format,
-          size: bytes.length,
-          mime: getMimeTypeFromPath(filePath),
-          bytes: bufferToArrayBuffer(bytes)
-        }
+        return await resolvePreviewSource(filePath, getMimeTypeFromPath)
       } catch (err) {
         console.error('[IPC] file read preview source error:', err)
         return {

@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import type { PreviewPaneProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
 import { PreviewLoadingView } from './PreviewLoadingView'
@@ -7,8 +8,9 @@ import { DocxPreviewPane } from './DocxPreviewPane'
 import { SheetPreviewPane } from './SheetPreviewPane'
 import { PptxFlatPreviewPane } from './PptxFlatPreviewPane'
 import { ImagePreviewPane } from './ImagePreviewPane'
+import { TextPreviewPane } from './TextPreviewPane'
 
-export function PreviewPane({ tab }: PreviewPaneProps) {
+export function PreviewPane({ tab }: PreviewPaneProps): ReactElement {
   const { source, loading, error } = usePreviewSource(tab.id, tab.previewNonce)
 
   if (!tab.previewFormat) {
@@ -23,24 +25,28 @@ export function PreviewPane({ tab }: PreviewPaneProps) {
     return <PreviewErrorView message={error ?? 'Failed to read preview source.'} />
   }
 
-  if (source.format === 'pdf') {
+  if (source.rendererKind === 'pdf') {
     return <PdfPreviewPane tab={tab} source={source} />
   }
 
-  if (source.format === 'docx') {
+  if (source.rendererKind === 'docx-html') {
     return <DocxPreviewPane tab={tab} source={source} />
   }
 
-  if (source.format === 'csv' || source.format === 'xlsx') {
+  if (source.rendererKind === 'sheet') {
     return <SheetPreviewPane tab={tab} source={source} />
   }
 
-  if (source.format === 'pptx') {
+  if (source.rendererKind === 'pptx-flat') {
     return <PptxFlatPreviewPane tab={tab} source={source} />
   }
 
-  if (source.format === 'image') {
+  if (source.rendererKind === 'image') {
     return <ImagePreviewPane tab={tab} source={source} />
+  }
+
+  if (source.rendererKind === 'text') {
+    return <TextPreviewPane tab={tab} source={source} />
   }
 
   return <PreviewErrorView message="This preview format is not supported yet." />

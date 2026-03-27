@@ -72,6 +72,8 @@ export function isPreviewFormat(value: string): value is PreviewFormat {
     value === 'csv' ||
     value === 'xlsx' ||
     value === 'pptx' ||
-    value === 'image'
+    value === 'image' ||
+    value === 'text' ||
+    value === 'code'
   )
 }

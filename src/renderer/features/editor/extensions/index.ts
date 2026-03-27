@@ -17,6 +17,7 @@ import { TypographyRules } from './typographyRules'
 import { MathBlock } from './math-block'
 import { MathInline } from './math-inline'
 import { MaekHeading } from './heading'
+import { MaekImage } from './image'
 
 interface EditorExtensionConfig {
   notePath: string
@@ -54,6 +55,9 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     MaekCodeBlock,
     MathInline,
     MathBlock,
+    MaekImage.configure({
+      notePath: config.notePath
+    }),
     // Link extension
     Link.configure({
       openOnClick: false,

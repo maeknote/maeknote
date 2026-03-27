@@ -10,6 +10,15 @@ import { useEditorRuntimeStore } from '../stores/editorRuntimeStore'
 import { useFileContextStore } from '../../chat/stores/fileContextStore'
 import { useLayout } from '@renderer/context'
 import type { EditorPaneProps } from '../types'
+import type { Range } from '@tiptap/core'
+import type { NoteImageImportSource } from '@shared/types'
+import { useToast } from '@renderer/shared/components'
+import {
+  getImportSourcesFromUriPayload,
+  importAndInsertNoteImages,
+  pickImageImportSources,
+  readImageFilesAsImportSources
+} from '../services/noteImageImport'
 import '../styles/editor.css'
 
 // Helper to get markdown from editor (tiptap-markdown storage)
@@ -26,18 +35,209 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
   const pendingScrollTopRef = useRef<number | null>(null)
   const SCROLL_SAVE_INTERVAL_MS = 120
   const { openRight } = useLayout()
+  const { showToast } = useToast()
   const openRightRef = useRef(openRight)
   const editorRef = useRef<TiptapEditor | null>(null)
+  const onUpdateRef = useRef(onUpdate)
+
+  useEffect(() => {
+    onUpdateRef.current = onUpdate
+  }, [onUpdate])
+
+  const formatImportErrors = useCallback((errors: string[]): string | null => {
+    if (errors.length === 0) return null
+    if (errors.length === 1) return errors[0]
+    return `${errors[0]} (+${errors.length - 1} more)`
+  }, [])
+
+  const dedupeImportSources = useCallback((sources: NoteImageImportSource[]): NoteImageImportSource[] => {
+    const seen = new Set<string>()
+    return sources.filter((source) => {
+      const key =
+        source.kind === 'file'
+          ? `file:${source.filePath}`
+          : `clipboard:${source.fileName}:${source.mimeType}:${source.dataBase64.length}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [])
+
+  const importSourcesAtTarget = useCallback(
+    async ({
+      editor,
+      sources,
+      range,
+      insertPos
+    }: {
+      editor: TiptapEditor
+      sources: NoteImageImportSource[]
+      range?: Range
+      insertPos?: number | null
+    }) => {
+      const result = await importAndInsertNoteImages({
+        editor,
+        notePath: tabId,
+        sources,
+        range,
+        insertPos
+      })
+
+      const errorMessage = formatImportErrors(result.errors)
+      if (errorMessage) {
+        showToast(errorMessage, result.inserted > 0 ? 'info' : 'error')
+      }
+    },
+    [formatImportErrors, showToast, tabId]
+  )
+
+  const handleSelectImage = useCallback(
+    async ({ editor, range }: { editor: TiptapEditor; range: Range }) => {
+      try {
+        const sources = await pickImageImportSources(tabId)
+        if (!sources || sources.length === 0) {
+          editor.chain().focus().deleteRange(range).run()
+          return
+        }
+
+        await importSourcesAtTarget({
+          editor,
+          sources,
+          range
+        })
+      } catch (error) {
+        editor.chain().focus().deleteRange(range).run()
+        showToast(error instanceof Error ? error.message : 'Failed to import image', 'error')
+      }
+    },
+    [importSourcesAtTarget, showToast, tabId]
+  )
+
+  const handleEditorPaste = useCallback(
+    (view: { composing: boolean }, event: ClipboardEvent): boolean => {
+      if (view.composing || !event.clipboardData) return false
+
+      const activeEditor = editorRef.current
+      if (!activeEditor || activeEditor.isDestroyed) return false
+
+      const imageFiles = Array.from(event.clipboardData.files).filter(
+        (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+      )
+      const uriSources = dedupeImportSources([
+        ...getImportSourcesFromUriPayload(event.clipboardData.getData('text/uri-list')),
+        ...getImportSourcesFromUriPayload(event.clipboardData.getData('text/plain'))
+      ])
+
+      let fallbackSources: NoteImageImportSource[] = []
+      if (imageFiles.length === 0 && uriSources.length === 0) {
+        const result = window.api.editorReadClipboardSources()
+        if (!result.success) {
+          showToast(result.error, 'error')
+          return false
+        }
+
+        fallbackSources = result.sources
+        if (fallbackSources.length === 0) {
+          return false
+        }
+      }
+
+      event.preventDefault()
+
+      void (async () => {
+        try {
+          const { sources: fileSources, errors } = await readImageFilesAsImportSources(imageFiles)
+          const sources = dedupeImportSources([...fileSources, ...uriSources, ...fallbackSources])
+          const readErrorMessage = formatImportErrors(errors)
+          if (readErrorMessage) {
+            showToast(readErrorMessage, sources.length > 0 ? 'info' : 'error')
+          }
+          if (sources.length === 0) {
+            return
+          }
+
+          await importSourcesAtTarget({
+            editor: activeEditor,
+            sources
+          })
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'Failed to import image', 'error')
+        }
+      })()
+
+      return true
+    },
+    [dedupeImportSources, formatImportErrors, importSourcesAtTarget, showToast]
+  )
+
+  const handleEditorDrop = useCallback(
+    (
+      view: {
+        composing: boolean
+        posAtCoords: (coords: { left: number; top: number }) => { pos: number } | null
+      },
+      event: DragEvent
+    ): boolean => {
+      if (view.composing || !event.dataTransfer) return false
+
+      const activeEditor = editorRef.current
+      if (!activeEditor || activeEditor.isDestroyed) return false
+
+      const imageFiles = Array.from(event.dataTransfer.files).filter(
+        (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+      )
+      const uriSources = dedupeImportSources([
+        ...getImportSourcesFromUriPayload(event.dataTransfer.getData('text/uri-list')),
+        ...getImportSourcesFromUriPayload(event.dataTransfer.getData('text/plain'))
+      ])
+
+      if (imageFiles.length === 0 && uriSources.length === 0) {
+        return false
+      }
+
+      event.preventDefault()
+
+      const insertPos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null
+
+      void (async () => {
+        try {
+          const { sources: fileSources, errors } = await readImageFilesAsImportSources(imageFiles)
+          const sources = dedupeImportSources([...fileSources, ...uriSources])
+          const readErrorMessage = formatImportErrors(errors)
+          if (readErrorMessage) {
+            showToast(readErrorMessage, sources.length > 0 ? 'info' : 'error')
+          }
+          if (sources.length === 0) {
+            return
+          }
+
+          await importSourcesAtTarget({
+            editor: activeEditor,
+            sources,
+            insertPos
+          })
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'Failed to import image', 'error')
+        }
+      })()
+
+      return true
+    },
+    [dedupeImportSources, formatImportErrors, importSourcesAtTarget, showToast]
+  )
 
   const editor = useEditor({
     extensions: getEditorExtensions({
-      notePath: tabId
+      notePath: tabId,
+      onSelectImage: handleSelectImage
     }),
     content: initialContent,
     editorProps: {
       attributes: {
         class: 'prose prose-neutral max-w-none focus:outline-none'
-      }
+      },
+      handlePaste: handleEditorPaste,
+      handleDrop: handleEditorDrop
     },
     onCreate: ({ editor }) => {
       editorRef.current = editor
@@ -46,9 +246,9 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       editorRef.current = null
     },
     onUpdate: ({ editor }) => {
-      if (onUpdate) {
+      if (onUpdateRef.current) {
         const markdown = getMarkdownFromEditor(editor)
-        onUpdate(markdown)
+        onUpdateRef.current(markdown)
       }
     }
   })
