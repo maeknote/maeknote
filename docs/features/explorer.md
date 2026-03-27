@@ -59,7 +59,7 @@
 
 ### 1. Workspace Startup and Loading Flow
 
-Flow when the app starts or the user opens a folder manually
+Flow when the app starts, restores a previous workspace, or opens a launch target in a new window
 
 ```
 ┌──────────┐     ┌──────────────────────┐     ┌──────────────┐     ┌──────────────┐
@@ -68,7 +68,22 @@ Flow when the app starts or the user opens a folder manually
      │                      │                          │                    │
      │  App start           │                          │                    │
      │ ────────────────────>│                          │                    │
-     │                      │ getWorkspaceBootstrapState()                  │
+     │                      │ getWindowLaunchContext()                      │
+     │                      │──────────────────────────────────────────────>│
+     │                      │                          │                    │
+     │                      │ <── workspace/file/folder launch target ─────│
+     │                      │                          │                    │
+     │                      │ openWorkspacePath() when launch context exists│
+     │                      │──────────────────────────────────────────────>│
+     │                      │                          │                    │
+     │                      │ <── scan result ─────────────────────────────│
+     │                      │                          │                    │
+     │                      │ apply launch target:                         │
+     │                      │ - workspace -> clear selection               │
+     │                      │ - folder -> focus that folder                │
+     │                      │ - file -> focus parent folder + open tab     │
+     │                      │                          │                    │
+     │                      │ getWorkspaceBootstrapState() if no context   │
      │                      │──────────────────────────────────────────────>│
      │                      │                          │                    │
      │                      │ <── requiresSetup / restore target ──────────│
@@ -253,6 +268,9 @@ the context menu shows only New File / New Folder actions (isRoot=true).
 - File selected → use parent folder path
 - No valid context → fallback to `rootPath`
 
+`focusNodeId` is used during startup restores and new-window launches so the tree can reveal the
+relevant folder even when the actual open target is a file.
+
 Workspace labels shown in `FolderSelector` are derived from `basename(workspace.path)` at render
 time, so renamed or migrated workspace folders always display the latest on-disk folder name.
 
@@ -315,8 +333,8 @@ FileNode[] (flat)                    TreeNode[] (nested)
 
 ```
 Explorer.tsx (Orchestrator)
-├── WorkspaceStartupGate.tsx     # First-launch workspace restore/setup gate
-│   └── FirstWorkspaceSetupModal # Choose parent folder + initial workspace name
+├── WorkspaceStartupGate.tsx     # Launch-context restore + first-workspace setup gate
+│   └── FirstWorkspaceSetupModal # Review Desktop default or choose a parent folder
 ├── FolderSelector.tsx            # Folder selection dropdown
 ├── Action Buttons                # New File/New Folder (context-first target)
 ├── TreeContainer.tsx             # Tree container + root drop highlight
@@ -345,8 +363,8 @@ Explorer.tsx (Orchestrator)
 | File | Purpose |
 |------|---------|
 | `Explorer.tsx` | Main explorer UI, workspace actions, layout |
-| `WorkspaceStartupGate.tsx` | Restore last workspace or show first-workspace setup flow |
-| `components/FirstWorkspaceSetupModal.tsx` | First-launch modal for creating the initial workspace |
+| `WorkspaceStartupGate.tsx` | Resolves launch context, restores the last workspace, or blocks on initial workspace creation |
+| `components/FirstWorkspaceSetupModal.tsx` | First-launch modal that defaults to Desktop and requires workspace creation before continuing |
 | `components/FileTree.tsx` | react-arborist wrapper, flat->nested, all handlers |
 | `components/FileNode.tsx` | Node renderer, context menu, inline rename |
 | `components/FolderSelector.tsx` | Workspace selection dropdown |
@@ -398,6 +416,8 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 | `dialog:pickDirectory` | R->M | Pick a parent folder without opening it as a workspace |
 | `session:getLastWorkspace` | R->M | Get saved path |
 | `session:setLastWorkspace` | R->M | Save workspace path |
+| `window:getLaunchContext` | R->M | Resolve workspace/file/folder targets passed to a new window |
+| `window:setWorkspaceContext` | R->M | Keep the main process aware of the active workspace for the current window |
 | `workspace:openPath` | R->M | Open specific path |
 | `workspace:getBootstrapState` | R->M | Determine whether first-workspace setup is required |
 | `workspace:createInitial` | R->M | Create and open the initial workspace under a chosen parent directory |

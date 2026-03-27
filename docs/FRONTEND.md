@@ -47,6 +47,7 @@ src/
 └── renderer/                 # [Renderer] React UI
     │
     ├── main.tsx              # Entry point (mounts React to DOM)
+    ├── polyfills/            # Runtime compatibility shims loaded before React mounts
     │
     ├── app/                  # [App Core] Global configuration
     │   ├── App.tsx           # - Root component with providers
@@ -131,8 +132,9 @@ features/<feature-name>/
 - **Define all IPC data types in `src/shared/types.ts`** - Main and Renderer use the same types
 - Define IPC channel names in `src/shared/constants.ts` to avoid typos
 - Define all IPC channels with TypeScript types in preload scripts
-- Use `ipcMain.handle` / `ipcRenderer.invoke` for request-response patterns
+- Use `ipcMain.handle` / `ipcRenderer.invoke` for request-response patterns by default
 - Use `ipcMain.on` / `ipcRenderer.send` for one-way messages
+- Use `ipcRenderer.sendSync` only for narrow, latency-sensitive reads that must finish inside the current event turn. The editor clipboard import probe is the current exception.
 - Always handle errors in IPC handlers and return structured error objects
 
 ---

@@ -27,7 +27,7 @@ maeknote-app/
 │       │   ├── design/      # Design tokens (colors, typography, effects)
 │       │   └── components/  # Shared UI components (Button, Toast, etc.)
 │       ├── features/        # Feature modules
-│       │   ├── editor/      # Tiptap editor, preview tabs, note image import
+│       │   ├── editor/      # Tiptap editor, preview tabs, math, frontmatter
 │       │   ├── explorer/    # File tree sidebar + context menu
 │       │   ├── settings/    # App settings modal + workspace management
 │       │   └── chat/        # AI chat panel
@@ -174,7 +174,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 
 | Feature | Document | Description |
 |---------|----------|-------------|
-| Editor | [docs/features/editor.md](./docs/features/editor.md) | Tiptap editor, preview tabs, note image import, frontmatter |
+| Editor | [docs/features/editor.md](./docs/features/editor.md) | Tiptap editor, preview tabs, math, frontmatter |
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
 | Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings, AI provider keys, model catalog management |
 | Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, file-aware context, apply-to-file flow |

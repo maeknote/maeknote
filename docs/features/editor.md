@@ -1,6 +1,6 @@
 # Editor Feature
 
-> Tiptap editor with markdown tabs, read-only previews, and note-local image imports
+> Tiptap editor with markdown tabs, rich math support, and read-only preview tabs
 
 ---
 
@@ -25,12 +25,13 @@
 │  │  │ EditorPane (Tiptap)                                         ││    │
 │  │  │  ┌──────────────┐ ┌────────────────────────────────────────┐││    │
 │  │  │  │BubbleToolbar │ │ Content Area                           │││    │
-│  │  │  │ + LinkInput  │ │  - Headings (H1-H3)                    │││    │
+│  │  │  │ + LinkInput  │ │  - Headings (H1-H3, collapsible)       │││    │
 │  │  │  └──────────────┘ │  - Tables (grip handles + context menu)│││    │
 │  │  │  ┌──────────────┐ │  - Code blocks (syntax highlighting)   │││    │
 │  │  │  │LinkHoverMenu │ │  - Task lists (checklists)             │││    │
-│  │  │  │(+copy link)  │ │  - Math blocks (KaTeX preview)         │││    │
-│  │  │  │              │ │  - Note image blocks (`assets/`)       │││    │
+│  │  │  │(+copy link)  │ │  - Inline math (KaTeX preview/edit)    │││    │
+│  │  │  │              │ │  - Math blocks (KaTeX preview/edit)    │││    │
+│  │  │  │              │ │  - Markdown image placeholders         │││    │
 │  │  │  │              │ │  - Slash command menu (/)              │││    │
 │  │  │  └──────────────┘ │  - Typography rules (→, ←)             │││    │
 │  │  │                   └────────────────────────────────────────┘││    │
@@ -41,6 +42,7 @@
 │  │  │  - DOCX HTML preview                                       ││    │
 │  │  │  - CSV/XLSX table preview                                  ││    │
 │  │  │  - PPTX flat slide preview                                 ││    │
+│  │  │  - PNG/JPG/JPEG/GIF/WEBP image preview                     ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
 │                                                                          │
@@ -238,6 +240,10 @@
 │                                                                          │
 │   WORKSPACE SWITCH (useTabBridge):                                       │
 │   rootPath change → save current tabs → closeAllTabs() → restore new    │
+│                                                                          │
+│   RECENTLY CLOSED HISTORY:                                               │
+│   closeTab() snapshots tab + scrollTop in-memory (max 20)               │
+│   → ⌘⇧T calls reopenLastClosedTab()                                      │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -253,26 +259,26 @@
 ├─────────────────────────────────────────────────────────────────────────┤
 │  State                          │  Actions                              │
 │  ─────                          │  ───────                              │
-│  tabs: TabItem[]                │  openTab(id, name, parentName,        │
-│  activeTabId: string | null     │         payload, isEphemeral)         │
-│  scrollPositionsByTabId:        │  closeTab(id)                         │
-│    Record<string, number>       │  closeTabs(ids)                       │
-│                                 │  setActiveTab(id)                     │
-│                                 │  pinTab(id)                           │
-│                                 │  updateBodyContent(id, content)       │
-│                                 │  updateFrontmatterRaw(id, raw)        │
-│                                 │  toggleFrontmatterExpanded(id)        │
-│                                 │  toggleFrontmatterWrap(id)            │
-│                                 │  markSaved(id)                        │
-│                                 │  reloadContent(id, payload)           │
-│                                 │  renameTab(oldId, newId, newName)     │
-│                                 │  rebasePaths(oldPrefix, newPrefix)    │
-│                                 │  updateScrollPosition(id, scrollTop)  │
-│                                 │  invalidatePreview(id)                │
-│                                 │  reorderTabs(from, to)                │
-│                                 │  closeAllTabs()                       │
-│                                 │  getTabsUnderPath(pathPrefix)         │
-│                                 │  getSessionSnapshot()                 │
+│  tabs: TabItem[]                │  openTab(id, name, parentName,       │
+│  activeTabId: string | null     │         payload, isEphemeral)        │
+│  scrollPositionsByTabId:        │  closeTab(id, options?)              │
+│    Record<string, number>       │  closeTabs(ids, options?)            │
+│  recentlyClosedTabs:            │  setActiveTab(id)                    │
+│    ClosedTabSnapshot[]          │  pinTab(id)                          │
+│                                 │  updateBodyContent(id, content)      │
+│                                 │  updateFrontmatterRaw(id, raw)       │
+│                                 │  toggleFrontmatterExpanded(id)       │
+│                                 │  markSaved(id)                       │
+│                                 │  reloadContent(id, payload)          │
+│                                 │  renameTab(oldId, newId, newName)    │
+│                                 │  rebasePaths(oldPrefix, newPrefix)   │
+│                                 │  updateScrollPosition(id, scrollTop) │
+│                                 │  invalidatePreview(id)               │
+│                                 │  reorderTabs(from, to)               │
+│                                 │  closeAllTabs(options?)              │
+│                                 │  reopenLastClosedTab()               │
+│                                 │  getTabsUnderPath(pathPrefix)        │
+│                                 │  getSessionSnapshot()                │
 ├─────────────────────────────────┴───────────────────────────────────────┤
 │  TabItem = {                                                             │
 │    id: string,             // Absolute file path (unique ID)            │
@@ -281,10 +287,10 @@
 │    bodyContent: string,    // Current markdown body                     │
 │    savedBodyContent: string, // Body at last save                       │
 │    frontmatter: {          // YAML frontmatter state                    │
-│      raw, savedRaw, expanded, wrap, validationError, lineEnding         │
+│      raw, savedRaw, expanded, validationError, lineEnding               │
 │    },                                                                   │
 │    viewKind: 'editor' | 'preview' | 'unsupported',                      │
-│    previewFormat: 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | null,     │
+│    previewFormat: 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | null, │
 │    previewNonce: number,   // Incremented to force preview reload       │
 │    isEphemeral: boolean,   // Temporary tab replaced by next ephemeral  │
 │  }                                                                       │
@@ -295,6 +301,9 @@
 │  useDuplicateNames()                                                     │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
+
+`recentlyClosedTabs` is renderer-only history. It restores editor/preview tabs and their last
+known scroll positions, but it is not persisted to `.maek/tabs.json`.
 
 ### tableStore (Zustand)
 
@@ -353,7 +362,7 @@ Editor.tsx (Orchestrator)
 │   └── NewNoteMenu.tsx            # File create/open dropdown
 ├── TitleBar.tsx                   # Editable filename in editor header
 ├── Breadcrumb.tsx                 # File path display
-├── FrontmatterPanel.tsx           # Raw YAML editor for markdown frontmatter
+├── FrontmatterPanel.tsx           # Collapsible raw YAML editor for markdown frontmatter
 ├── FilePicker.tsx                 # Open existing file modal
 └── EditorPane.tsx                 # Tiptap editor wrapper (throttled scroll tracking)
     ├── BubbleToolbar.tsx          # Floating toolbar on text selection
@@ -363,6 +372,7 @@ Editor.tsx (Orchestrator)
     │   └── "Add to Chat" button (⌘L) -> sends snippet + opens right panel
     ├── LinkHoverMenu.tsx          # Link hover popup (URL + copy/edit/unlink)
     ├── CodeBlockView.tsx          # Custom code block (language selector + copy button)
+    ├── MathInlineView.tsx         # Inline math node view
     ├── MathBlockView.tsx          # KaTeX-backed block math node view
     ├── TableOverlay.tsx           # Table controls container
     │   ├── RowGrip.tsx            # Row handle (left)
@@ -384,20 +394,24 @@ Editor.tsx (Orchestrator)
 | `components/Tab.tsx` | Individual tab (ephemeral state, dirty indicator) |
 | `components/TitleBar.tsx` | Editable filename for markdown tabs, read-only header for preview tabs |
 | `components/Breadcrumb.tsx` | File path breadcrumb display |
-| `components/FrontmatterPanel.tsx` | Raw YAML frontmatter editor with validation state |
+| `components/FrontmatterPanel.tsx` | Collapsible raw YAML frontmatter editor with inline validation state |
 | `components/NewNoteMenu.tsx` | File create/open dropdown menu |
 | `components/FilePicker.tsx` | Open existing file modal |
-| `components/EditorPane.tsx` | Tiptap initialization, markdown editing, image paste/drop/import, throttled scroll tracking |
-| `components/image/ImageView.tsx` | React node view for note-local markdown images |
+| `components/EditorPane.tsx` | Tiptap initialization, markdown editing, keyboard shortcuts, throttled scroll tracking |
+| `components/image/ImageView.tsx` | Placeholder node view for markdown image blocks while in-editor embeds are unavailable |
+| `components/math-inline/MathInlineView.tsx` | Inline math node view with edit/preview toggle |
 | `components/preview/PreviewPane.tsx` | Read-only preview router for supported non-markdown formats |
+| `components/preview/ImagePreviewPane.tsx` | Read-only image preview for PNG/JPG/JPEG/GIF/WEBP files |
 | `components/preview/PdfPreviewPane.tsx` | PDF.js-backed paged document preview |
 | `components/preview/DocxPreviewPane.tsx` | Mammoth + DOMPurify document preview |
 | `components/preview/SheetPreviewPane.tsx` | CSV/XLSX read-only table preview |
 | `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview built from OOXML parts |
+| `components/preview/useAnchoredPreviewZoom.ts` | Trackpad pinch / Ctrl+wheel anchored zoom for paged previews |
 | `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (opens right panel on "Add to Chat") |
 | `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
 | `components/code-block/CodeBlockView.tsx` | Custom code block with language selector dropdown and copy button |
 | `components/code-block/index.ts` | Barrel export for CodeBlockView |
+| `components/math-inline/index.ts` | Barrel export for MathInlineView |
 | `components/math-block/MathBlockView.tsx` | Block math node view with editable LaTeX source and KaTeX preview |
 | `components/link-hover-menu/LinkHoverMenu.tsx` | Link hover popup (copy/edit/unlink) |
 | `components/slash-menu/SlashMenu.tsx` | Command palette menu |
@@ -411,17 +425,20 @@ Editor.tsx (Orchestrator)
 | `hooks/useTabPersistence.ts` | Tab session save (debounced + beforeunload) and restore from `.maek/tabs.json` |
 | `hooks/useAutoSave.ts` | Auto-save hook (debounce, tab switch, blur, beforeunload) + `useAutoSaveStore` |
 | `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
-| `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘O, ⌘W, ⌘[, ⌘], ⌘1-9) |
-| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, path rebasing, session snapshot |
+| `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9) |
+| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot |
 | `stores/editorRuntimeStore.ts` | Active editor runtime bridge for inline insert operations |
-| `services/noteImageImport.ts` | Renderer-side image import helpers for file picker, clipboard, and drag-drop |
+| `services/noteImageImport.ts` | Renderer-side note image import plumbing and placeholder-anchor helpers |
 | `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
 | `utils/frontmatter.ts` | Split/compose markdown frontmatter, validation, dirty detection helpers |
+| `utils/mathPreview.ts` | Shared KaTeX preview renderer for inline and block math |
 | `utils/openFileTab.ts` | Resolves editor/preview/unsupported tab payloads |
 | `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
 | `extensions/index.ts` | Extension registry (getEditorExtensions) |
 | `extensions/code-block/index.ts` | MaekCodeBlock extension (CodeBlockLowlight + ReactNodeViewRenderer) |
-| `extensions/image/index.ts` | `MaekImage` markdown image extension with React node view |
+| `extensions/heading/index.ts` | `MaekHeading` extension with collapsible top-level section decorations |
+| `extensions/image/index.ts` | `MaekImage` markdown image extension with insertion placeholders and fallback node view |
+| `extensions/math-inline/index.ts` | Inline math markdown parse/serialize + node view registration |
 | `extensions/math-block/index.ts` | Math block markdown parse/serialize + node view registration |
 | `extensions/taskListInputRule.ts` | Custom input rule for task lists |
 | `extensions/typographyRules.ts` | Typography auto-replacements (`->` → `→`, `<-` → `←`) |
@@ -442,11 +459,13 @@ Editor.tsx (Orchestrator)
 |---------|-----------|---------|
 | `fs:file:read` | R->M | Read text/markdown content for editing, chat context, and diffing |
 | `fs:file:getViewKind` | R->M | Resolve whether a path opens as `editor`, `preview`, or `unsupported` |
-| `fs:file:readPreviewSource` | R->M | Read raw bytes for supported preview formats |
+| `fs:file:readPreviewSource` | R->M | Read raw bytes for supported preview formats, including images |
 | `fs:file:write` | R->M | Write file content |
 | `fs:file:move` | R->M | Rename file (move to new name in same directory) |
 | `fs:file:contentChanged` | M->R | External file content modification notification |
+| `window:setPinchZoomEnabled` | R->M | Temporarily allow native pinch gestures for preview zoom surfaces |
 | `editor:openImageDialog` | R->M | Open native image picker rooted near the current note |
+| `editor:readClipboardSources` | R->M (sync) | Read clipboard image/file references for note image import flows |
 | `editor:importNoteImages` | R->M | Copy note-local images into `assets/` and return relative paths |
 | `tabs:session:save` | R->M | Save tab session to `.maek/tabs.json` |
 | `tabs:session:load` | R->M | Load tab session from `.maek/tabs.json` |
@@ -459,7 +478,8 @@ Editor.tsx (Orchestrator)
 
 | Extension | Package | Configuration |
 |-----------|---------|---------------|
-| StarterKit | `@tiptap/starter-kit` | `heading: { levels: [1, 2, 3] }`, `codeBlock: false`, `dropcursor: false` |
+| StarterKit | `@tiptap/starter-kit` | `heading: false`, `codeBlock: false`, `dropcursor: false` |
+| MaekHeading | Custom (`heading/index.ts`) | Restricts headings to H1-H3 and adds collapsible section toggles via ProseMirror decorations |
 | Placeholder | `@tiptap/extension-placeholder` | `"Type '/' for commands..."` |
 | Markdown | `tiptap-markdown` | `html: true`, `transformPastedText: true` (preserves non-serializable pasted table HTML instead of degrading to `[table]`) |
 | TaskList | `@tiptap/extension-task-list` | - |
@@ -470,8 +490,9 @@ Editor.tsx (Orchestrator)
 | TableHeader | `@tiptap/extension-table-header` | - |
 | TableCell | `@tiptap/extension-table-cell` | - |
 | MaekCodeBlock | Custom (`code-block/index.ts`) | Extends `CodeBlockLowlight` with `ReactNodeViewRenderer(CodeBlockView)` — language selector dropdown, copy button, `lowlight` for common languages, default: `plaintext` |
-| MathBlock | Custom (`math-block/index.ts`) | Parses `$$...$$` markdown blocks, stores raw LaTeX, renders live KaTeX preview |
-| MaekImage | Custom (`image/index.ts`) | Renders markdown image nodes via `ImageView`, resolves note-local `assets/` paths |
+| MathInline | Custom (`math-inline/index.ts`) | Parses `$...$` inline math, inserts editable inline KaTeX atoms, serializes back to Markdown |
+| MathBlock | Custom (`math-block/index.ts`) | Parses `$$...$$` blocks, supports the `$$ ` input rule and `Mod-Alt-M`, renders editable KaTeX preview blocks |
+| MaekImage | `@tiptap/extension-image` extended in `image/index.ts` | Serializes markdown image nodes and manages temporary insertion placeholders |
 | Link | `@tiptap/extension-link` | `openOnClick: false`, `autolink: true`, `linkOnPaste: true` |
 | TypographyRules | Custom (`typographyRules.ts`) | Input rules: `->` → `→`, `<-` → `←` |
 | SlashCommand | Custom (`slash-command/slashCommand.ts`) | Triggered by `/`, renders command palette |
@@ -484,14 +505,17 @@ Editor.tsx (Orchestrator)
 | Heading 2 | Medium heading | ## | h2, heading, subtitle |
 | Heading 3 | Small heading | ### | h3, heading |
 | Bullet List | Unordered list | - | bullet, list, ul |
-| Numbered List | Numbered list | 1. | ordered, number, list, ol |
+| Ordered List | Numbered list | 1. | ordered, number, list, ol |
 | Task List | Checklist | [] | task, todo, checklist, checkbox |
-| Blockquote | Quote block | > | quote, blockquote |
+| Quote | Blockquote | > | quote, blockquote |
 | Table | 3x3 table | - | table, grid |
 | Code Block | Syntax highlighting | ``` | code, codeblock, pre |
 | Math Block | Display math rendered with KaTeX | $$ | math, equation, formula, latex, katex |
-| Image | Import image files into this note | - | image, photo, picture, media, asset |
+| Image | Temporarily disabled in the slash menu | - | image, photo, picture, media, asset |
 | Divider | Horizontal line | --- | divider, hr, horizontal, rule, line |
+
+The image command remains visible but disabled with a "Coming soon" badge so the menu reflects
+planned editor capabilities without exposing a broken entry point.
 
 ---
 
@@ -510,9 +534,10 @@ Editor.tsx (Orchestrator)
 | `@tiptap/extension-task-list` | Task list (checklist) support |
 | `@tiptap/extension-task-item` | Task list item node |
 | `@tiptap/extension-link` | Link handling |
+| `@tiptap/extension-image` | Base markdown image node used by `MaekImage` |
 | `dompurify` | Sanitizes generated DOCX HTML before rendering |
 | `jszip` | Reads OOXML package parts for PPTX preview |
-| `katex` | Block math rendering in `MathBlockView` |
+| `katex` | Inline and block math rendering |
 | `lowlight` | Syntax highlighting engine |
 | `mammoth` | DOCX to HTML conversion for read-only preview |
 | `pdfjs-dist` | PDF rendering for preview tabs |
@@ -527,12 +552,12 @@ Editor.tsx (Orchestrator)
 
 | File | Purpose |
 |------|---------|
-| `src/main/index.ts` | IPC handlers for file operations, preview source loading, image import, and tab session persistence |
+| `src/main/index.ts` | IPC handlers for file operations, preview source loading, image import plumbing, preview pinch-zoom gating, and tab session persistence |
 | `src/main/fs/noteImageImport.ts` | Copies dropped/pasted/picked images into note-local `assets/` folders |
 | `src/main/maek/maekManager.ts` | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` |
-| `src/preload/index.ts` | IPC bridge for file I/O, preview source reads, and image import dialogs |
-| `src/shared/types.ts` | ReadFileResult, WriteFileResult, MoveFileResult, TabSession, PersistedTab types |
-| `src/shared/constants.ts` | FILE/EDITOR IPC channel names, preview channels, and tab session channels |
+| `src/preload/index.ts` | IPC bridge for file I/O, preview source reads, preview zoom gating, and image import dialogs |
+| `src/shared/types.ts` | ReadFileResult, preview/image contracts, note-image import types, TabSession, PersistedTab types |
+| `src/shared/constants.ts` | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels |
 | `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription |
 | `src/renderer/features/chat/stores/fileContextStore.ts` | Target store for "Add to Chat" snippet action |
 | `src/renderer/layouts/MainLayout.tsx` | Editor panel container |
