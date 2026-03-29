@@ -129,12 +129,13 @@ export function ImageView(props: NodeViewProps) {
           loading="lazy"
           onError={() => setHasLoadError(true)}
         />
-      ) : null}
-      <div className="maek-note-image-fallback" contentEditable={false} hidden={!!renderSrc && !hasLoadError}>
-        <div className="maek-note-image-fallback-label">{fallbackLabel}</div>
-        <div className="maek-note-image-fallback-status">Failed to load image preview</div>
-        {src && <div className="maek-note-image-fallback-path">{src}</div>}
-      </div>
+      ) : (
+        <div className="maek-note-image-fallback" contentEditable={false}>
+          <div className="maek-note-image-fallback-label">{fallbackLabel}</div>
+          <div className="maek-note-image-fallback-status">Failed to load image preview</div>
+          {src && <div className="maek-note-image-fallback-path">{src}</div>}
+        </div>
+      )}
     </NodeViewWrapper>
   )
 }

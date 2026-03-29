@@ -14,6 +14,7 @@ import type { Range } from '@tiptap/core'
 import type { NoteImageImportSource } from '@shared/types'
 import { useToast } from '@renderer/shared/components'
 import {
+  extractFileImportSources,
   getImportSourcesFromUriPayload,
   importAndInsertNoteImages,
   pickImageImportSources,
@@ -120,16 +121,20 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       const activeEditor = editorRef.current
       if (!activeEditor || activeEditor.isDestroyed) return false
 
-      const imageFiles = Array.from(event.clipboardData.files).filter(
-        (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
-      )
+      const allFiles = Array.from(event.clipboardData.files)
+      const nativePathSources = extractFileImportSources(allFiles)
       const uriSources = dedupeImportSources([
         ...getImportSourcesFromUriPayload(event.clipboardData.getData('text/uri-list')),
         ...getImportSourcesFromUriPayload(event.clipboardData.getData('text/plain'))
       ])
+      const imageFiles = nativePathSources.length === 0
+        ? allFiles.filter(
+            (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+          )
+        : []
 
       let fallbackSources: NoteImageImportSource[] = []
-      if (imageFiles.length === 0 && uriSources.length === 0) {
+      if (nativePathSources.length === 0 && imageFiles.length === 0 && uriSources.length === 0) {
         const result = window.api.editorReadClipboardSources()
         if (!result.success) {
           showToast(result.error, 'error')
@@ -147,7 +152,7 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       void (async () => {
         try {
           const { sources: fileSources, errors } = await readImageFilesAsImportSources(imageFiles)
-          const sources = dedupeImportSources([...fileSources, ...uriSources, ...fallbackSources])
+          const sources = dedupeImportSources([...nativePathSources, ...fileSources, ...uriSources, ...fallbackSources])
           const readErrorMessage = formatImportErrors(errors)
           if (readErrorMessage) {
             showToast(readErrorMessage, sources.length > 0 ? 'info' : 'error')
@@ -183,15 +188,19 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       const activeEditor = editorRef.current
       if (!activeEditor || activeEditor.isDestroyed) return false
 
-      const imageFiles = Array.from(event.dataTransfer.files).filter(
-        (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
-      )
+      const allFiles = Array.from(event.dataTransfer.files)
+      const nativePathSources = extractFileImportSources(allFiles)
       const uriSources = dedupeImportSources([
         ...getImportSourcesFromUriPayload(event.dataTransfer.getData('text/uri-list')),
         ...getImportSourcesFromUriPayload(event.dataTransfer.getData('text/plain'))
       ])
+      const imageFiles = nativePathSources.length === 0
+        ? allFiles.filter(
+            (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+          )
+        : []
 
-      if (imageFiles.length === 0 && uriSources.length === 0) {
+      if (nativePathSources.length === 0 && imageFiles.length === 0 && uriSources.length === 0) {
         return false
       }
 
@@ -202,7 +211,7 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       void (async () => {
         try {
           const { sources: fileSources, errors } = await readImageFilesAsImportSources(imageFiles)
-          const sources = dedupeImportSources([...fileSources, ...uriSources])
+          const sources = dedupeImportSources([...nativePathSources, ...fileSources, ...uriSources])
           const readErrorMessage = formatImportErrors(errors)
           if (readErrorMessage) {
             showToast(readErrorMessage, sources.length > 0 ? 'info' : 'error')
@@ -337,6 +346,21 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [handleSave, editor])
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+
+    const prevent = (e: Event): void => {
+      e.preventDefault()
+    }
+    el.addEventListener('dragover', prevent)
+    el.addEventListener('drop', prevent)
+    return () => {
+      el.removeEventListener('dragover', prevent)
+      el.removeEventListener('drop', prevent)
+    }
+  }, [])
 
   // Save scroll position on scroll (throttled)
   useEffect(() => {

@@ -1,6 +1,6 @@
 import type { Range } from '@tiptap/core'
 import type { Editor } from '@tiptap/react'
-import { dirname, toFileUrl } from '@renderer/lib/pathUtils'
+import { dirname } from '@renderer/lib/pathUtils'
 import type { ImportedNoteImage, NoteImageImportSource } from '@shared/types'
 import {
   addNoteImagePlaceholder,
@@ -62,7 +62,7 @@ function parseUriList(value: string): string[] {
 
 function buildImageNodes(imported: ImportedNoteImage[]) {
   return imported.map((image) => ({
-    src: toFileUrl(image.assetPath),
+    src: image.relativePath,
     alt: image.alt,
     title: image.fileName
   }))
@@ -92,6 +92,29 @@ function extractBase64FromDataUrl(dataUrl: string): string {
   }
 
   return dataUrl.slice(delimiterIndex + 1)
+}
+
+function getElectronFilePath(file: File): string | null {
+  try {
+    const filePath = window.api.getFilePathForDrop(file)
+    return filePath && isAllowedImageExtension(filePath) ? filePath : null
+  } catch {
+    return null
+  }
+}
+
+export function extractFileImportSources(files: File[]): NoteImageImportSource[] {
+  const sources: NoteImageImportSource[] = []
+  for (const file of files) {
+    if (!file.type.startsWith('image/') && !isAllowedImageExtension(file.name)) {
+      continue
+    }
+    const nativePath = getElectronFilePath(file)
+    if (nativePath) {
+      sources.push({ kind: 'file', filePath: nativePath })
+    }
+  }
+  return sources
 }
 
 export async function readImageFilesAsImportSources(

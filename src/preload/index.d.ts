@@ -250,6 +250,8 @@ export interface MaekAPI {
   setUpdateState: (patch: Partial<PersistedUpdateState>) => Promise<SetUpdateStateResult>
   onUpdateStateChanged: (callback: (payload: UpdateStateChangedPayload) => void) => () => void
   installUpdateNow: () => Promise<InstallUpdateNowResult>
+
+  getFilePathForDrop: (file: File) => string
 }
 
 declare global {

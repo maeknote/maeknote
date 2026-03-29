@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import { IPC_CHANNELS } from '../shared/constants'
 import type {
@@ -397,7 +397,9 @@ const api = {
   },
 
   installUpdateNow: (): Promise<InstallUpdateNowResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL_NOW)
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL_NOW),
+
+  getFilePathForDrop: (file: File): string => webUtils.getPathForFile(file)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to
