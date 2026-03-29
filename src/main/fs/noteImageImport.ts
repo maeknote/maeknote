@@ -139,7 +139,7 @@ export async function importNoteImages(
     return { imported, errors }
   }
 
-  const assetsDir = join(dirname(notePath), 'assets')
+  const assetsDir = join(dirname(notePath), '.maek-assets')
   await mkdir(assetsDir, { recursive: true })
 
   for (const [index, source] of sources.entries()) {

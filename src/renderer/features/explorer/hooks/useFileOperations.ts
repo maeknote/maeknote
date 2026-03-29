@@ -29,22 +29,28 @@ export function useFileOperations(): UseFileOperationsReturn {
         const tabState = useTabStore.getState()
         const affectedTabs = tabState.getTabsUnderPath(filePath)
 
-        // Block if any affected tab has unsaved changes
         const unsaved = affectedTabs.filter((t) => isTabDirty(t))
         if (unsaved.length > 0) {
-          showToast('Cannot delete: file has unsaved changes', 'error')
+          showToast('Save or discard changes before deleting', 'error')
           return false
         }
 
-        // Close affected tabs before deletion
-        if (affectedTabs.length > 0) {
+        const hadOpenTabs = affectedTabs.length > 0
+        if (hadOpenTabs) {
           tabState.closeTabs(affectedTabs.map((t) => t.id))
         }
 
         const result = await window.api.deleteFile(filePath)
         if (!result.success) {
+          if (result.code === 'NOT_FOUND') {
+            return true
+          }
           showToast(result.error, 'error')
           return false
+        }
+
+        if (hadOpenTabs) {
+          showToast('Moved to Trash', 'info')
         }
         return true
       } catch {
