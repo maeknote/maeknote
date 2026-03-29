@@ -8,6 +8,7 @@ interface DocumentViewerProps {
   scrollContainerRef?: RefObject<HTMLDivElement | null>
   backgroundClassName?: string
   contentClassName?: string
+  toolbarActions?: ReactNode
   itemNavigation?: {
     totalItems: number
     itemInput: string
@@ -30,17 +31,15 @@ export function DocumentViewer({
   scrollContainerRef,
   backgroundClassName,
   contentClassName,
+  toolbarActions,
   itemNavigation = null,
   zoom = null
 }: DocumentViewerProps): ReactElement {
-  const hasToolbar = Boolean(statusText || itemNavigation || zoom)
+  const hasToolbar = Boolean(statusText || itemNavigation || zoom || toolbarActions)
 
   return (
     <div
-      className={cn(
-        'glass-modal h-full flex flex-col overflow-hidden rounded-none border-0 shadow-none',
-        backgroundClassName
-      )}
+      className={cn('h-full flex flex-col overflow-hidden', backgroundClassName)}
     >
       {hasToolbar && (
         <div className="preview-frame-toolbar flex-wrap gap-y-2">
@@ -50,6 +49,7 @@ export function DocumentViewer({
             )}
           </div>
           <div className="ml-auto flex items-center justify-end gap-2">
+            {toolbarActions}
             {itemNavigation && (
               <div className="preview-frame-chip">
                 <input

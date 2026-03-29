@@ -169,7 +169,7 @@ export function PdfPreviewPane({ source }: PreviewFormatProps): ReactElement {
 
   if (!document) {
     return (
-      <div className="h-full flex items-center justify-center bg-surface">
+      <div className="h-full flex items-center justify-center">
         <div className="text-sm text-muted-text">Preparing PDF preview...</div>
       </div>
     )

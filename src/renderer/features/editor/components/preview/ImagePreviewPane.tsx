@@ -19,7 +19,7 @@ export function ImagePreviewPane({ tab, source }: PreviewFormatProps): ReactElem
   }
 
   return (
-    <div className="h-full overflow-auto bg-[#d7d9df] px-5 py-5">
+    <div className="h-full overflow-auto bg-warm-concrete px-5 py-5">
       <div className="mx-auto flex min-h-full max-w-6xl items-center justify-center">
         <img
           src={imageSrc}

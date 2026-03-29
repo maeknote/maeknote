@@ -85,7 +85,7 @@ export function DocxPreviewPane({ source }: PreviewFormatProps) {
       <PreviewSurface className="w-full max-w-4xl" style={{ zoom: scale }}>
         <div className="px-10 py-10">
           {state.warning && (
-            <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-700/30 dark:bg-amber-900/20 dark:text-amber-300">
               {state.warning}
             </div>
           )}
@@ -100,8 +100,8 @@ export function DocxPreviewPane({ source }: PreviewFormatProps) {
               '[&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-3',
               '[&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-3',
               '[&_table]:w-full [&_table]:border-collapse [&_table]:my-5',
-              '[&_td]:border [&_td]:border-neutral-200 [&_td]:px-3 [&_td]:py-2',
-              '[&_th]:border [&_th]:border-neutral-200 [&_th]:px-3 [&_th]:py-2 [&_th]:bg-neutral-100',
+              '[&_td]:border [&_td]:border-border-gray [&_td]:px-3 [&_td]:py-2',
+              '[&_th]:border [&_th]:border-border-gray [&_th]:px-3 [&_th]:py-2 [&_th]:bg-surface-overlay-strong',
               '[&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-md'
             ].join(' ')}
             dangerouslySetInnerHTML={{ __html: state.html }}

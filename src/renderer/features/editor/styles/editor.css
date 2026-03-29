@@ -958,10 +958,17 @@
   color: var(--color-syntax-regexp);
 }
 
+.text-preview-surface.preview-surface {
+  background: var(--color-code-block-bg);
+  border: 1px solid var(--color-code-block-header-bg);
+}
+
+.text-preview-surface.preview-surface::before {
+  display: none;
+}
+
 .text-preview-shell {
   min-height: 100%;
-  background:
-    linear-gradient(180deg, rgba(245, 246, 249, 0.9) 0%, rgba(252, 252, 253, 0.96) 100%);
 }
 
 .text-preview-pre {
@@ -973,7 +980,7 @@
 
 .text-preview-code {
   display: block;
-  color: var(--color-neutral-ink);
+  color: var(--color-code-block-text);
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.65;

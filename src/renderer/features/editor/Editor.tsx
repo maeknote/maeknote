@@ -130,7 +130,7 @@ export function Editor() {
                 </div>
               ) : activeTab.viewKind === 'preview' ? (
                 <div className="flex h-full flex-col overflow-hidden px-3 pb-3 pt-2">
-                  <div className="h-full overflow-hidden rounded-2xl border border-default bg-surface">
+                  <div className="glass-surface h-full overflow-hidden">
                     <PreviewPane tab={activeTab} />
                   </div>
                 </div>

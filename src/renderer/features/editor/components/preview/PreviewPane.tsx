@@ -49,5 +49,5 @@ export function PreviewPane({ tab }: PreviewPaneProps): ReactElement {
     return <TextPreviewPane tab={tab} source={source} />
   }
 
-  return <PreviewErrorView message="This preview format is not supported yet." />
+  return <PreviewErrorView message="This file format is not currently supported for preview." />
 }

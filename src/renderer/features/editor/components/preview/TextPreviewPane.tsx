@@ -3,6 +3,7 @@ import { Check, Copy, WrapText } from 'lucide-react'
 import { common, createLowlight } from 'lowlight'
 import { cn } from '@renderer/lib/utils'
 import type { PreviewFormatProps } from './types'
+import { DocumentViewer } from './DocumentViewer'
 import { PreviewSurface } from './PreviewSurface'
 
 const lowlight = createLowlight(common)
@@ -64,11 +65,6 @@ export function TextPreviewPane({ source }: PreviewFormatProps): ReactElement {
     }
   }, [content, language, source.originalFormat])
 
-  const lineCount = useMemo(() => {
-    if (content.length === 0) return 0
-    return content.split(/\r\n|\r|\n/).length
-  }, [content])
-
   const handleCopy = (): void => {
     navigator.clipboard.writeText(content)
     setCopied(true)
@@ -76,18 +72,9 @@ export function TextPreviewPane({ source }: PreviewFormatProps): ReactElement {
   }
 
   return (
-    <div className="h-full flex flex-col bg-[#d7d9df]">
-      <div className="preview-frame-toolbar flex-wrap gap-y-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="preview-frame-chip">
-            {source.originalFormat === 'code' ? 'Code preview' : 'Text preview'}
-          </div>
-          <div className="preview-frame-chip">{formatLineCount(lineCount)}</div>
-          <div className="preview-frame-chip font-mono text-[11px] uppercase tracking-[0.16em]">
-            {source.originalFormat === 'code' ? (language ?? 'plaintext') : 'plain text'}
-          </div>
-        </div>
-        <div className="ml-auto flex items-center justify-end gap-2">
+    <DocumentViewer
+      toolbarActions={
+        <>
           <button
             type="button"
             onClick={() => setIsWrapped((value) => !value)}
@@ -107,31 +94,29 @@ export function TextPreviewPane({ source }: PreviewFormatProps): ReactElement {
           >
             {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
           </button>
+        </>
+      }
+    >
+      <PreviewSurface className="text-preview-surface w-full max-w-4xl overflow-hidden">
+        <div className={cn('text-preview-shell', isWrapped && 'is-wrapped')}>
+          {content.length > 0 ? (
+            <pre className="text-preview-pre">
+              <code
+                className={cn(
+                  'text-preview-code',
+                  source.originalFormat === 'code' && 'hljs',
+                  language && `language-${language}`
+                )}
+              >
+                {highlightedTree ? renderHighlightNodes(highlightedTree) : content}
+              </code>
+            </pre>
+          ) : (
+            <div className="text-preview-empty">This file is empty.</div>
+          )}
         </div>
-      </div>
-
-      <div className="flex-1 overflow-auto px-5 py-5">
-        <PreviewSurface className="mx-auto w-full max-w-[min(1200px,100%)] overflow-hidden bg-[#fcfcfd]">
-          <div className={cn('text-preview-shell', isWrapped && 'is-wrapped')}>
-            {content.length > 0 ? (
-              <pre className="text-preview-pre">
-                <code
-                  className={cn(
-                    'text-preview-code',
-                    source.originalFormat === 'code' && 'hljs',
-                    language && `language-${language}`
-                  )}
-                >
-                  {highlightedTree ? renderHighlightNodes(highlightedTree) : content}
-                </code>
-              </pre>
-            ) : (
-              <div className="text-preview-empty">This file is empty.</div>
-            )}
-          </div>
-        </PreviewSurface>
-      </div>
-    </div>
+      </PreviewSurface>
+    </DocumentViewer>
   )
 }
 
@@ -175,9 +160,4 @@ function getExtension(fileName: string): string {
   const dotIndex = fileName.lastIndexOf('.')
   if (dotIndex <= 0) return ''
   return fileName.slice(dotIndex)
-}
-
-function formatLineCount(count: number): string {
-  if (count === 1) return '1 line'
-  return `${count} lines`
 }

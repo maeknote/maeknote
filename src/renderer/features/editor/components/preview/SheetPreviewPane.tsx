@@ -81,13 +81,13 @@ export function SheetPreviewPane({ source }: PreviewFormatProps) {
         </div>
 
         <div className="overflow-auto px-6 py-5">
-          <div className="min-w-max rounded-xl border border-border-gray overflow-hidden bg-white shadow-sm">
+          <div className="min-w-max rounded-xl border border-border-gray overflow-hidden bg-surface shadow-sm">
             <table className="border-collapse text-sm">
               <tbody>
                 {activeSheet.rows.map((row, rowIndex) => (
                   <tr
                     key={`${activeSheet.name}-${rowIndex}`}
-                    className="border-b border-neutral-200 last:border-b-0"
+                    className="border-b border-border-gray last:border-b-0"
                   >
                     {row.map((cell, cellIndex) => {
                       return (
@@ -95,12 +95,9 @@ export function SheetPreviewPane({ source }: PreviewFormatProps) {
                           key={`${rowIndex}-${cellIndex}`}
                           className={
                             rowIndex === 0
-                              ? 'min-w-[120px] px-3 py-2 text-neutral-ink font-medium border-r border-neutral-200 last:border-r-0 align-top'
-                              : 'min-w-[120px] px-3 py-2 text-neutral-ink border-r border-neutral-200 last:border-r-0 align-top'
+                              ? 'min-w-[120px] px-3 py-2 text-neutral-ink font-medium border-r border-border-gray last:border-r-0 align-top bg-surface-overlay-strong'
+                              : 'min-w-[120px] px-3 py-2 text-neutral-ink border-r border-border-gray last:border-r-0 align-top bg-surface'
                           }
-                          style={{
-                            backgroundColor: rowIndex === 0 ? '#f5f5f5' : '#ffffff'
-                          }}
                         >
                           {cell || '\u00a0'}
                         </td>
