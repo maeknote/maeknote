@@ -1,13 +1,4 @@
-import {
-  app,
-  shell,
-  BrowserWindow,
-  ipcMain,
-  dialog,
-  clipboard,
-  nativeTheme,
-  Menu
-} from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, clipboard, nativeTheme, Menu } from 'electron'
 import type { MenuItemConstructorOptions, OpenDialogOptions } from 'electron'
 import { join, basename, dirname, extname, resolve, sep } from 'path'
 import { existsSync, statSync } from 'fs'
@@ -68,6 +59,9 @@ import type {
   DeleteFileResult,
   CopyFileRequest,
   CopyFileResult,
+  ImportFileRequest,
+  ImportFileResult,
+  ReadClipboardFilePathsResult,
   CreateFileRequest,
   CreateFileResult,
   CreateFolderRequest,
@@ -117,10 +111,7 @@ import type {
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
-import {
-  getPreviewFormatFromPath,
-  resolvePreviewSource
-} from './preview/previewResolver'
+import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
 
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
@@ -210,27 +201,38 @@ function isAllowedNoteImageExtension(filePath: string): boolean {
 }
 
 function parseFilePathCandidates(value: string): string[] {
-  return value
+  const results: string[] = []
+
+  // Line-by-line: file:// URLs and absolute paths
+  for (const line of value
     .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .flatMap((line) => {
-      if (line.startsWith('file://')) {
-        try {
-          const url = new URL(line)
-          if (url.protocol !== 'file:') return []
-          return [decodeURIComponent(url.pathname)]
-        } catch {
-          return []
+    .map((l) => l.trim())
+    .filter(Boolean)) {
+    if (line.startsWith('file://')) {
+      try {
+        const url = new URL(line)
+        if (url.protocol === 'file:') {
+          results.push(decodeURIComponent(url.pathname))
         }
+      } catch {
+        // skip malformed URLs
       }
+    } else if (line.startsWith('/')) {
+      results.push(line)
+    }
+  }
 
-      if (line.startsWith('/')) {
-        return [line]
+  // Extract paths from plist XML (macOS NSFilenamesPboardType)
+  if (value.includes('<?xml') && value.includes('<string>')) {
+    for (const match of value.matchAll(/<string>([^<]{1,4096})<\/string>/g)) {
+      const candidate = match[1].trim()
+      if (candidate.startsWith('/')) {
+        results.push(candidate)
       }
+    }
+  }
 
-      return []
-    })
+  return results
 }
 
 function readClipboardImportSources(): ReadEditorClipboardSourcesResult {
@@ -265,7 +267,11 @@ function readClipboardImportSources(): ReadEditorClipboardSourcesResult {
 
     for (const format of clipboard.availableFormats()) {
       const lowerFormat = format.toLowerCase()
-      if (!lowerFormat.includes('file') && !lowerFormat.includes('url') && !lowerFormat.includes('uri')) {
+      if (
+        !lowerFormat.includes('file') &&
+        !lowerFormat.includes('url') &&
+        !lowerFormat.includes('uri')
+      ) {
         continue
       }
 
@@ -1258,6 +1264,59 @@ app.whenReady().then(async () => {
     }
   )
 
+  // IPC Handler: Import external file (preserves original name, conflict → "name 2.ext")
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_IMPORT,
+    async (event, req: ImportFileRequest): Promise<ImportFileResult> => {
+      try {
+        const { sourcePath, destDir } = req
+
+        // Validate destination is inside the current workspace
+        const workspacePath = windowWorkspaceContexts.get(event.sender.id)
+        if (!workspacePath || !isPathWithinWorkspace(workspacePath, destDir)) {
+          return { success: false, error: 'Destination is outside the current workspace' }
+        }
+
+        if (!existsSync(sourcePath)) {
+          return { success: false, error: 'Source not found' }
+        }
+
+        const sourceBase = basename(sourcePath)
+        const dotIndex = sourceBase.lastIndexOf('.')
+        const hasExt = dotIndex > 0
+        const nameWithoutExt = hasExt ? sourceBase.slice(0, dotIndex) : sourceBase
+        const ext = hasExt ? sourceBase.slice(dotIndex) : ''
+
+        // Preserve original name, resolve conflicts with "name 2.ext", "name 3.ext"
+        const MAX_CONFLICT_ATTEMPTS = 999
+        let destPath = join(destDir, sourceBase)
+        let counter = 2
+        while (existsSync(destPath) && counter <= MAX_CONFLICT_ATTEMPTS) {
+          destPath = join(destDir, `${nameWithoutExt} ${counter}${ext}`)
+          counter++
+        }
+        if (counter > MAX_CONFLICT_ATTEMPTS) {
+          return { success: false, error: 'Too many name conflicts in destination folder' }
+        }
+
+        const stat = statSync(sourcePath)
+        if (stat.isDirectory()) {
+          await cp(sourcePath, destPath, { recursive: true })
+        } else {
+          await copyFileAsync(sourcePath, destPath)
+        }
+
+        return { success: true, destPath }
+      } catch (err) {
+        console.error('[IPC] file import error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to import file'
+        }
+      }
+    }
+  )
+
   // IPC Handler: Create new file
   ipcMain.handle(
     IPC_CHANNELS.FILE_CREATE,
@@ -1329,6 +1388,50 @@ app.whenReady().then(async () => {
   ipcMain.on(IPC_CHANNELS.EDITOR_READ_CLIPBOARD_SOURCES, (event) => {
     event.returnValue = readClipboardImportSources()
   })
+
+  // IPC Handler: Read file paths from system clipboard (for Finder copy-paste)
+  ipcMain.handle(
+    IPC_CHANNELS.CLIPBOARD_READ_FILE_PATHS,
+    async (): Promise<ReadClipboardFilePathsResult> => {
+      try {
+        const candidates = new Set<string>()
+
+        const bookmark = clipboard.readBookmark()
+        if (bookmark?.url) {
+          for (const fp of parseFilePathCandidates(bookmark.url)) candidates.add(fp)
+        }
+
+        for (const fp of parseFilePathCandidates(clipboard.readText())) candidates.add(fp)
+
+        for (const format of clipboard.availableFormats()) {
+          const lower = format.toLowerCase()
+          if (!lower.includes('file') && !lower.includes('url') && !lower.includes('uri')) continue
+
+          try {
+            for (const fp of parseFilePathCandidates(clipboard.read(format))) candidates.add(fp)
+          } catch {
+            // Some formats are not readable as text
+          }
+
+          try {
+            for (const fp of parseFilePathCandidates(clipboard.readBuffer(format).toString('utf8')))
+              candidates.add(fp)
+          } catch {
+            // Ignore binary-only clipboard representations
+          }
+        }
+
+        const filePaths = Array.from(candidates).filter((fp) => existsSync(fp))
+        return { success: true, filePaths }
+      } catch (err) {
+        console.error('[IPC] clipboard read file paths error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to read clipboard'
+        }
+      }
+    }
+  )
 
   ipcMain.handle(
     IPC_CHANNELS.EDITOR_IMPORT_NOTE_IMAGES,

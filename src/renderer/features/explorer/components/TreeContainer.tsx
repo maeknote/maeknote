@@ -1,6 +1,6 @@
 import { useRef, useEffect, type ReactNode, type ReactElement } from 'react'
 import { cn } from '@renderer/lib/utils'
-import { useDragStore, useIsDragging, useDropTarget } from '../stores/dragStore'
+import { useDragStore, useIsDragging, useIsExternalDrag, useDropTarget } from '../stores/dragStore'
 
 interface TreeContainerProps {
   children: ReactNode
@@ -25,12 +25,13 @@ export function TreeContainer({ children, className }: TreeContainerProps): Reac
   const containerRef = useRef<HTMLDivElement>(null)
   const { setContainerLeft } = useDragStore()
 
-  // Get drag state from store (set by FileNode which is inside DndProvider)
+  // Get drag state from store (set by FileNode for internal drags, useExternalDrop for external)
   const isDragging = useIsDragging()
+  const isExternalDrag = useIsExternalDrag()
   const dropTarget = useDropTarget()
 
   // Root drop detection: dragging but no specific folder is targeted
-  const isRootDrop = isDragging && dropTarget === null
+  const isRootDrop = (isDragging || isExternalDrag) && dropTarget === null
 
   // Update container left position on mount and resize
   useEffect(() => {

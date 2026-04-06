@@ -30,6 +30,8 @@ export const IPC_CHANNELS = {
   FILE_WRITE: 'fs:file:write',
   FILE_DELETE: 'fs:file:delete',
   FILE_COPY: 'fs:file:copy',
+  FILE_IMPORT: 'fs:file:import',
+  CLIPBOARD_READ_FILE_PATHS: 'clipboard:readFilePaths',
   FILE_CREATE: 'fs:file:create',
   FOLDER_CREATE: 'fs:folder:create',
   EDITOR_OPEN_IMAGE_DIALOG: 'editor:openImageDialog',

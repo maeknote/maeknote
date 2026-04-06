@@ -22,6 +22,8 @@ import type {
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
+  ImportFileResult,
+  ReadClipboardFilePathsResult,
   CreateFileResult,
   CreateFolderResult,
   OpenEditorImageDialogRequest,
@@ -186,6 +188,10 @@ export interface MaekAPI {
   deleteFile: (filePath: string) => Promise<DeleteFileResult>
 
   copyFile: (sourcePath: string, destDir: string) => Promise<CopyFileResult>
+
+  importFile: (sourcePath: string, destDir: string) => Promise<ImportFileResult>
+
+  readClipboardFilePaths: () => Promise<ReadClipboardFilePathsResult>
 
   createFile: (filePath: string) => Promise<CreateFileResult>
 

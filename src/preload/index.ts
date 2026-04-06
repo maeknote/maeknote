@@ -24,6 +24,8 @@ import type {
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
+  ImportFileResult,
+  ReadClipboardFilePathsResult,
   CreateFileResult,
   CreateFolderResult,
   OpenEditorImageDialogRequest,
@@ -242,6 +244,12 @@ const api = {
 
   copyFile: (sourcePath: string, destDir: string): Promise<CopyFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_COPY, { sourcePath, destDir }),
+
+  importFile: (sourcePath: string, destDir: string): Promise<ImportFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_IMPORT, { sourcePath, destDir }),
+
+  readClipboardFilePaths: (): Promise<ReadClipboardFilePathsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIPBOARD_READ_FILE_PATHS),
 
   createFile: (filePath: string): Promise<CreateFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_CREATE, { filePath }),

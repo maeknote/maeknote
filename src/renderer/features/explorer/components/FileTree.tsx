@@ -13,6 +13,7 @@ import { FileNode } from './FileNode'
 import { FolderHighlight } from './FolderHighlight'
 import { ExplorerContextMenu, type ContextMenuActionId } from './context-menu'
 import { useMoveFile } from '../hooks/useMoveFile'
+import { useExternalDrop } from '../hooks/useExternalDrop'
 import { useFileOperations } from '../hooks/useFileOperations'
 import { useExplorerShortcuts } from '../hooks/useExplorerShortcuts'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -94,6 +95,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
   // Keyboard shortcuts
   useExplorerShortcuts(treeRef)
+
+  // External file drop (Finder → tree)
+  const externalDrop = useExternalDrop({ treeRef, rootPath })
 
   // Cross-feature: breadcrumb folder click → select & scroll in tree
   const focusNodeId = useWorkspaceStore((s) => s.focusNodeId)
@@ -341,7 +345,15 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   )
 
   return (
-    <div className="h-full" onClick={handleRootClick} onContextMenu={handleRootContextMenu}>
+    <div
+      className="h-full"
+      onClick={handleRootClick}
+      onContextMenu={handleRootContextMenu}
+      onDragEnter={externalDrop.onDragEnter}
+      onDragOver={externalDrop.onDragOver}
+      onDragLeave={externalDrop.onDragLeave}
+      onDrop={externalDrop.onDrop}
+    >
       <AutoSizer
         renderProp={({ height, width }) => {
           // AutoSizer may return undefined during initial render

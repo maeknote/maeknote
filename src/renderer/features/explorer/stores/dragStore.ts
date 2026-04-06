@@ -15,14 +15,17 @@ export interface DropTarget {
 interface DragState {
   // Container left offset (for FolderHighlight positioning)
   containerLeft: number
-  // Whether a drag operation is in progress
+  // Whether an internal drag operation is in progress
   isDragging: boolean
+  // Whether an external file drag (e.g. from Finder) is in progress
+  isExternalDrag: boolean
   // Current drop target folder info
   dropTarget: DropTarget | null
 
   // Actions
   setContainerLeft: (left: number) => void
   setDragging: (dragging: boolean) => void
+  setExternalDrag: (dragging: boolean) => void
   setDropTarget: (target: DropTarget | null) => void
   reset: () => void
 }
@@ -31,15 +34,18 @@ export const useDragStore = create<DragState>()((set) => ({
   // Initial state
   containerLeft: 0,
   isDragging: false,
+  isExternalDrag: false,
   dropTarget: null,
 
   setContainerLeft: (left) => set({ containerLeft: left }),
   setDragging: (dragging) => set({ isDragging: dragging }),
+  setExternalDrag: (dragging) => set({ isExternalDrag: dragging }),
   setDropTarget: (target) => set({ dropTarget: target }),
-  reset: () => set({ containerLeft: 0, isDragging: false, dropTarget: null })
+  reset: () => set({ containerLeft: 0, isDragging: false, isExternalDrag: false, dropTarget: null })
 }))
 
 // Selector hooks
 export const useContainerLeft = (): number => useDragStore((s) => s.containerLeft)
 export const useIsDragging = (): boolean => useDragStore((s) => s.isDragging)
+export const useIsExternalDrag = (): boolean => useDragStore((s) => s.isExternalDrag)
 export const useDropTarget = (): DropTarget | null => useDragStore((s) => s.dropTarget)

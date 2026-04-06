@@ -352,6 +352,27 @@ export interface CopyFileRequest {
 export type CopyFileResult = { success: true; destPath: string } | { success: false; error: string }
 
 // ========================================
+// Clipboard File Paths
+// ========================================
+
+export type ReadClipboardFilePathsResult =
+  | { success: true; filePaths: string[] }
+  | { success: false; error: string }
+
+// ========================================
+// File Import (External Drop) Types
+// ========================================
+
+export interface ImportFileRequest {
+  sourcePath: string
+  destDir: string
+}
+
+export type ImportFileResult =
+  | { success: true; destPath: string }
+  | { success: false; error: string }
+
+// ========================================
 // File/Folder Create Types
 // ========================================
 
@@ -551,6 +572,7 @@ export interface PersistedTab {
   name: string
   parentName: string
   isEphemeral: boolean
+  collapsedHeadings?: string[]
 }
 
 export interface TabSession {

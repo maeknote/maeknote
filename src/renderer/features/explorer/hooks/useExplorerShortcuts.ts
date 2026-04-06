@@ -2,12 +2,48 @@
 
 import { useEffect, useCallback, type RefObject } from 'react'
 import type { TreeApi } from 'react-arborist'
+import { useToast } from '@renderer/shared/components'
 import { useFileOperations } from './useFileOperations'
 import { useWorkspaceStore } from '../stores/workspaceStore'
+import { useClipboardStore } from '../stores/clipboardStore'
 
 export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): void {
   const { deleteFile, copyToClipboard, pasteFile } = useFileOperations()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
+  const { showToast } = useToast()
+
+  // Import files from system clipboard (Finder Cmd+C → app Cmd+V)
+  const importFromSystemClipboard = useCallback(
+    async (destDir: string) => {
+      const clipboard = await window.api.readClipboardFilePaths()
+      if (!clipboard.success || clipboard.filePaths.length === 0) {
+        showToast('Nothing to paste', 'info')
+        return
+      }
+
+      let successCount = 0
+      let failCount = 0
+
+      for (const filePath of clipboard.filePaths) {
+        const result = await window.api.importFile(filePath, destDir)
+        if (result.success) {
+          successCount++
+        } else {
+          failCount++
+          console.error('[Paste] import failed:', result.error)
+        }
+      }
+
+      if (failCount > 0) {
+        showToast(`Pasted ${successCount} file(s), ${failCount} failed`, 'error')
+      } else if (successCount > 1) {
+        showToast(`Pasted ${successCount} files`, 'success')
+      } else if (successCount === 1) {
+        showToast('File pasted', 'success')
+      }
+    },
+    [showToast]
+  )
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -29,14 +65,25 @@ export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): v
       // Cmd+V: Paste (works even with no selection → paste to root)
       if (isMeta && e.key === 'v') {
         e.preventDefault()
+
+        // Determine destination directory
         const selectedNodes = tree.selectedNodes
+        let destDir = rootPath
         if (selectedNodes.length > 0) {
           const node = selectedNodes[0]
-          const destDir = node.data.isDir ? node.id : (node.data.parent ?? rootPath)
-          if (destDir) pasteFile(destDir)
-        } else if (rootPath) {
-          pasteFile(rootPath)
+          destDir = node.data.isDir ? node.id : (node.data.parent ?? rootPath)
         }
+        if (!destDir) return
+
+        // Priority 1: Internal clipboard (app copy-paste)
+        const { copiedPath } = useClipboardStore.getState()
+        if (copiedPath) {
+          pasteFile(destDir)
+          return
+        }
+
+        // Priority 2: System clipboard (Finder copy-paste)
+        void importFromSystemClipboard(destDir)
         return
       }
 
@@ -65,7 +112,7 @@ export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): v
         return
       }
     },
-    [treeRef, copyToClipboard, pasteFile, deleteFile, rootPath]
+    [treeRef, copyToClipboard, pasteFile, deleteFile, rootPath, importFromSystemClipboard]
   )
 
   useEffect(() => {
