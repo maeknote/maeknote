@@ -233,12 +233,14 @@
 │                       Tab Persistence (useTabPersistence)                  │
 │                                                                          │
 │   SAVE (debounced 1s + beforeunload flush):                              │
-│   tabStore change → 1s debounce → getSessionSnapshot() → saveTabSession  │
+│   tabStore change → 1s debounce → getSessionSnapshot()                   │
+│   (includes collapsed heading keys per tab) → saveTabSession             │
 │                                   → .maek/tabs.json                      │
 │                                                                          │
 │   RESTORE (on workspace load):                                           │
 │   workspaceStore rootPath change → loadTabSession() → resolveTabOpenPayload() │
-│   for each persisted tab → openTab() in original order → setActiveTab()  │
+│   for each persisted tab → openTab() + restore collapsed headings        │
+│   in original order → setActiveTab()                                     │
 │                                                                          │
 │   WORKSPACE SWITCH (useTabBridge):                                       │
 │   rootPath change → save current tabs → closeAllTabs() → restore new    │
@@ -400,7 +402,7 @@ Editor.tsx (Orchestrator)
 | `components/NewNoteMenu.tsx` | File create/open dropdown menu |
 | `components/FilePicker.tsx` | Open existing file modal |
 | `components/EditorPane.tsx` | Tiptap initialization, markdown editing, keyboard shortcuts, throttled scroll tracking |
-| `components/image/ImageView.tsx` | Placeholder node view for markdown image blocks while in-editor embeds are unavailable |
+| `components/image/ImageView.tsx` | Image node view with blob-URL rendering, session-scoped resize handles, and inline delete button |
 | `components/math-inline/MathInlineView.tsx` | Inline math node view with edit/preview toggle |
 | `components/preview/DocumentViewer.tsx` | Shared read-only preview shell with glass background, right-aligned page controls, and zoom controls |
 | `components/preview/PreviewPane.tsx` | Read-only preview router for supported non-markdown formats |
@@ -429,8 +431,11 @@ Editor.tsx (Orchestrator)
 | `hooks/useTabPersistence.ts` | Tab session save (debounced + beforeunload) and restore from `.maek/tabs.json` |
 | `hooks/useAutoSave.ts` | Auto-save hook (debounce, tab switch, blur, beforeunload) + `useAutoSaveStore` |
 | `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
+| `hooks/useHeadingCollapseSync.ts` | Restores collapsed heading state on editor mount and syncs plugin state changes back to the heading collapse store |
 | `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9) |
 | `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot |
+| `stores/headingCollapseStore.ts` | Zustand - per-tab collapsed heading keys, synced to tab session persistence |
+| `stores/imageResizeStore.ts` | Zustand - session-scoped image resize widths keyed by `notePath::src` |
 | `stores/editorRuntimeStore.ts` | Active editor runtime bridge for inline insert operations |
 | `services/noteImageImport.ts` | Renderer-side note image import plumbing and placeholder-anchor helpers |
 | `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
@@ -440,7 +445,8 @@ Editor.tsx (Orchestrator)
 | `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
 | `extensions/index.ts` | Extension registry (getEditorExtensions) |
 | `extensions/code-block/index.ts` | MaekCodeBlock extension (CodeBlockLowlight + ReactNodeViewRenderer) |
-| `extensions/heading/index.ts` | `MaekHeading` extension with collapsible top-level section decorations |
+| `extensions/heading/index.ts` | `MaekHeading` extension with collapsible top-level section decorations and restore meta support |
+| `extensions/heading/headingKeys.ts` | Content-based heading key generation for position-independent collapse persistence |
 | `extensions/image/index.ts` | `MaekImage` markdown image extension with insertion placeholders and fallback node view |
 | `extensions/math-inline/index.ts` | Inline math markdown parse/serialize + node view registration |
 | `extensions/math-block/index.ts` | Math block markdown parse/serialize + node view registration |
@@ -482,7 +488,7 @@ Editor.tsx (Orchestrator)
 
 | Extension | Package | Configuration |
 |-----------|---------|---------------|
-| StarterKit | `@tiptap/starter-kit` | `heading: false`, `codeBlock: false`, `dropcursor: false` |
+| StarterKit | `@tiptap/starter-kit` | `heading: false`, `codeBlock: false`, `dropcursor: { color: 'var(--color-accent)', width: 2 }` |
 | MaekHeading | Custom (`heading/index.ts`) | Restricts headings to H1-H3 and adds collapsible section toggles via ProseMirror decorations |
 | Placeholder | `@tiptap/extension-placeholder` | `"Type '/' for commands..."` |
 | Markdown | `tiptap-markdown` | `html: true`, `transformPastedText: true` (preserves non-serializable pasted table HTML instead of degrading to `[table]`) |
@@ -496,7 +502,7 @@ Editor.tsx (Orchestrator)
 | MaekCodeBlock | Custom (`code-block/index.ts`) | Extends `CodeBlockLowlight` with `ReactNodeViewRenderer(CodeBlockView)` — language selector dropdown, copy button, `lowlight` for common languages, default: `plaintext` |
 | MathInline | Custom (`math-inline/index.ts`) | Parses `$...$` inline math, inserts editable inline KaTeX atoms, serializes back to Markdown |
 | MathBlock | Custom (`math-block/index.ts`) | Parses `$$...$$` blocks, supports the `$$ ` input rule and `Mod-Alt-M`, renders editable KaTeX preview blocks |
-| MaekImage | `@tiptap/extension-image` extended in `image/index.ts` | Serializes markdown image nodes and manages temporary insertion placeholders |
+| MaekImage | `@tiptap/extension-image` extended in `image/index.ts` | Markdown image node with blob-URL rendering, interactive resize handles, and inline delete |
 | Link | `@tiptap/extension-link` | `openOnClick: false`, `autolink: true`, `linkOnPaste: true` |
 | TypographyRules | Custom (`typographyRules.ts`) | Input rules: `->` → `→`, `<-` → `←` |
 | SlashCommand | Custom (`slash-command/slashCommand.ts`) | Triggered by `/`, renders command palette |

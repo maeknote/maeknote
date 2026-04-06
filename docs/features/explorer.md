@@ -145,7 +145,7 @@ Flow when external file changes are detected and UI updates
 
 ### 3. Drag and Drop Flow
 
-Flow when user drags and drops files/folders
+Flow when user drags and drops files/folders within the tree (internal) or from Finder (external)
 
 ```
 ┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
@@ -195,6 +195,12 @@ Flow when user drags and drops files/folders
      │                  │                    │                    │
      │  <─── UI Update  │                    │                    │
 ```
+
+**External drop (Finder → tree):** `useExternalDrop` detects native file drags via
+`dataTransfer.types.includes('Files')`, sets `isExternalDrag` in `dragStore` for
+`FolderHighlight` feedback, computes the target folder from cursor position over the
+virtual tree, and imports each file via `fs:file:import` (preserving original names with
+conflict resolution).
 
 ### 4. Context Menu Flow
 
@@ -281,6 +287,7 @@ time, so renamed or migrated workspace folders always display the latest on-disk
 │  ─────                          │  ───────                              │
 │  containerLeft: number          │  setContainerLeft(x)                  │
 │  isDragging: boolean            │  setDragging(bool)                    │
+│  isExternalDrag: boolean        │  setExternalDrag(bool)                │
 │  dropTarget: DropTarget | null  │  setDropTarget(target)                │
 │                                 │  reset()                              │
 ├─────────────────────────────────┴───────────────────────────────────────┤
@@ -375,7 +382,8 @@ Explorer.tsx (Orchestrator)
 | `hooks/useFileWatcher.ts` | File change subscription lifecycle |
 | `hooks/useMoveFile.ts` | File move IPC + toast notifications + tab path sync |
 | `hooks/useFileOperations.ts` | File operations + unified context-based create actions |
-| `hooks/useExplorerShortcuts.ts` | Keyboard shortcuts (Cmd+C, Cmd+V, Enter, Cmd+Backspace) |
+| `hooks/useExplorerShortcuts.ts` | Keyboard shortcuts (Cmd+C, Cmd+V with internal/system clipboard priority, Enter, Cmd+Backspace) |
+| `hooks/useExternalDrop.ts` | Finder-to-tree drag-and-drop import with folder highlight feedback |
 | `stores/workspaceStore.ts` | Zustand - workspace state + create target context |
 | `stores/dragStore.ts` | Zustand - drag state |
 | `stores/contextMenuStore.ts` | Zustand - context menu state |
@@ -393,7 +401,7 @@ Explorer.tsx (Orchestrator)
 | New File | O | X | O | - | `fs:file:create` |
 | New Folder | O | X | O | - | `fs:folder:create` |
 | Copy | O | O | X | `Cmd+C` | (in-memory clipboard) |
-| Paste | O | O | X | `Cmd+V` | `fs:file:copy` |
+| Paste | O | O | X | `Cmd+V` | `fs:file:copy` (internal) / `fs:file:import` (system clipboard) |
 | Rename | O | O | X | `Enter` | `fs:file:move` |
 | Move to Trash | O | O | X | `Cmd+Backspace` | `fs:file:delete` |
 
@@ -428,6 +436,8 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 | `fs:file:move` | R->M | Move/rename file or folder |
 | `fs:file:delete` | R->M | Delete file (move to trash) |
 | `fs:file:copy` | R->M | Copy file/folder |
+| `fs:file:import` | R->M | Import external file (preserves original name, conflict → "name 2.ext") |
+| `clipboard:readFilePaths` | R->M | Read file paths from system clipboard (Finder Cmd+C) |
 | `fs:file:create` | R->M | Create new file |
 | `fs:folder:create` | R->M | Create new folder |
 
