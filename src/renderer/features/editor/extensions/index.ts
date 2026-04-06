@@ -29,7 +29,7 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     StarterKit.configure({
       heading: false,
       codeBlock: false, // Use CodeBlockLowlight instead
-      dropcursor: false // Disable default drop cursor (conflicts with tab/explorer drag)
+      dropcursor: { color: 'var(--color-accent)', width: 2 }
     }),
     MaekHeading,
     Placeholder.configure({

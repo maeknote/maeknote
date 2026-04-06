@@ -95,10 +95,6 @@ function installMathBlockPlugin(markdownit: MarkdownItLike): void {
   markdownit.__maekMathBlockInstalled = true
 
   markdownit.block.ruler.before('fence', 'math_block', (state, startLine, endLine, silent) => {
-    if (state.parentType !== 'root') {
-      return false
-    }
-
     const start = state.bMarks[startLine] + state.tShift[startLine]
     const max = state.eMarks[startLine]
     const firstLine = state.src.slice(start, max)

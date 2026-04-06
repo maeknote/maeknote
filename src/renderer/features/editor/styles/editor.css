@@ -1458,15 +1458,135 @@
 .ProseMirror .maek-note-image-node {
   display: block;
   margin: 1.25rem 0;
+  position: relative;
+}
+
+.ProseMirror .maek-note-image-container {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
 }
 
 .ProseMirror .maek-note-image-render {
   display: block;
-  max-width: 100%;
+  width: 100%;
   height: auto;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--color-border-gray) 72%, transparent);
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+}
+
+/* Delete button */
+.ProseMirror .maek-note-image-delete {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--color-table-border);
+  border-radius: 9999px;
+  padding: 0;
+  background: color-mix(in srgb, var(--color-surface-elevated, #fff) 92%, transparent);
+  color: var(--color-text);
+  opacity: 0;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 0.12);
+  transition:
+    opacity 160ms ease,
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+  z-index: 2;
+}
+
+.ProseMirror .maek-note-image-node:hover .maek-note-image-delete,
+.ProseMirror .maek-note-image-node.is-selected .maek-note-image-delete,
+.ProseMirror .maek-note-image-delete:focus-visible {
+  opacity: 1;
+}
+
+.ProseMirror .maek-note-image-delete:hover {
+  border-color: color-mix(in srgb, var(--color-destructive) 60%, transparent);
+  color: var(--color-destructive);
+  background: color-mix(in srgb, var(--color-destructive) 8%, var(--color-surface-elevated, #fff));
+}
+
+.ProseMirror .maek-note-image-delete:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-destructive) 30%, transparent);
+  outline-offset: 2px;
+}
+
+/* Resize handles — shared */
+.ProseMirror .maek-note-image-resize-handle-right,
+.ProseMirror .maek-note-image-resize-handle-bottom,
+.ProseMirror .maek-note-image-resize-handle-corner {
+  position: absolute;
+  opacity: 0;
+  background: color-mix(in srgb, var(--color-text-dim) 30%, transparent);
+  transition: opacity 160ms ease, background 160ms ease;
+  z-index: 2;
+}
+
+/* Right handle */
+.ProseMirror .maek-note-image-resize-handle-right {
+  right: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 80px;
+  cursor: col-resize;
+  border-radius: 4px;
+}
+
+/* Bottom handle */
+.ProseMirror .maek-note-image-resize-handle-bottom {
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 8px;
+  width: 80px;
+  cursor: row-resize;
+  border-radius: 4px;
+}
+
+/* Corner handle — rounded L following image border-radius */
+.ProseMirror .maek-note-image-resize-handle-corner {
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  cursor: nwse-resize;
+  border-radius: 0 0 14px 0;
+  background: transparent;
+  border-right: 4px solid color-mix(in srgb, var(--color-text-dim) 40%, transparent);
+  border-bottom: 4px solid color-mix(in srgb, var(--color-text-dim) 40%, transparent);
+}
+
+/* Show on hover / selected / resizing */
+.ProseMirror .maek-note-image-node:hover .maek-note-image-resize-handle-right,
+.ProseMirror .maek-note-image-node:hover .maek-note-image-resize-handle-bottom,
+.ProseMirror .maek-note-image-node:hover .maek-note-image-resize-handle-corner,
+.ProseMirror .maek-note-image-node.is-selected .maek-note-image-resize-handle-right,
+.ProseMirror .maek-note-image-node.is-selected .maek-note-image-resize-handle-bottom,
+.ProseMirror .maek-note-image-node.is-selected .maek-note-image-resize-handle-corner,
+.ProseMirror .maek-note-image-node.is-resizing .maek-note-image-resize-handle-right,
+.ProseMirror .maek-note-image-node.is-resizing .maek-note-image-resize-handle-bottom,
+.ProseMirror .maek-note-image-node.is-resizing .maek-note-image-resize-handle-corner {
+  opacity: 1;
+}
+
+/* Hover feedback */
+.ProseMirror .maek-note-image-resize-handle-right:hover,
+.ProseMirror .maek-note-image-resize-handle-bottom:hover {
+  background: color-mix(in srgb, var(--color-text-dim) 50%, transparent);
+}
+
+.ProseMirror .maek-note-image-resize-handle-corner:hover {
+  border-right-color: color-mix(in srgb, var(--color-text-dim) 60%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--color-text-dim) 60%, transparent);
 }
 
 .ProseMirror .maek-note-image-fallback {

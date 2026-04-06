@@ -17,7 +17,16 @@ interface HeadingToggleMeta {
   headingPos: number
 }
 
-const HEADING_TOGGLE_PLUGIN_KEY = new PluginKey<HeadingCollapsePluginState>('collapsibleHeading')
+interface HeadingRestoreMeta {
+  type: 'restore'
+  collapsedHeadingPositions: number[]
+}
+
+type HeadingPluginMeta = HeadingToggleMeta | HeadingRestoreMeta
+
+export const HEADING_TOGGLE_PLUGIN_KEY = new PluginKey<HeadingCollapsePluginState>(
+  'collapsibleHeading'
+)
 
 function isCollapsedHeadingPosition(doc: ProseMirrorNode, pos: number): boolean {
   const section = getHeadingSectionRange(doc, pos)
@@ -206,8 +215,19 @@ function createCollapsibleHeadingPlugin(): Plugin<HeadingCollapsePluginState> {
           tr
         )
 
-        const meta = tr.getMeta(HEADING_TOGGLE_PLUGIN_KEY) as HeadingToggleMeta | undefined
-        if (!meta || meta.type !== 'toggle') {
+        const meta = tr.getMeta(HEADING_TOGGLE_PLUGIN_KEY) as HeadingPluginMeta | undefined
+        if (!meta) {
+          return { collapsedHeadingPositions }
+        }
+
+        if (meta.type === 'restore') {
+          const validPositions = meta.collapsedHeadingPositions.filter(
+            (pos) => isCollapsedHeadingPosition(tr.doc, pos)
+          )
+          return { collapsedHeadingPositions: validPositions }
+        }
+
+        if (meta.type !== 'toggle') {
           return { collapsedHeadingPositions }
         }
 

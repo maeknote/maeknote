@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { TabItem, TabOpenPayload } from '../types'
 import type { PersistedTab } from '@shared/types'
+import { useHeadingCollapseStore } from './headingCollapseStore'
 import { validateFrontmatterYaml } from '../utils/frontmatter'
 
 interface ClosedTabSnapshot {
@@ -109,6 +110,7 @@ export const useTabStore = create<TabState>()(
           const nextScrollPositions = { ...state.scrollPositionsByTabId }
           if (replacedTabId !== id) {
             delete nextScrollPositions[replacedTabId]
+            useHeadingCollapseStore.getState().clearTab(replacedTabId)
           }
 
           set({
@@ -138,6 +140,7 @@ export const useTabStore = create<TabState>()(
       const nextScrollPositions = { ...state.scrollPositionsByTabId }
       const scrollTop = state.scrollPositionsByTabId[id] ?? 0
       delete nextScrollPositions[id]
+      useHeadingCollapseStore.getState().clearTab(id)
 
       // Determine next active tab
       let nextActiveId: string | null = null
@@ -174,6 +177,7 @@ export const useTabStore = create<TabState>()(
 
       for (const id of ids) {
         delete nextScrollPositions[id]
+        useHeadingCollapseStore.getState().clearTab(id)
       }
 
       let nextActiveId: string | null = null
@@ -304,6 +308,7 @@ export const useTabStore = create<TabState>()(
         nextScrollPositions[newId] = nextScrollPositions[oldId]
         delete nextScrollPositions[oldId]
       }
+      useHeadingCollapseStore.getState().renameTab(oldId, newId)
 
       set({
         tabs: state.tabs.map((t) =>
@@ -342,6 +347,14 @@ export const useTabStore = create<TabState>()(
           nextScrollPositions[newId] = scrollTop
         } else {
           nextScrollPositions[tabId] = scrollTop
+        }
+      }
+
+      // Migrate heading collapse keys for rebased tabs
+      for (const t of state.tabs) {
+        if (t.id === oldPrefix || t.id.startsWith(oldPrefix + '/')) {
+          const newId = newPrefix + t.id.slice(oldPrefix.length)
+          useHeadingCollapseStore.getState().renameTab(t.id, newId)
         }
       }
 
@@ -404,6 +417,10 @@ export const useTabStore = create<TabState>()(
         scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0,
       }))
 
+      for (const tab of state.tabs) {
+        useHeadingCollapseStore.getState().clearTab(tab.id)
+      }
+
       set({
         tabs: [],
         activeTabId: null,
@@ -448,14 +465,19 @@ export const useTabStore = create<TabState>()(
 
     getSessionSnapshot: () => {
       const state = get()
+      const headingCollapseState = useHeadingCollapseStore.getState()
       return {
         activeTabId: state.activeTabId,
-        tabs: state.tabs.map((t) => ({
-          id: t.id,
-          name: t.name,
-          parentName: t.parentName,
-          isEphemeral: t.isEphemeral,
-        })),
+        tabs: state.tabs.map((t) => {
+          const collapsedHeadings = headingCollapseState.getCollapsed(t.id)
+          return {
+            id: t.id,
+            name: t.name,
+            parentName: t.parentName,
+            isEphemeral: t.isEphemeral,
+            ...(collapsedHeadings.length > 0 ? { collapsedHeadings } : {}),
+          }
+        }),
       }
     },
   }))

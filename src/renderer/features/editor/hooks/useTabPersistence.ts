@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
+import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
 
 const DEBOUNCE_MS = 1_000
@@ -95,6 +96,10 @@ export function useTabPersistence(): void {
           useTabStore
             .getState()
             .openTab(tab.id, tab.name, tab.parentName, payload, persistedEphemeral)
+
+          if (tab.collapsedHeadings && tab.collapsedHeadings.length > 0) {
+            useHeadingCollapseStore.getState().setCollapsed(tab.id, tab.collapsedHeadings)
+          }
         }
 
         if (session.activeTabId) {

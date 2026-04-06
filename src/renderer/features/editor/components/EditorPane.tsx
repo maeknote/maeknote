@@ -20,6 +20,7 @@ import {
   pickImageImportSources,
   readImageFilesAsImportSources
 } from '../services/noteImageImport'
+import { useHeadingCollapseSync } from '../hooks/useHeadingCollapseSync'
 import '../styles/editor.css'
 
 // Helper to get markdown from editor (tiptap-markdown storage)
@@ -30,10 +31,41 @@ function getMarkdownFromEditor(editor: TiptapEditor | null): string {
   return storage.markdown?.getMarkdown?.() ?? ''
 }
 
+interface DropImageSources {
+  nativePathSources: NoteImageImportSource[]
+  imageFiles: File[]
+  uriSources: NoteImageImportSource[]
+}
+
+function extractDropImageSources(
+  dataTransfer: DataTransfer,
+  deduplicator: (sources: NoteImageImportSource[]) => NoteImageImportSource[]
+): DropImageSources | null {
+  const allFiles = Array.from(dataTransfer.files)
+  const nativePathSources = extractFileImportSources(allFiles)
+  const uriSources = deduplicator([
+    ...getImportSourcesFromUriPayload(dataTransfer.getData('text/uri-list')),
+    ...getImportSourcesFromUriPayload(dataTransfer.getData('text/plain'))
+  ])
+  const imageFiles =
+    nativePathSources.length === 0
+      ? allFiles.filter(
+          (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+        )
+      : []
+
+  if (nativePathSources.length === 0 && imageFiles.length === 0 && uriSources.length === 0) {
+    return null
+  }
+
+  return { nativePathSources, imageFiles, uriSources }
+}
+
 export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPaneProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingScrollTopRef = useRef<number | null>(null)
+  const dropHandledByPmRef = useRef(false)
   const SCROLL_SAVE_INTERVAL_MS = 120
   const { openRight } = useLayout()
   const { showToast } = useToast()
@@ -51,18 +83,21 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
     return `${errors[0]} (+${errors.length - 1} more)`
   }, [])
 
-  const dedupeImportSources = useCallback((sources: NoteImageImportSource[]): NoteImageImportSource[] => {
-    const seen = new Set<string>()
-    return sources.filter((source) => {
-      const key =
-        source.kind === 'file'
-          ? `file:${source.filePath}`
-          : `clipboard:${source.fileName}:${source.mimeType}:${source.dataBase64.length}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-  }, [])
+  const dedupeImportSources = useCallback(
+    (sources: NoteImageImportSource[]): NoteImageImportSource[] => {
+      const seen = new Set<string>()
+      return sources.filter((source) => {
+        const key =
+          source.kind === 'file'
+            ? `file:${source.filePath}`
+            : `clipboard:${source.fileName}:${source.mimeType}:${source.dataBase64.length}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+    },
+    []
+  )
 
   const importSourcesAtTarget = useCallback(
     async ({
@@ -127,11 +162,12 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
         ...getImportSourcesFromUriPayload(event.clipboardData.getData('text/uri-list')),
         ...getImportSourcesFromUriPayload(event.clipboardData.getData('text/plain'))
       ])
-      const imageFiles = nativePathSources.length === 0
-        ? allFiles.filter(
-            (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
-          )
-        : []
+      const imageFiles =
+        nativePathSources.length === 0
+          ? allFiles.filter(
+              (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+            )
+          : []
 
       let fallbackSources: NoteImageImportSource[] = []
       if (nativePathSources.length === 0 && imageFiles.length === 0 && uriSources.length === 0) {
@@ -152,7 +188,12 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       void (async () => {
         try {
           const { sources: fileSources, errors } = await readImageFilesAsImportSources(imageFiles)
-          const sources = dedupeImportSources([...nativePathSources, ...fileSources, ...uriSources, ...fallbackSources])
+          const sources = dedupeImportSources([
+            ...nativePathSources,
+            ...fileSources,
+            ...uriSources,
+            ...fallbackSources
+          ])
           const readErrorMessage = formatImportErrors(errors)
           if (readErrorMessage) {
             showToast(readErrorMessage, sources.length > 0 ? 'info' : 'error')
@@ -175,43 +216,18 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
     [dedupeImportSources, formatImportErrors, importSourcesAtTarget, showToast]
   )
 
-  const handleEditorDrop = useCallback(
-    (
-      view: {
-        composing: boolean
-        posAtCoords: (coords: { left: number; top: number }) => { pos: number } | null
-      },
-      event: DragEvent
-    ): boolean => {
-      if (view.composing || !event.dataTransfer) return false
-
-      const activeEditor = editorRef.current
-      if (!activeEditor || activeEditor.isDestroyed) return false
-
-      const allFiles = Array.from(event.dataTransfer.files)
-      const nativePathSources = extractFileImportSources(allFiles)
-      const uriSources = dedupeImportSources([
-        ...getImportSourcesFromUriPayload(event.dataTransfer.getData('text/uri-list')),
-        ...getImportSourcesFromUriPayload(event.dataTransfer.getData('text/plain'))
-      ])
-      const imageFiles = nativePathSources.length === 0
-        ? allFiles.filter(
-            (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
-          )
-        : []
-
-      if (nativePathSources.length === 0 && imageFiles.length === 0 && uriSources.length === 0) {
-        return false
-      }
-
-      event.preventDefault()
-
-      const insertPos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null
-
+  const runImageDropImport = useCallback(
+    (activeEditor: TiptapEditor, dropSources: DropImageSources, insertPos: number | null) => {
       void (async () => {
         try {
-          const { sources: fileSources, errors } = await readImageFilesAsImportSources(imageFiles)
-          const sources = dedupeImportSources([...nativePathSources, ...fileSources, ...uriSources])
+          const { sources: fileSources, errors } = await readImageFilesAsImportSources(
+            dropSources.imageFiles
+          )
+          const sources = dedupeImportSources([
+            ...dropSources.nativePathSources,
+            ...fileSources,
+            ...dropSources.uriSources
+          ])
           const readErrorMessage = formatImportErrors(errors)
           if (readErrorMessage) {
             showToast(readErrorMessage, sources.length > 0 ? 'info' : 'error')
@@ -229,10 +245,38 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
           showToast(error instanceof Error ? error.message : 'Failed to import image', 'error')
         }
       })()
+    },
+    [dedupeImportSources, formatImportErrors, importSourcesAtTarget, showToast]
+  )
+
+  const handleEditorDrop = useCallback(
+    (
+      view: {
+        composing: boolean
+        posAtCoords: (coords: { left: number; top: number }) => { pos: number } | null
+      },
+      event: DragEvent
+    ): boolean => {
+      if (view.composing || !event.dataTransfer) return false
+
+      const activeEditor = editorRef.current
+      if (!activeEditor || activeEditor.isDestroyed) return false
+
+      const dropSources = extractDropImageSources(event.dataTransfer, dedupeImportSources)
+      if (!dropSources) return false
+
+      event.preventDefault()
+      dropHandledByPmRef.current = true
+      void Promise.resolve().then(() => {
+        dropHandledByPmRef.current = false
+      })
+
+      const insertPos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null
+      runImageDropImport(activeEditor, dropSources, insertPos)
 
       return true
     },
-    [dedupeImportSources, formatImportErrors, importSourcesAtTarget, showToast]
+    [dedupeImportSources, runImageDropImport]
   )
 
   const editor = useEditor({
@@ -261,6 +305,8 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       }
     }
   })
+
+  useHeadingCollapseSync(editor, tabId)
 
   // Handle Cmd+S save
   const handleSave = useCallback(() => {
@@ -351,16 +397,43 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
     const el = scrollRef.current
     if (!el) return
 
-    const prevent = (e: Event): void => {
+    const handleContainerDragOver = (e: DragEvent): void => {
       e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
     }
-    el.addEventListener('dragover', prevent)
-    el.addEventListener('drop', prevent)
+
+    const handleContainerDrop = (e: DragEvent): void => {
+      // ProseMirror already handled the drop via handleEditorDrop
+      if (dropHandledByPmRef.current) return
+
+      const activeEditor = editorRef.current
+      if (!activeEditor || activeEditor.isDestroyed || !e.dataTransfer) {
+        e.preventDefault()
+        return
+      }
+
+      const dropSources = extractDropImageSources(e.dataTransfer, dedupeImportSources)
+      if (!dropSources) {
+        e.preventDefault()
+        return
+      }
+
+      e.preventDefault()
+
+      // Try posAtCoords for drop position, fallback to end of document
+      const insertPos =
+        activeEditor.view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? null
+
+      runImageDropImport(activeEditor, dropSources, insertPos)
+    }
+
+    el.addEventListener('dragover', handleContainerDragOver as EventListener)
+    el.addEventListener('drop', handleContainerDrop as EventListener)
     return () => {
-      el.removeEventListener('dragover', prevent)
-      el.removeEventListener('drop', prevent)
+      el.removeEventListener('dragover', handleContainerDragOver as EventListener)
+      el.removeEventListener('drop', handleContainerDrop as EventListener)
     }
-  }, [])
+  }, [dedupeImportSources, runImageDropImport])
 
   // Save scroll position on scroll (throttled)
   useEffect(() => {

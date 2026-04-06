@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
+import { Trash2 } from 'lucide-react'
 import { basename, dirname, resolvePath } from '@renderer/lib/pathUtils'
 import { bytesToBlobUrl, inferMimeFromPath } from '../preview/utils'
+import { useImageResizeStore } from '../../stores/imageResizeStore'
 
 type ResolvedImageSource =
   | { kind: 'none' }
@@ -42,7 +44,8 @@ function resolveImageSource(props: NodeViewProps, src: string): ResolvedImageSou
     return { kind: 'file', filePath: trimmed }
   }
 
-  const notePath = typeof props.extension.options.notePath === 'string' ? props.extension.options.notePath : ''
+  const notePath =
+    typeof props.extension.options.notePath === 'string' ? props.extension.options.notePath : ''
   if (!notePath) return { kind: 'none' }
 
   return {
@@ -58,33 +61,111 @@ async function loadImageBlobUrl(filePath: string): Promise<string> {
   const pending = imageBlobUrlPromiseCache.get(filePath)
   if (pending) return pending
 
-  const nextPromise = window.api.readPreviewSource(filePath).then((result) => {
-    if (!result.success) {
-      throw new Error(result.error)
-    }
+  const nextPromise = window.api
+    .readPreviewSource(filePath)
+    .then((result) => {
+      if (!result.success) {
+        throw new Error(result.error)
+      }
 
-    const mimeType = result.mime ?? inferMimeFromPath(filePath)
-    const blobUrl = bytesToBlobUrl(result.bytes, mimeType)
-    imageBlobUrlCache.set(filePath, blobUrl)
-    imageBlobUrlPromiseCache.delete(filePath)
-    return blobUrl
-  }).catch((error) => {
-    imageBlobUrlPromiseCache.delete(filePath)
-    throw error
-  })
+      const mimeType = result.mime ?? inferMimeFromPath(filePath)
+      const blobUrl = bytesToBlobUrl(result.bytes, mimeType)
+      imageBlobUrlCache.set(filePath, blobUrl)
+      imageBlobUrlPromiseCache.delete(filePath)
+      return blobUrl
+    })
+    .catch((error) => {
+      imageBlobUrlPromiseCache.delete(filePath)
+      throw error
+    })
 
   imageBlobUrlPromiseCache.set(filePath, nextPromise)
   return nextPromise
 }
 
+const DEFAULT_WIDTH_PERCENT = 50
+const MAX_WIDTH_PERCENT = 100
+const MIN_WIDTH_PERCENT = 15
+
 export function ImageView(props: NodeViewProps) {
+  const { deleteNode, selected } = props
   const src = typeof props.node.attrs.src === 'string' ? props.node.attrs.src : ''
   const alt = typeof props.node.attrs.alt === 'string' ? props.node.attrs.alt : ''
   const fallbackLabel = alt || basename(src) || 'Image'
-  const notePath = typeof props.extension.options.notePath === 'string' ? props.extension.options.notePath : ''
+  const notePath =
+    typeof props.extension.options.notePath === 'string' ? props.extension.options.notePath : ''
   const resolvedSource = useMemo(() => resolveImageSource(props, src), [notePath, src])
   const [renderSrc, setRenderSrc] = useState('')
   const [hasLoadError, setHasLoadError] = useState(false)
+
+  // --- Resize state (session only) ---
+  const resizeKey = notePath && src ? `${notePath}::${src}` : ''
+  const storedSize = useImageResizeStore((s) => (resizeKey ? s.sizes[resizeKey] : undefined))
+  const setStoredSize = useImageResizeStore((s) => s.setSize)
+  // During drag, use local override; otherwise use store value (survives tab switches)
+  const [dragWidthPercent, setDragWidthPercent] = useState<number | null>(null)
+  const [isResizing, setIsResizing] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const widthPercent = dragWidthPercent ?? storedSize ?? DEFAULT_WIDTH_PERCENT
+
+  // --- Delete handler ---
+  const handleDelete = useCallback(() => {
+    if (resolvedSource.kind === 'file' && resolvedSource.filePath.includes('.maek-assets/')) {
+      window.api.deleteFile(resolvedSource.filePath) // fire-and-forget
+    }
+    deleteNode()
+  }, [resolvedSource, deleteNode])
+
+  // --- Resize handler ---
+  const handleResizeStart = useCallback(
+    (direction: 'right' | 'bottom' | 'corner', e: React.MouseEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const container = containerRef.current?.parentElement
+      const imgEl = containerRef.current?.querySelector('img')
+      if (!container || !imgEl) return
+
+      const containerWidth = container.getBoundingClientRect().width
+      const imgRect = imgEl.getBoundingClientRect()
+      const aspectRatio = imgRect.width / imgRect.height
+      const startX = e.clientX
+      const startY = e.clientY
+      const startPercent = widthPercent
+
+      setIsResizing(true)
+      let lastPercent = startPercent
+
+      const onMove = (ev: MouseEvent): void => {
+        const dx = ev.clientX - startX
+        const dy = ev.clientY - startY
+        let deltaPercent: number
+        if (direction === 'right') {
+          deltaPercent = (dx / containerWidth) * 100
+        } else if (direction === 'bottom') {
+          deltaPercent = ((dy * aspectRatio) / containerWidth) * 100
+        } else {
+          deltaPercent = ((dx + dy * aspectRatio) / 2 / containerWidth) * 100
+        }
+        const next = Math.round(
+          Math.max(MIN_WIDTH_PERCENT, Math.min(MAX_WIDTH_PERCENT, startPercent + deltaPercent))
+        )
+        lastPercent = next
+        setDragWidthPercent(next)
+      }
+
+      const onUp = (): void => {
+        document.removeEventListener('mousemove', onMove)
+        document.removeEventListener('mouseup', onUp)
+        setIsResizing(false)
+        setDragWidthPercent(null)
+        if (resizeKey) setStoredSize(resizeKey, lastPercent)
+      }
+
+      document.addEventListener('mousemove', onMove)
+      document.addEventListener('mouseup', onUp)
+    },
+    [widthPercent, resizeKey, setStoredSize]
+  )
 
   useEffect(() => {
     setHasLoadError(false)
@@ -117,18 +198,51 @@ export function ImageView(props: NodeViewProps) {
     }
   }, [resolvedSource])
 
+  const imageLoaded = renderSrc && !hasLoadError
+  const nodeClassName = `maek-note-image-node${selected ? ' is-selected' : ''}${isResizing ? ' is-resizing' : ''}`
+
   return (
-    <NodeViewWrapper as="figure" className="maek-note-image-node" data-drag-handle>
-      {renderSrc && !hasLoadError ? (
-        <img
-          src={renderSrc}
-          alt={alt || fallbackLabel}
-          className="maek-note-image-render"
-          draggable={false}
-          contentEditable={false}
-          loading="lazy"
-          onError={() => setHasLoadError(true)}
-        />
+    <NodeViewWrapper as="figure" className={nodeClassName} data-drag-handle>
+      {imageLoaded ? (
+        <div
+          ref={containerRef}
+          className="maek-note-image-container"
+          style={{ width: `${widthPercent}%` }}
+        >
+          <img
+            src={renderSrc}
+            alt={alt || fallbackLabel}
+            className="maek-note-image-render"
+            draggable={false}
+            contentEditable={false}
+            loading="lazy"
+            onError={() => setHasLoadError(true)}
+          />
+          <button
+            type="button"
+            className="maek-note-image-delete"
+            contentEditable={false}
+            onClick={handleDelete}
+            aria-label="Delete image"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+          <div
+            className="maek-note-image-resize-handle-right"
+            contentEditable={false}
+            onMouseDown={(e) => handleResizeStart('right', e)}
+          />
+          <div
+            className="maek-note-image-resize-handle-bottom"
+            contentEditable={false}
+            onMouseDown={(e) => handleResizeStart('bottom', e)}
+          />
+          <div
+            className="maek-note-image-resize-handle-corner"
+            contentEditable={false}
+            onMouseDown={(e) => handleResizeStart('corner', e)}
+          />
+        </div>
       ) : (
         <div className="maek-note-image-fallback" contentEditable={false}>
           <div className="maek-note-image-fallback-label">{fallbackLabel}</div>
