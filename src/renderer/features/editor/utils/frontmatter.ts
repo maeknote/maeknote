@@ -29,7 +29,8 @@ export function createEmptyFrontmatterState(lineEnding: LineEnding = '\n'): Fron
     savedRaw: null,
     expanded: false,
     validationError: null,
-    lineEnding
+    lineEnding,
+    viewMode: 'properties'
   }
 }
 
@@ -66,7 +67,8 @@ export function splitFrontmatter(rawFile: string): TabOpenPayload {
       savedRaw: frontmatterRaw,
       expanded: false,
       validationError: validateFrontmatterYaml(frontmatterRaw),
-      lineEnding
+      lineEnding,
+      viewMode: 'properties'
     },
     viewKind: 'editor',
     previewFormat: null

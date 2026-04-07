@@ -24,6 +24,8 @@ export type LineEnding = '\n' | '\r\n'
 
 export type { Editor, JSONContent }
 
+export type FrontmatterViewMode = 'raw' | 'properties'
+
 export interface FrontmatterState {
   hasFrontmatter: boolean
   raw: string | null
@@ -31,6 +33,7 @@ export interface FrontmatterState {
   expanded: boolean
   validationError: string | null
   lineEnding: LineEnding
+  viewMode: FrontmatterViewMode
 }
 
 export interface TabOpenPayload {

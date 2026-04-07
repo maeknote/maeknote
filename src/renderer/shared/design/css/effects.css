@@ -469,6 +469,48 @@
   cursor: not-allowed;
 }
 
+/* ========== Frontmatter Mode Switch ========== */
+/* Liquid-glass pill button for switching between Properties / Source views */
+.frontmatter-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--color-muted-text);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px) saturate(1.6);
+  -webkit-backdrop-filter: blur(12px) saturate(1.6);
+  border: 1px solid var(--glass-border);
+  border-radius: 9999px;
+  box-shadow: var(--glass-shadow-inset), 0 1px 2px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+  transition: all 150ms ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.frontmatter-mode-switch:hover {
+  color: var(--color-neutral-ink);
+  background: var(--color-overlay-bg);
+  border-color: var(--color-input-border);
+  box-shadow: var(--glass-shadow-inset), 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.frontmatter-mode-switch:active {
+  background: var(--color-overlay-bg-strong);
+  transform: scale(0.97);
+}
+
+.frontmatter-mode-switch--disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* ========== Accordion Card ========== */
 /* Collapsible card for provider settings */
 .accordion-card {

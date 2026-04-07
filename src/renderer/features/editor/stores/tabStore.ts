@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import type { TabItem, TabOpenPayload } from '../types'
+import type { FrontmatterViewMode, TabItem, TabOpenPayload } from '../types'
 import type { PersistedTab } from '@shared/types'
 import { useHeadingCollapseStore } from './headingCollapseStore'
 import { validateFrontmatterYaml } from '../utils/frontmatter'
@@ -35,6 +35,7 @@ interface TabState {
   updateBodyContent: (id: string, content: string) => void
   updateFrontmatterRaw: (id: string, raw: string) => void
   toggleFrontmatterExpanded: (id: string) => void
+  setFrontmatterViewMode: (id: string, mode: FrontmatterViewMode) => void
   markSaved: (id: string) => void
   reloadContent: (id: string, payload: TabOpenPayload) => void
   renameTab: (oldId: string, newId: string, newName: string) => void
@@ -266,6 +267,22 @@ export const useTabStore = create<TabState>()(
       }))
     },
 
+    setFrontmatterViewMode: (id, mode) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === id && t.viewKind === 'editor'
+            ? {
+                ...t,
+                frontmatter: {
+                  ...t.frontmatter,
+                  viewMode: mode,
+                },
+              }
+            : t
+        ),
+      }))
+    },
+
     markSaved: (id) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
@@ -294,6 +311,7 @@ export const useTabStore = create<TabState>()(
                 frontmatter: {
                   ...payload.frontmatter,
                   expanded: t.frontmatter.expanded,
+                  viewMode: t.frontmatter.viewMode,
                 },
               }
             : t
