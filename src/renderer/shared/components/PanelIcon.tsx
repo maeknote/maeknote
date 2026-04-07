@@ -24,7 +24,7 @@ export function PanelIcon({
   const frameHeight = size * 0.75  // 4:3 aspect ratio
   const strokeWidth = 1.3
   const cornerRadius = 2
-  const panelWidth = frameWidth * 0.33  // Panel takes 30% of width
+  const panelWidth = isExpanded ? frameWidth * 0.33 : frameWidth * 0.2
   const panelInset = 2.2  // Inset from frame edges
   const panelHeight = frameHeight - panelInset * 2
 
@@ -35,7 +35,7 @@ export function PanelIcon({
   const frameColor = 'currentColor'
   const panelColor = 'currentColor'
   const frameOpacity = 1
-  const panelOpacity = isExpanded ? 1 : 0.6
+  const panelOpacity = 1
 
   return (
     <svg
@@ -68,6 +68,7 @@ export function PanelIcon({
         rx={1}
         fill={panelColor}
         opacity={panelOpacity}
+        style={{ transition: 'all 0.2s ease' }}
       />
     </svg>
   )
