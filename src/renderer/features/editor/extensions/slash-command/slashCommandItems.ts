@@ -5,6 +5,7 @@ import {
   Heading2,
   Heading3,
   Image as ImageIcon,
+  FileText,
   List,
   ListOrdered,
   ListChecks,
@@ -24,6 +25,7 @@ export interface SlashCommandRunProps {
 
 export interface SlashCommandItemOptions {
   onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
+  onLinkToNote?: (props: SlashCommandRunProps) => void | Promise<void>
 }
 
 export interface SlashCommandItem {
@@ -140,12 +142,7 @@ export function createSlashCommandItems(options: SlashCommandItemOptions): Slash
       icon: Sigma,
       shortcut: '$$',
       run: ({ editor, range }) => {
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .insertContent(createMathBlockContent(true))
-          .run()
+        editor.chain().focus().deleteRange(range).insertContent(createMathBlockContent(true)).run()
       }
     },
     {
@@ -161,8 +158,21 @@ export function createSlashCommandItems(options: SlashCommandItemOptions): Slash
   ]
 
   items.push({
+    title: 'Link to Note',
+    description: 'Insert a link to another note',
+    searchTerms: ['link', 'note', 'reference', 'wikilink', 'backlink'],
+    icon: FileText,
+    shortcut: '[[',
+    disabled: !options.onLinkToNote,
+    badge: options.onLinkToNote ? undefined : 'Coming soon',
+    run: (props) => options.onLinkToNote?.(props)
+  })
+
+  items.push({
     title: 'Image',
-    description: options.onSelectImage ? 'Import an image into this note' : 'Note image import is temporarily unavailable',
+    description: options.onSelectImage
+      ? 'Import an image into this note'
+      : 'Note image import is temporarily unavailable',
     searchTerms: ['image', 'photo', 'picture', 'media', 'asset'],
     icon: ImageIcon,
     disabled: !options.onSelectImage,
@@ -173,7 +183,10 @@ export function createSlashCommandItems(options: SlashCommandItemOptions): Slash
   return items
 }
 
-export function filterSlashItems(query: string, options: SlashCommandItemOptions): SlashCommandItem[] {
+export function filterSlashItems(
+  query: string,
+  options: SlashCommandItemOptions
+): SlashCommandItem[] {
   const items = createSlashCommandItems(options)
   if (!query) return items
 

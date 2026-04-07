@@ -61,6 +61,38 @@ export function resolvePath(baseDir: string, targetPath: string): string {
 }
 
 /**
+ * Compute a relative path from one file to another (POSIX-style).
+ * Both paths must be absolute.
+ */
+export function relativePath(fromFile: string, toFile: string): string {
+  const fromParts = dirname(fromFile).split('/').filter(Boolean)
+  const toParts = toFile.split('/').filter(Boolean)
+
+  let common = 0
+  while (
+    common < fromParts.length &&
+    common < toParts.length &&
+    fromParts[common] === toParts[common]
+  ) {
+    common++
+  }
+
+  const ups = fromParts.length - common
+  const remaining = toParts.slice(common)
+  const result = [...Array(ups).fill('..'), ...remaining].join('/')
+  return result.startsWith('..') ? result : './' + result
+}
+
+/**
+ * Check if an href points to an internal note link (relative .md path).
+ */
+export function isNoteLinkHref(href: string): boolean {
+  if (!href) return false
+  if (/^(https?:\/\/|mailto:|tel:|#|data:|file:)/.test(href)) return false
+  return href.endsWith('.md')
+}
+
+/**
  * Convert a local absolute file path to a file:// URL.
  */
 export function toFileUrl(path: string): string {

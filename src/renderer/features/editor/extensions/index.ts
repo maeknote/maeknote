@@ -7,7 +7,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { TableCell } from '@tiptap/extension-table-cell'
-import Link from '@tiptap/extension-link'
+import { MaekLink } from './link'
 import { MaekTable } from './table'
 import { MaekCodeBlock } from './code-block'
 import { TaskListShortcut } from './taskListInputRule'
@@ -18,10 +18,12 @@ import { MathBlock } from './math-block'
 import { MathInline } from './math-inline'
 import { MaekHeading } from './heading'
 import { MaekImage } from './image'
+import { NoteLinkTrigger } from './note-link-trigger'
 
 interface EditorExtensionConfig {
   notePath: string
   onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
+  onLinkToNote?: (props: SlashCommandRunProps) => void | Promise<void>
 }
 
 export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension[] {
@@ -58,22 +60,26 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     MaekImage.configure({
       notePath: config.notePath
     }),
-    // Link extension
-    Link.configure({
+    // Link extension (extended with note link detection)
+    MaekLink.configure({
       openOnClick: false,
       autolink: true,
       linkOnPaste: true,
       HTMLAttributes: {
-        class: 'maek-link',
         rel: 'noopener noreferrer',
         target: null
       }
     }),
     // Typography auto-replacements (-> → →, <- → ←)
     TypographyRules,
+    // [[ trigger for note linking
+    NoteLinkTrigger.configure({
+      notePath: config.notePath
+    }),
     // Slash command menu
     SlashCommand.configure({
-      onSelectImage: config.onSelectImage
+      onSelectImage: config.onSelectImage,
+      onLinkToNote: config.onLinkToNote
     })
   ]
 }

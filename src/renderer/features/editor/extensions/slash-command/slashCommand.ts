@@ -16,6 +16,7 @@ const slashCommandPluginKey = new PluginKey('slashCommand')
 
 interface SlashCommandOptions {
   onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
+  onLinkToNote?: (props: SlashCommandRunProps) => void | Promise<void>
 }
 
 function slashMenuRenderer() {
@@ -54,8 +55,8 @@ function slashMenuRenderer() {
           isKeyboardNav = false
           selectedIndex = index
           renderMenu()
-        },
-      }),
+        }
+      })
     )
   }
 
@@ -63,7 +64,12 @@ function slashMenuRenderer() {
     const coords = props.editor.view.coordsAtPos(props.range.from)
 
     try {
-      return new DOMRect(coords.left, coords.top, coords.right - coords.left, coords.bottom - coords.top)
+      return new DOMRect(
+        coords.left,
+        coords.top,
+        coords.right - coords.left,
+        coords.bottom - coords.top
+      )
     } catch {
       return null
     }
@@ -74,12 +80,12 @@ function slashMenuRenderer() {
 
     const getReferenceRect = props.clientRect ?? (() => getFallbackRect(props))
     const virtualElement = {
-      getBoundingClientRect: () => getReferenceRect() ?? getFallbackRect(props) ?? new DOMRect(),
+      getBoundingClientRect: () => getReferenceRect() ?? getFallbackRect(props) ?? new DOMRect()
     }
 
     void computePosition(virtualElement, container, {
       placement: 'bottom-start',
-      middleware: [offset(8), flip({ padding: 16 }), shift({ padding: 16 })],
+      middleware: [offset(8), flip({ padding: 16 }), shift({ padding: 16 })]
     })
       .then(({ x, y }) => {
         if (container) {
@@ -163,7 +169,7 @@ function slashMenuRenderer() {
       currentItems = []
       currentCommand = null
       selectedIndex = 0
-    },
+    }
   }
 }
 
@@ -172,7 +178,8 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
 
   addOptions() {
     return {
-      onSelectImage: undefined
+      onSelectImage: undefined,
+      onLinkToNote: undefined
     }
   },
 
@@ -200,7 +207,11 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
           return charBefore === ' ' || charBefore === '\t' || charBefore === '\n'
         },
 
-        items: ({ query }) => filterSlashItems(query, { onSelectImage: this.options.onSelectImage }),
+        items: ({ query }) =>
+          filterSlashItems(query, {
+            onSelectImage: this.options.onSelectImage,
+            onLinkToNote: this.options.onLinkToNote
+          }),
 
         command: ({ editor, range, props: item }) => {
           void Promise.resolve(item.run({ editor, range })).catch((error) => {
@@ -208,8 +219,8 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
           })
         },
 
-        render: () => slashMenuRenderer(),
-      }),
+        render: () => slashMenuRenderer()
+      })
     ]
-  },
+  }
 })

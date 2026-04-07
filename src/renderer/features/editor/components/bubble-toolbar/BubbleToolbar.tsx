@@ -1,18 +1,23 @@
 import { useState, useCallback } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
-import { Bold, Italic, Strikethrough, Code, Link, MessageSquarePlus } from 'lucide-react'
+import { Bold, Italic, Strikethrough, Code, Link, FileText, MessageSquarePlus } from 'lucide-react'
 import { LinkInput } from './LinkInput'
 import { useTabStore } from '../../stores/tabStore'
+import { useNotePickerStore } from '../../stores/notePickerStore'
 import { useFileContextStore } from '../../../chat/stores/fileContextStore'
 import { getEditorSelectionContext } from '../../utils/editorSelection'
+import { getDisplayName } from '../../utils/displayName'
+import { relativePath } from '@renderer/lib/pathUtils'
 import { useLayout } from '@renderer/context'
+import type { FileNode } from '@shared/types'
 
 interface BubbleToolbarProps {
   editor: Editor
+  notePath: string
 }
 
-export function BubbleToolbar({ editor }: BubbleToolbarProps) {
+export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps) {
   const [showLinkInput, setShowLinkInput] = useState(false)
   const { openRight } = useLayout()
 
@@ -56,6 +61,35 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
       setShowLinkInput(true)
     }
   }, [editor, activeStates?.link])
+
+  const handleLinkToNote = useCallback(() => {
+    const { from, to } = editor.state.selection
+    const selectedText = editor.state.doc.textBetween(from, to)
+    const coords = editor.view.coordsAtPos(from)
+
+    useNotePickerStore
+      .getState()
+      .open({ x: coords.left, y: coords.bottom + 8 }, (file: FileNode) => {
+        const href = relativePath(notePath, file.id)
+        const linkText = selectedText || getDisplayName(file.name)
+        editor
+          .chain()
+          .focus()
+          .setTextSelection({ from, to })
+          .command(({ tr }) => {
+            if (!selectedText) {
+              tr.insertText(linkText, from, to)
+            }
+            return true
+          })
+          .setTextSelection({
+            from,
+            to: from + (selectedText || linkText).length
+          })
+          .setLink({ href })
+          .run()
+      })
+  }, [editor, notePath])
 
   const handleAddToChat = useCallback(() => {
     const context = getEditorSelectionContext(editor)
@@ -132,6 +166,13 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
               aria-label="Link"
             >
               <Link />
+            </button>
+            <button
+              className="maek-bubble-btn"
+              onClick={handleLinkToNote}
+              aria-label="Link to Note"
+            >
+              <FileText />
             </button>
             <div className="maek-bubble-divider" />
             <button

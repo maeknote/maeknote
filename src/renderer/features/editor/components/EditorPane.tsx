@@ -5,7 +5,9 @@ import { TableOverlay } from './table'
 import { BubbleToolbar } from './bubble-toolbar'
 import { getEditorSelectionContext } from '../utils/editorSelection'
 import { LinkHoverMenu } from './link-hover-menu'
+import { NotePicker } from './note-picker'
 import { useTabStore } from '../stores/tabStore'
+import { useNotePickerStore } from '../stores/notePickerStore'
 import { useEditorRuntimeStore } from '../stores/editorRuntimeStore'
 import { useFileContextStore } from '../../chat/stores/fileContextStore'
 import { useLayout } from '@renderer/context'
@@ -21,6 +23,10 @@ import {
   readImageFilesAsImportSources
 } from '../services/noteImageImport'
 import { useHeadingCollapseSync } from '../hooks/useHeadingCollapseSync'
+import { resolvePath, dirname, relativePath } from '@renderer/lib/pathUtils'
+import { resolveTabOpenPayload } from '../utils/openFileTab'
+import { getDisplayName } from '../utils/displayName'
+import type { FileNode } from '@shared/types'
 import '../styles/editor.css'
 
 // Helper to get markdown from editor (tiptap-markdown storage)
@@ -279,10 +285,32 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
     [dedupeImportSources, runImageDropImport]
   )
 
+  const handleLinkToNote = useCallback(
+    ({ editor: ed, range }: { editor: TiptapEditor; range: Range }) => {
+      ed.chain().focus().deleteRange(range).run()
+
+      const coords = ed.view.coordsAtPos(ed.state.selection.from)
+      useNotePickerStore.getState().open({ x: coords.left, y: coords.bottom }, (file: FileNode) => {
+        const href = relativePath(tabId, file.id)
+        const linkText = getDisplayName(file.name)
+        ed.chain()
+          .focus()
+          .insertContent({
+            type: 'text',
+            marks: [{ type: 'link', attrs: { href } }],
+            text: linkText
+          })
+          .run()
+      })
+    },
+    [tabId]
+  )
+
   const editor = useEditor({
     extensions: getEditorExtensions({
       notePath: tabId,
-      onSelectImage: handleSelectImage
+      onSelectImage: handleSelectImage,
+      onLinkToNote: handleLinkToNote
     }),
     content: initialContent,
     editorProps: {
@@ -290,7 +318,28 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
         class: 'prose prose-neutral max-w-none focus:outline-none'
       },
       handlePaste: handleEditorPaste,
-      handleDrop: handleEditorDrop
+      handleDrop: handleEditorDrop,
+      handleClick: (_view, _pos, event) => {
+        const target = event.target as HTMLElement
+        const linkEl = target.closest('a.maek-note-link') as HTMLAnchorElement | null
+        if (!linkEl) return false
+
+        const href = linkEl.getAttribute('href')
+        if (!href) return false
+
+        const absPath = resolvePath(dirname(tabId), href)
+
+        void (async () => {
+          const tabPayload = await resolveTabOpenPayload(absPath)
+          if (!tabPayload) return
+
+          const fileName = absPath.split('/').pop() ?? ''
+          const parentDir = absPath.split('/').slice(0, -1).pop() ?? ''
+          useTabStore.getState().openTab(absPath, fileName, parentDir, tabPayload, false)
+        })()
+
+        return true // ProseMirror calls event.preventDefault()
+      }
     },
     onCreate: ({ editor }) => {
       editorRef.current = editor
@@ -498,9 +547,10 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto">
       <EditorContent editor={editor} className="h-full" />
-      <BubbleToolbar editor={editor} />
-      <LinkHoverMenu editor={editor} />
+      <BubbleToolbar editor={editor} notePath={tabId} />
+      <LinkHoverMenu editor={editor} notePath={tabId} />
       <TableOverlay editor={editor} />
+      <NotePicker />
     </div>
   )
 }

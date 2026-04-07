@@ -1,21 +1,30 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Pencil, Unlink, Check, X, Copy } from 'lucide-react'
+import { Pencil, Unlink, Check, X, Copy, ExternalLink, FileText } from 'lucide-react'
 import { computePosition, offset, flip, shift } from '@floating-ui/dom'
 import type { Editor } from '@tiptap/react'
 import { normalizeUrl } from '../bubble-toolbar/LinkInput'
+import { resolvePath, dirname } from '@renderer/lib/pathUtils'
+import { resolveTabOpenPayload } from '../../utils/openFileTab'
+import { useTabStore } from '../../stores/tabStore'
+import { useNotePickerStore } from '../../stores/notePickerStore'
+import { getDisplayName } from '../../utils/displayName'
+import { relativePath } from '@renderer/lib/pathUtils'
+import type { FileNode } from '@shared/types'
 
 interface LinkHoverMenuProps {
   editor: Editor
+  notePath: string
 }
 
 interface LinkData {
   href: string
   text: string
   element: HTMLAnchorElement
+  isNoteLink: boolean
 }
 
-export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
+export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps) {
   const [linkData, setLinkData] = useState<LinkData | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -81,7 +90,7 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
 
     computePosition(element, containerRef.current, {
       placement: 'bottom-start',
-      middleware: [offset(6), flip({ padding: 16 }), shift({ padding: 16 })],
+      middleware: [offset(6), flip({ padding: 16 }), shift({ padding: 16 })]
     }).then(({ x, y }) => {
       setPosition({ x, y })
     })
@@ -107,7 +116,8 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
       showTimerRef.current = setTimeout(() => {
         const href = linkEl.getAttribute('href') ?? ''
         const text = linkEl.textContent ?? ''
-        setLinkData({ href, text, element: linkEl })
+        const isNote = linkEl.classList.contains('maek-note-link')
+        setLinkData({ href, text, element: linkEl, isNoteLink: isNote })
         setIsEditing(false)
       }, 300)
     }
@@ -174,6 +184,34 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
     setIsEditing(true)
   }, [linkData])
 
+  const handleOpenNote = useCallback(async () => {
+    if (!linkData) return
+    const absPath = resolvePath(dirname(notePath), linkData.href)
+    const tabPayload = await resolveTabOpenPayload(absPath)
+    if (!tabPayload) return
+
+    const fileName = absPath.split('/').pop() ?? ''
+    const parentDir = absPath.split('/').slice(0, -1).pop() ?? ''
+    useTabStore.getState().openTab(absPath, fileName, parentDir, tabPayload, false)
+    hide()
+  }, [linkData, notePath, hide])
+
+  const handleEditNote = useCallback(() => {
+    if (!linkData) return
+    setEditUrl(linkData.href)
+    setEditText(linkData.text)
+    setIsEditing(true)
+  }, [linkData])
+
+  const handleChangeNote = useCallback(() => {
+    if (!containerRef.current) return
+    const rect = containerRef.current.getBoundingClientRect()
+    useNotePickerStore.getState().open({ x: rect.left, y: rect.bottom + 4 }, (file: FileNode) => {
+      const href = relativePath(notePath, file.id)
+      setEditUrl(href)
+    })
+  }, [notePath])
+
   const handleUnlink = useCallback(() => {
     const range = selectLinkRange()
     if (!range) return
@@ -184,13 +222,13 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
   const handleSave = useCallback(() => {
     if (!linkData) return
 
-    const normalizedUrl = normalizeUrl(editUrl)
+    const href = linkData.isNoteLink ? editUrl.trim() : normalizeUrl(editUrl)
     const newText = editText.trim()
 
     const range = selectLinkRange()
     if (!range) return
 
-    if (!normalizedUrl) {
+    if (!href) {
       editor.chain().focus().setTextSelection(range).unsetLink().run()
     } else if (newText && newText !== linkData.text) {
       // Text changed → replace text and set link
@@ -203,11 +241,11 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
           return true
         })
         .setTextSelection({ from: range.from, to: range.from + newText.length })
-        .setLink({ href: normalizedUrl })
+        .setLink({ href })
         .run()
     } else {
-      // Only URL changed
-      editor.chain().focus().setTextSelection(range).setLink({ href: normalizedUrl }).run()
+      // Only URL/href changed
+      editor.chain().focus().setTextSelection(range).setLink({ href }).run()
     }
 
     hide()
@@ -228,7 +266,7 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
         handleCancel()
       }
     },
-    [handleSave, handleCancel],
+    [handleSave, handleCancel]
   )
 
   if (!linkData) return null
@@ -240,7 +278,7 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
       style={{
         position: 'fixed',
         left: `${position.x}px`,
-        top: `${position.y}px`,
+        top: `${position.y}px`
       }}
       onMouseEnter={cancelHideTimer}
       onMouseLeave={() => {
@@ -249,22 +287,39 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
     >
       {isEditing ? (
         <div className="maek-link-hover-edit">
-          <div className="maek-link-hover-edit-row">
-            <label className="maek-link-hover-label">URL</label>
-            <input
-              ref={urlInputRef}
-              type="text"
-              className="maek-link-hover-input"
-              value={editUrl}
-              onChange={(e) => setEditUrl(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Enter URL..."
-              spellCheck={false}
-            />
-          </div>
+          {linkData.isNoteLink ? (
+            <div className="maek-link-hover-edit-row">
+              <label className="maek-link-hover-label">Note</label>
+              <button
+                className="maek-link-hover-note-picker-btn"
+                onClick={handleChangeNote}
+                title={editUrl}
+              >
+                <FileText className="maek-link-hover-note-icon" />
+                <span className="maek-link-hover-note-name">
+                  {getDisplayName(editUrl.split('/').pop() ?? '')}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="maek-link-hover-edit-row">
+              <label className="maek-link-hover-label">URL</label>
+              <input
+                ref={urlInputRef}
+                type="text"
+                className="maek-link-hover-input"
+                value={editUrl}
+                onChange={(e) => setEditUrl(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Enter URL..."
+                spellCheck={false}
+              />
+            </div>
+          )}
           <div className="maek-link-hover-edit-row">
             <label className="maek-link-hover-label">Text</label>
             <input
+              ref={linkData.isNoteLink ? urlInputRef : undefined}
               type="text"
               className="maek-link-hover-input"
               value={editText}
@@ -275,11 +330,7 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
             />
           </div>
           <div className="maek-link-hover-edit-actions">
-            <button
-              className="maek-link-hover-btn save"
-              onClick={handleSave}
-              aria-label="Save"
-            >
+            <button className="maek-link-hover-btn save" onClick={handleSave} aria-label="Save">
               <Check />
             </button>
             <button
@@ -294,34 +345,43 @@ export function LinkHoverMenu({ editor }: LinkHoverMenuProps) {
       ) : (
         <div className="maek-link-hover-preview">
           <span className="maek-link-hover-url" title={linkData.href}>
-            {linkData.href}
+            {linkData.isNoteLink ? linkData.text : linkData.href}
           </span>
           <div className="maek-link-hover-actions">
-            <button
-              className="maek-link-hover-btn"
-              onClick={handleCopy}
-              aria-label={copied ? 'Copied!' : 'Copy link'}
-            >
-              {copied ? <Check /> : <Copy />}
-            </button>
-            <button
-              className="maek-link-hover-btn"
-              onClick={handleEdit}
-              aria-label="Edit link"
-            >
-              <Pencil />
-            </button>
-            <button
-              className="maek-link-hover-btn"
-              onClick={handleUnlink}
-              aria-label="Remove link"
-            >
+            {linkData.isNoteLink ? (
+              <>
+                <button
+                  className="maek-link-hover-btn"
+                  onClick={handleOpenNote}
+                  aria-label="Open Note"
+                >
+                  <ExternalLink />
+                </button>
+                <button className="maek-link-hover-btn" onClick={handleEditNote} aria-label="Edit">
+                  <Pencil />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="maek-link-hover-btn"
+                  onClick={handleCopy}
+                  aria-label={copied ? 'Copied!' : 'Copy link'}
+                >
+                  {copied ? <Check /> : <Copy />}
+                </button>
+                <button className="maek-link-hover-btn" onClick={handleEdit} aria-label="Edit link">
+                  <Pencil />
+                </button>
+              </>
+            )}
+            <button className="maek-link-hover-btn" onClick={handleUnlink} aria-label="Unlink">
               <Unlink />
             </button>
           </div>
         </div>
       )}
     </div>,
-    document.body,
+    document.body
   )
 }
