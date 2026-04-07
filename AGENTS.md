@@ -20,7 +20,8 @@ maeknote-app/
 │   │   ├── ai/              # LLM integration (chat handler, SQLite DB, provider registry)
 │   │   ├── fs/              # File system operations
 │   │   ├── preview/         # Preview source resolution and renderer strategy selection
-│   │   └── maek/            # .maek folder management
+│   │   ├── maek/            # .maek folder management
+│   │   └── terminal/        # PTY manager (node-pty lifecycle, data batching)
 │   ├── preload/             # IPC bridge (security layer)
 │   ├── shared/              # IPC types/constants + shared AI catalog
 │   └── renderer/            # React UI
@@ -31,7 +32,8 @@ maeknote-app/
 │       │   ├── editor/      # Tiptap editor, preview tabs, math, frontmatter
 │       │   ├── explorer/    # File tree sidebar + context menu
 │       │   ├── settings/    # App settings modal + workspace management
-│       │   └── chat/        # AI chat panel
+│       │   ├── chat/        # AI chat panel + right panel container
+│       │   └── terminal/    # Embedded terminal (xterm.js + PTY)
 │       └── layouts/         # MainLayout (3-column resizable)
 └── docs/                    # Documentation
     ├── FRONTEND.md          # Frontend conventions
@@ -76,7 +78,7 @@ Format: `<type>(<scope>): <subject>` — scope is optional.
 | `chore` | Maintenance, config, dependencies, cleanup |
 | `build` | Build system / packaging changes |
 
-**Scopes**: `editor`, `explorer`, `chat`, `settings`, `main`, `preload`, `shared`, `ipc`, `ai`, `fs`, `maek`, `design`, `components`, `layout`, `deps`
+**Scopes**: `editor`, `explorer`, `chat`, `terminal`, `settings`, `main`, `preload`, `shared`, `ipc`, `ai`, `fs`, `maek`, `design`, `components`, `layout`, `deps`
 
 **Rules**: max 72 chars, lowercase, imperative, no period, English only. Omit scope for multi-domain changes.
 
@@ -135,6 +137,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/main/fs/fileSystem.ts` | Directory scanning |
 | `src/main/preview/previewResolver.ts` | Preview source resolution (format -> renderer strategy + byte payload) |
 | `src/main/maek/maekManager.ts` | .maek folder initialization, config management, and tab session persistence |
+| `src/main/terminal/ptyManager.ts` | PTY lifecycle management via node-pty (spawn, I/O batching, cleanup) |
 | `src/renderer/features/explorer/WorkspaceStartupGate.tsx` | First-launch workspace bootstrap and restore gate |
 | `src/renderer/layouts/MainLayout.tsx` | 3-column layout |
 | `src/renderer/shared/design/index.ts` | Design system tokens export |
@@ -180,6 +183,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
 | Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings, AI provider keys, model catalog management |
 | Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, file-aware context, apply-to-file flow |
+| Terminal | [docs/features/terminal.md](./docs/features/terminal.md) | Embedded PTY terminal with xterm.js, chat/terminal tab switching |
 
 ### Planning & Tracking
 

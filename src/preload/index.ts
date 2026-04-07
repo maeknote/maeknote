@@ -71,7 +71,11 @@ import type {
   GetUpdateStateResult,
   SetUpdateStateRequest,
   SetUpdateStateResult,
-  InstallUpdateNowResult
+  InstallUpdateNowResult,
+  TerminalCreateRequest,
+  TerminalCreateResult,
+  TerminalOutputPayload,
+  TerminalExitPayload
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -407,7 +411,37 @@ const api = {
   installUpdateNow: (): Promise<InstallUpdateNowResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL_NOW),
 
-  getFilePathForDrop: (file: File): string => webUtils.getPathForFile(file)
+  getFilePathForDrop: (file: File): string => webUtils.getPathForFile(file),
+
+  // Terminal
+  terminalCreate: (req: TerminalCreateRequest): Promise<TerminalCreateResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_CREATE, req),
+
+  terminalInput: (terminalId: string, data: string): void => {
+    ipcRenderer.send(IPC_CHANNELS.TERMINAL_INPUT, { terminalId, data })
+  },
+
+  terminalResize: (terminalId: string, cols: number, rows: number): void => {
+    ipcRenderer.send(IPC_CHANNELS.TERMINAL_RESIZE, { terminalId, cols, rows })
+  },
+
+  terminalClose: (terminalId: string): void => {
+    ipcRenderer.send(IPC_CHANNELS.TERMINAL_CLOSE, { terminalId })
+  },
+
+  onTerminalOutput: (callback: (payload: TerminalOutputPayload) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: TerminalOutputPayload): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.TERMINAL_OUTPUT, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.TERMINAL_OUTPUT, handler)
+  },
+
+  onTerminalExit: (callback: (payload: TerminalExitPayload) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: TerminalExitPayload): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.TERMINAL_EXIT, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.TERMINAL_EXIT, handler)
+  }
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

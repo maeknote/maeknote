@@ -783,3 +783,39 @@ export type SetUpdateStateResult =
   | { success: false; error: string }
 
 export type InstallUpdateNowResult = { success: true } | { success: false; error: string }
+
+// ── Terminal ──────────────────────────────────
+
+export interface TerminalCreateRequest {
+  cwd?: string
+}
+
+export type TerminalCreateResult =
+  | { success: true; terminalId: string; shell: string; pid: number }
+  | { success: false; error: string }
+
+export interface TerminalInputRequest {
+  terminalId: string
+  data: string
+}
+
+export interface TerminalResizeRequest {
+  terminalId: string
+  cols: number
+  rows: number
+}
+
+export interface TerminalCloseRequest {
+  terminalId: string
+}
+
+export interface TerminalOutputPayload {
+  terminalId: string
+  data: string
+}
+
+export interface TerminalExitPayload {
+  terminalId: string
+  exitCode: number
+  signal?: number
+}

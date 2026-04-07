@@ -2,7 +2,7 @@ import { useEffect, type ReactElement } from 'react'
 import { MainLayout } from '../layouts/MainLayout'
 import { Explorer, WorkspaceStartupGate } from '../features/explorer'
 import { Editor } from '../features/editor'
-import { ChatPanel } from '../features/chat'
+import { RightPanel } from '../features/chat'
 import { ToastProvider, ToastContainer } from '../shared/components'
 import { SettingsModal, useInitializeSettings } from '../features/settings'
 import { UpdateBanner } from '../features/updater'
@@ -19,7 +19,7 @@ function App(): ReactElement {
 
   return (
     <ToastProvider>
-      <MainLayout explorer={<Explorer />} editor={<Editor />} chatPanel={<ChatPanel />} />
+      <MainLayout explorer={<Explorer />} editor={<Editor />} chatPanel={<RightPanel />} />
       <WorkspaceStartupGate />
       <SettingsModal />
       <UpdateBanner />

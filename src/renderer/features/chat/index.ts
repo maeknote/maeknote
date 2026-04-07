@@ -1,4 +1,5 @@
 export { ChatPanel } from './ChatPanel'
+export { RightPanel } from './RightPanel'
 
 // Stores
 export { useChatStore, useMessages, useIsStreaming, useSelectedModel } from './stores/chatStore'
@@ -14,3 +15,5 @@ export type {
   FileAttachmentKind,
   ImageAttachment
 } from './types'
+
+export type { RightPanelTab } from './RightPanel'

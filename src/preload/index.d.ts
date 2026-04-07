@@ -69,7 +69,11 @@ import type {
   GetUpdateStateResult,
   SetUpdateStateResult,
   PersistedUpdateState,
-  InstallUpdateNowResult
+  InstallUpdateNowResult,
+  TerminalCreateRequest,
+  TerminalCreateResult,
+  TerminalOutputPayload,
+  TerminalExitPayload
 } from '../shared/types'
 
 /**
@@ -258,6 +262,14 @@ export interface MaekAPI {
   installUpdateNow: () => Promise<InstallUpdateNowResult>
 
   getFilePathForDrop: (file: File) => string
+
+  // Terminal
+  terminalCreate: (req: TerminalCreateRequest) => Promise<TerminalCreateResult>
+  terminalInput: (terminalId: string, data: string) => void
+  terminalResize: (terminalId: string, cols: number, rows: number) => void
+  terminalClose: (terminalId: string) => void
+  onTerminalOutput: (callback: (payload: TerminalOutputPayload) => void) => () => void
+  onTerminalExit: (callback: (payload: TerminalExitPayload) => void) => () => void
 }
 
 declare global {

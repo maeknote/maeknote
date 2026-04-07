@@ -26,6 +26,11 @@ import { FileWatcher } from './fs/fileWatcher'
 import { validateMove } from './fs/moveValidation'
 import { initDatabase } from './ai/db'
 import { registerChatHandlers, cleanupChatStreams } from './ai/chatHandler'
+import {
+  registerTerminalHandlers,
+  cleanupTerminalsForWindow,
+  cleanupAllTerminals
+} from './terminal/ptyManager'
 import { runAISmokeTest } from './ai/smokeTest'
 import type {
   OpenDirectoryResult,
@@ -545,6 +550,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
 
   mainWindow.on('closed', () => {
     stopWatcherForWindow(windowId)
+    cleanupTerminalsForWindow(windowId)
     windowLaunchContexts.delete(windowId)
     windowWorkspaceContexts.delete(windowId)
     if (lastFocusedWindowId === windowId) {
@@ -1797,6 +1803,9 @@ app.whenReady().then(async () => {
   const chatDb = initDatabase()
   registerChatHandlers(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null, chatDb, store)
 
+  // Register terminal PTY handlers
+  registerTerminalHandlers(ipcMain, windowWorkspaceContexts)
+
   // IPC Handler: Open image file dialog for chat attachments
   ipcMain.handle(IPC_CHANNELS.CHAT_OPEN_IMAGE_DIALOG, async (): Promise<OpenImageDialogResult> => {
     try {
@@ -1960,8 +1969,9 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   stopAllWindowWatchers()
 
-  // Abort active chat streams
+  // Abort active chat streams and terminal sessions
   cleanupChatStreams()
+  cleanupAllTerminals()
 
   if (process.platform !== 'darwin') {
     app.quit()

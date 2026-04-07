@@ -1,11 +1,10 @@
-import { useEffect } from 'react'
-import { Header } from './components/Header'
+import { useEffect, type ReactElement } from 'react'
 import { MessageList } from './components/MessageList'
 import { InputDeck } from './components/InputDeck'
 import { useSessionStore } from './stores/sessionStore'
 import './styles/chat.css'
 
-export function ChatPanel() {
+export function ChatPanel(): ReactElement {
   // Load sessions from SQLite on mount
   useEffect(() => {
     const store = useSessionStore.getState()
@@ -15,10 +14,9 @@ export function ChatPanel() {
   }, [])
 
   return (
-    <div className="h-full flex flex-col">
-      <Header />
+    <>
       <MessageList />
       <InputDeck />
-    </div>
+    </>
   )
 }
