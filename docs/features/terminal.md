@@ -99,12 +99,12 @@ src/renderer/features/chat/
 
 **File:** `src/main/terminal/ptyManager.ts`
 
-- Spawns user's default shell (`$SHELL` or `/bin/zsh`) as a login shell (`-l` flag)
+- Spawns the default shell per platform (`$SHELL` or `/bin/zsh` on macOS/Linux, `COMSPEC` or `powershell.exe` on Windows)
 - Sets `TERM=xterm-256color` and `COLORTERM=truecolor`
 - Uses workspace path as initial `cwd` (falls back to `$HOME`)
-- Maintains `Map<string, IPty>` keyed by UUID
+- Maintains a session `Map<string, PtySession>` keyed by generated terminal IDs (`term_<timestamp>_<counter>`)
 - Window-scoped cleanup: all PTYs for a window are killed when the window closes
-- App-level cleanup: `cleanupAllTerminals()` called on `before-quit`
+- App-level cleanup: `cleanupAllTerminals()` called on `window-all-closed`
 
 ---
 
