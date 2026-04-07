@@ -16,12 +16,15 @@ MAEK adopts a **local-first** architecture. All data and logic run on the user's
 │  │  ┌─────────┐  ┌────────────┐  ┌─────────────┐  ┌──────────────┐  │  │
 │  │  │ FS I/O  │  │ File Watch │  │ Local Index │  │  LLM Client  │  │  │
 │  │  └─────────┘  └────────────┘  └─────────────┘  └──────────────┘  │  │
+│  │  ┌─────────────────┐                                              │  │
+│  │  │  PTY Manager    │  (node-pty: shell spawn, I/O batching)       │  │
+│  │  └─────────────────┘                                              │  │
 │  └───────────────────────────────────────────────────────────────────┘  │
 │                                    │ IPC                                  │
 │  ┌───────────────────────────────────────────────────────────────────┐  │
 │  │                     The Face (Electron Renderer)                    │  │
 │  │  ┌───────────┐  ┌─────────────┐  ┌────────────┐  ┌────────────┐  │  │
-│  │  │  Explorer │  │    Editor   │  │    Chat    │  │  Settings  │  │  │
+│  │  │  Explorer │  │    Editor   │  │Chat/Terminal│  │  Settings  │  │  │
 │  │  └───────────┘  └─────────────┘  └────────────┘  └────────────┘  │  │
 │  └───────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -37,8 +40,8 @@ MAEK adopts a **local-first** architecture. All data and logic run on the user's
 
 | Layer | Component | Role |
 |-------|-----------|------|
-| **Shell** | Electron Main | FS I/O, local indexing, direct LLM API communication |
-| **Face** | Renderer | React + Tiptap, pure presentation |
+| **Shell** | Electron Main | FS I/O, local indexing, direct LLM API communication, PTY management |
+| **Face** | Renderer | React + Tiptap, pure presentation, xterm.js terminal |
 
 ---
 
@@ -154,12 +157,13 @@ maeknote-app/
 │   │   ├── ai/          # LLM integration (chat handler, SQLite DB, provider registry)
 │   │   ├── fs/          # File system operations
 │   │   ├── preview/     # Preview source resolution and renderer strategy selection
-│   │   └── maek/        # .maek folder management
+│   │   ├── maek/        # .maek folder management
+│   │   └── terminal/    # PTY manager (node-pty)
 │   ├── preload/         # IPC bridge (security layer)
 │   ├── shared/          # IPC contracts + shared AI catalog
 │   └── renderer/        # React UI
 │       ├── shared/      # Design system & shared components
-│       ├── features/    # Feature modules (editor, explorer, settings, chat)
+│       ├── features/    # Feature modules (editor, explorer, settings, chat, terminal)
 │       └── layouts/     # MainLayout (3-column resizable)
 │
 └── docs/                # Documentation (see AGENTS.md for navigation)

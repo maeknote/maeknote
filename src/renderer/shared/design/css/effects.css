@@ -29,6 +29,7 @@
 /* Glass panel with texture overlay (for larger panels) */
 .glass-panel {
   position: relative;
+  z-index: 0;
   overflow: hidden;
   box-shadow: var(--shadow-panel);
 }

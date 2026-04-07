@@ -82,7 +82,14 @@ export const IPC_CHANNELS = {
   UPDATE_CHECK: 'update:check',
   UPDATE_STATE_GET: 'update:state:get',
   UPDATE_STATE_SET: 'update:state:set',
-  UPDATE_INSTALL_NOW: 'update:installNow'
+  UPDATE_INSTALL_NOW: 'update:installNow',
+  // Terminal
+  TERMINAL_CREATE: 'terminal:create',
+  TERMINAL_INPUT: 'terminal:input',
+  TERMINAL_RESIZE: 'terminal:resize',
+  TERMINAL_CLOSE: 'terminal:close',
+  TERMINAL_OUTPUT: 'terminal:output',
+  TERMINAL_EXIT: 'terminal:exit'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

@@ -133,7 +133,7 @@ features/<feature-name>/
 - Define IPC channel names in `src/shared/constants.ts` to avoid typos
 - Define all IPC channels with TypeScript types in preload scripts
 - Use `ipcMain.handle` / `ipcRenderer.invoke` for request-response patterns by default
-- Use `ipcMain.on` / `ipcRenderer.send` for one-way messages
+- Use `ipcMain.on` / `ipcRenderer.send` for one-way messages (preferred for high-frequency events like terminal input/resize)
 - Use `ipcRenderer.sendSync` only for narrow, latency-sensitive reads that must finish inside the current event turn. The editor clipboard import probe is the current exception.
 - Always handle errors in IPC handlers and return structured error objects
 
