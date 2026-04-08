@@ -1,7 +1,5 @@
 import * as os from 'os'
 import { existsSync } from 'fs'
-import * as pty from 'node-pty'
-import type { IPty } from 'node-pty'
 import { BrowserWindow } from 'electron'
 import type { IpcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/constants'
@@ -13,14 +11,35 @@ import type {
   TerminalCloseRequest
 } from '../../shared/types'
 
+// Lazy-loaded node-pty module — deferred to first terminal creation
+// to prevent native module initialization from blocking app startup.
+type NodePty = typeof import('node-pty')
+let ptyModule: NodePty | null = null
+let ptyLoadError: string | null = null
+
+function loadPty(): NodePty {
+  if (ptyLoadError) throw new Error(ptyLoadError)
+  if (ptyModule) return ptyModule
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    ptyModule = require('node-pty') as NodePty
+    return ptyModule
+  } catch (err) {
+    ptyLoadError = err instanceof Error ? err.message : String(err)
+    console.error('[PTY] Failed to load node-pty:', ptyLoadError)
+    throw new Error(`Terminal unavailable: ${ptyLoadError}`)
+  }
+}
+
 // Hyper-style data batching: 16ms timer + 200KB size limit
 const BATCH_INTERVAL = 16
 const BATCH_SIZE_LIMIT = 200 * 1024
 
 interface PtySession {
-  pty: IPty
+  pty: import('node-pty').IPty
   windowId: number
-  disposables: pty.IDisposable[]
+  disposables: import('node-pty').IDisposable[]
   flushTimer: NodeJS.Timeout | null
   buffer: string
 }
@@ -80,6 +99,7 @@ export function registerTerminalHandlers(
     IPC_CHANNELS.TERMINAL_CREATE,
     async (event, req: TerminalCreateRequest): Promise<TerminalCreateResult> => {
       try {
+        const pty = loadPty()
         const shell = getDefaultShell()
         const senderId = event.sender.id
 
