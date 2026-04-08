@@ -70,6 +70,10 @@ export function scanDirectory(rootPath: string): FileNode[] {
 
       try {
         const stat = statSync(fullPath)
+        // Skip special files (pipes, sockets, device files, etc.)
+        if (!stat.isFile() && !stat.isDirectory()) {
+          continue
+        }
         isDirectory = stat.isDirectory()
       } catch (error) {
         // Skip files we can't stat (broken symlinks, permission issues, etc.)

@@ -1,6 +1,7 @@
 // File Watcher - Monitors file system changes using chokidar
 // Integrates with EventDam for batched updates
 
+import { statSync } from 'fs'
 import chokidar, { type FSWatcher } from 'chokidar'
 import { EventDam } from './eventDam'
 import type { RawFileEvent, FileChangeList, FileChangeType } from '../../shared/types'
@@ -55,7 +56,18 @@ export class FileWatcher {
     })
 
     this.watcher = chokidar.watch(this.rootPath, {
-      ignored: IGNORED_PATTERNS,
+      ignored: [
+        ...IGNORED_PATTERNS,
+        // Skip special files (named pipes, sockets, device files)
+        (path: string) => {
+          try {
+            const s = statSync(path)
+            return !s.isFile() && !s.isDirectory()
+          } catch {
+            return false
+          }
+        }
+      ],
       persistent: true,
       ignoreInitial: true, // Don't emit events for existing files
       awaitWriteFinish: {
