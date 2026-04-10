@@ -5,6 +5,8 @@ export interface FileNode {
   name: string
   parent: string | null
   isDir: boolean
+  /** True if this directory is registered as a database (rendered as a leaf note in the tree) */
+  isDatabase?: boolean
 }
 
 export interface Folder {

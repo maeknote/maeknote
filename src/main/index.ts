@@ -114,6 +114,9 @@ import type {
   InstallUpdateNowResult
 } from '../shared/types'
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
+import { registerDatabaseHandlers } from './maek/databaseHandlers'
+import { closeAllDatabaseDbs } from './maek/databaseDb'
+import { handleDatabaseFileEvent } from './maek/databaseSync'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
@@ -1011,16 +1014,40 @@ app.whenReady().then(async () => {
     const webContents = event.sender
 
     const watcher = new FileWatcher(rootPath)
+
+    // Helper: notify renderer that a database's rows have been re-indexed.
+    const notifyDatabaseRowsChanged = (databaseId: string): void => {
+      if (!webContents.isDestroyed()) {
+        webContents.send(IPC_CHANNELS.DB_ROWS_CHANGED, { workspacePath: rootPath, databaseId })
+      }
+    }
+
     watcher.start(
       // Tree-structure changes (add/delete) via EventDam
       (changes: FileChangeList) => {
         if (!webContents.isDestroyed()) {
           webContents.send(IPC_CHANNELS.FILE_CHANGES, changes)
         }
+        // Forward add/delete events to the database layer so indexed folders stay in sync.
+        for (const change of changes.changes) {
+          if (change.isDir) continue
+          const absolutePath = change.op === 'add' ? change.node?.id : change.path
+          if (!absolutePath) continue
+          const eventKind = change.op === 'add' ? 'add' : 'unlink'
+          void handleDatabaseFileEvent(rootPath, eventKind, absolutePath).then((touched) => {
+            if (touched) notifyDatabaseRowsChanged(touched)
+          })
+        }
       },
       // File content changes (bypasses EventDam)
       (filePath: string) => {
-        // Ignore self-writes (auto-save from this app)
+        // Update SQLite index even for self-writes so aggregates stay fresh,
+        // but only broadcast the content change to other subscribers when it
+        // wasn't our own write (to avoid reload loops in the open editor tab).
+        void handleDatabaseFileEvent(rootPath, 'change', filePath).then((touched) => {
+          if (touched) notifyDatabaseRowsChanged(touched)
+        })
+
         if (recentSelfWrites.has(filePath)) return
 
         if (!webContents.isDestroyed()) {
@@ -1802,6 +1829,7 @@ app.whenReady().then(async () => {
   // Initialize chat database and register chat handlers
   const chatDb = initDatabase()
   registerChatHandlers(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null, chatDb, store)
+  registerDatabaseHandlers(ipcMain)
 
   // Register terminal PTY handlers
   registerTerminalHandlers(ipcMain, windowWorkspaceContexts)
@@ -1972,6 +2000,7 @@ app.on('window-all-closed', () => {
   // Abort active chat streams and terminal sessions
   cleanupChatStreams()
   cleanupAllTerminals()
+  closeAllDatabaseDbs()
 
   if (process.platform !== 'darwin') {
     app.quit()

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ReactElement } from 'react'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { FileText, FilePlus, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
@@ -10,6 +10,9 @@ import { TabBar, createNewNote } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
 import { PreviewPane } from './components/preview'
+import { DatabaseTableView } from '../database'
+import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
+import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
@@ -17,14 +20,14 @@ import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useActiveTab, useTabStore } from './stores/tabStore'
 import { composeMarkdownFile } from './utils/frontmatter'
 
-export function Editor() {
+export function Editor(): ReactElement {
   const { isLeftCollapsed, isRightCollapsed, toggleLeft, toggleRight } = useLayout()
   const activeTab = useActiveTab()
   const [showFilePicker, setShowFilePicker] = useState(false)
 
   // Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9)
   useGlobalShortcuts({
-    onOpenFilePicker: useCallback(() => setShowFilePicker(true), []),
+    onOpenFilePicker: useCallback(() => setShowFilePicker(true), [])
   })
 
   // Bridge: explorer file selection → tab store
@@ -77,9 +80,28 @@ export function Editor() {
     [activeTab]
   )
 
+  const { renameDatabase } = useDatabaseOperations()
+
   const handleRename = useCallback(
     async (newFileName: string) => {
       if (!activeTab) return
+
+      // Database tabs go through the dedicated rename flow that keeps the SQLite
+      // registry, the file tree, and any open tabs in sync with the disk rename.
+      if (activeTab.viewKind === 'database') {
+        const { rootPath, databases } = useWorkspaceStore.getState()
+        if (!rootPath) throw new Error('No workspace open')
+        const target = databases.find((d) => {
+          const rel = d.folderPath.split('/').filter(Boolean).join('/')
+          const abs = rel ? `${rootPath}/${rel}` : rootPath
+          return abs === activeTab.id
+        })
+        if (!target) throw new Error('Database not found in registry')
+        const result = await renameDatabase(target.id, newFileName)
+        if (result === null) throw new Error('Rename failed')
+        return
+      }
+
       const oldPath = activeTab.id
       const dir = oldPath.substring(0, oldPath.lastIndexOf('/'))
       const newPath = dir + '/' + newFileName
@@ -93,7 +115,7 @@ export function Editor() {
         throw new Error(result.error)
       }
     },
-    [activeTab]
+    [activeTab, renameDatabase]
   )
 
   return (
@@ -116,7 +138,10 @@ export function Editor() {
               {activeTab.viewKind === 'editor' ? (
                 <div className="flex h-full flex-col overflow-hidden">
                   {activeTab.frontmatter.hasFrontmatter && (
-                    <FrontmatterPanel tab={activeTab} onSave={() => void handleSave(activeTab.bodyContent)} />
+                    <FrontmatterPanel
+                      tab={activeTab}
+                      onSave={() => void handleSave(activeTab.bodyContent)}
+                    />
                   )}
                   <div className="flex-1 overflow-hidden">
                     <EditorPane
@@ -134,16 +159,17 @@ export function Editor() {
                     <PreviewPane tab={activeTab} />
                   </div>
                 </div>
+              ) : activeTab.viewKind === 'database' ? (
+                <div className="flex h-full flex-col overflow-hidden">
+                  <DatabaseTableView databaseFolderPath={activeTab.id} />
+                </div>
               ) : (
                 <UnsupportedFileView />
               )}
             </div>
           </>
         ) : (
-          <EmptyState
-            onCreateNote={createNewNote}
-            onOpenExisting={() => setShowFilePicker(true)}
-          />
+          <EmptyState onCreateNote={createNewNote} onOpenExisting={() => setShowFilePicker(true)} />
         )}
       </div>
 
@@ -158,7 +184,7 @@ interface EmptyStateProps {
   onOpenExisting: () => void
 }
 
-function EmptyState({ onCreateNote, onOpenExisting }: EmptyStateProps) {
+function EmptyState({ onCreateNote, onOpenExisting }: EmptyStateProps): ReactElement {
   return (
     <div className="flex flex-col items-center justify-center h-full text-muted-text select-none gap-4">
       <FileText className="w-10 h-10 opacity-20" />

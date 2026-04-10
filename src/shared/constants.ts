@@ -91,7 +91,19 @@ export const IPC_CHANNELS = {
   TERMINAL_RESIZE: 'terminal:resize',
   TERMINAL_CLOSE: 'terminal:close',
   TERMINAL_OUTPUT: 'terminal:output',
-  TERMINAL_EXIT: 'terminal:exit'
+  TERMINAL_EXIT: 'terminal:exit',
+  // Database feature
+  DB_CREATE: 'database:create',
+  DB_DELETE: 'database:delete',
+  DB_GET_ALL: 'database:getAll',
+  DB_UPDATE_SCHEMA: 'database:updateSchema',
+  DB_GET_ROWS: 'database:getRows',
+  DB_ADD_ROW: 'database:addRow',
+  DB_UPDATE_CELL: 'database:updateCell',
+  DB_DELETE_ROW: 'database:deleteRow',
+  DB_SYNC: 'database:sync',
+  DB_RENAME: 'database:rename',
+  DB_ROWS_CHANGED: 'database:rowsChanged'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

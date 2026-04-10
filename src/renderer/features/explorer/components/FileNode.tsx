@@ -1,6 +1,6 @@
-import { useLayoutEffect, useCallback, useRef } from 'react'
+import { useLayoutEffect, useCallback, useRef, type ReactElement } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
-import { ChevronRight, Folder, FolderOpen, File } from 'lucide-react'
+import { ChevronRight, Folder, FolderOpen, File, Table } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type { FileNode as FileNodeType } from '../types'
 import { useDragStore } from '../stores/dragStore'
@@ -25,9 +25,14 @@ function countVisibleDescendants(
   return count
 }
 
-export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNodeType>) {
+export function FileNode({
+  node,
+  style,
+  dragHandle
+}: NodeRendererProps<FileNodeType>): ReactElement {
   const { data, isOpen, isSelected, isFocused, isEditing } = node
   const { name, isDir } = data
+  const isDatabase = data.isDatabase === true
 
   // Drag state from react-arborist
   const isDragging = node.isDragging
@@ -74,8 +79,8 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       return
     }
 
-    // This node is the drop target (folder)
-    if (willReceiveDrop && isDir) {
+    // This node is the drop target (folder, but not a database folder)
+    if (willReceiveDrop && isDir && !isDatabase) {
       const descendantCount = isOpen
         ? countVisibleDescendants(node.tree.visibleNodes, node.rowIndex ?? 0, node.level)
         : 0
@@ -99,6 +104,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
   }, [
     willReceiveDrop,
     isDir,
+    isDatabase,
     isOpen,
     node.id,
     node.rowIndex,
@@ -113,23 +119,60 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
 
   const handleClick = useCallback(() => {
+    if (isDatabase) {
+      // Database folders open as a single note-like tab (table view).
+      const parentPath = data.parent
+      const parentName = parentPath ? (parentPath.split('/').pop() ?? '') : ''
+      setFileOpenIntent({
+        fileId: data.id,
+        fileName: data.name,
+        parentName,
+        mode: 'preview',
+        kind: 'database'
+      })
+      return
+    }
     if (isDir) {
       node.toggle()
     } else {
       // Extract parent folder name from the path
       const parentPath = data.parent
-      const parentName = parentPath ? parentPath.split('/').pop() ?? '' : ''
-      setFileOpenIntent({ fileId: data.id, fileName: data.name, parentName, mode: 'preview' })
+      const parentName = parentPath ? (parentPath.split('/').pop() ?? '') : ''
+      setFileOpenIntent({
+        fileId: data.id,
+        fileName: data.name,
+        parentName,
+        mode: 'preview',
+        kind: 'file'
+      })
     }
-  }, [isDir, node, data, setFileOpenIntent])
+  }, [isDir, isDatabase, node, data, setFileOpenIntent])
 
   const handleDoubleClick = useCallback(() => {
+    if (isDatabase) {
+      const parentPath = data.parent
+      const parentName = parentPath ? (parentPath.split('/').pop() ?? '') : ''
+      setFileOpenIntent({
+        fileId: data.id,
+        fileName: data.name,
+        parentName,
+        mode: 'pin',
+        kind: 'database'
+      })
+      return
+    }
     if (!isDir) {
       const parentPath = data.parent
-      const parentName = parentPath ? parentPath.split('/').pop() ?? '' : ''
-      setFileOpenIntent({ fileId: data.id, fileName: data.name, parentName, mode: 'pin' })
+      const parentName = parentPath ? (parentPath.split('/').pop() ?? '') : ''
+      setFileOpenIntent({
+        fileId: data.id,
+        fileName: data.name,
+        parentName,
+        mode: 'pin',
+        kind: 'file'
+      })
     }
-  }, [isDir, data, setFileOpenIntent])
+  }, [isDir, isDatabase, data, setFileOpenIntent])
 
   // Context menu handler
   const handleContextMenu = useCallback(
@@ -144,7 +187,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
   )
 
   // Determine which icon to show
-  const Icon = isDir ? (isOpen ? FolderOpen : Folder) : File
+  const Icon = isDatabase ? Table : isDir ? (isOpen ? FolderOpen : Folder) : File
 
   // Compute inline styles for special states
   // Note: Drop target highlighting is now handled by FolderHighlight overlay
@@ -157,7 +200,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
         ...result,
         outline: '2px solid color-mix(in srgb, var(--color-maek-red) 60%, transparent)',
         outlineOffset: '-2px',
-        borderRadius: '4px',
+        borderRadius: '4px'
       }
     }
 
@@ -175,7 +218,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       >
         <span style={{ width: node.level * 12 }} className="shrink-0" />
         <span className="w-4 h-4 flex items-center justify-center shrink-0">
-          {isDir && (
+          {isDir && !isDatabase && (
             <ChevronRight
               className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
             />
@@ -239,9 +282,9 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       {/* Indent spacer based on depth */}
       <span style={{ width: node.level * 12 }} className="shrink-0" />
 
-      {/* Chevron for folders */}
+      {/* Chevron for folders (database folders render as leaf notes, no chevron) */}
       <span className="w-4 h-4 flex items-center justify-center shrink-0">
-        {isDir && (
+        {isDir && !isDatabase && (
           <ChevronRight
             className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
           />
@@ -252,7 +295,7 @@ export function FileNode({ node, style, dragHandle }: NodeRendererProps<FileNode
       <Icon className="w-4 h-4 mr-2 shrink-0" />
 
       {/* File name */}
-      <span className="truncate">{isDir ? name : getDisplayName(name)}</span>
+      <span className="truncate">{isDir || isDatabase ? name : getDisplayName(name)}</span>
     </div>
   )
 }

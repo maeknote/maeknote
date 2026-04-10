@@ -8,7 +8,8 @@ import {
   Trash2,
   FilePlus,
   FolderPlus,
-  ExternalLink
+  ExternalLink,
+  Table
 } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 
@@ -19,6 +20,8 @@ export type ContextMenuActionId =
   | 'delete'
   | 'newFile'
   | 'newFolder'
+  | 'newDatabase'
+  | 'deleteDatabase'
   | 'openInNewWindow'
 
 interface MenuAction {
@@ -34,6 +37,8 @@ interface MenuAction {
 interface ExplorerContextMenuProps {
   position: { x: number; y: number }
   isDir: boolean
+  /** True if the target node is a registered database folder (leaf in the tree). */
+  isDatabase?: boolean
   isRoot?: boolean
   hasCopied: boolean
   onAction: (actionId: ContextMenuActionId) => void
@@ -43,86 +48,121 @@ interface ExplorerContextMenuProps {
 export function ExplorerContextMenu({
   position,
   isDir,
+  isDatabase = false,
   isRoot = false,
   hasCopied,
   onAction,
   onClose
 }: ExplorerContextMenuProps): ReactElement {
-  const actions: MenuAction[] = isRoot
-    ? [
-        {
-          id: 'newFile' as const,
-          label: 'New File',
-          icon: <FilePlus className="w-3.5 h-3.5" />,
-          shortcut: ''
-        },
-        {
-          id: 'newFolder' as const,
-          label: 'New Folder',
-          icon: <FolderPlus className="w-3.5 h-3.5" />,
-          shortcut: '',
-          separator: true
-        },
-        {
-          id: 'paste' as const,
-          label: 'Paste',
-          icon: <ClipboardPaste className="w-3.5 h-3.5" />,
-          shortcut: '⌘V',
-          disabled: !hasCopied
-        }
-      ]
-    : [
-        ...(isDir
-          ? [
-              {
-                id: 'newFile' as const,
-                label: 'New File',
-                icon: <FilePlus className="w-3.5 h-3.5" />,
-                shortcut: ''
-              },
-              {
-                id: 'newFolder' as const,
-                label: 'New Folder',
-                icon: <FolderPlus className="w-3.5 h-3.5" />,
-                shortcut: '',
-                separator: true
-              }
-            ]
-          : []),
-        {
-          id: 'copy',
-          label: 'Copy',
-          icon: <Copy className="w-3.5 h-3.5" />,
-          shortcut: '⌘C'
-        },
-        {
-          id: 'paste',
-          label: 'Paste',
-          icon: <ClipboardPaste className="w-3.5 h-3.5" />,
-          shortcut: '⌘V',
-          disabled: !hasCopied
-        },
-        {
-          id: 'openInNewWindow',
-          label: 'Open in New Window',
-          icon: <ExternalLink className="w-3.5 h-3.5" />,
-          shortcut: ''
-        },
-        {
-          id: 'rename',
-          label: 'Rename',
-          icon: <Pencil className="w-3.5 h-3.5" />,
-          shortcut: 'Enter',
-          separator: true
-        },
-        {
-          id: 'delete',
-          label: 'Move to Trash',
-          icon: <Trash2 className="w-3.5 h-3.5" />,
-          shortcut: '⌘⌫',
-          destructive: true
-        }
-      ]
+  let actions: MenuAction[]
+
+  if (isDatabase) {
+    // Dedicated menu for database folders — they are treated as single notes in the tree.
+    actions = [
+      {
+        id: 'rename',
+        label: 'Rename Database',
+        icon: <Pencil className="w-3.5 h-3.5" />,
+        shortcut: 'Enter',
+        separator: true
+      },
+      {
+        id: 'deleteDatabase',
+        label: 'Delete Database',
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        shortcut: '',
+        destructive: true
+      }
+    ]
+  } else if (isRoot) {
+    actions = [
+      {
+        id: 'newFile',
+        label: 'New File',
+        icon: <FilePlus className="w-3.5 h-3.5" />,
+        shortcut: ''
+      },
+      {
+        id: 'newDatabase',
+        label: 'New Database',
+        icon: <Table className="w-3.5 h-3.5" />,
+        shortcut: ''
+      },
+      {
+        id: 'newFolder',
+        label: 'New Folder',
+        icon: <FolderPlus className="w-3.5 h-3.5" />,
+        shortcut: ''
+      },
+      {
+        id: 'paste',
+        label: 'Paste',
+        icon: <ClipboardPaste className="w-3.5 h-3.5" />,
+        shortcut: '⌘V',
+        disabled: !hasCopied,
+        separator: true
+      }
+    ]
+  } else {
+    actions = [
+      ...(isDir
+        ? [
+            {
+              id: 'newFile' as const,
+              label: 'New File',
+              icon: <FilePlus className="w-3.5 h-3.5" />,
+              shortcut: ''
+            },
+            {
+              id: 'newDatabase' as const,
+              label: 'New Database',
+              icon: <Table className="w-3.5 h-3.5" />,
+              shortcut: ''
+            },
+            {
+              id: 'newFolder' as const,
+              label: 'New Folder',
+              icon: <FolderPlus className="w-3.5 h-3.5" />,
+              shortcut: ''
+            }
+          ]
+        : []),
+      {
+        id: 'copy',
+        label: 'Copy',
+        icon: <Copy className="w-3.5 h-3.5" />,
+        shortcut: '⌘C',
+        separator: isDir
+      },
+      {
+        id: 'paste',
+        label: 'Paste',
+        icon: <ClipboardPaste className="w-3.5 h-3.5" />,
+        shortcut: '⌘V',
+        disabled: !hasCopied
+      },
+      {
+        id: 'openInNewWindow',
+        label: 'Open in New Window',
+        icon: <ExternalLink className="w-3.5 h-3.5" />,
+        shortcut: ''
+      },
+      {
+        id: 'rename',
+        label: 'Rename',
+        icon: <Pencil className="w-3.5 h-3.5" />,
+        shortcut: 'Enter',
+        separator: true
+      },
+      {
+        id: 'delete',
+        label: 'Move to Trash',
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        shortcut: '⌘⌫',
+        destructive: true
+      }
+    ]
+  }
 
   return (
     <FloatingMenu isOpen={true} position={position} onClose={onClose} offset={0}>

@@ -73,7 +73,18 @@ import type {
   TerminalCreateRequest,
   TerminalCreateResult,
   TerminalOutputPayload,
-  TerminalExitPayload
+  TerminalExitPayload,
+  DatabaseColumnSchema,
+  DatabaseCreateResult,
+  DatabaseDeleteResult,
+  DatabaseGetAllResult,
+  DatabaseUpdateSchemaResult,
+  DatabaseGetRowsResult,
+  DatabaseAddRowResult,
+  DatabaseUpdateCellResult,
+  DatabaseDeleteRowResult,
+  DatabaseRenameResult,
+  DatabaseSyncResult
 } from '../shared/types'
 
 /**
@@ -270,6 +281,48 @@ export interface MaekAPI {
   terminalClose: (terminalId: string) => void
   onTerminalOutput: (callback: (payload: TerminalOutputPayload) => void) => () => void
   onTerminalExit: (callback: (payload: TerminalExitPayload) => void) => () => void
+
+  // Database feature
+  databaseCreate: (
+    workspacePath: string,
+    folderPath: string,
+    name: string,
+    schema?: DatabaseColumnSchema[]
+  ) => Promise<DatabaseCreateResult>
+  databaseDelete: (workspacePath: string, databaseId: string) => Promise<DatabaseDeleteResult>
+  databaseGetAll: (workspacePath: string) => Promise<DatabaseGetAllResult>
+  databaseUpdateSchema: (
+    workspacePath: string,
+    databaseId: string,
+    schema: DatabaseColumnSchema[]
+  ) => Promise<DatabaseUpdateSchemaResult>
+  databaseGetRows: (workspacePath: string, databaseId: string) => Promise<DatabaseGetRowsResult>
+  databaseAddRow: (
+    workspacePath: string,
+    databaseId: string,
+    initialValues?: Record<string, unknown>
+  ) => Promise<DatabaseAddRowResult>
+  databaseUpdateCell: (
+    workspacePath: string,
+    databaseId: string,
+    rowId: string,
+    columnName: string,
+    value: unknown
+  ) => Promise<DatabaseUpdateCellResult>
+  databaseDeleteRow: (
+    workspacePath: string,
+    databaseId: string,
+    rowId: string
+  ) => Promise<DatabaseDeleteRowResult>
+  databaseSync: (workspacePath: string, databaseId: string) => Promise<DatabaseSyncResult>
+  databaseRename: (
+    workspacePath: string,
+    databaseId: string,
+    newName: string
+  ) => Promise<DatabaseRenameResult>
+  onDatabaseRowsChanged: (
+    callback: (payload: { workspacePath: string; databaseId: string }) => void
+  ) => () => void
 }
 
 declare global {

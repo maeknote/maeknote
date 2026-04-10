@@ -19,7 +19,7 @@ export interface EditorPaneProps {
 }
 
 export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | 'text' | 'code'
-export type TabViewKind = 'editor' | 'preview' | 'unsupported'
+export type TabViewKind = 'editor' | 'preview' | 'database' | 'unsupported'
 export type LineEnding = '\n' | '\r\n'
 
 export type { Editor, JSONContent }

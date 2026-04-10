@@ -1,4 +1,11 @@
-import { useState, useCallback, useEffect, useRef, type KeyboardEvent } from 'react'
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactElement
+} from 'react'
 import { Check, Copy } from 'lucide-react'
 import { getDisplayName, toFileName } from '../utils/displayName'
 import { useToast } from '@renderer/shared/components'
@@ -10,9 +17,10 @@ interface TitleBarProps {
   onRename: (newFileName: string) => Promise<void>
 }
 
-export function TitleBar({ tab, onRename }: TitleBarProps) {
+export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
   const displayName = getDisplayName(tab.name)
-  const isEditableTitle = tab.viewKind === 'editor'
+  // Markdown editor tabs and database table tabs are both renamable from here.
+  const isEditableTitle = tab.viewKind === 'editor' || tab.viewKind === 'database'
   const [title, setTitle] = useState(displayName)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [copied, setCopied] = useState(false)

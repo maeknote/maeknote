@@ -1,0 +1,363 @@
+import crypto from 'crypto'
+import type { IpcMain } from 'electron'
+import { existsSync } from 'fs'
+import { mkdir, rename as fsRename, rm } from 'fs/promises'
+import path from 'path'
+import { IPC_CHANNELS } from '../../shared/constants'
+import type {
+  DatabaseAddRowRequest,
+  DatabaseAddRowResult,
+  DatabaseColumnSchema,
+  DatabaseCreateRequest,
+  DatabaseCreateResult,
+  DatabaseDeleteRequest,
+  DatabaseDeleteResult,
+  DatabaseDeleteRowRequest,
+  DatabaseDeleteRowResult,
+  DatabaseGetAllRequest,
+  DatabaseGetAllResult,
+  DatabaseGetRowsRequest,
+  DatabaseGetRowsResult,
+  DatabaseRenameRequest,
+  DatabaseRenameResult,
+  DatabaseSyncRequest,
+  DatabaseSyncResult,
+  DatabaseUpdateCellRequest,
+  DatabaseUpdateCellResult,
+  DatabaseUpdateSchemaRequest,
+  DatabaseUpdateSchemaResult
+} from '../../shared/types'
+import {
+  createDatabaseRecord,
+  deleteDatabaseRecord,
+  getAllDatabases,
+  getDatabaseByFolderPath,
+  getDatabaseById,
+  getDatabaseDb,
+  getRowsByDatabase,
+  renameDatabase,
+  updateDatabaseSchema
+} from './databaseDb'
+import { createRowFile, deleteRowFile, syncDatabaseFromDisk, updateRowCell } from './databaseSync'
+
+/**
+ * Normalize a folder path to a POSIX-style, workspace-relative string.
+ * Accepts either absolute paths or already-relative paths.
+ */
+function normalizeFolderPath(workspacePath: string, folderPath: string): string {
+  const abs = path.isAbsolute(folderPath) ? folderPath : path.join(workspacePath, folderPath)
+  const rel = path.relative(workspacePath, abs)
+  return rel.split(path.sep).join('/')
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback
+}
+
+export function registerDatabaseHandlers(ipcMain: IpcMain): void {
+  // Create a new database (folder + SQLite row).
+  // Rejects when the target folder already exists on disk so the renderer can
+  // auto-increment the name and retry (matching the pattern used for files/folders).
+  ipcMain.handle(
+    IPC_CHANNELS.DB_CREATE,
+    async (_, req: DatabaseCreateRequest): Promise<DatabaseCreateResult> => {
+      try {
+        if (!existsSync(req.workspacePath)) {
+          return { success: false, error: 'Workspace path does not exist' }
+        }
+        const relativeFolder = normalizeFolderPath(req.workspacePath, req.folderPath)
+        if (relativeFolder === '' || relativeFolder.startsWith('..')) {
+          return { success: false, error: 'Invalid folder path' }
+        }
+        const absoluteFolder = path.join(req.workspacePath, relativeFolder)
+
+        if (existsSync(absoluteFolder)) {
+          return { success: false, error: 'ALREADY_EXISTS' }
+        }
+
+        const db = await getDatabaseDb(req.workspacePath)
+
+        // Defensive: also reject if a record for this folder somehow exists.
+        const existing = getDatabaseByFolderPath(db, relativeFolder)
+        if (existing) {
+          return { success: false, error: 'ALREADY_EXISTS' }
+        }
+
+        await mkdir(absoluteFolder, { recursive: true })
+
+        const defaultSchema: DatabaseColumnSchema[] = req.schema ?? [
+          { id: crypto.randomUUID(), name: 'Title', type: 'text', order: 0 }
+        ]
+
+        const database = createDatabaseRecord(db, {
+          folderPath: relativeFolder,
+          name: req.name,
+          schema: defaultSchema
+        })
+        return { success: true, database }
+      } catch (err) {
+        console.error('[IPC] database:create error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to create database') }
+      }
+    }
+  )
+
+  // Delete a database (SQLite only — folder preservation is handled by the renderer UX)
+  ipcMain.handle(
+    IPC_CHANNELS.DB_DELETE,
+    async (_, req: DatabaseDeleteRequest): Promise<DatabaseDeleteResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const existing = getDatabaseById(db, req.databaseId)
+        if (!existing) {
+          return { success: false, error: 'Database not found' }
+        }
+        deleteDatabaseRecord(db, req.databaseId)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] database:delete error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to delete database') }
+      }
+    }
+  )
+
+  // Get all databases registered for a workspace
+  ipcMain.handle(
+    IPC_CHANNELS.DB_GET_ALL,
+    async (_, req: DatabaseGetAllRequest): Promise<DatabaseGetAllResult> => {
+      try {
+        if (!existsSync(req.workspacePath)) {
+          return { success: true, databases: [] }
+        }
+        const db = await getDatabaseDb(req.workspacePath)
+        const databases = getAllDatabases(db)
+        return { success: true, databases }
+      } catch (err) {
+        console.error('[IPC] database:getAll error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to list databases') }
+      }
+    }
+  )
+
+  // Update the schema (columns) for a database
+  ipcMain.handle(
+    IPC_CHANNELS.DB_UPDATE_SCHEMA,
+    async (_, req: DatabaseUpdateSchemaRequest): Promise<DatabaseUpdateSchemaResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const updated = updateDatabaseSchema(db, req.databaseId, req.schema)
+        if (!updated) {
+          return { success: false, error: 'Database not found' }
+        }
+        return { success: true, database: updated }
+      } catch (err) {
+        console.error('[IPC] database:updateSchema error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to update schema') }
+      }
+    }
+  )
+
+  // Get cached rows without running a sync (fast path for reading)
+  ipcMain.handle(
+    IPC_CHANNELS.DB_GET_ROWS,
+    async (_, req: DatabaseGetRowsRequest): Promise<DatabaseGetRowsResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const rows = getRowsByDatabase(db, req.databaseId)
+        return { success: true, rows }
+      } catch (err) {
+        console.error('[IPC] database:getRows error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to get rows') }
+      }
+    }
+  )
+
+  // Reconcile SQLite with the folder on disk using mtime comparison
+  ipcMain.handle(
+    IPC_CHANNELS.DB_SYNC,
+    async (_, req: DatabaseSyncRequest): Promise<DatabaseSyncResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const database = getDatabaseById(db, req.databaseId)
+        if (!database) {
+          return { success: false, error: 'Database not found' }
+        }
+        const rows = await syncDatabaseFromDisk(db, req.workspacePath, database)
+        return { success: true, rows }
+      } catch (err) {
+        console.error('[IPC] database:sync error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to sync database') }
+      }
+    }
+  )
+
+  // Add a row (create a new markdown file with default frontmatter)
+  ipcMain.handle(
+    IPC_CHANNELS.DB_ADD_ROW,
+    async (_, req: DatabaseAddRowRequest): Promise<DatabaseAddRowResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const database = getDatabaseById(db, req.databaseId)
+        if (!database) {
+          return { success: false, error: 'Database not found' }
+        }
+        const row = await createRowFile(db, req.workspacePath, database, req.initialValues)
+        return { success: true, row }
+      } catch (err) {
+        console.error('[IPC] database:addRow error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to add row') }
+      }
+    }
+  )
+
+  // Update a single cell (writes to the markdown file first, then re-indexes)
+  ipcMain.handle(
+    IPC_CHANNELS.DB_UPDATE_CELL,
+    async (_, req: DatabaseUpdateCellRequest): Promise<DatabaseUpdateCellResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const database = getDatabaseById(db, req.databaseId)
+        if (!database) {
+          return { success: false, error: 'Database not found' }
+        }
+        const row = await updateRowCell(
+          db,
+          req.workspacePath,
+          database,
+          req.rowId,
+          req.columnName,
+          req.value
+        )
+        return { success: true, row }
+      } catch (err) {
+        console.error('[IPC] database:updateCell error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to update cell') }
+      }
+    }
+  )
+
+  // Delete a row (removes the markdown file and the SQLite row)
+  ipcMain.handle(
+    IPC_CHANNELS.DB_DELETE_ROW,
+    async (_, req: DatabaseDeleteRowRequest): Promise<DatabaseDeleteRowResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const database = getDatabaseById(db, req.databaseId)
+        if (!database) {
+          return { success: false, error: 'Database not found' }
+        }
+        await deleteRowFile(db, req.workspacePath, database, req.rowId)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] database:deleteRow error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to delete row') }
+      }
+    }
+  )
+
+  // Rename a database: rename the folder on disk AND update the SQLite registry
+  // atomically. Both `databases.name` and `databases.folder_path` are updated so the
+  // file tree, dashboard title, and registry stay in sync. The renderer is responsible
+  // for calling tabStore.rebasePaths() with the returned old/new absolute paths.
+  ipcMain.handle(
+    IPC_CHANNELS.DB_RENAME,
+    async (_, req: DatabaseRenameRequest): Promise<DatabaseRenameResult> => {
+      try {
+        if (!existsSync(req.workspacePath)) {
+          return { success: false, error: 'Workspace path does not exist' }
+        }
+
+        const trimmed = (req.newName ?? '').trim()
+        if (trimmed.length === 0) {
+          return { success: false, error: 'Database name cannot be empty' }
+        }
+        // Sanitize characters that are unsafe on common file systems.
+        const sanitizedName = trimmed.replace(/[\\/:*?"<>|]/g, '-')
+
+        const db = await getDatabaseDb(req.workspacePath)
+        const existing = getDatabaseById(db, req.databaseId)
+        if (!existing) {
+          return { success: false, error: 'Database not found' }
+        }
+
+        // Compute old and new paths.
+        const oldRelative = existing.folderPath
+        const oldAbsolutePath = path.join(req.workspacePath, oldRelative)
+
+        // Parent directory of the existing folder (workspace-relative POSIX).
+        const parentRelative = oldRelative.includes('/')
+          ? oldRelative.slice(0, oldRelative.lastIndexOf('/'))
+          : ''
+        const newRelative = parentRelative ? `${parentRelative}/${sanitizedName}` : sanitizedName
+        const newAbsolutePath = path.join(req.workspacePath, newRelative)
+
+        // No-op when nothing actually changes.
+        if (newRelative === oldRelative && existing.name === sanitizedName) {
+          return {
+            success: true,
+            database: existing,
+            oldAbsolutePath,
+            newAbsolutePath: oldAbsolutePath
+          }
+        }
+
+        // Conflict checks for the new folder path.
+        if (newRelative !== oldRelative) {
+          if (existsSync(newAbsolutePath)) {
+            return { success: false, error: 'ALREADY_EXISTS' }
+          }
+          const collision = getDatabaseByFolderPath(db, newRelative)
+          if (collision) {
+            return { success: false, error: 'ALREADY_EXISTS' }
+          }
+        }
+
+        // Disk rename first (only if the folder path actually changes).
+        let diskRenamed = false
+        if (newRelative !== oldRelative) {
+          if (!existsSync(oldAbsolutePath)) {
+            return { success: false, error: 'Source folder no longer exists on disk' }
+          }
+          await fsRename(oldAbsolutePath, newAbsolutePath)
+          diskRenamed = true
+        }
+
+        // SQLite update; roll back the disk rename on failure.
+        try {
+          const updated = renameDatabase(db, req.databaseId, sanitizedName, newRelative)
+          if (!updated) {
+            throw new Error('Database row could not be updated')
+          }
+          return {
+            success: true,
+            database: updated,
+            oldAbsolutePath,
+            newAbsolutePath
+          }
+        } catch (sqlErr) {
+          if (diskRenamed) {
+            try {
+              await fsRename(newAbsolutePath, oldAbsolutePath)
+            } catch (rollbackErr) {
+              console.error('[IPC] database:rename rollback failed:', rollbackErr)
+            }
+          }
+          throw sqlErr
+        }
+      } catch (err) {
+        console.error('[IPC] database:rename error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to rename database') }
+      }
+    }
+  )
+}
+
+/**
+ * Helper to remove a database folder from disk after its record has been deleted.
+ * Exposed for the renderer to call explicitly via the delete flow if the user opts in.
+ * Not wired to an IPC channel here — the renderer can use the existing FILE_DELETE channel.
+ */
+export async function removeDatabaseFolder(absolutePath: string): Promise<void> {
+  if (!existsSync(absolutePath)) return
+  await rm(absolutePath, { recursive: true, force: true })
+}

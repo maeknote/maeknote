@@ -2,6 +2,21 @@ import { useEffect } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
+import { createEmptyFrontmatterState } from '../utils/frontmatter'
+import type { TabOpenPayload } from '../types'
+
+/**
+ * Build a `TabOpenPayload` for a database folder. Database tabs have no markdown
+ * body or frontmatter — the table view hook pulls the schema and rows on its own.
+ */
+function createDatabaseTabOpenPayload(): TabOpenPayload {
+  return {
+    bodyContent: '',
+    frontmatter: createEmptyFrontmatterState(),
+    viewKind: 'database',
+    previewFormat: null
+  }
+}
 
 /**
  * Bridges file selection in the Explorer to the tab system in the Editor.
@@ -20,7 +35,7 @@ export function useTabBridge(): void {
         // This allows subsequent intents (e.g. dblclick after click) to fire.
         useWorkspaceStore.getState().setFileOpenIntent(null)
 
-        const { fileId, fileName, parentName, mode } = intent
+        const { fileId, fileName, parentName, mode, kind = 'file' } = intent
 
         // Pin mode: try to pin existing tab synchronously first
         if (mode === 'pin') {
@@ -34,6 +49,13 @@ export function useTabBridge(): void {
         }
 
         const isEphemeral = mode === 'preview'
+
+        if (kind === 'database') {
+          const databasePayload = createDatabaseTabOpenPayload()
+          useTabStore.getState().openTab(fileId, fileName, parentName, databasePayload, isEphemeral)
+          return
+        }
+
         const tabPayload = await resolveTabOpenPayload(fileId)
         if (!tabPayload) {
           console.error('[useTabBridge] Failed to resolve tab payload for:', fileId)

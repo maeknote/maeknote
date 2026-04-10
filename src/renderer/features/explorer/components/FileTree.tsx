@@ -16,6 +16,7 @@ import { useMoveFile } from '../hooks/useMoveFile'
 import { useExternalDrop } from '../hooks/useExternalDrop'
 import { useFileOperations } from '../hooks/useFileOperations'
 import { useExplorerShortcuts } from '../hooks/useExplorerShortcuts'
+import { useDatabaseOperations } from '../hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useClipboardStore } from '../stores/clipboardStore'
@@ -62,8 +63,14 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
     }
   })
 
-  // Remove empty children arrays for leaf nodes
+  // Remove empty children arrays for leaf nodes.
+  // Database folders are also treated as leaves so react-arborist renders
+  // them without an expand affordance.
   map.forEach((node) => {
+    if (node.isDatabase) {
+      delete node.children
+      return
+    }
     if (node.children?.length === 0 && !node.isDir) {
       delete node.children
     }
@@ -84,6 +91,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     createNewFileInContext,
     createNewFolderInContext
   } = useFileOperations()
+  const { createDatabase, renameDatabase, deleteDatabase } = useDatabaseOperations()
+  const databases = useWorkspaceStore((s) => s.databases)
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
   const [treeApi, setTreeApi] = useState<TreeApi<TreeNode> | null>(null)
 
@@ -193,12 +202,25 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     [data, moveFiles, rootPath]
   )
 
-  // Handle inline rename
+  // Handle inline rename. Database folders go through the dedicated rename flow that
+  // keeps the SQLite registry and any open tabs in sync with the disk rename.
   const handleRename: RenameHandler<TreeNode> = useCallback(
-    async ({ id, name }) => {
+    async ({ id, name, node }) => {
+      if (node.data.isDatabase) {
+        const target = databases.find((d) => {
+          const rel = d.folderPath.split('/').filter(Boolean).join('/')
+          const abs = rel ? `${rootPath}/${rel}` : rootPath
+          return abs === id
+        })
+        if (target) {
+          await renameDatabase(target.id, name)
+          return
+        }
+        // Fallback: registry doesn't know about this folder, treat as a regular rename.
+      }
       await renameFile(id, name)
     },
-    [renameFile]
+    [renameFile, renameDatabase, databases, rootPath]
   )
 
   // Handle delete via react-arborist
@@ -234,6 +256,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             useWorkspaceStore.getState().setSelectedFile(null)
             await createNewFolderInContext()
             break
+          case 'newDatabase':
+            await createDatabase(rootPath)
+            break
           case 'paste':
             await pasteFile(rootPath)
             break
@@ -257,7 +282,10 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           copyToClipboard(targetNode.id, targetNode.isDir)
           break
         case 'paste': {
-          const destDir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
+          // Database folders are treated as leaves — paste into their parent.
+          const isTargetDatabase = targetNode.isDatabase === true
+          const destDir =
+            targetNode.isDir && !isTargetDatabase ? targetNode.id : (targetNode.parent ?? rootPath)
           if (destDir) await pasteFile(destDir)
           break
         }
@@ -279,6 +307,28 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           await createNewFolderInContext()
           break
         }
+        case 'newDatabase': {
+          // Create a new database inside the selected folder
+          // (or alongside a file target, using its parent).
+          const parentDir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
+          await createDatabase(parentDir)
+          break
+        }
+        case 'deleteDatabase': {
+          const db = databases.find((d) => {
+            const relative = d.folderPath.split('/').filter(Boolean).join('/')
+            const abs = relative ? `${rootPath}/${relative}` : rootPath
+            return abs === targetNode.id
+          })
+          if (!db) {
+            showToast('Database record not found', 'error')
+            break
+          }
+          // Deletion is non-destructive: the folder is preserved, only the
+          // database registration is removed, so no confirmation dialog is needed.
+          await deleteDatabase(db.id)
+          break
+        }
       }
     },
     [
@@ -287,6 +337,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       deleteFile,
       createNewFileInContext,
       createNewFolderInContext,
+      createDatabase,
+      deleteDatabase,
+      databases,
       rootPath,
       showToast
     ]
@@ -332,6 +385,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
       // Cannot drop on a file (only folders)
       if (!parentNode.data.isDir) return true
+
+      // Cannot drop into a database folder (treated as a leaf in the tree)
+      if (parentNode.data.isDatabase) return true
 
       // Cannot drop folder into itself or its descendants
       const dragNode = dragNodes[0]
@@ -399,6 +455,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
         <ExplorerContextMenu
           position={contextMenuPosition}
           isDir={contextMenuTarget.isDir}
+          isDatabase={contextMenuTarget.isDatabase === true}
           hasCopied={copiedPath !== null}
           onAction={handleContextMenuAction}
           onClose={closeContextMenu}

@@ -3,21 +3,76 @@
 
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import type { FileNode, ScanResult, FileChangeList } from '@shared/types'
+import type { DatabaseMeta, FileNode, ScanResult, FileChangeList } from '@shared/types'
 import { applyChanges } from '../utils/surgicalUpdate'
+
+/**
+ * Given raw scanner output + the list of registered databases,
+ * produce the FileNode array that should be shown in the tree:
+ *   - Folders whose (workspace-relative) path matches a database get `isDatabase = true`
+ *   - Descendants of any database folder are filtered out (databases render as leaf notes)
+ */
+function deriveVisibleFiles(
+  rawFiles: FileNode[],
+  rootPath: string | null,
+  databases: DatabaseMeta[]
+): FileNode[] {
+  if (!rootPath || databases.length === 0) {
+    return rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
+  }
+
+  // Build absolute paths for each registered database folder (O(n)).
+  const dbAbsolutePaths = new Set<string>()
+  for (const db of databases) {
+    const normalized = db.folderPath.split('/').filter(Boolean).join('/')
+    const abs = normalized ? `${rootPath}/${normalized}` : rootPath
+    dbAbsolutePaths.add(abs)
+  }
+
+  // Determine which nodes should be hidden because an ancestor is a database folder.
+  const result: FileNode[] = []
+  for (const node of rawFiles) {
+    let isInsideDatabase = false
+    for (const dbPath of dbAbsolutePaths) {
+      if (node.id === dbPath) break // database folder itself stays visible
+      if (node.id.startsWith(`${dbPath}/`)) {
+        isInsideDatabase = true
+        break
+      }
+    }
+    if (isInsideDatabase) continue
+
+    if (dbAbsolutePaths.has(node.id)) {
+      result.push({ ...node, isDatabase: true })
+    } else if (node.isDatabase) {
+      // Node was previously marked but no longer in the database list — clear the flag.
+      result.push({ ...node, isDatabase: false })
+    } else {
+      result.push(node)
+    }
+  }
+  return result
+}
 
 export interface FileOpenIntent {
   fileId: string
   fileName: string
   parentName: string
   mode: 'preview' | 'pin'
+  /** What kind of content this intent targets. Defaults to 'file'. */
+  kind?: 'file' | 'database'
 }
 
 interface WorkspaceState {
   // Data
   rootPath: string | null
   rootName: string | null
+  /** Raw flat file node array straight from the scanner (no database filtering). */
+  rawFiles: FileNode[]
+  /** Derived tree data: `rawFiles` with database folders marked and their children hidden. */
   files: FileNode[]
+  /** List of registered database metadata for the current workspace. */
+  databases: DatabaseMeta[]
   selectedFile: FileNode | null
   createContextDir: string | null
   fileOpenIntent: FileOpenIntent | null
@@ -31,6 +86,7 @@ interface WorkspaceState {
   // Actions
   setWorkspace: (result: ScanResult) => void
   clearWorkspace: () => void
+  setDatabases: (databases: DatabaseMeta[]) => void
   setSelectedFile: (file: FileNode | null) => void
   setCreateContextDir: (dir: string | null) => void
   setFileOpenIntent: (intent: FileOpenIntent | null) => void
@@ -55,7 +111,9 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     // Initial state
     rootPath: null,
     rootName: null,
+    rawFiles: [],
     files: [],
+    databases: [],
     selectedFile: null,
     createContextDir: null,
     fileOpenIntent: null,
@@ -66,27 +124,42 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     focusNodeId: null,
     pendingEditNodeId: null,
 
-    setWorkspace: (result) =>
+    setWorkspace: (result) => {
+      // When loading a new workspace, reset the database list until it is re-fetched.
+      const databases: DatabaseMeta[] = []
       set({
         rootPath: result.rootPath,
         rootName: result.rootName,
-        files: result.files,
+        rawFiles: result.files,
+        files: deriveVisibleFiles(result.files, result.rootPath, databases),
+        databases,
         selectedFile: null,
         createContextDir: null,
         error: null,
-        lastChangeSeq: 0,
-      }),
+        lastChangeSeq: 0
+      })
+    },
 
     clearWorkspace: () =>
       set({
         rootPath: null,
         rootName: null,
+        rawFiles: [],
         files: [],
+        databases: [],
         selectedFile: null,
         createContextDir: null,
         error: null,
-        lastChangeSeq: 0,
+        lastChangeSeq: 0
       }),
+
+    setDatabases: (databases) => {
+      const state = get()
+      set({
+        databases,
+        files: deriveVisibleFiles(state.rawFiles, state.rootPath, databases)
+      })
+    },
 
     setSelectedFile: (file) => {
       const { rootPath } = get()
@@ -128,14 +201,17 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         return
       }
 
-      // Apply surgical updates
-      const { files, added, deleted } = applyChanges(state.files, changeList)
+      // Apply surgical updates to the raw (unfiltered) file list.
+      const { files: nextRawFiles, added, deleted } = applyChanges(state.rawFiles, changeList)
 
       console.log(`[WorkspaceStore] Applied changes: +${added} -${deleted}`)
 
-      // Check if selected file was deleted
+      // Re-derive the visible file list after the raw data changes.
+      const nextFiles = deriveVisibleFiles(nextRawFiles, state.rootPath, state.databases)
+
+      // Check if selected file was deleted from the visible tree.
       let newSelectedFile = state.selectedFile
-      if (state.selectedFile && !files.some((f) => f.id === state.selectedFile?.id)) {
+      if (state.selectedFile && !nextFiles.some((f) => f.id === state.selectedFile?.id)) {
         newSelectedFile = null
       }
 
@@ -143,18 +219,19 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       if (
         createContextDir &&
         createContextDir !== state.rootPath &&
-        !files.some((f) => f.id === createContextDir && f.isDir)
+        !nextFiles.some((f) => f.id === createContextDir && f.isDir)
       ) {
         createContextDir = null
       }
 
       set({
-        files,
+        rawFiles: nextRawFiles,
+        files: nextFiles,
         selectedFile: newSelectedFile,
         createContextDir,
-        lastChangeSeq: changeList.seq,
+        lastChangeSeq: changeList.seq
       })
-    },
+    }
   }))
 )
 

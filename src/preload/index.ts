@@ -75,7 +75,18 @@ import type {
   TerminalCreateRequest,
   TerminalCreateResult,
   TerminalOutputPayload,
-  TerminalExitPayload
+  TerminalExitPayload,
+  DatabaseColumnSchema,
+  DatabaseCreateResult,
+  DatabaseDeleteResult,
+  DatabaseGetAllResult,
+  DatabaseUpdateSchemaResult,
+  DatabaseGetRowsResult,
+  DatabaseAddRowResult,
+  DatabaseUpdateCellResult,
+  DatabaseDeleteRowResult,
+  DatabaseRenameResult,
+  DatabaseSyncResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -269,9 +280,7 @@ const api = {
   editorReadClipboardSources: (): ReadEditorClipboardSourcesResult =>
     ipcRenderer.sendSync(IPC_CHANNELS.EDITOR_READ_CLIPBOARD_SOURCES),
 
-  editorImportNoteImages: (
-    req: ImportNoteImagesRequest
-  ): Promise<ImportNoteImagesResult> =>
+  editorImportNoteImages: (req: ImportNoteImagesRequest): Promise<ImportNoteImagesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.EDITOR_IMPORT_NOTE_IMAGES, req),
 
   // Settings - API Keys
@@ -441,6 +450,81 @@ const api = {
       callback(payload)
     ipcRenderer.on(IPC_CHANNELS.TERMINAL_EXIT, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.TERMINAL_EXIT, handler)
+  },
+
+  // Database feature
+  databaseCreate: (
+    workspacePath: string,
+    folderPath: string,
+    name: string,
+    schema?: DatabaseColumnSchema[]
+  ): Promise<DatabaseCreateResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_CREATE, { workspacePath, folderPath, name, schema }),
+
+  databaseDelete: (workspacePath: string, databaseId: string): Promise<DatabaseDeleteResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE, { workspacePath, databaseId }),
+
+  databaseGetAll: (workspacePath: string): Promise<DatabaseGetAllResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_GET_ALL, { workspacePath }),
+
+  databaseUpdateSchema: (
+    workspacePath: string,
+    databaseId: string,
+    schema: DatabaseColumnSchema[]
+  ): Promise<DatabaseUpdateSchemaResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_SCHEMA, { workspacePath, databaseId, schema }),
+
+  databaseGetRows: (workspacePath: string, databaseId: string): Promise<DatabaseGetRowsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_GET_ROWS, { workspacePath, databaseId }),
+
+  databaseAddRow: (
+    workspacePath: string,
+    databaseId: string,
+    initialValues?: Record<string, unknown>
+  ): Promise<DatabaseAddRowResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_ADD_ROW, { workspacePath, databaseId, initialValues }),
+
+  databaseUpdateCell: (
+    workspacePath: string,
+    databaseId: string,
+    rowId: string,
+    columnName: string,
+    value: unknown
+  ): Promise<DatabaseUpdateCellResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_CELL, {
+      workspacePath,
+      databaseId,
+      rowId,
+      columnName,
+      value
+    }),
+
+  databaseDeleteRow: (
+    workspacePath: string,
+    databaseId: string,
+    rowId: string
+  ): Promise<DatabaseDeleteRowResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_ROW, { workspacePath, databaseId, rowId }),
+
+  databaseSync: (workspacePath: string, databaseId: string): Promise<DatabaseSyncResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_SYNC, { workspacePath, databaseId }),
+
+  databaseRename: (
+    workspacePath: string,
+    databaseId: string,
+    newName: string
+  ): Promise<DatabaseRenameResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_RENAME, { workspacePath, databaseId, newName }),
+
+  onDatabaseRowsChanged: (
+    callback: (payload: { workspacePath: string; databaseId: string }) => void
+  ): (() => void) => {
+    const handler = (
+      _: Electron.IpcRendererEvent,
+      payload: { workspacePath: string; databaseId: string }
+    ): void => callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.DB_ROWS_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.DB_ROWS_CHANGED, handler)
   }
 }
 

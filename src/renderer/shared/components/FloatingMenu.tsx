@@ -8,7 +8,16 @@
  * - NewNoteMenu, ExplorerContextMenu, ModelMenu, HistoryPopover, TableContextMenu
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@renderer/lib/utils'
 import { useDismissible } from '../hooks'
@@ -31,6 +40,12 @@ export interface FloatingMenuProps {
   className?: string
   /** Anchor element ref (excluded from outside click detection) */
   anchorRef?: RefObject<HTMLElement | null>
+  /**
+   * Extra refs that should also be excluded from outside-click detection.
+   * Useful for sibling popovers (e.g., a submenu rendered as a separate portal)
+   * so clicks inside them don't dismiss this menu.
+   */
+  extraDismissRefs?: Array<RefObject<HTMLElement | null>>
   /** Minimum width (default: 180px) */
   minWidth?: number
   /** Offset from position (default: 4px) */
@@ -61,26 +76,32 @@ export function FloatingMenu({
   children,
   className,
   anchorRef,
+  extraDismissRefs,
   minWidth = 180,
-  offset = 4,
+  offset = 4
   // placement is reserved for future enhancement
-}: FloatingMenuProps) {
+}: FloatingMenuProps): ReactElement | null {
   const menuRef = useRef<HTMLDivElement>(null)
   const [adjustedPosition, setAdjustedPosition] = useState<FloatingMenuPosition | null>(null)
   const [isPositioned, setIsPositioned] = useState(false)
 
-  // Build refs array for dismissible hook (stabilized to avoid re-registering listeners)
-  const refs = useMemo(
-    () => (anchorRef ? [menuRef, anchorRef] : [menuRef]),
-    [anchorRef]
-  )
+  // Build refs array for dismissible hook. The refs themselves are only ever
+  // read inside the hook's event handlers (`mousedown`), never during render,
+  // so the react-hooks/refs warnings on this block are intentionally suppressed.
+  /* eslint-disable react-hooks/refs */
+  const refs = useMemo(() => {
+    const list: Array<RefObject<HTMLElement | null>> = [menuRef]
+    if (anchorRef) list.push(anchorRef)
+    if (extraDismissRefs) list.push(...extraDismissRefs)
+    return list
+  }, [anchorRef, extraDismissRefs])
 
-  // Use shared dismissible logic
   useDismissible({
     isOpen,
     onClose,
-    refs,
+    refs
   })
+  /* eslint-enable react-hooks/refs */
 
   // Phase 1: Set initial position when menu opens or position changes
   useLayoutEffect(() => {
@@ -153,7 +174,7 @@ export function FloatingMenu({
         left: adjustedPosition.x,
         top: adjustedPosition.y,
         minWidth,
-        visibility: isPositioned ? 'visible' : 'hidden',
+        visibility: isPositioned ? 'visible' : 'hidden'
       }}
       role="menu"
     >

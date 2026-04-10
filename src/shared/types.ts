@@ -16,6 +16,8 @@ export interface FileNode {
   parent: string | null
   /** True if this node is a directory */
   isDir: boolean
+  /** True if this directory is registered as a database (rendered as a single note in the tree) */
+  isDatabase?: boolean
 }
 
 /**
@@ -819,3 +821,199 @@ export interface TerminalExitPayload {
   exitCode: number
   signal?: number
 }
+
+// ========================================
+// Database Feature Types
+// ========================================
+
+/** Supported column data types for database feature */
+export type DatabaseColumnType =
+  | 'text'
+  | 'number'
+  | 'boolean'
+  | 'date'
+  | 'date-range'
+  | 'select'
+  | 'multi-select'
+  | 'list'
+
+/** Display format for number columns */
+export type NumberFormat =
+  | 'plain'
+  | 'integer'
+  | 'decimal'
+  | 'percent'
+  | 'currency-usd'
+  | 'currency-krw'
+
+/** Aggregation functions displayed at the bottom of a column */
+export type DatabaseAggregation =
+  | 'none'
+  | 'count'
+  | 'count-empty'
+  | 'count-not-empty'
+  | 'count-unique'
+  | 'percent-empty'
+  | 'percent-not-empty'
+  | 'sum'
+  | 'average'
+  | 'min'
+  | 'max'
+  | 'median'
+  | 'range'
+  | 'earliest'
+  | 'latest'
+  | 'date-range-span'
+
+/** Column schema definition (stored as JSON in databases.schema_json) */
+export interface DatabaseColumnSchema {
+  /** Stable identifier that survives column renames */
+  id: string
+  /** YAML key name used in frontmatter */
+  name: string
+  /** Value type */
+  type: DatabaseColumnType
+  /** Display order (ascending) */
+  order: number
+  /** Options list for select / multi-select */
+  options?: string[]
+  /** Display format for number columns */
+  numberFormat?: NumberFormat
+  /** Selected aggregation function */
+  aggregation?: DatabaseAggregation
+}
+
+/** Value payload for date-range columns */
+export interface DatabaseDateRangeValue {
+  start: string | null
+  end: string | null
+}
+
+/** Database metadata (one per folder) */
+export interface DatabaseMeta {
+  id: string
+  /** Workspace-root-relative POSIX path to the database folder */
+  folderPath: string
+  /** Display name */
+  name: string
+  /** Column schema definitions */
+  schema: DatabaseColumnSchema[]
+  createdAt: number
+  updatedAt: number
+}
+
+/** Indexed database row (corresponds to one markdown file) */
+export interface DatabaseRow {
+  id: string
+  databaseId: string
+  /** File name relative to the database folder (e.g. "row-abc.md") */
+  fileName: string
+  /** Parsed frontmatter as arbitrary key/value map */
+  yamlData: Record<string, unknown>
+  /** File system mtime (ms) for drift detection */
+  fileMtime: number
+  createdAt: number
+  updatedAt: number
+}
+
+// --- IPC request / response types for database feature ---
+
+export interface DatabaseCreateRequest {
+  workspacePath: string
+  folderPath: string
+  name: string
+  schema?: DatabaseColumnSchema[]
+}
+
+export type DatabaseCreateResult =
+  | { success: true; database: DatabaseMeta }
+  | { success: false; error: string }
+
+export interface DatabaseDeleteRequest {
+  workspacePath: string
+  databaseId: string
+}
+
+export type DatabaseDeleteResult = { success: true } | { success: false; error: string }
+
+export interface DatabaseGetAllRequest {
+  workspacePath: string
+}
+
+export type DatabaseGetAllResult =
+  | { success: true; databases: DatabaseMeta[] }
+  | { success: false; error: string }
+
+export interface DatabaseUpdateSchemaRequest {
+  workspacePath: string
+  databaseId: string
+  schema: DatabaseColumnSchema[]
+}
+
+export type DatabaseUpdateSchemaResult =
+  | { success: true; database: DatabaseMeta }
+  | { success: false; error: string }
+
+export interface DatabaseGetRowsRequest {
+  workspacePath: string
+  databaseId: string
+}
+
+export type DatabaseGetRowsResult =
+  | { success: true; rows: DatabaseRow[] }
+  | { success: false; error: string }
+
+export interface DatabaseAddRowRequest {
+  workspacePath: string
+  databaseId: string
+  /** Optional initial frontmatter values keyed by column name */
+  initialValues?: Record<string, unknown>
+}
+
+export type DatabaseAddRowResult =
+  | { success: true; row: DatabaseRow }
+  | { success: false; error: string }
+
+export interface DatabaseUpdateCellRequest {
+  workspacePath: string
+  databaseId: string
+  rowId: string
+  columnName: string
+  value: unknown
+}
+
+export type DatabaseUpdateCellResult =
+  | { success: true; row: DatabaseRow }
+  | { success: false; error: string }
+
+export interface DatabaseDeleteRowRequest {
+  workspacePath: string
+  databaseId: string
+  rowId: string
+}
+
+export type DatabaseDeleteRowResult = { success: true } | { success: false; error: string }
+
+export interface DatabaseSyncRequest {
+  workspacePath: string
+  databaseId: string
+}
+
+export type DatabaseSyncResult =
+  | { success: true; rows: DatabaseRow[] }
+  | { success: false; error: string }
+
+export interface DatabaseRenameRequest {
+  workspacePath: string
+  databaseId: string
+  newName: string
+}
+
+export type DatabaseRenameResult =
+  | {
+      success: true
+      database: DatabaseMeta
+      oldAbsolutePath: string
+      newAbsolutePath: string
+    }
+  | { success: false; error: string }
