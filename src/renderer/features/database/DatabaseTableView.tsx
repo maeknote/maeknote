@@ -12,20 +12,28 @@
 // The database name is rendered/edited by the editor's TitleBar above this
 // component, so this view only owns the table and its immediate affordances.
 
-import { useMemo, useRef, useState, type ReactElement, type MouseEvent } from 'react'
-import { ChevronDown, Loader2, Plus, Trash2 } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState, type ReactElement, type MouseEvent } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, Filter, Loader2, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type {
   DatabaseAggregation,
   DatabaseColumnSchema,
   DatabaseColumnType,
-  NumberFormat
+  DatabaseFilterCondition,
+  DatabaseViewState,
+  NumberFormat,
+  SortDirection
 } from '@shared/types'
+import { EMPTY_VIEW_STATE } from '@shared/types'
 import type { FloatingMenuPosition } from '@renderer/shared/components'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { Cell } from './components/Cell'
 import { ColumnHeaderMenu } from './components/ColumnHeaderMenu'
+import { ViewStateChipBar } from './components/ViewStateChipBar'
 import { computeAggregation, getAggregationOptions } from './utils/aggregation'
+import { applyFilter } from './utils/filterEvaluator'
+import { applySort } from './utils/rowSort'
+import { isOperatorAllowed } from './utils/filterOperators'
 
 interface DatabaseTableViewProps {
   /** Absolute path of the database folder (doubles as the tab id). */
@@ -58,6 +66,108 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     if (!meta) return []
     return [...meta.schema].sort((a, b) => a.order - b.order)
   }, [meta])
+
+  // --- Sort + filter view state (session-local for Phase 1) ---
+  //
+  // Kept as plain React state rather than in the workspace store because
+  // these are pure display concerns and there's only one DatabaseTableView
+  // instance per open database tab. Phase 2 will swap this for a persisted
+  // round-trip via `databases.view_state_json` without changing the
+  // pipeline below.
+  const [viewState, setViewState] = useState<DatabaseViewState>(EMPTY_VIEW_STATE)
+
+  // Newly added rows bypass the filter so an empty row the user just
+  // created doesn't immediately disappear. The whitelist is a ref — it
+  // doesn't need to trigger re-renders because `addRow` already calls
+  // `reload()` which drives a re-render via the rows array.
+  const pendingRowIds = useRef<Set<string>>(new Set())
+
+  // The `pendingRowIds` ref is intentionally *not* a memo dependency —
+  // changes to it should not invalidate the filter pipeline on their own;
+  // they only take effect on the next natural re-render (new row triggers
+  // `reload()`). Access the ref inside the callback rather than during
+  // render to keep the exhaustive-deps check happy.
+  const filteredRows = useMemo(() => {
+    /* eslint-disable-next-line react-hooks/refs */
+    const pending = pendingRowIds.current
+    return applyFilter(rows, columns, viewState.filter, pending)
+  }, [rows, columns, viewState.filter])
+
+  const visibleRows = useMemo(
+    () => applySort(filteredRows, columns, viewState.sort),
+    [filteredRows, columns, viewState.sort]
+  )
+
+  // Fast lookup helpers so the header icons and ColumnHeaderMenu don't need
+  // to re-scan the viewState arrays on every render.
+  const sortByColumnId = useMemo(() => {
+    const map = new Map<string, SortDirection>()
+    for (const rule of viewState.sort) map.set(rule.columnId, rule.direction)
+    return map
+  }, [viewState.sort])
+
+  const filterByColumnId = useMemo(() => {
+    const map = new Map<string, DatabaseFilterCondition>()
+    for (const cond of viewState.filter.conditions) map.set(cond.columnId, cond)
+    return map
+  }, [viewState.filter.conditions])
+
+  // --- viewState mutators ---
+
+  /**
+   * Set (or clear) the sort rule for one column. Passing `null` clears it.
+   * Phase 1 is single-column sort, so any existing rule is replaced.
+   */
+  const setSortForColumn = useCallback(
+    (columnId: string, direction: SortDirection | null): void => {
+      setViewState((prev) => {
+        if (direction === null) {
+          return { ...prev, sort: prev.sort.filter((r) => r.columnId !== columnId) }
+        }
+        return { ...prev, sort: [{ columnId, direction }] }
+      })
+    },
+    []
+  )
+
+  const setFilterForColumn = useCallback((next: DatabaseFilterCondition): void => {
+    setViewState((prev) => {
+      const without = prev.filter.conditions.filter((c) => c.columnId !== next.columnId)
+      return {
+        ...prev,
+        filter: { ...prev.filter, conditions: [...without, next] }
+      }
+    })
+  }, [])
+
+  const clearFilterForColumn = useCallback((columnId: string): void => {
+    setViewState((prev) => ({
+      ...prev,
+      filter: {
+        ...prev.filter,
+        conditions: prev.filter.conditions.filter((c) => c.columnId !== columnId)
+      }
+    }))
+  }, [])
+
+  const clearAllViewState = useCallback((): void => {
+    setViewState(EMPTY_VIEW_STATE)
+  }, [])
+
+  /**
+   * Add a new row and register its id in `pendingRowIds` so it bypasses
+   * the current filter for this session. Without this, a new empty row
+   * would immediately disappear whenever any filter is active.
+   *
+   * Declared before the early return so the hook order stays stable
+   * between the loading and loaded branches.
+   */
+  const handleAddRow = useCallback(async (): Promise<void> => {
+    const newRow = await addRow()
+    if (newRow) {
+      pendingRowIds.current.add(newRow.id)
+    }
+  }, [addRow])
 
   if (!meta) {
     return (
@@ -125,6 +235,18 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
       return next
     })
     await updateSchema(nextSchema)
+
+    // Drop any filter on this column whose operator is no longer applicable
+    // to the new type. Sort comparators are type-aware and stay valid, so
+    // we leave sort rules alone.
+    setViewState((prev) => {
+      const nextConditions = prev.filter.conditions.filter((c) => {
+        if (c.columnId !== columnId) return true
+        return isOperatorAllowed(newType, c.operator)
+      })
+      if (nextConditions.length === prev.filter.conditions.length) return prev
+      return { ...prev, filter: { ...prev.filter, conditions: nextConditions } }
+    })
   }
 
   const handleColumnNumberFormatChange = async (
@@ -157,6 +279,16 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
       .filter((c) => c.id !== columnId)
       .map((c, idx) => ({ ...c, order: idx }))
     await updateSchema(nextSchema)
+
+    // Strip any sort/filter referring to the deleted column so the chip bar
+    // and pipeline stay coherent.
+    setViewState((prev) => ({
+      sort: prev.sort.filter((r) => r.columnId !== columnId),
+      filter: {
+        ...prev.filter,
+        conditions: prev.filter.conditions.filter((c) => c.columnId !== columnId)
+      }
+    }))
   }
 
   /** Pick a unique default name for a newly added column. */
@@ -219,12 +351,25 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
             <Loader2 className="h-3 w-3 animate-spin" />
             Syncing…
           </span>
+        ) : filteredRows.length !== rows.length ? (
+          <span>
+            {visibleRows.length} of {rows.length} rows
+          </span>
         ) : (
           <span>
             {rows.length} {rows.length === 1 ? 'row' : 'rows'}
           </span>
         )}
       </div>
+
+      {/* Active sort / filter summary — renders nothing when empty. */}
+      <ViewStateChipBar
+        columns={columns}
+        viewState={viewState}
+        onRemoveSort={(columnId) => setSortForColumn(columnId, null)}
+        onRemoveFilter={clearFilterForColumn}
+        onClearAll={clearAllViewState}
+      />
 
       {error && (
         <div className="mx-6 mb-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
@@ -245,34 +390,52 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
             <tr>
               {/* Leading sticky handle cell — intentionally borderless */}
               <th className="sticky left-0 z-[3] w-8 bg-surface" aria-hidden="true" />
-              {columns.map((col, idx) => (
-                <th
-                  key={col.id}
-                  className={cn(
-                    'p-0 text-left border-b border-[var(--glass-border)]',
-                    // Drop the right border on the rightmost data column so the
-                    // table edge doesn't show a stray vertical line.
-                    idx < columns.length - 1 && 'border-r'
-                  )}
-                >
-                  <button
-                    ref={(el) => {
-                      if (el) columnButtonRefs.current.set(col.id, el)
-                      else columnButtonRefs.current.delete(col.id)
-                    }}
-                    type="button"
-                    onClick={(e) => openColumnMenu(e, col.id)}
-                    className="flex w-full items-center gap-1.5 px-3 py-2.5 text-left hover:bg-surface-overlay/60 transition-colors"
+              {columns.map((col, idx) => {
+                const sortDir = sortByColumnId.get(col.id)
+                const hasFilter = filterByColumnId.has(col.id)
+                return (
+                  <th
+                    key={col.id}
+                    className={cn(
+                      'p-0 text-left border-b border-[var(--glass-border)]',
+                      // Drop the right border on the rightmost data column so the
+                      // table edge doesn't show a stray vertical line.
+                      idx < columns.length - 1 && 'border-r'
+                    )}
                   >
-                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-surface-overlay px-1 text-[10px] font-semibold text-muted-text">
-                      {TYPE_BADGE[col.type]}
-                    </span>
-                    <span className="truncate text-xs font-medium text-neutral-ink">
-                      {col.name}
-                    </span>
-                  </button>
-                </th>
-              ))}
+                    <button
+                      ref={(el) => {
+                        if (el) columnButtonRefs.current.set(col.id, el)
+                        else columnButtonRefs.current.delete(col.id)
+                      }}
+                      type="button"
+                      onClick={(e) => openColumnMenu(e, col.id)}
+                      className="flex w-full items-center gap-1.5 px-3 py-2.5 text-left hover:bg-surface-overlay/60 transition-colors"
+                    >
+                      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-surface-overlay px-1 text-[10px] font-semibold text-muted-text">
+                        {TYPE_BADGE[col.type]}
+                      </span>
+                      <span className="truncate text-xs font-medium text-neutral-ink">
+                        {col.name}
+                      </span>
+                      {/* Sort / filter indicators — shown when this column
+                          participates in the current view state. */}
+                      {sortDir === 'asc' && (
+                        <ArrowUp className="h-3 w-3 shrink-0 text-muted-text" aria-hidden="true" />
+                      )}
+                      {sortDir === 'desc' && (
+                        <ArrowDown
+                          className="h-3 w-3 shrink-0 text-muted-text"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {hasFilter && (
+                        <Filter className="h-3 w-3 shrink-0 text-muted-text" aria-hidden="true" />
+                      )}
+                    </button>
+                  </th>
+                )
+              })}
               {/* Trailing "+ add column" header — borderless.
                   The tooltip is anchored to the trigger's right edge so it
                   extends LEFTWARD into the table area instead of bleeding past
@@ -318,7 +481,18 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
               </tr>
             )}
 
-            {rows.map((row) => (
+            {columns.length > 0 && rows.length > 0 && visibleRows.length === 0 && (
+              <tr>
+                <td
+                  colSpan={columns.length + 2}
+                  className="py-8 text-center text-sm text-muted-text"
+                >
+                  No rows match the current filter.
+                </td>
+              </tr>
+            )}
+
+            {visibleRows.map((row) => (
               <tr key={row.id} className="group hover:bg-surface-overlay/40 transition-colors">
                 {/* Leading row handle — borderless, sticky so it stays visible */}
                 <td className="sticky left-0 z-[1] w-8 bg-surface align-middle group-hover:bg-surface-overlay/40">
@@ -369,7 +543,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                   <div className="group relative mx-auto flex h-6 w-6 items-center justify-center">
                     <button
                       type="button"
-                      onClick={() => void addRow()}
+                      onClick={() => void handleAddRow()}
                       className="flex h-6 w-6 items-center justify-center rounded-md text-muted-text hover:bg-surface-overlay hover:text-neutral-ink transition-colors"
                       aria-label="New row"
                     >
@@ -383,7 +557,9 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                 {columns.map((col, idx) => {
                   const options = getAggregationOptions(col.type)
                   const aggregation = col.aggregation ?? 'none'
-                  const value = computeAggregation(rows, col)
+                  // Aggregation runs on the filtered row set so the stats
+                  // reflect what the user is actually looking at.
+                  const value = computeAggregation(filteredRows, col)
                   const isNone = aggregation === 'none'
                   const hasValue = !isNone && value !== ''
                   return (
@@ -461,6 +637,12 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           isOpen={openColumnId !== null}
           position={menuPosition}
           column={activeColumn}
+          sortRule={
+            sortByColumnId.has(activeColumn.id)
+              ? { columnId: activeColumn.id, direction: sortByColumnId.get(activeColumn.id)! }
+              : null
+          }
+          filterCondition={filterByColumnId.get(activeColumn.id) ?? null}
           onClose={closeColumnMenu}
           onChangeName={(newName) => handleColumnRename(activeColumn.id, newName)}
           onChangeType={(newType) => handleColumnTypeChange(activeColumn.id, newType)}
@@ -468,6 +650,9 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           onChangeOptions={(opts) => handleColumnOptionsChange(activeColumn.id, opts)}
           onInsertLeft={() => handleInsertColumn(activeColumn.id, 'left')}
           onInsertRight={() => handleInsertColumn(activeColumn.id, 'right')}
+          onSetSort={(direction) => setSortForColumn(activeColumn.id, direction)}
+          onSetFilter={setFilterForColumn}
+          onClearFilter={() => clearFilterForColumn(activeColumn.id)}
           onDelete={() => handleColumnDelete(activeColumn.id)}
         />
       )}

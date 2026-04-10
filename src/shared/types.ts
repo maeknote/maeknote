@@ -898,8 +898,96 @@ export interface DatabaseMeta {
   name: string
   /** Column schema definitions */
   schema: DatabaseColumnSchema[]
+  /**
+   * Current sort / filter state for the table view. Optional because it is
+   * not persisted yet (Phase 1 is session-local); left here so the persisted
+   * path (Phase 2) can simply start populating this field without further
+   * type changes.
+   */
+  viewState?: DatabaseViewState
   createdAt: number
   updatedAt: number
+}
+
+// --- Sort / filter view state ---
+
+/**
+ * Operator identifiers for filter conditions. A single flat union is used
+ * (rather than a discriminated union per column type) so filter conditions
+ * serialize cleanly and the type-compatibility check lives in one place
+ * (`OPERATORS_BY_TYPE` in `filterOperators.ts`).
+ */
+export type DatabaseFilterOperator =
+  // Common
+  | 'is-empty'
+  | 'is-not-empty'
+  // Text
+  | 'text-equals'
+  | 'text-not-equals'
+  | 'text-contains'
+  | 'text-not-contains'
+  | 'text-starts-with'
+  | 'text-ends-with'
+  // Number
+  | 'num-eq'
+  | 'num-neq'
+  | 'num-gt'
+  | 'num-gte'
+  | 'num-lt'
+  | 'num-lte'
+  | 'num-between'
+  // Boolean
+  | 'bool-checked'
+  | 'bool-unchecked'
+  // Date (single + range)
+  | 'date-on'
+  | 'date-before'
+  | 'date-after'
+  | 'date-between'
+  | 'date-is-today'
+  | 'date-last-n-days'
+  | 'date-next-n-days'
+  // Select
+  | 'select-is'
+  | 'select-is-not'
+  // Multi-select / list
+  | 'list-contains'
+  | 'list-not-contains'
+  | 'list-contains-all'
+
+/** A single filter condition on one column. `value` shape depends on operator. */
+export interface DatabaseFilterCondition {
+  /** Stable column id (survives rename) */
+  columnId: string
+  operator: DatabaseFilterOperator
+  /** Operator-specific payload; omitted for no-argument operators. */
+  value?: unknown
+}
+
+/** Filter state for a database view. Phase 1 only supports `and`. */
+export interface DatabaseFilterState {
+  combinator: 'and'
+  conditions: DatabaseFilterCondition[]
+}
+
+export type SortDirection = 'asc' | 'desc'
+
+export interface DatabaseSortRule {
+  columnId: string
+  direction: SortDirection
+}
+
+/** Aggregated view state attached to a database table view. */
+export interface DatabaseViewState {
+  /** Sort rules, applied in order. Phase 1 only emits 0 or 1 rules. */
+  sort: DatabaseSortRule[]
+  filter: DatabaseFilterState
+}
+
+/** Safe initial value for a brand-new (unsorted, unfiltered) view. */
+export const EMPTY_VIEW_STATE: DatabaseViewState = {
+  sort: [],
+  filter: { combinator: 'and', conditions: [] }
 }
 
 /** Indexed database row (corresponds to one markdown file) */

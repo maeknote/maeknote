@@ -19,7 +19,8 @@ interface DatabaseViewState {
 
 interface DatabaseViewApi extends DatabaseViewState {
   reload: () => Promise<void>
-  addRow: () => Promise<void>
+  /** Returns the newly created row on success so callers can track its id. */
+  addRow: () => Promise<DatabaseRow | null>
   deleteRow: (rowId: string) => Promise<void>
   updateCell: (rowId: string, columnName: string, value: unknown) => Promise<void>
   updateSchema: (schema: DatabaseColumnSchema[]) => Promise<void>
@@ -99,14 +100,15 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     return unsubscribe
   }, [meta, rootPath])
 
-  const addRow = useCallback(async () => {
-    if (!rootPath || !meta) return
+  const addRow = useCallback(async (): Promise<DatabaseRow | null> => {
+    if (!rootPath || !meta) return null
     const result = await window.api.databaseAddRow(rootPath, meta.id)
     if (!result.success) {
       setError(result.error)
-      return
+      return null
     }
     await reload()
+    return result.row
   }, [rootPath, meta, reload])
 
   const deleteRow = useCallback(
