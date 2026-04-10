@@ -4,9 +4,10 @@
 // Each type has its own inline edit affordance; blur / Enter commits the value.
 
 import type { ReactElement } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
+import { useDismissible } from '@renderer/shared/hooks'
 import type { DatabaseColumnSchema, DatabaseDateRangeValue } from '@shared/types'
 import {
   coerceBoolean,
@@ -378,9 +379,12 @@ function SelectEditor({
 }: ColumnEditorProps): ReactElement {
   const options = column.options ?? []
   const current = coerceText(value)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const dismissRefs = useMemo(() => [popoverRef], [])
+  useDismissible({ isOpen: true, onClose: close, refs: dismissRefs })
 
   return (
-    <div className="glass-surface absolute z-10 min-w-[200px] p-2">
+    <div ref={popoverRef} className="glass-surface absolute z-10 min-w-[200px] p-2">
       {/* Clear option */}
       <button
         type="button"
@@ -436,13 +440,28 @@ function MultiSelectEditor({
 }: ColumnEditorProps): ReactElement {
   const options = column.options ?? []
   const [draft, setDraft] = useState<string[]>(coerceList(value))
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const dismissRefs = useMemo(() => [popoverRef], [])
+  // Outside click commits the pending draft (like blur on other editors).
+  // Escape discards the draft (matching TextEditor/NumberEditor behavior).
+  const commitAndClose = useCallback(() => {
+    onCommit(draft)
+    close()
+  }, [draft, onCommit, close])
+  useDismissible({
+    isOpen: true,
+    onClose: commitAndClose,
+    refs: dismissRefs,
+    escapeKey: false
+  })
+  useDismissible({ isOpen: true, onClose: close, refs: dismissRefs, outsideClick: false })
 
   const toggle = (opt: string): void => {
     setDraft((prev) => (prev.includes(opt) ? prev.filter((p) => p !== opt) : [...prev, opt]))
   }
 
   return (
-    <div className="glass-surface absolute z-10 min-w-[200px] p-2">
+    <div ref={popoverRef} className="glass-surface absolute z-10 min-w-[200px] p-2">
       {options.length === 0 && (
         <div className="px-2 py-1 text-xs text-muted-text">No options yet</div>
       )}
