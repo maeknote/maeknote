@@ -17,3 +17,6 @@ out
 # Environment & secrets
 .env
 .env.release.local
+
+# oh-my-mermaid
+.omm
