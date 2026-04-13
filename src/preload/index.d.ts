@@ -84,7 +84,9 @@ import type {
   DatabaseUpdateCellResult,
   DatabaseDeleteRowResult,
   DatabaseRenameResult,
-  DatabaseSyncResult
+  DatabaseSyncResult,
+  GetOnboardingSeenResult,
+  SetOnboardingSeenResult
 } from '../shared/types'
 
 /**
@@ -323,6 +325,10 @@ export interface MaekAPI {
   onDatabaseRowsChanged: (
     callback: (payload: { workspacePath: string; databaseId: string }) => void
   ) => () => void
+
+  // Onboarding
+  getOnboardingSeen: () => Promise<GetOnboardingSeenResult>
+  setOnboardingSeen: () => Promise<SetOnboardingSeenResult>
 }
 
 declare global {

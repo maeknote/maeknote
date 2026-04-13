@@ -103,7 +103,10 @@ export const IPC_CHANNELS = {
   DB_DELETE_ROW: 'database:deleteRow',
   DB_SYNC: 'database:sync',
   DB_RENAME: 'database:rename',
-  DB_ROWS_CHANGED: 'database:rowsChanged'
+  DB_ROWS_CHANGED: 'database:rowsChanged',
+  // Onboarding
+  ONBOARDING_GET_SEEN: 'onboarding:getSeen',
+  ONBOARDING_SET_SEEN: 'onboarding:setSeen'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

@@ -111,7 +111,9 @@ import type {
   SetUpdateStateRequest,
   SetUpdateStateResult,
   UpdateStateChangedPayload,
-  InstallUpdateNowResult
+  InstallUpdateNowResult,
+  GetOnboardingSeenResult,
+  SetOnboardingSeenResult
 } from '../shared/types'
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
 import { registerDatabaseHandlers } from './maek/databaseHandlers'
@@ -147,6 +149,7 @@ interface StoreSchema {
   workspaceFolders: string[] // Legacy, will be migrated
   maekWorkspaces: MaekWorkspace[]
   updateState: PersistedUpdateState
+  hasSeenOnboarding: boolean
 }
 
 // Store instance - initialized in app.whenReady() to ensure Electron context is available
@@ -598,7 +601,8 @@ app.whenReady().then(async () => {
       appSettings: DEFAULT_APP_SETTINGS,
       workspaceFolders: [],
       maekWorkspaces: [],
-      updateState: DEFAULT_PERSISTED_UPDATE_STATE
+      updateState: DEFAULT_PERSISTED_UPDATE_STATE,
+      hasSeenOnboarding: false
     }
   })
 
@@ -1933,6 +1937,26 @@ app.whenReady().then(async () => {
       }
     }
   )
+
+  // IPC Handler: Onboarding seen flag
+  ipcMain.handle(IPC_CHANNELS.ONBOARDING_GET_SEEN, (): GetOnboardingSeenResult => {
+    try {
+      return { success: true, seen: store.get('hasSeenOnboarding', false) }
+    } catch (err) {
+      console.error('[IPC] get onboarding seen error:', err)
+      return { success: false, error: 'Failed to read onboarding state' }
+    }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.ONBOARDING_SET_SEEN, (): SetOnboardingSeenResult => {
+    try {
+      store.set('hasSeenOnboarding', true)
+      return { success: true }
+    } catch (err) {
+      console.error('[IPC] set onboarding seen error:', err)
+      return { success: false, error: 'Failed to save onboarding state' }
+    }
+  })
 
   const mainWindow = createWindow()
   rebuildDockMenu()

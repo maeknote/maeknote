@@ -1105,3 +1105,10 @@ export type DatabaseRenameResult =
       newAbsolutePath: string
     }
   | { success: false; error: string }
+
+// Onboarding
+export type GetOnboardingSeenResult =
+  | { success: true; seen: boolean }
+  | { success: false; error: string }
+
+export type SetOnboardingSeenResult = { success: true } | { success: false; error: string }

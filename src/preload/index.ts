@@ -86,7 +86,9 @@ import type {
   DatabaseUpdateCellResult,
   DatabaseDeleteRowResult,
   DatabaseRenameResult,
-  DatabaseSyncResult
+  DatabaseSyncResult,
+  GetOnboardingSeenResult,
+  SetOnboardingSeenResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -525,7 +527,14 @@ const api = {
     ): void => callback(payload)
     ipcRenderer.on(IPC_CHANNELS.DB_ROWS_CHANGED, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.DB_ROWS_CHANGED, handler)
-  }
+  },
+
+  // Onboarding
+  getOnboardingSeen: (): Promise<GetOnboardingSeenResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_GET_SEEN),
+
+  setOnboardingSeen: (): Promise<SetOnboardingSeenResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SET_SEEN)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to
