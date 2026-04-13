@@ -12,6 +12,7 @@ import { useToast } from '@renderer/shared/components'
 import { FileNode } from './FileNode'
 import { FolderHighlight } from './FolderHighlight'
 import { ExplorerContextMenu, type ContextMenuActionId } from './context-menu'
+import type { DatabaseViewType } from '@shared/types'
 import { useMoveFile } from '../hooks/useMoveFile'
 import { useExternalDrop } from '../hooks/useExternalDrop'
 import { useFileOperations } from '../hooks/useFileOperations'
@@ -20,6 +21,7 @@ import { useDatabaseOperations } from '../hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useClipboardStore } from '../stores/clipboardStore'
+import { useBrowseAsFolderStore } from '../stores/browseAsFolderStore'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 
@@ -64,10 +66,9 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
   })
 
   // Remove empty children arrays for leaf nodes.
-  // Database folders are also treated as leaves so react-arborist renders
-  // them without an expand affordance.
+  // Database folders are treated as leaves unless in browse-as-folder mode.
   map.forEach((node) => {
-    if (node.isDatabase) {
+    if (node.isDatabase && !node.browseAsFolder) {
       delete node.children
       return
     }
@@ -239,6 +240,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const contextMenuTarget = useContextMenuStore((s) => s.targetNode)
   const closeContextMenu = useContextMenuStore((s) => s.closeMenu)
   const copiedPath = useClipboardStore((s) => s.copiedPath)
+  const browsingIds = useBrowseAsFolderStore((s) => s.browsingIds)
 
   // Context menu action dispatcher
   const handleContextMenuAction = useCallback(
@@ -282,10 +284,14 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           copyToClipboard(targetNode.id, targetNode.isDir)
           break
         case 'paste': {
-          // Database folders are treated as leaves — paste into their parent.
+          // Database folders are treated as leaves — paste into their parent,
+          // unless they are in browse-as-folder mode.
           const isTargetDatabase = targetNode.isDatabase === true
+          const isBrowsing = targetNode.browseAsFolder === true
           const destDir =
-            targetNode.isDir && !isTargetDatabase ? targetNode.id : (targetNode.parent ?? rootPath)
+            targetNode.isDir && (!isTargetDatabase || isBrowsing)
+              ? targetNode.id
+              : (targetNode.parent ?? rootPath)
           if (destDir) await pasteFile(destDir)
           break
         }
@@ -314,6 +320,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           await createDatabase(parentDir)
           break
         }
+        case 'browseAsFolder': {
+          useBrowseAsFolderStore.getState().toggle(targetNode.id)
+          useWorkspaceStore.getState().refreshVisibleFiles()
+          break
+        }
         case 'deleteDatabase': {
           const db = databases.find((d) => {
             const relative = d.folderPath.split('/').filter(Boolean).join('/')
@@ -324,8 +335,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             showToast('Database record not found', 'error')
             break
           }
-          // Deletion is non-destructive: the folder is preserved, only the
-          // database registration is removed, so no confirmation dialog is needed.
+          // Deletes the SQLite record, moves the folder to trash,
+          // and clears any browse-as-folder state.
           await deleteDatabase(db.id)
           break
         }
@@ -343,6 +354,19 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       rootPath,
       showToast
     ]
+  )
+
+  const handleCreateDatabase = useCallback(
+    async (viewType: DatabaseViewType) => {
+      const targetNode = useContextMenuStore.getState().targetNode
+      if (!targetNode) {
+        await createDatabase(rootPath, viewType)
+      } else {
+        const parentDir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
+        await createDatabase(parentDir, viewType)
+      }
+    },
+    [createDatabase, rootPath]
   )
 
   // Root area context menu handler (empty space right-click)
@@ -386,8 +410,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       // Cannot drop on a file (only folders)
       if (!parentNode.data.isDir) return true
 
-      // Cannot drop into a database folder (treated as a leaf in the tree)
-      if (parentNode.data.isDatabase) return true
+      // Cannot drop into a database folder (unless browsing as folder)
+      if (parentNode.data.isDatabase && !parentNode.data.browseAsFolder) return true
 
       // Cannot drop folder into itself or its descendants
       const dragNode = dragNodes[0]
@@ -456,8 +480,12 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           position={contextMenuPosition}
           isDir={contextMenuTarget.isDir}
           isDatabase={contextMenuTarget.isDatabase === true}
+          isBrowsingAsFolder={
+            contextMenuTarget.isDatabase === true && browsingIds.has(contextMenuTarget.id)
+          }
           hasCopied={copiedPath !== null}
           onAction={handleContextMenuAction}
+          onCreateDatabase={handleCreateDatabase}
           onClose={closeContextMenu}
         />
       )}
@@ -470,6 +498,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           isRoot={true}
           hasCopied={copiedPath !== null}
           onAction={handleContextMenuAction}
+          onCreateDatabase={handleCreateDatabase}
           onClose={closeContextMenu}
         />
       )}

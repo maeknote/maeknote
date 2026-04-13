@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { DatabaseMeta, FileNode, ScanResult, FileChangeList } from '@shared/types'
 import { applyChanges } from '../utils/surgicalUpdate'
+import { useBrowseAsFolderStore } from './browseAsFolderStore'
 
 /**
  * Given raw scanner output + the list of registered databases,
@@ -15,7 +16,8 @@ import { applyChanges } from '../utils/surgicalUpdate'
 function deriveVisibleFiles(
   rawFiles: FileNode[],
   rootPath: string | null,
-  databases: DatabaseMeta[]
+  databases: DatabaseMeta[],
+  browsingAsFolder: Set<string> = new Set()
 ): FileNode[] {
   if (!rootPath || databases.length === 0) {
     return rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
@@ -35,7 +37,7 @@ function deriveVisibleFiles(
     let isInsideDatabase = false
     for (const dbPath of dbAbsolutePaths) {
       if (node.id === dbPath) break // database folder itself stays visible
-      if (node.id.startsWith(`${dbPath}/`)) {
+      if (node.id.startsWith(`${dbPath}/`) && !browsingAsFolder.has(dbPath)) {
         isInsideDatabase = true
         break
       }
@@ -43,7 +45,7 @@ function deriveVisibleFiles(
     if (isInsideDatabase) continue
 
     if (dbAbsolutePaths.has(node.id)) {
-      result.push({ ...node, isDatabase: true })
+      result.push({ ...node, isDatabase: true, browseAsFolder: browsingAsFolder.has(node.id) })
     } else if (node.isDatabase) {
       // Node was previously marked but no longer in the database list — clear the flag.
       result.push({ ...node, isDatabase: false })
@@ -102,6 +104,9 @@ interface WorkspaceState {
   pendingEditNodeId: string | null
   setPendingEditNodeId: (id: string | null) => void
 
+  // Re-derive visible files (e.g. after browse-as-folder toggle)
+  refreshVisibleFiles: () => void
+
   // Surgical update action
   applyFileChanges: (changeList: FileChangeList) => void
 }
@@ -155,9 +160,10 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
     setDatabases: (databases) => {
       const state = get()
+      const browsingIds = useBrowseAsFolderStore.getState().browsingIds
       set({
         databases,
-        files: deriveVisibleFiles(state.rawFiles, state.rootPath, databases)
+        files: deriveVisibleFiles(state.rawFiles, state.rootPath, databases, browsingIds)
       })
     },
 
@@ -186,6 +192,14 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
     setPendingEditNodeId: (id) => set({ pendingEditNodeId: id }),
 
+    refreshVisibleFiles: () => {
+      const state = get()
+      const browsingIds = useBrowseAsFolderStore.getState().browsingIds
+      set({
+        files: deriveVisibleFiles(state.rawFiles, state.rootPath, state.databases, browsingIds)
+      })
+    },
+
     applyFileChanges: (changeList) => {
       const state = get()
 
@@ -207,7 +221,13 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       console.log(`[WorkspaceStore] Applied changes: +${added} -${deleted}`)
 
       // Re-derive the visible file list after the raw data changes.
-      const nextFiles = deriveVisibleFiles(nextRawFiles, state.rootPath, state.databases)
+      const browsingIds = useBrowseAsFolderStore.getState().browsingIds
+      const nextFiles = deriveVisibleFiles(
+        nextRawFiles,
+        state.rootPath,
+        state.databases,
+        browsingIds
+      )
 
       // Check if selected file was deleted from the visible tree.
       let newSelectedFile = state.selectedFile

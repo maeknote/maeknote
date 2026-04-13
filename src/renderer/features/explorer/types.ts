@@ -7,6 +7,8 @@ export interface FileNode {
   isDir: boolean
   /** True if this directory is registered as a database (rendered as a leaf note in the tree) */
   isDatabase?: boolean
+  /** When true, this database folder is being browsed as a regular folder */
+  browseAsFolder?: boolean
 }
 
 export interface Folder {

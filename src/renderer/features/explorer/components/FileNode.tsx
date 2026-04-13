@@ -33,6 +33,7 @@ export function FileNode({
   const { data, isOpen, isSelected, isFocused, isEditing } = node
   const { name, isDir } = data
   const isDatabase = data.isDatabase === true
+  const isBrowsing = data.browseAsFolder === true
 
   // Drag state from react-arborist
   const isDragging = node.isDragging
@@ -79,8 +80,8 @@ export function FileNode({
       return
     }
 
-    // This node is the drop target (folder, but not a database folder)
-    if (willReceiveDrop && isDir && !isDatabase) {
+    // This node is the drop target (folder, but not a non-browsing database folder)
+    if (willReceiveDrop && isDir && (!isDatabase || isBrowsing)) {
       const descendantCount = isOpen
         ? countVisibleDescendants(node.tree.visibleNodes, node.rowIndex ?? 0, node.level)
         : 0
@@ -105,6 +106,7 @@ export function FileNode({
     willReceiveDrop,
     isDir,
     isDatabase,
+    isBrowsing,
     isOpen,
     node.id,
     node.rowIndex,
@@ -119,7 +121,7 @@ export function FileNode({
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
 
   const handleClick = useCallback(() => {
-    if (isDatabase) {
+    if (isDatabase && !isBrowsing) {
       // Database folders open as a single note-like tab (table view).
       const parentPath = data.parent
       const parentName = parentPath ? (parentPath.split('/').pop() ?? '') : ''
@@ -133,6 +135,7 @@ export function FileNode({
       return
     }
     if (isDir) {
+      // Browse-as-folder databases toggle open/close like regular folders.
       node.toggle()
     } else {
       // Extract parent folder name from the path
@@ -146,10 +149,11 @@ export function FileNode({
         kind: 'file'
       })
     }
-  }, [isDir, isDatabase, node, data, setFileOpenIntent])
+  }, [isDir, isDatabase, isBrowsing, node, data, setFileOpenIntent])
 
   const handleDoubleClick = useCallback(() => {
     if (isDatabase) {
+      // In both modes, double-click opens/pins the table view.
       const parentPath = data.parent
       const parentName = parentPath ? (parentPath.split('/').pop() ?? '') : ''
       setFileOpenIntent({
@@ -187,6 +191,7 @@ export function FileNode({
   )
 
   // Determine which icon to show
+  // Browse-as-folder databases use the Table icon but gain a chevron.
   const Icon = isDatabase ? Table : isDir ? (isOpen ? FolderOpen : Folder) : File
 
   // Compute inline styles for special states
@@ -218,7 +223,7 @@ export function FileNode({
       >
         <span style={{ width: node.level * 12 }} className="shrink-0" />
         <span className="w-4 h-4 flex items-center justify-center shrink-0">
-          {isDir && !isDatabase && (
+          {isDir && (!isDatabase || isBrowsing) && (
             <ChevronRight
               className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
             />
@@ -284,7 +289,7 @@ export function FileNode({
 
       {/* Chevron for folders (database folders render as leaf notes, no chevron) */}
       <span className="w-4 h-4 flex items-center justify-center shrink-0">
-        {isDir && !isDatabase && (
+        {isDir && (!isDatabase || isBrowsing) && (
           <ChevronRight
             className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
           />

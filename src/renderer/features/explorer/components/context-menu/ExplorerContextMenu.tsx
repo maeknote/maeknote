@@ -9,9 +9,12 @@ import {
   FilePlus,
   FolderPlus,
   ExternalLink,
-  Table
+  Table,
+  FolderOpen
 } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
+import { DatabaseContextMenuItem } from '../DatabaseTypeSubmenu'
+import type { DatabaseViewType } from '@shared/types'
 
 export type ContextMenuActionId =
   | 'copy'
@@ -22,6 +25,7 @@ export type ContextMenuActionId =
   | 'newFolder'
   | 'newDatabase'
   | 'deleteDatabase'
+  | 'browseAsFolder'
   | 'openInNewWindow'
 
 interface MenuAction {
@@ -39,9 +43,12 @@ interface ExplorerContextMenuProps {
   isDir: boolean
   /** True if the target node is a registered database folder (leaf in the tree). */
   isDatabase?: boolean
+  /** True if the database is currently in browse-as-folder mode. */
+  isBrowsingAsFolder?: boolean
   isRoot?: boolean
   hasCopied: boolean
   onAction: (actionId: ContextMenuActionId) => void
+  onCreateDatabase?: (viewType: DatabaseViewType) => void
   onClose: () => void
 }
 
@@ -49,9 +56,11 @@ export function ExplorerContextMenu({
   position,
   isDir,
   isDatabase = false,
+  isBrowsingAsFolder = false,
   isRoot = false,
   hasCopied,
   onAction,
+  onCreateDatabase,
   onClose
 }: ExplorerContextMenuProps): ReactElement {
   let actions: MenuAction[]
@@ -59,6 +68,16 @@ export function ExplorerContextMenu({
   if (isDatabase) {
     // Dedicated menu for database folders — they are treated as single notes in the tree.
     actions = [
+      {
+        id: 'browseAsFolder',
+        label: isBrowsingAsFolder ? 'View as Database' : 'Browse as Folder',
+        icon: isBrowsingAsFolder ? (
+          <Table className="w-3.5 h-3.5" />
+        ) : (
+          <FolderOpen className="w-3.5 h-3.5" />
+        ),
+        shortcut: ''
+      },
       {
         id: 'rename',
         label: 'Rename Database',
@@ -164,22 +183,39 @@ export function ExplorerContextMenu({
     ]
   }
 
+  const handleDatabaseTypeSelect = (type: DatabaseViewType): void => {
+    if (onCreateDatabase) {
+      onCreateDatabase(type)
+    } else {
+      onAction('newDatabase')
+    }
+    onClose()
+  }
+
   return (
     <FloatingMenu isOpen={true} position={position} onClose={onClose} offset={0}>
       {actions.map((action) => (
         <div key={action.id}>
           {action.separator && <MenuSeparator />}
-          <MenuItem
-            icon={action.icon}
-            label={action.label}
-            shortcut={action.shortcut || undefined}
-            disabled={action.disabled}
-            destructive={action.destructive}
-            onClick={() => {
-              onAction(action.id)
-              onClose()
-            }}
-          />
+          {action.id === 'newDatabase' ? (
+            <DatabaseContextMenuItem
+              icon={action.icon}
+              label={action.label}
+              onSelect={handleDatabaseTypeSelect}
+            />
+          ) : (
+            <MenuItem
+              icon={action.icon}
+              label={action.label}
+              shortcut={action.shortcut || undefined}
+              disabled={action.disabled}
+              destructive={action.destructive}
+              onClick={() => {
+                onAction(action.id)
+                onClose()
+              }}
+            />
+          )}
         </div>
       ))}
     </FloatingMenu>
