@@ -486,7 +486,7 @@ export const useTabStore = create<TabState>()(
       const headingCollapseState = useHeadingCollapseStore.getState()
       return {
         activeTabId: state.activeTabId,
-        tabs: state.tabs.map((t) => {
+        tabs: state.tabs.filter((t) => !t.isPopup).map((t) => {
           const collapsedHeadings = headingCollapseState.getCollapsed(t.id)
           return {
             id: t.id,

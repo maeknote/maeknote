@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useMemo, useRef, useState, type DragEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { PanelIcon } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
@@ -50,7 +50,8 @@ export function TabBar({
   toggleLeft,
   toggleRight,
 }: TabBarProps) {
-  const tabs = useTabs()
+  const allTabs = useTabs()
+  const tabs = useMemo(() => allTabs.filter((t) => !t.isPopup), [allTabs])
   const activeTabId = useActiveTabId()
   const duplicateNames = useDuplicateNames()
 

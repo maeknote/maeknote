@@ -65,6 +65,8 @@ export interface TabItem {
   previewNonce: number
   /** Whether this is a temporary tab that is replaced by the next ephemeral open */
   isEphemeral: boolean
+  /** Whether this tab is opened inside a popup (center peek) and should be hidden from the tab bar */
+  isPopup?: boolean
 }
 
 // Table types
