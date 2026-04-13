@@ -3,7 +3,13 @@ import crypto from 'crypto'
 import { existsSync } from 'fs'
 import { mkdir } from 'fs/promises'
 import path from 'path'
-import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '../../shared/types'
+import type {
+  DatabaseColumnSchema,
+  DatabaseMeta,
+  DatabaseRow,
+  DatabaseViewType,
+  ViewTypeConfig
+} from '../../shared/types'
 import { getMaekPath } from './maekManager'
 
 /**
@@ -66,6 +72,40 @@ export async function getDatabaseDb(workspacePath: string): Promise<Database.Dat
       ON database_rows(database_id, file_name);
   `)
 
+  // --- Migration: add sort_order column if missing ---
+  const hasColumn = (db.pragma('table_info(database_rows)') as Array<{ name: string }>).some(
+    (col) => col.name === 'sort_order'
+  )
+  if (!hasColumn) {
+    db.exec(`ALTER TABLE database_rows ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`)
+    // Backfill: assign dense integers per database based on current file_name order.
+    const databaseIds = db
+      .prepare(`SELECT DISTINCT database_id FROM database_rows`)
+      .all() as Array<{ database_id: string }>
+    const selectRows = db.prepare(
+      `SELECT id FROM database_rows WHERE database_id = ? ORDER BY file_name ASC`
+    )
+    const updateOrder = db.prepare(`UPDATE database_rows SET sort_order = ? WHERE id = ?`)
+    const backfill = db.transaction(() => {
+      for (const { database_id } of databaseIds) {
+        const rows = selectRows.all(database_id) as Array<{ id: string }>
+        for (let i = 0; i < rows.length; i++) {
+          updateOrder.run(i, rows[i].id)
+        }
+      }
+    })
+    backfill()
+  }
+
+  // --- Migration: add view_type and view_config_json columns if missing ---
+  const hasViewType = (db.pragma('table_info(databases)') as Array<{ name: string }>).some(
+    (col) => col.name === 'view_type'
+  )
+  if (!hasViewType) {
+    db.exec(`ALTER TABLE databases ADD COLUMN view_type TEXT NOT NULL DEFAULT 'table'`)
+    db.exec(`ALTER TABLE databases ADD COLUMN view_config_json TEXT`)
+  }
+
   dbCache.set(workspacePath, db)
   return db
 }
@@ -100,6 +140,8 @@ interface DatabaseRawRow {
   folder_path: string
   name: string
   schema_json: string
+  view_type: string | null
+  view_config_json: string | null
   created_at: number
   updated_at: number
 }
@@ -110,6 +152,7 @@ interface DatabaseRowRawRow {
   file_name: string
   yaml_data: string
   file_mtime: number
+  sort_order: number
   created_at: number
   updated_at: number
 }
@@ -136,12 +179,23 @@ function parseYamlDataJson(raw: string): Record<string, unknown> {
   }
 }
 
+function parseViewConfigJson(raw: string | null): ViewTypeConfig | undefined {
+  if (!raw) return undefined
+  try {
+    return JSON.parse(raw) as ViewTypeConfig
+  } catch {
+    return undefined
+  }
+}
+
 function mapDatabaseRow(raw: DatabaseRawRow): DatabaseMeta {
   return {
     id: raw.id,
     folderPath: raw.folder_path,
     name: raw.name,
     schema: parseSchemaJson(raw.schema_json),
+    viewType: (raw.view_type as DatabaseViewType) ?? 'table',
+    viewConfig: parseViewConfigJson(raw.view_config_json),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at
   }
@@ -154,6 +208,7 @@ function mapRowRow(raw: DatabaseRowRawRow): DatabaseRow {
     fileName: raw.file_name,
     yamlData: parseYamlDataJson(raw.yaml_data),
     fileMtime: raw.file_mtime,
+    sortOrder: raw.sort_order,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at
   }
@@ -169,20 +224,26 @@ export function createDatabaseRecord(
     folderPath: string
     name: string
     schema?: DatabaseColumnSchema[]
+    viewType?: DatabaseViewType
+    viewConfig?: ViewTypeConfig
   }
 ): DatabaseMeta {
   const id = crypto.randomUUID()
   const now = Date.now()
   const schema = params.schema ?? []
+  const viewType = params.viewType ?? 'table'
+  const viewConfigJson = params.viewConfig ? JSON.stringify(params.viewConfig) : null
   db.prepare(
-    `INSERT INTO databases (id, folder_path, name, schema_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(id, params.folderPath, params.name, JSON.stringify(schema), now, now)
+    `INSERT INTO databases (id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, params.folderPath, params.name, JSON.stringify(schema), viewType, viewConfigJson, now, now)
   return {
     id,
     folderPath: params.folderPath,
     name: params.name,
     schema,
+    viewType,
+    viewConfig: params.viewConfig,
     createdAt: now,
     updatedAt: now
   }
@@ -191,7 +252,7 @@ export function createDatabaseRecord(
 export function getAllDatabases(db: Database.Database): DatabaseMeta[] {
   const rows = db
     .prepare(
-      `SELECT id, folder_path, name, schema_json, created_at, updated_at
+      `SELECT id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at
        FROM databases
        ORDER BY folder_path ASC`
     )
@@ -202,7 +263,7 @@ export function getAllDatabases(db: Database.Database): DatabaseMeta[] {
 export function getDatabaseById(db: Database.Database, databaseId: string): DatabaseMeta | null {
   const row = db
     .prepare(
-      `SELECT id, folder_path, name, schema_json, created_at, updated_at
+      `SELECT id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at
        FROM databases
        WHERE id = ?`
     )
@@ -216,7 +277,7 @@ export function getDatabaseByFolderPath(
 ): DatabaseMeta | null {
   const row = db
     .prepare(
-      `SELECT id, folder_path, name, schema_json, created_at, updated_at
+      `SELECT id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at
        FROM databases
        WHERE folder_path = ?`
     )
@@ -237,6 +298,25 @@ export function updateDatabaseSchema(
        WHERE id = ?`
     )
     .run(JSON.stringify(schema), now, databaseId)
+  if (result.changes === 0) return null
+  return getDatabaseById(db, databaseId)
+}
+
+export function updateDatabaseViewType(
+  db: Database.Database,
+  databaseId: string,
+  viewType: DatabaseViewType,
+  viewConfig?: ViewTypeConfig
+): DatabaseMeta | null {
+  const now = Date.now()
+  const viewConfigJson = viewConfig ? JSON.stringify(viewConfig) : null
+  const result = db
+    .prepare(
+      `UPDATE databases
+       SET view_type = ?, view_config_json = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(viewType, viewConfigJson, now, databaseId)
   if (result.changes === 0) return null
   return getDatabaseById(db, databaseId)
 }
@@ -271,10 +351,10 @@ export function deleteDatabaseRecord(db: Database.Database, databaseId: string):
 export function getRowsByDatabase(db: Database.Database, databaseId: string): DatabaseRow[] {
   const rows = db
     .prepare(
-      `SELECT id, database_id, file_name, yaml_data, file_mtime, created_at, updated_at
+      `SELECT id, database_id, file_name, yaml_data, file_mtime, sort_order, created_at, updated_at
        FROM database_rows
        WHERE database_id = ?
-       ORDER BY file_name ASC`
+       ORDER BY sort_order ASC, file_name ASC`
     )
     .all(databaseId) as DatabaseRowRawRow[]
   return rows.map(mapRowRow)
@@ -287,7 +367,7 @@ export function getRowByFileName(
 ): DatabaseRow | null {
   const row = db
     .prepare(
-      `SELECT id, database_id, file_name, yaml_data, file_mtime, created_at, updated_at
+      `SELECT id, database_id, file_name, yaml_data, file_mtime, sort_order, created_at, updated_at
        FROM database_rows
        WHERE database_id = ? AND file_name = ?`
     )
@@ -297,7 +377,8 @@ export function getRowByFileName(
 
 /**
  * Upsert a row identified by (database_id, file_name).
- * Returns the resulting row.
+ * On INSERT the `sortOrder` param controls placement (defaults to end).
+ * On UPDATE `sort_order` is never touched — sync must not overwrite manual order.
  */
 export function upsertRow(
   db: Database.Database,
@@ -306,6 +387,7 @@ export function upsertRow(
     fileName: string
     yamlData: Record<string, unknown>
     fileMtime: number
+    sortOrder?: number
   }
 ): DatabaseRow {
   const existing = getRowByFileName(db, params.databaseId, params.fileName)
@@ -326,17 +408,28 @@ export function upsertRow(
     }
   }
 
+  const sortOrder =
+    params.sortOrder ??
+    (
+      db
+        .prepare(
+          `SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM database_rows WHERE database_id = ?`
+        )
+        .get(params.databaseId) as { next: number }
+    ).next
+
   const id = crypto.randomUUID()
   db.prepare(
-    `INSERT INTO database_rows (id, database_id, file_name, yaml_data, file_mtime, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, params.databaseId, params.fileName, yamlJson, params.fileMtime, now, now)
+    `INSERT INTO database_rows (id, database_id, file_name, yaml_data, file_mtime, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, params.databaseId, params.fileName, yamlJson, params.fileMtime, sortOrder, now, now)
   return {
     id,
     databaseId: params.databaseId,
     fileName: params.fileName,
     yamlData: { ...params.yamlData },
     fileMtime: params.fileMtime,
+    sortOrder,
     createdAt: now,
     updatedAt: now
   }
@@ -378,4 +471,71 @@ export function deleteRowsNotIn(
   })
   tx(toDelete)
   return toDelete.length
+}
+
+// ========================================
+// sort_order helpers
+// ========================================
+
+/** Look up a single row by its id. */
+export function getRowById(db: Database.Database, rowId: string): DatabaseRow | null {
+  const row = db
+    .prepare(
+      `SELECT id, database_id, file_name, yaml_data, file_mtime, sort_order, created_at, updated_at
+       FROM database_rows
+       WHERE id = ?`
+    )
+    .get(rowId) as DatabaseRowRawRow | undefined
+  return row ? mapRowRow(row) : null
+}
+
+/**
+ * Shift all rows with `sort_order >= fromPosition` up by 1 to make room
+ * for a new row at `fromPosition`.
+ */
+export function shiftSortOrder(
+  db: Database.Database,
+  databaseId: string,
+  fromPosition: number
+): void {
+  db.prepare(
+    `UPDATE database_rows SET sort_order = sort_order + 1
+     WHERE database_id = ? AND sort_order >= ?`
+  ).run(databaseId, fromPosition)
+}
+
+/**
+ * Bulk-assign sort_order based on the provided id ordering.
+ * Runs inside a transaction for atomicity.
+ */
+export function reorderRows(
+  db: Database.Database,
+  databaseId: string,
+  orderedRowIds: string[]
+): void {
+  const stmt = db.prepare(
+    `UPDATE database_rows SET sort_order = ? WHERE id = ? AND database_id = ?`
+  )
+  const tx = db.transaction(() => {
+    for (let i = 0; i < orderedRowIds.length; i++) {
+      stmt.run(i, orderedRowIds[i], databaseId)
+    }
+  })
+  tx()
+}
+
+/**
+ * Update the file_name for a row (used when renaming via the Title cell).
+ */
+export function updateRowFileName(
+  db: Database.Database,
+  rowId: string,
+  newFileName: string
+): DatabaseRow | null {
+  const now = Date.now()
+  const result = db
+    .prepare(`UPDATE database_rows SET file_name = ?, updated_at = ? WHERE id = ?`)
+    .run(newFileName, now, rowId)
+  if (result.changes === 0) return null
+  return getRowById(db, rowId)
 }

@@ -83,10 +83,16 @@ import type {
   DatabaseUpdateSchemaResult,
   DatabaseGetRowsResult,
   DatabaseAddRowResult,
+  DatabaseInsertRowResult,
+  DatabaseReorderRowsResult,
+  DatabaseRenameRowResult,
   DatabaseUpdateCellResult,
   DatabaseDeleteRowResult,
   DatabaseRenameResult,
   DatabaseSyncResult,
+  DatabaseUpdateViewTypeResult,
+  DatabaseViewType,
+  ViewTypeConfig,
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
@@ -459,9 +465,11 @@ const api = {
     workspacePath: string,
     folderPath: string,
     name: string,
-    schema?: DatabaseColumnSchema[]
+    schema?: DatabaseColumnSchema[],
+    viewType?: DatabaseViewType,
+    viewConfig?: ViewTypeConfig
   ): Promise<DatabaseCreateResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_CREATE, { workspacePath, folderPath, name, schema }),
+    ipcRenderer.invoke(IPC_CHANNELS.DB_CREATE, { workspacePath, folderPath, name, schema, viewType, viewConfig }),
 
   databaseDelete: (workspacePath: string, databaseId: string): Promise<DatabaseDeleteResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE, { workspacePath, databaseId }),
@@ -508,6 +516,34 @@ const api = {
   ): Promise<DatabaseDeleteRowResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_ROW, { workspacePath, databaseId, rowId }),
 
+  databaseInsertRow: (
+    workspacePath: string,
+    databaseId: string,
+    referenceRowId: string,
+    position: 'above' | 'below'
+  ): Promise<DatabaseInsertRowResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_INSERT_ROW, {
+      workspacePath,
+      databaseId,
+      referenceRowId,
+      position
+    }),
+
+  databaseReorderRows: (
+    workspacePath: string,
+    databaseId: string,
+    orderedRowIds: string[]
+  ): Promise<DatabaseReorderRowsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_REORDER_ROWS, { workspacePath, databaseId, orderedRowIds }),
+
+  databaseRenameRow: (
+    workspacePath: string,
+    databaseId: string,
+    rowId: string,
+    newTitle: string
+  ): Promise<DatabaseRenameRowResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_RENAME_ROW, { workspacePath, databaseId, rowId, newTitle }),
+
   databaseSync: (workspacePath: string, databaseId: string): Promise<DatabaseSyncResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_SYNC, { workspacePath, databaseId }),
 
@@ -517,6 +553,19 @@ const api = {
     newName: string
   ): Promise<DatabaseRenameResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_RENAME, { workspacePath, databaseId, newName }),
+
+  databaseUpdateViewType: (
+    workspacePath: string,
+    databaseId: string,
+    viewType: DatabaseViewType,
+    viewConfig?: ViewTypeConfig
+  ): Promise<DatabaseUpdateViewTypeResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_VIEW_TYPE, {
+      workspacePath,
+      databaseId,
+      viewType,
+      viewConfig
+    }),
 
   onDatabaseRowsChanged: (
     callback: (payload: { workspacePath: string; databaseId: string }) => void

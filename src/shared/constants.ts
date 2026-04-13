@@ -103,6 +103,10 @@ export const IPC_CHANNELS = {
   DB_DELETE_ROW: 'database:deleteRow',
   DB_SYNC: 'database:sync',
   DB_RENAME: 'database:rename',
+  DB_INSERT_ROW: 'database:insertRow',
+  DB_REORDER_ROWS: 'database:reorderRows',
+  DB_RENAME_ROW: 'database:renameRow',
+  DB_UPDATE_VIEW_TYPE: 'database:updateViewType',
   DB_ROWS_CHANGED: 'database:rowsChanged',
   // Onboarding
   ONBOARDING_GET_SEEN: 'onboarding:getSeen',

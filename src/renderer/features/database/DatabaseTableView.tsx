@@ -12,8 +12,16 @@
 // The database name is rendered/edited by the editor's TitleBar above this
 // component, so this view only owns the table and its immediate affordances.
 
-import { useCallback, useMemo, useRef, useState, type ReactElement, type MouseEvent } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, Filter, Loader2, Plus, Trash2 } from 'lucide-react'
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactElement,
+  type MouseEvent
+} from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, Filter, Loader2, Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type {
   DatabaseAggregation,
@@ -29,7 +37,11 @@ import type { FloatingMenuPosition } from '@renderer/shared/components'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { Cell } from './components/Cell'
 import { ColumnHeaderMenu } from './components/ColumnHeaderMenu'
+import { RowHandleMenu } from './components/RowHandleMenu'
+import { TitleCellToolbar } from './components/TitleCellToolbar'
+import { NotePopupModal } from './components/NotePopupModal'
 import { ViewStateChipBar } from './components/ViewStateChipBar'
+import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { computeAggregation, getAggregationOptions } from './utils/aggregation'
 import { applyFilter } from './utils/filterEvaluator'
 import { applySort } from './utils/rowSort'
@@ -52,8 +64,20 @@ const TYPE_BADGE: Record<DatabaseColumnType, string> = {
 }
 
 export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps): ReactElement {
-  const { meta, rows, isLoading, error, addRow, deleteRow, updateCell, updateSchema } =
-    useDatabaseView(databaseFolderPath)
+  const {
+    meta,
+    rows,
+    isLoading,
+    error,
+    reload,
+    addRow,
+    insertRow,
+    deleteRow,
+    updateCell,
+    updateSchema,
+    renameRow,
+    reorderRows
+  } = useDatabaseView(databaseFolderPath)
 
   // Column header dropdown state: which column is open, and where to anchor the menu.
   const [openColumnId, setOpenColumnId] = useState<string | null>(null)
@@ -169,6 +193,124 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     }
   }, [addRow])
 
+  const handleInsertRow = useCallback(
+    async (referenceRowId: string, position: 'above' | 'below'): Promise<void> => {
+      const newRow = await insertRow(referenceRowId, position)
+      if (newRow) {
+        pendingRowIds.current.add(newRow.id)
+      }
+    },
+    [insertRow]
+  )
+
+  // --- Drag-and-drop row reorder state ---
+  const [dragRowId, setDragRowId] = useState<string | null>(null)
+  const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null)
+  const hasSortActive = viewState.sort.length > 0
+  const hasFilterActive = viewState.filter.conditions.length > 0
+  const isDragDisabled = hasSortActive || hasFilterActive
+
+  const handleRowDragStart = useCallback(
+    (rowId: string) => (e: DragEvent<HTMLButtonElement>) => {
+      if (isDragDisabled) {
+        e.preventDefault()
+        return
+      }
+      setDragRowId(rowId)
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData('text/plain', rowId)
+    },
+    [isDragDisabled]
+  )
+
+  const handleRowDragOver = useCallback(
+    (idx: number) => (e: DragEvent<HTMLTableRowElement>) => {
+      if (!dragRowId) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      // Determine whether the drop indicator goes above or below this row.
+      const rect = e.currentTarget.getBoundingClientRect()
+      const midY = rect.top + rect.height / 2
+      const targetIdx = e.clientY < midY ? idx : idx + 1
+      setDropTargetIdx(targetIdx)
+    },
+    [dragRowId]
+  )
+
+  const handleRowDrop = useCallback(
+    (e: DragEvent<HTMLTableRowElement>) => {
+      e.preventDefault()
+      if (!dragRowId || dropTargetIdx === null) return
+      const currentIdx = visibleRows.findIndex((r) => r.id === dragRowId)
+      if (currentIdx === -1) return
+      // Build the new order from all rows (visible reordered + hidden appended).
+      const visibleIds = visibleRows.map((r) => r.id)
+      visibleIds.splice(currentIdx, 1)
+      const insertIdx = dropTargetIdx > currentIdx ? dropTargetIdx - 1 : dropTargetIdx
+      visibleIds.splice(insertIdx, 0, dragRowId)
+      // Append hidden rows (filtered out) at the end to preserve their relative order.
+      const visibleSet = new Set(visibleIds)
+      const hiddenIds = rows.filter((r) => !visibleSet.has(r.id)).map((r) => r.id)
+      void reorderRows([...visibleIds, ...hiddenIds])
+      setDragRowId(null)
+      setDropTargetIdx(null)
+    },
+    [dragRowId, dropTargetIdx, visibleRows, rows, reorderRows]
+  )
+
+  const handleRowDragEnd = useCallback(() => {
+    setDragRowId(null)
+    setDropTargetIdx(null)
+  }, [])
+
+  // --- Title cell edit (rename row file) ---
+  const [editingTitleRowId, setEditingTitleRowId] = useState<string | null>(null)
+  const [titleDraft, setTitleDraft] = useState('')
+
+  const startTitleEdit = useCallback((rowId: string, currentFileName: string) => {
+    setEditingTitleRowId(rowId)
+    setTitleDraft(currentFileName.replace(/\.md$/i, ''))
+  }, [])
+
+  const commitTitleEdit = useCallback(async () => {
+    if (!editingTitleRowId) return
+    const rowId = editingTitleRowId
+    // Clear editing state immediately to prevent double-fire from Enter + blur.
+    setEditingTitleRowId(null)
+    setTitleDraft('')
+    // Let the backend sanitize empty titles (falls back to 'Untitled').
+    await renameRow(rowId, titleDraft.trim() || 'Untitled')
+  }, [editingTitleRowId, titleDraft, renameRow])
+
+  // --- Note popup state ---
+  const [popupFilePath, setPopupFilePath] = useState<string | null>(null)
+
+  const openRowAsPage = useCallback(
+    (rowFileName: string) => {
+      const filePath = `${databaseFolderPath}/${rowFileName}`
+      const parentName = databaseFolderPath.split('/').pop() ?? ''
+      useWorkspaceStore.getState().setFileOpenIntent({
+        fileId: filePath,
+        fileName: rowFileName,
+        parentName,
+        mode: 'pin',
+        kind: 'file'
+      })
+    },
+    [databaseFolderPath]
+  )
+
+  const openRowInPopup = useCallback(
+    (rowFileName: string) => {
+      setPopupFilePath(`${databaseFolderPath}/${rowFileName}`)
+    },
+    [databaseFolderPath]
+  )
+
+  const closePopup = useCallback(() => {
+    setPopupFilePath(null)
+  }, [])
+
   if (!meta) {
     return (
       <div className="h-full flex items-center justify-center text-muted-text text-sm">
@@ -198,7 +340,8 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     await updateSchema(nextSchema)
   }
 
-  const openColumnMenu = (event: MouseEvent<HTMLButtonElement>, columnId: string): void => {
+  const openColumnMenu = (event: MouseEvent<HTMLElement>, columnId: string): void => {
+    event.preventDefault()
     const rect = event.currentTarget.getBoundingClientRect()
     setMenuPosition({ x: rect.left, y: rect.bottom })
     setOpenColumnId(columnId)
@@ -390,6 +533,15 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
             <tr>
               {/* Leading sticky handle cell — intentionally borderless */}
               <th className="sticky left-0 z-[3] w-8 bg-surface" aria-hidden="true" />
+              {/* Fixed Title column — always first, derived from file name */}
+              <th className="p-0 text-left border-b border-r border-[var(--glass-border)]">
+                <div className="flex w-full items-center gap-1.5 px-3 py-2.5">
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-surface-overlay px-1 text-[10px] font-semibold text-muted-text">
+                    Aa
+                  </span>
+                  <span className="truncate text-xs font-medium text-neutral-ink">Title</span>
+                </div>
+              </th>
               {columns.map((col, idx) => {
                 const sortDir = sortByColumnId.get(col.id)
                 const hasFilter = filterByColumnId.has(col.id)
@@ -402,6 +554,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                       // table edge doesn't show a stray vertical line.
                       idx < columns.length - 1 && 'border-r'
                     )}
+                    onContextMenu={(e) => openColumnMenu(e, col.id)}
                   >
                     <button
                       ref={(el) => {
@@ -443,7 +596,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                   ~40px beyond the right edge, which the wrapper's
                   `overflow-auto` would treat as horizontal overflow and force
                   a scrollbar even when the table itself fits the container. */}
-              <th className="p-0 w-10">
+              <th className="p-0 w-16 min-w-16">
                 <div className="group relative">
                   <button
                     type="button"
@@ -464,7 +617,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           <tbody>
             {columns.length === 0 && (
               <tr>
-                <td className="py-10 text-center text-sm text-muted-text">
+                <td colSpan={3} className="py-10 text-center text-sm text-muted-text">
                   No columns yet. Click the <Plus className="inline h-3 w-3" /> above to add one.
                 </td>
               </tr>
@@ -473,7 +626,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
             {columns.length > 0 && rows.length === 0 && !isLoading && (
               <tr>
                 <td
-                  colSpan={columns.length + 2}
+                  colSpan={columns.length + 3}
                   className="py-8 text-center text-sm text-muted-text"
                 >
                   No rows yet.
@@ -484,7 +637,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
             {columns.length > 0 && rows.length > 0 && visibleRows.length === 0 && (
               <tr>
                 <td
-                  colSpan={columns.length + 2}
+                  colSpan={columns.length + 3}
                   className="py-8 text-center text-sm text-muted-text"
                 >
                   No rows match the current filter.
@@ -492,19 +645,70 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
               </tr>
             )}
 
-            {visibleRows.map((row) => (
-              <tr key={row.id} className="group hover:bg-surface-overlay/40 transition-colors">
-                {/* Leading row handle — borderless, sticky so it stays visible */}
+            {visibleRows.map((row, rowIdx) => (
+              <tr
+                key={row.id}
+                className={cn(
+                  'group hover:bg-surface-overlay/40 transition-colors relative',
+                  dragRowId === row.id && 'opacity-40'
+                )}
+                onDragOver={handleRowDragOver(rowIdx)}
+                onDrop={handleRowDrop}
+                onDragEnd={handleRowDragEnd}
+              >
+                {/* Drop indicator line */}
+                {dropTargetIdx === rowIdx && dragRowId !== row.id && (
+                  <td
+                    colSpan={columns.length + 3}
+                    className="absolute left-8 right-0 top-0 h-0.5 bg-blue-500 z-[5] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                )}
+                {/* Leading row handle — borderless, sticky */}
                 <td className="sticky left-0 z-[1] w-8 bg-surface align-middle group-hover:bg-surface-overlay/40">
-                  <button
-                    type="button"
-                    onClick={() => void deleteRow(row.id)}
-                    className="mx-auto flex h-6 w-6 items-center justify-center rounded-md text-muted-text opacity-0 transition-opacity hover:bg-red-500/10 hover:text-red-500 group-hover:opacity-100"
-                    aria-label="Delete row"
-                    title="Delete row"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <RowHandleMenu
+                    onOpenAsPage={() => openRowAsPage(row.fileName)}
+                    onOpenInPopup={() => openRowInPopup(row.fileName)}
+                    onInsertAbove={() => void handleInsertRow(row.id, 'above')}
+                    onInsertBelow={() => void handleInsertRow(row.id, 'below')}
+                    onDelete={() => void deleteRow(row.id)}
+                    draggable={!isDragDisabled}
+                    onDragStart={handleRowDragStart(row.id)}
+                  />
+                </td>
+                {/* Title cell — editable, derived from file name */}
+                <td className="relative align-top h-9 border-b border-r border-[var(--glass-border)]/60 group/title">
+                  {editingTitleRowId === row.id ? (
+                    <input
+                      type="text"
+                      value={titleDraft}
+                      onChange={(e) => setTitleDraft(e.target.value)}
+                      onBlur={() => void commitTitleEdit()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void commitTitleEdit()
+                        if (e.key === 'Escape') {
+                          setEditingTitleRowId(null)
+                          setTitleDraft('')
+                        }
+                      }}
+                      autoFocus
+                      className="h-full w-full bg-transparent px-3 py-1.5 text-sm text-neutral-ink outline-none"
+                    />
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="h-full w-full px-3 py-1.5 text-left text-sm text-neutral-ink truncate hover:bg-surface-overlay/40"
+                        onClick={() => startTitleEdit(row.id, row.fileName)}
+                      >
+                        {row.fileName.replace(/\.md$/i, '')}
+                      </button>
+                      <TitleCellToolbar
+                        onOpenAsPage={() => openRowAsPage(row.fileName)}
+                        onOpenInPopup={() => openRowInPopup(row.fileName)}
+                      />
+                    </>
+                  )}
                 </td>
                 {columns.map((col, idx) => (
                   <td
@@ -523,9 +727,18 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                   </td>
                 ))}
                 {/* Trailing spacer cell — borderless */}
-                <td className="w-10" aria-hidden="true" />
+                <td className="w-16 min-w-16" aria-hidden="true" />
               </tr>
             ))}
+            {/* Drop indicator at the very bottom when dragging past the last row */}
+            {dropTargetIdx !== null && dropTargetIdx >= visibleRows.length && (
+              <tr aria-hidden="true">
+                <td
+                  colSpan={columns.length + 3}
+                  className="h-0.5 bg-blue-500 pointer-events-none"
+                />
+              </tr>
+            )}
           </tbody>
 
           {columns.length > 0 && (
@@ -554,6 +767,8 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                     </span>
                   </div>
                 </td>
+                {/* Title column spacer in footer */}
+                <td className="border-t border-r border-[var(--glass-border)]" />
                 {columns.map((col, idx) => {
                   const options = getAggregationOptions(col.type)
                   const aggregation = col.aggregation ?? 'none'
@@ -622,7 +837,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                   )
                 })}
                 {/* Borderless trailing cell */}
-                <td className="w-10" aria-hidden="true" />
+                <td className="w-16 min-w-16" aria-hidden="true" />
               </tr>
             </tfoot>
           )}
@@ -654,6 +869,15 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           onSetFilter={setFilterForColumn}
           onClearFilter={() => clearFilterForColumn(activeColumn.id)}
           onDelete={() => handleColumnDelete(activeColumn.id)}
+        />
+      )}
+
+      {/* Note popup modal — renders the row's markdown in an inline editor. */}
+      {popupFilePath && (
+        <NotePopupModal
+          filePath={popupFilePath}
+          onClose={closePopup}
+          onSaved={() => void reload()}
         />
       )}
     </div>

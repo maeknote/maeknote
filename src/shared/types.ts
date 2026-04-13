@@ -18,6 +18,8 @@ export interface FileNode {
   isDir: boolean
   /** True if this directory is registered as a database (rendered as a single note in the tree) */
   isDatabase?: boolean
+  /** When true, this database folder is being browsed as a regular folder in the tree */
+  browseAsFolder?: boolean
 }
 
 /**
@@ -826,6 +828,37 @@ export interface TerminalExitPayload {
 // Database Feature Types
 // ========================================
 
+/** Supported database view types */
+export type DatabaseViewType = 'table' | 'kanban' | 'timeline' | 'calendar' | 'chart'
+
+/** View-specific configuration for timeline view */
+export interface TimelineViewConfig {
+  /** date or date-range column ID used for positioning */
+  dateColumnId: string | null
+  /** Zoom level */
+  zoom: 'day' | 'week' | 'month'
+}
+
+/** View-specific configuration for calendar view */
+export interface CalendarViewConfig {
+  /** date column ID used for calendar placement */
+  dateColumnId: string | null
+}
+
+/** View-specific configuration for kanban view */
+export interface KanbanViewConfig {
+  /** select column ID used for grouping */
+  groupColumnId: string | null
+}
+
+/** Discriminated union of view-specific configurations */
+export type ViewTypeConfig =
+  | { type: 'table' }
+  | { type: 'kanban'; config: KanbanViewConfig }
+  | { type: 'timeline'; config: TimelineViewConfig }
+  | { type: 'calendar'; config: CalendarViewConfig }
+  | { type: 'chart' }
+
 /** Supported column data types for database feature */
 export type DatabaseColumnType =
   | 'text'
@@ -898,6 +931,10 @@ export interface DatabaseMeta {
   name: string
   /** Column schema definitions */
   schema: DatabaseColumnSchema[]
+  /** Active view type for this database (defaults to 'table') */
+  viewType: DatabaseViewType
+  /** View-specific configuration (column bindings, zoom, etc.) */
+  viewConfig?: ViewTypeConfig
   /**
    * Current sort / filter state for the table view. Optional because it is
    * not persisted yet (Phase 1 is session-local); left here so the persisted
@@ -1000,6 +1037,8 @@ export interface DatabaseRow {
   yamlData: Record<string, unknown>
   /** File system mtime (ms) for drift detection */
   fileMtime: number
+  /** Manual sort order (dense integers, 0-based) */
+  sortOrder: number
   createdAt: number
   updatedAt: number
 }
@@ -1011,6 +1050,8 @@ export interface DatabaseCreateRequest {
   folderPath: string
   name: string
   schema?: DatabaseColumnSchema[]
+  viewType?: DatabaseViewType
+  viewConfig?: ViewTypeConfig
 }
 
 export type DatabaseCreateResult =
@@ -1104,6 +1145,49 @@ export type DatabaseRenameResult =
       oldAbsolutePath: string
       newAbsolutePath: string
     }
+  | { success: false; error: string }
+
+export interface DatabaseInsertRowRequest {
+  workspacePath: string
+  databaseId: string
+  /** Row id to insert relative to */
+  referenceRowId: string
+  position: 'above' | 'below'
+}
+
+export type DatabaseInsertRowResult =
+  | { success: true; row: DatabaseRow }
+  | { success: false; error: string }
+
+export interface DatabaseReorderRowsRequest {
+  workspacePath: string
+  databaseId: string
+  /** Row ids in the desired display order */
+  orderedRowIds: string[]
+}
+
+export type DatabaseReorderRowsResult = { success: true } | { success: false; error: string }
+
+export interface DatabaseRenameRowRequest {
+  workspacePath: string
+  databaseId: string
+  rowId: string
+  newTitle: string
+}
+
+export type DatabaseRenameRowResult =
+  | { success: true; row: DatabaseRow }
+  | { success: false; error: string }
+
+export interface DatabaseUpdateViewTypeRequest {
+  workspacePath: string
+  databaseId: string
+  viewType: DatabaseViewType
+  viewConfig?: ViewTypeConfig
+}
+
+export type DatabaseUpdateViewTypeResult =
+  | { success: true; database: DatabaseMeta }
   | { success: false; error: string }
 
 // Onboarding

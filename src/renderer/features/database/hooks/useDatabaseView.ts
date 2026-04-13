@@ -20,10 +20,16 @@ interface DatabaseViewState {
 interface DatabaseViewApi extends DatabaseViewState {
   reload: () => Promise<void>
   /** Returns the newly created row on success so callers can track its id. */
-  addRow: () => Promise<DatabaseRow | null>
+  addRow: (initialValues?: Record<string, unknown>) => Promise<DatabaseRow | null>
+  /** Insert a row above or below a reference row. */
+  insertRow: (referenceRowId: string, position: 'above' | 'below') => Promise<DatabaseRow | null>
   deleteRow: (rowId: string) => Promise<void>
   updateCell: (rowId: string, columnName: string, value: unknown) => Promise<void>
   updateSchema: (schema: DatabaseColumnSchema[]) => Promise<void>
+  /** Rename a row's file (title edit). Returns true on success. */
+  renameRow: (rowId: string, newTitle: string) => Promise<boolean>
+  /** Bulk-reorder rows by id (drag-and-drop). */
+  reorderRows: (orderedRowIds: string[]) => Promise<void>
 }
 
 /** Convert an absolute folder path to the workspace-relative form stored in SQLite. */
@@ -100,9 +106,9 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     return unsubscribe
   }, [meta, rootPath])
 
-  const addRow = useCallback(async (): Promise<DatabaseRow | null> => {
+  const addRow = useCallback(async (initialValues?: Record<string, unknown>): Promise<DatabaseRow | null> => {
     if (!rootPath || !meta) return null
-    const result = await window.api.databaseAddRow(rootPath, meta.id)
+    const result = await window.api.databaseAddRow(rootPath, meta.id, initialValues)
     if (!result.success) {
       setError(result.error)
       return null
@@ -110,6 +116,20 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     await reload()
     return result.row
   }, [rootPath, meta, reload])
+
+  const insertRow = useCallback(
+    async (referenceRowId: string, position: 'above' | 'below'): Promise<DatabaseRow | null> => {
+      if (!rootPath || !meta) return null
+      const result = await window.api.databaseInsertRow(rootPath, meta.id, referenceRowId, position)
+      if (!result.success) {
+        setError(result.error)
+        return null
+      }
+      await reload()
+      return result.row
+    },
+    [rootPath, meta, reload]
+  )
 
   const deleteRow = useCallback(
     async (rowId: string) => {
@@ -157,6 +177,40 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     [rootPath, meta]
   )
 
+  const renameRow = useCallback(
+    async (rowId: string, newTitle: string): Promise<boolean> => {
+      if (!rootPath || !meta) return false
+      const result = await window.api.databaseRenameRow(rootPath, meta.id, rowId, newTitle)
+      if (!result.success) {
+        setError(result.error)
+        return false
+      }
+      await reload()
+      return true
+    },
+    [rootPath, meta, reload]
+  )
+
+  const reorderRows = useCallback(
+    async (orderedRowIds: string[]): Promise<void> => {
+      if (!rootPath || !meta) return
+      // Optimistic local reorder to avoid flicker. Merge hidden rows back.
+      setRows((prev) => {
+        const byId = new Map(prev.map((r) => [r.id, r]))
+        const orderedSet = new Set(orderedRowIds)
+        const reordered = orderedRowIds.map((id) => byId.get(id)).filter(Boolean) as DatabaseRow[]
+        const hidden = prev.filter((r) => !orderedSet.has(r.id))
+        return [...reordered, ...hidden]
+      })
+      const result = await window.api.databaseReorderRows(rootPath, meta.id, orderedRowIds)
+      if (!result.success) {
+        setError(result.error)
+        await reload()
+      }
+    },
+    [rootPath, meta, reload]
+  )
+
   return {
     meta,
     rows,
@@ -164,8 +218,11 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     error,
     reload,
     addRow,
+    insertRow,
     deleteRow,
     updateCell,
-    updateSchema
+    updateSchema,
+    renameRow,
+    reorderRows
   }
 }

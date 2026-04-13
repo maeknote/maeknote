@@ -1,4 +1,3 @@
-import crypto from 'crypto'
 import type { IpcMain } from 'electron'
 import { existsSync } from 'fs'
 import { mkdir, rename as fsRename, rm } from 'fs/promises'
@@ -18,14 +17,22 @@ import type {
   DatabaseGetAllResult,
   DatabaseGetRowsRequest,
   DatabaseGetRowsResult,
+  DatabaseInsertRowRequest,
+  DatabaseInsertRowResult,
   DatabaseRenameRequest,
   DatabaseRenameResult,
+  DatabaseRenameRowRequest,
+  DatabaseRenameRowResult,
+  DatabaseReorderRowsRequest,
+  DatabaseReorderRowsResult,
   DatabaseSyncRequest,
   DatabaseSyncResult,
   DatabaseUpdateCellRequest,
   DatabaseUpdateCellResult,
   DatabaseUpdateSchemaRequest,
-  DatabaseUpdateSchemaResult
+  DatabaseUpdateSchemaResult,
+  DatabaseUpdateViewTypeRequest,
+  DatabaseUpdateViewTypeResult
 } from '../../shared/types'
 import {
   createDatabaseRecord,
@@ -36,9 +43,18 @@ import {
   getDatabaseDb,
   getRowsByDatabase,
   renameDatabase,
-  updateDatabaseSchema
+  reorderRows,
+  updateDatabaseSchema,
+  updateDatabaseViewType
 } from './databaseDb'
-import { createRowFile, deleteRowFile, syncDatabaseFromDisk, updateRowCell } from './databaseSync'
+import {
+  createRowFile,
+  createRowFileAtPosition,
+  deleteRowFile,
+  renameRowFile,
+  syncDatabaseFromDisk,
+  updateRowCell
+} from './databaseSync'
 
 /**
  * Normalize a folder path to a POSIX-style, workspace-relative string.
@@ -77,22 +93,28 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
 
         const db = await getDatabaseDb(req.workspacePath)
 
-        // Defensive: also reject if a record for this folder somehow exists.
+        // If a SQLite record exists but the folder is gone from disk, the record
+        // is orphaned (e.g. the folder was trashed before the delete-cleanup fix).
+        // Clean it up so the name can be reused.
         const existing = getDatabaseByFolderPath(db, relativeFolder)
         if (existing) {
-          return { success: false, error: 'ALREADY_EXISTS' }
+          if (!existsSync(absoluteFolder)) {
+            deleteDatabaseRecord(db, existing.id)
+          } else {
+            return { success: false, error: 'ALREADY_EXISTS' }
+          }
         }
 
         await mkdir(absoluteFolder, { recursive: true })
 
-        const defaultSchema: DatabaseColumnSchema[] = req.schema ?? [
-          { id: crypto.randomUUID(), name: 'Title', type: 'text', order: 0 }
-        ]
+        const defaultSchema: DatabaseColumnSchema[] = req.schema ?? []
 
         const database = createDatabaseRecord(db, {
           folderPath: relativeFolder,
           name: req.name,
-          schema: defaultSchema
+          schema: defaultSchema,
+          viewType: req.viewType,
+          viewConfig: req.viewConfig
         })
         return { success: true, database }
       } catch (err) {
@@ -153,6 +175,29 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
       } catch (err) {
         console.error('[IPC] database:updateSchema error:', err)
         return { success: false, error: errorMessage(err, 'Failed to update schema') }
+      }
+    }
+  )
+
+  // Update the view type and view-specific config for a database
+  ipcMain.handle(
+    IPC_CHANNELS.DB_UPDATE_VIEW_TYPE,
+    async (_, req: DatabaseUpdateViewTypeRequest): Promise<DatabaseUpdateViewTypeResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const updated = updateDatabaseViewType(
+          db,
+          req.databaseId,
+          req.viewType,
+          req.viewConfig
+        )
+        if (!updated) {
+          return { success: false, error: 'Database not found' }
+        }
+        return { success: true, database: updated }
+      } catch (err) {
+        console.error('[IPC] database:updateViewType error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to update view type') }
       }
     }
   )
@@ -251,6 +296,72 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
       } catch (err) {
         console.error('[IPC] database:deleteRow error:', err)
         return { success: false, error: errorMessage(err, 'Failed to delete row') }
+      }
+    }
+  )
+
+  // Insert a row above or below a reference row
+  ipcMain.handle(
+    IPC_CHANNELS.DB_INSERT_ROW,
+    async (_, req: DatabaseInsertRowRequest): Promise<DatabaseInsertRowResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const database = getDatabaseById(db, req.databaseId)
+        if (!database) {
+          return { success: false, error: 'Database not found' }
+        }
+        const row = await createRowFileAtPosition(
+          db,
+          req.workspacePath,
+          database,
+          req.referenceRowId,
+          req.position
+        )
+        return { success: true, row }
+      } catch (err) {
+        console.error('[IPC] database:insertRow error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to insert row') }
+      }
+    }
+  )
+
+  // Bulk reorder rows (drag-and-drop)
+  ipcMain.handle(
+    IPC_CHANNELS.DB_REORDER_ROWS,
+    async (_, req: DatabaseReorderRowsRequest): Promise<DatabaseReorderRowsResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const database = getDatabaseById(db, req.databaseId)
+        if (!database) {
+          return { success: false, error: 'Database not found' }
+        }
+        if (req.orderedRowIds.length > 10_000) {
+          return { success: false, error: 'Too many rows to reorder' }
+        }
+        reorderRows(db, req.databaseId, req.orderedRowIds)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] database:reorderRows error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to reorder rows') }
+      }
+    }
+  )
+
+  // Rename a row file (title edit)
+  ipcMain.handle(
+    IPC_CHANNELS.DB_RENAME_ROW,
+    async (_, req: DatabaseRenameRowRequest): Promise<DatabaseRenameRowResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const database = getDatabaseById(db, req.databaseId)
+        if (!database) {
+          return { success: false, error: 'Database not found' }
+        }
+        const row = await renameRowFile(db, req.workspacePath, database, req.rowId, req.newTitle)
+        return { success: true, row }
+      } catch (err) {
+        console.error('[IPC] database:renameRow error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to rename row') }
       }
     }
   )

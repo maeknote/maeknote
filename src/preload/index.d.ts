@@ -81,10 +81,16 @@ import type {
   DatabaseUpdateSchemaResult,
   DatabaseGetRowsResult,
   DatabaseAddRowResult,
+  DatabaseInsertRowResult,
+  DatabaseReorderRowsResult,
+  DatabaseRenameRowResult,
   DatabaseUpdateCellResult,
   DatabaseDeleteRowResult,
   DatabaseRenameResult,
   DatabaseSyncResult,
+  DatabaseUpdateViewTypeResult,
+  DatabaseViewType,
+  ViewTypeConfig,
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
@@ -289,7 +295,9 @@ export interface MaekAPI {
     workspacePath: string,
     folderPath: string,
     name: string,
-    schema?: DatabaseColumnSchema[]
+    schema?: DatabaseColumnSchema[],
+    viewType?: DatabaseViewType,
+    viewConfig?: ViewTypeConfig
   ) => Promise<DatabaseCreateResult>
   databaseDelete: (workspacePath: string, databaseId: string) => Promise<DatabaseDeleteResult>
   databaseGetAll: (workspacePath: string) => Promise<DatabaseGetAllResult>
@@ -316,12 +324,35 @@ export interface MaekAPI {
     databaseId: string,
     rowId: string
   ) => Promise<DatabaseDeleteRowResult>
+  databaseInsertRow: (
+    workspacePath: string,
+    databaseId: string,
+    referenceRowId: string,
+    position: 'above' | 'below'
+  ) => Promise<DatabaseInsertRowResult>
+  databaseReorderRows: (
+    workspacePath: string,
+    databaseId: string,
+    orderedRowIds: string[]
+  ) => Promise<DatabaseReorderRowsResult>
+  databaseRenameRow: (
+    workspacePath: string,
+    databaseId: string,
+    rowId: string,
+    newTitle: string
+  ) => Promise<DatabaseRenameRowResult>
   databaseSync: (workspacePath: string, databaseId: string) => Promise<DatabaseSyncResult>
   databaseRename: (
     workspacePath: string,
     databaseId: string,
     newName: string
   ) => Promise<DatabaseRenameResult>
+  databaseUpdateViewType: (
+    workspacePath: string,
+    databaseId: string,
+    viewType: DatabaseViewType,
+    viewConfig?: ViewTypeConfig
+  ) => Promise<DatabaseUpdateViewTypeResult>
   onDatabaseRowsChanged: (
     callback: (payload: { workspacePath: string; databaseId: string }) => void
   ) => () => void

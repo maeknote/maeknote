@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { existsSync } from 'fs'
-import { readdir, readFile, stat, unlink, writeFile } from 'fs/promises'
+import { readdir, readFile, rename, stat, unlink, writeFile } from 'fs/promises'
 import path from 'path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '../../shared/types'
@@ -10,7 +10,10 @@ import {
   getAllDatabases,
   getDatabaseDb,
   getRowByFileName,
+  getRowById,
   getRowsByDatabase,
+  shiftSortOrder,
+  updateRowFileName,
   upsertRow
 } from './databaseDb'
 
@@ -151,8 +154,28 @@ function defaultValueForColumn(column: DatabaseColumnSchema): unknown {
 }
 
 function sanitizeBaseName(name: string): string {
-  const trimmed = name.trim().replace(/[\\/:*?"<>|]/g, '-')
-  return trimmed.length > 0 ? trimmed : 'row'
+  const trimmed = name
+    .trim()
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .slice(0, 240)
+  return trimmed.length > 0 ? trimmed : 'Untitled'
+}
+
+/** Pick a unique .md filename in the given folder, using "Base.md", "Base-1.md", etc. */
+async function pickUniqueFileName(absoluteFolder: string, base: string): Promise<string> {
+  const existing = new Set(
+    (await readdir(absoluteFolder).catch(() => [])).filter((e) =>
+      e.toLowerCase().endsWith(MD_EXTENSION)
+    )
+  )
+  const sanitized = sanitizeBaseName(base)
+  let fileName = `${sanitized}.md`
+  let counter = 1
+  while (existing.has(fileName)) {
+    fileName = `${sanitized}-${counter}.md`
+    counter += 1
+  }
+  return fileName
 }
 
 // ========================================
@@ -261,24 +284,8 @@ export async function createRowFile(
     }
   }
 
-  // Pick a unique file name.
-  const existing = new Set(
-    (await readdir(absoluteFolder).catch(() => [])).filter((e) =>
-      e.toLowerCase().endsWith(MD_EXTENSION)
-    )
-  )
-
-  const base = sanitizeBaseName('row')
-  let fileName = `${base}.md`
-  let counter = 1
-  const timestamp = Date.now()
-  if (existing.has(fileName)) {
-    fileName = `${base}-${timestamp}.md`
-  }
-  while (existing.has(fileName)) {
-    counter += 1
-    fileName = `${base}-${timestamp}-${counter}.md`
-  }
+  // Pick a unique file name using the Untitled pattern.
+  const fileName = await pickUniqueFileName(absoluteFolder, 'Untitled')
 
   const absolutePath = path.join(absoluteFolder, fileName)
   const mtime = await writeMarkdownWithFrontmatter(absolutePath, yamlData, '', '\n')
@@ -351,6 +358,87 @@ export async function deleteRowFile(
     // File may already be gone; fall through to clean up SQLite.
   }
   deleteRowByFileName(db, database.id, target.fileName)
+}
+
+/** Create a new row file inserted above or below a reference row. */
+export async function createRowFileAtPosition(
+  db: Database.Database,
+  workspacePath: string,
+  database: DatabaseMeta,
+  referenceRowId: string,
+  position: 'above' | 'below'
+): Promise<DatabaseRow> {
+  const refRow = getRowById(db, referenceRowId)
+  if (!refRow) throw new Error(`Reference row not found: ${referenceRowId}`)
+
+  const targetOrder = position === 'above' ? refRow.sortOrder : refRow.sortOrder + 1
+
+  const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
+
+  // Build default frontmatter from schema.
+  const yamlData: Record<string, unknown> = {}
+  for (const column of [...database.schema].sort((a, b) => a.order - b.order)) {
+    yamlData[column.name] = defaultValueForColumn(column)
+  }
+
+  // Write file to disk first — only shift sort_order after the write succeeds,
+  // so a disk failure doesn't leave a gap in the ordering.
+  const fileName = await pickUniqueFileName(absoluteFolder, 'Untitled')
+  const absolutePath = path.join(absoluteFolder, fileName)
+  const mtime = await writeMarkdownWithFrontmatter(absolutePath, yamlData, '', '\n')
+
+  shiftSortOrder(db, database.id, targetOrder)
+
+  return upsertRow(db, {
+    databaseId: database.id,
+    fileName,
+    yamlData,
+    fileMtime: mtime,
+    sortOrder: targetOrder
+  })
+}
+
+/** Rename a row's markdown file on disk and update SQLite. */
+export async function renameRowFile(
+  db: Database.Database,
+  workspacePath: string,
+  database: DatabaseMeta,
+  rowId: string,
+  newTitle: string
+): Promise<DatabaseRow> {
+  const row = getRowById(db, rowId)
+  if (!row) throw new Error(`Row not found: ${rowId}`)
+
+  const sanitized = sanitizeBaseName(newTitle)
+  let newFileName = `${sanitized}.md`
+
+  if (newFileName === row.fileName) return row
+
+  const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
+
+  // De-duplicate: if the exact name is taken, append a counter (like pickUniqueFileName).
+  const existing = new Set(
+    (await readdir(absoluteFolder).catch(() => [])).filter((e) => e.toLowerCase().endsWith('.md'))
+  )
+  // Exclude the current file from collision checks.
+  existing.delete(row.fileName)
+  if (existing.has(newFileName)) {
+    let counter = 1
+    while (existing.has(`${sanitized}-${counter}.md`)) counter++
+    newFileName = `${sanitized}-${counter}.md`
+  }
+
+  const oldAbsolutePath = path.join(absoluteFolder, row.fileName)
+  const newAbsolutePath = path.join(absoluteFolder, newFileName)
+  await rename(oldAbsolutePath, newAbsolutePath)
+
+  const updated = updateRowFileName(db, rowId, newFileName)
+  if (!updated) {
+    // Rollback disk rename on SQLite failure.
+    await rename(newAbsolutePath, oldAbsolutePath)
+    throw new Error('Failed to update row in database')
+  }
+  return updated
 }
 
 /** Re-read a single file into SQLite (used by the file watcher for in-session updates). */

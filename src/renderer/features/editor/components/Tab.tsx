@@ -1,5 +1,5 @@
 import { useCallback, type MouseEvent, type DragEvent } from 'react'
-import { X, Circle } from 'lucide-react'
+import { X, Circle, Table } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useTabStore } from '../stores/tabStore'
 import { getFileIcon } from '../utils/fileIcons'
@@ -32,7 +32,10 @@ export function Tab({
 }: TabProps) {
   const { setActiveTab, closeTab, pinTab } = useTabStore()
   const isDirty = isTabDirty(tab)
-  const { icon: FileIcon, color: iconColor } = getFileIcon(tab.name)
+  const isDatabase = tab.viewKind === 'database'
+  const { icon: FileIcon, color: iconColor } = isDatabase
+    ? { icon: Table, color: '#6B7280' }
+    : getFileIcon(tab.name)
 
   const handleClick = useCallback(() => {
     setActiveTab(tab.id)
