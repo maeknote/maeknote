@@ -1,13 +1,15 @@
 import type { ReactElement } from 'react'
 import { useCallback, useState } from 'react'
-import { FilePlus, FolderOpen, FolderPlus, Loader2, Settings, Table } from 'lucide-react'
+import { FilePlus, FolderOpen, FolderPlus, Loader2, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { basename } from '@renderer/lib/pathUtils'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
+import { DatabaseButtonWithSubmenu } from './components/DatabaseTypeSubmenu'
 import { ExplorerContextMenu, type ContextMenuActionId } from './components/context-menu'
+import type { DatabaseViewType } from '@shared/types'
 import { useOpenDirectory } from './hooks/useOpenDirectory'
 import { useFileWatcher } from './hooks/useFileWatcher'
 import { useDatabaseRegistry } from './hooks/useDatabaseRegistry'
@@ -71,6 +73,13 @@ export function Explorer(): ReactElement {
     [createNewFileInContext, createNewFolderInContext, createDatabase, rootPath]
   )
 
+  const handleEmptyCreateDatabase = useCallback(
+    async (viewType: DatabaseViewType) => {
+      await createDatabase(rootPath, viewType)
+    },
+    [createDatabase, rootPath]
+  )
+
   // Start file watcher when workspace changes
   useFileWatcher()
   // Load database registry for the current workspace
@@ -124,9 +133,12 @@ export function Explorer(): ReactElement {
     void createNewFolderInContext()
   }, [createNewFolderInContext])
 
-  const handleCreateDatabaseFromHeader = useCallback(() => {
-    void createDatabase(rootPath)
-  }, [createDatabase, rootPath])
+  const handleCreateDatabaseFromHeader = useCallback(
+    (viewType?: DatabaseViewType) => {
+      void createDatabase(rootPath, viewType)
+    },
+    [createDatabase, rootPath]
+  )
 
   // Derived state
   const hasWorkspace = rootPath !== null
@@ -175,18 +187,7 @@ export function Explorer(): ReactElement {
                 New File
               </span>
             </div>
-            <div className="relative group">
-              <button
-                onClick={handleCreateDatabaseFromHeader}
-                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-                aria-label="New database"
-              >
-                <Table className="w-4 h-4" />
-              </button>
-              <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
-                New Database
-              </span>
-            </div>
+            <DatabaseButtonWithSubmenu onCreateDatabase={handleCreateDatabaseFromHeader} />
             <div className="relative group">
               <button
                 onClick={handleCreateFolderFromContext}
@@ -259,6 +260,7 @@ export function Explorer(): ReactElement {
                     isRoot={true}
                     hasCopied={false}
                     onAction={handleEmptyContextMenuAction}
+                    onCreateDatabase={handleEmptyCreateDatabase}
                     onClose={() => setEmptyContextMenu(null)}
                   />
                 )}

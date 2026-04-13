@@ -10,7 +10,7 @@ import { TabBar, createNewNote } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
 import { PreviewPane } from './components/preview'
-import { DatabaseTableView } from '../database'
+import { DatabaseViewContainer } from '../database'
 import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { useTabBridge } from './hooks/useTabBridge'
@@ -129,7 +129,7 @@ export function Editor(): ReactElement {
       />
 
       {/* Editor content */}
-      <div className="flex-1 overflow-hidden flex flex-col">
+      <div id="editor-content-area" className="relative flex-1 overflow-hidden flex flex-col">
         {activeTab ? (
           <>
             <TitleBar tab={activeTab} onRename={handleRename} />
@@ -160,9 +160,7 @@ export function Editor(): ReactElement {
                   </div>
                 </div>
               ) : activeTab.viewKind === 'database' ? (
-                <div className="flex h-full flex-col overflow-hidden">
-                  <DatabaseTableView databaseFolderPath={activeTab.id} />
-                </div>
+                <DatabaseViewContainer databaseFolderPath={activeTab.id} />
               ) : (
                 <UnsupportedFileView />
               )}
