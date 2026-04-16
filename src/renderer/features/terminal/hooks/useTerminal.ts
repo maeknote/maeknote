@@ -153,6 +153,19 @@ export function useTerminal(
         })
       )
 
+      // Shift+Enter → send LF (\n) instead of CR (\r). Terminals have no
+      // distinct byte sequence for Shift+Enter, so xterm normally sends the
+      // same \r as plain Enter. Interactive prompts (Claude Code, Python
+      // REPL, etc.) treat \r as submit and \n as literal newline, so this
+      // lets users insert newlines without submitting.
+      terminal.attachCustomKeyEventHandler((event) => {
+        if (event.type === 'keydown' && event.key === 'Enter' && event.shiftKey) {
+          window.api.terminalInput(terminalId, '\n')
+          return false
+        }
+        return true
+      })
+
       // Wire resize → PTY
       disposables.push(
         terminal.onResize(({ cols, rows }) => {

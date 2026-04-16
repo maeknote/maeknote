@@ -127,8 +127,9 @@ src/renderer/layouts/
 Lifecycle:
 1. **Mount**: Waits for `workspaceStore.rootPath` to be non-null (3s timeout) so the PTY spawns in the workspace root instead of racing the startup restore, then spawns PTY via IPC and creates xterm Terminal + FitAddon
 2. **Wire events**: `terminal.onData` → PTY input, `terminal.onResize` → PTY resize, PTY output → `terminal.write`
-3. **Auto-fit + first open**: ResizeObserver on container, debounced 100ms → opens xterm on the first non-zero container size (handles the portal-into-visible-slot case) and calls `fitAddon.fit()`
-4. **Cleanup**: Dispose xterm, disconnect IPC listeners, disconnect ResizeObserver, close PTY
+3. **Shift+Enter → LF**: `attachCustomKeyEventHandler` intercepts `Shift+Enter` keydown and sends `\n` to the PTY instead of xterm's default `\r`. This lets interactive prompts (Claude Code, Python REPL, etc.) insert a literal newline without submitting, since they treat `\r` as submit and `\n` as newline.
+4. **Auto-fit + first open**: ResizeObserver on container, debounced 100ms → opens xterm on the first non-zero container size (handles the portal-into-visible-slot case) and calls `fitAddon.fit()`
+5. **Cleanup**: Dispose xterm, disconnect IPC listeners, disconnect ResizeObserver, close PTY
 
 Because the portal target is stable across tab/panel toggles (see "Persistent Terminal Host" above), `useTerminal`'s cleanup effectively runs only on window close — so the PTY outlives right-panel collapse, chat-tab switches, and other in-session UI changes.
 
