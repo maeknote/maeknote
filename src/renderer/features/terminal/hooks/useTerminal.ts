@@ -2,9 +2,36 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { useTerminalStore } from '../stores/terminalStore'
+import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import type { IDisposable } from '@xterm/xterm'
 
 const RESIZE_DEBOUNCE_MS = 100
+const WORKSPACE_WAIT_TIMEOUT_MS = 3000
+
+/**
+ * Wait for the workspace store's rootPath to become non-null. Resolves
+ * immediately if already set, otherwise subscribes until it is set or the
+ * timeout elapses (e.g. user hasn't opened any workspace). Ensures the PTY
+ * spawns in the workspace root instead of racing with the startup restore.
+ */
+function waitForWorkspaceRootPath(): Promise<string | null> {
+  const current = useWorkspaceStore.getState().rootPath
+  if (current !== null) return Promise.resolve(current)
+
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      unsub()
+      resolve(useWorkspaceStore.getState().rootPath)
+    }, WORKSPACE_WAIT_TIMEOUT_MS)
+    const unsub = useWorkspaceStore.subscribe((state, prev) => {
+      if (state.rootPath !== prev.rootPath && state.rootPath !== null) {
+        clearTimeout(timer)
+        unsub()
+        resolve(state.rootPath)
+      }
+    })
+  })
+}
 
 export function useTerminal(
   containerRef: RefObject<HTMLDivElement | null>,
@@ -70,8 +97,13 @@ export function useTerminal(
     async function init(): Promise<void> {
       if (disposed) return
 
-      // Spawn PTY in main process
-      const result = await window.api.terminalCreate({})
+      // Wait for workspace restoration before spawning the PTY so the shell
+      // opens in the workspace root. Without this, terminal activation during
+      // cold start races ahead of the async workspace load and we'd spawn in
+      // the home directory.
+      const rootPath = await waitForWorkspaceRootPath()
+      if (disposed) return
+      const result = await window.api.terminalCreate({ cwd: rootPath ?? undefined })
 
       // StrictMode guard: if cleanup ran while we awaited, close the just-spawned PTY
       if (disposed) {
@@ -128,13 +160,21 @@ export function useTerminal(
         })
       )
 
-      // ResizeObserver for auto-fit
+      // ResizeObserver: auto-fit on size changes and open xterm on first real size
+      // (covers the case where the terminal is portaled into a visible slot after
+      // being mounted inside a hidden off-screen host).
       resizeObserver = new ResizeObserver(() => {
         if (resizeTimer) clearTimeout(resizeTimer)
         resizeTimer = setTimeout(() => {
-          if (!disposed) {
-            fitAddonRef.current?.fit()
+          if (disposed) return
+          const c = containerRef.current
+          const term = terminalRef.current
+          if (!c || !term) return
+          if (!openedRef.current && c.offsetHeight > 0) {
+            term.open(c)
+            openedRef.current = true
           }
+          fitAddonRef.current?.fit()
         }, RESIZE_DEBOUNCE_MS)
       })
       resizeObserver.observe(container!)

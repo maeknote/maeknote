@@ -51,12 +51,19 @@ PTY output is not sent immediately. The main process buffers output and flushes 
 
 This prevents renderer overload during high-throughput output (e.g., `cat` large file).
 
-### Keep-Alive Tab Switching
+### Persistent Terminal Host (Portal-Based Keep-Alive)
 
-Both ChatPanel and TerminalView are always mounted. Tab switching uses `visibility: hidden` + `height: 0` + `overflow: hidden` + `position: absolute` to hide the inactive panel, preserving:
-- Terminal state (command history, working directory, running processes)
-- Chat state (input text, scroll position, messages)
-- xterm.js instance (no re-creation on tab switch)
+`TerminalView` is mounted once by `PersistentTerminalHost` (rendered from `MainLayout`) and lives outside the right panel's React subtree. The host owns a stable `<div data-terminal-mount>` node that is imperatively moved between two parents:
+
+- **Active tab**: the slot inside `RightPanel` (via `setPortalTarget`)
+- **Collapsed panel or chat tab**: an off-screen hidden host (`position: fixed; left: -99999`)
+
+Because the portal target's DOM identity never changes, `useTerminal`'s cleanup does not run on tab/panel toggles — so xterm instance, PTY process, command history, and scrollback all survive.
+
+Two pieces make this safe:
+
+1. **Lazy activation**: `PersistentTerminalHost` returns `null` until `hasBeenActivated` flips on `terminalStore`. `RightPanel` triggers this on mount if the persisted tab is `terminal`, or when the user clicks the terminal tab. First-launch cost is paid only if the user actually uses the terminal.
+2. **Synchronous parking**: When `RightPanel` unmounts (panel collapse), its `useLayoutEffect` cleanup calls `parkTerminalMount()` via the module-level refs in `persistentTerminalRefs.ts`, re-homing the mount node into the hidden host **before** React removes the slot — preventing an orphaned window where xterm's DOM briefly has no parent.
 
 Tab state persists across sessions via `localStorage` (key: `rightPanelTab`, default: `terminal`).
 
@@ -69,20 +76,25 @@ src/main/terminal/
 └── ptyManager.ts            # PTY lifecycle: spawn, I/O batching, cleanup
 
 src/renderer/features/terminal/
-├── index.ts                 # Barrel export (TerminalView)
-├── TerminalView.tsx         # Outer wrapper with instance key for restart
+├── index.ts                     # Barrel export (TerminalView, PersistentTerminalHost, store)
+├── TerminalView.tsx             # Outer wrapper with instance key for restart
+├── PersistentTerminalHost.tsx   # Portal host that keeps xterm + PTY alive across panel toggles
+├── persistentTerminalRefs.ts    # Module-level refs for synchronous parking on RightPanel unmount
 ├── components/
-│   └── TerminalToolbar.tsx  # Restart button shown on PTY exit
+│   └── TerminalToolbar.tsx      # Restart button shown on PTY exit
 ├── hooks/
-│   └── useTerminal.ts       # Core hook: PTY creation, xterm mount, event wiring
+│   └── useTerminal.ts           # Core hook: PTY creation, xterm mount, event wiring
 ├── stores/
-│   └── terminalStore.ts     # Zustand: terminalId, isConnected, shell
+│   └── terminalStore.ts         # Zustand: terminalId, isConnected, shell, hasBeenActivated, portalTarget
 └── styles/
-    └── terminal.css         # xterm CSS import + dark theme overrides
+    └── terminal.css             # xterm CSS import + dark theme overrides
 
 src/renderer/features/chat/
-├── RightPanel.tsx           # Tab container (chat ↔ terminal)
-└── components/Header.tsx    # Toggle switch + session controls
+├── RightPanel.tsx               # Tab container (chat ↔ terminal); exposes portal slot
+└── components/Header.tsx        # Toggle switch + session controls
+
+src/renderer/layouts/
+└── MainLayout.tsx               # Renders <PersistentTerminalHost /> once for the window
 ```
 
 ### Key Dependencies
@@ -113,11 +125,12 @@ src/renderer/features/chat/
 **File:** `src/renderer/features/terminal/hooks/useTerminal.ts`
 
 Lifecycle:
-1. **Mount**: Spawns PTY via IPC, creates xterm Terminal + FitAddon
+1. **Mount**: Waits for `workspaceStore.rootPath` to be non-null (3s timeout) so the PTY spawns in the workspace root instead of racing the startup restore, then spawns PTY via IPC and creates xterm Terminal + FitAddon
 2. **Wire events**: `terminal.onData` → PTY input, `terminal.onResize` → PTY resize, PTY output → `terminal.write`
-3. **Auto-fit**: ResizeObserver on container, debounced 100ms → `fitAddon.fit()`
-4. **Visibility**: Deferred `terminal.open()` if container starts hidden; re-fit on visibility change
-5. **Cleanup**: Dispose xterm, disconnect IPC listeners, disconnect ResizeObserver, close PTY
+3. **Auto-fit + first open**: ResizeObserver on container, debounced 100ms → opens xterm on the first non-zero container size (handles the portal-into-visible-slot case) and calls `fitAddon.fit()`
+4. **Cleanup**: Dispose xterm, disconnect IPC listeners, disconnect ResizeObserver, close PTY
+
+Because the portal target is stable across tab/panel toggles (see "Persistent Terminal Host" above), `useTerminal`'s cleanup effectively runs only on window close — so the PTY outlives right-panel collapse, chat-tab switches, and other in-session UI changes.
 
 React StrictMode safe: cleanup disposes terminal permanently; remount creates new instance.
 

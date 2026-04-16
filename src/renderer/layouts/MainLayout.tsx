@@ -2,6 +2,7 @@ import { type ReactNode } from 'react'
 import { ResizablePanelGroup, ResizablePanel, ResizableSidebar } from '../shared/components'
 import { LayoutProvider, useLayout } from '../context'
 import { useAutoUpdate } from '../features/updater'
+import { PersistentTerminalHost } from '../features/terminal'
 
 interface MainLayoutProps {
   explorer: ReactNode
@@ -49,6 +50,7 @@ function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
           </ResizableSidebar>
         )}
       </ResizablePanelGroup>
+      <PersistentTerminalHost />
     </div>
   )
 }
