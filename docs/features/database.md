@@ -35,6 +35,10 @@ View type and view-specific config (e.g. kanban group column, lane colors) are p
 
 The active view is selected via `DatabaseViewContainer.tsx` based on `DatabaseMeta.viewType`. `ViewTypeConfig` in `src/shared/types.ts` is the discriminated union that couples `viewType` to its config shape.
 
+Calendar and Timeline both accept `date` or `date-range` columns:
+- **Calendar** renders multi-day `date-range` events as horizontal bars that span their full range across day cells (Google Calendar style). Bars are absolute-positioned in a per-week overlay so they cross cell boundaries; `layoutCalendarWeeks` greedily assigns lanes so overlapping events stack vertically.
+- **Timeline** renders a Gantt-style horizontal axis with zoom levels (`day` / `week` / `month`), a sticky header, and a "today" indicator line. Unscheduled rows live in a collapsible footer strip.
+
 ---
 
 ## IPC Channels
@@ -87,6 +91,24 @@ The reducer (`applyKanbanDrop.ts`) is pure: given a snapshot `{ rows, groupColum
 
 ---
 
+## Calendar & Timeline Drag
+
+Calendar and Timeline implement drag-to-reschedule on top of the existing `updateCell` IPC. Drag math is isolated in pure helpers under `utils/` so the view components only handle pointer/DOM concerns:
+
+| Helper | View | Modes | Returns |
+|--------|------|-------|---------|
+| `utils/calendarDrag.ts` (`computeCalendarDropValue`) | Calendar | drop-on-day | Next YAML value (`string` for `date`, `{ start, end }` for `date-range` preserving original duration), or `null` when unchanged |
+| `utils/calendarLayout.ts` (`layoutCalendarWeeks`) | Calendar | — | Per-week segments with lane indices for the absolute-positioned bar overlay |
+| `utils/timelineDrag.ts` (`computeTimelineDragValue`) | Timeline | `move` / `resize-start` / `resize-end` | Next YAML value (`string` or `{ start, end }`), or `null`. Enforces min 1-day duration by clamping resize handles |
+
+Interaction patterns:
+- **Calendar** uses HTML5 drag-and-drop (`draggable` + `onDragStart/Over/Drop`). A hidden `application/x-maek-row-id` MIME carries the row id; the source bar stays `pointer-events:auto` during the drag while other bars flip to `pointer-events:none` so day cells underneath receive `dragover`.
+- **Timeline** uses Pointer Events with `setPointerCapture`. Drags below a 3px threshold are treated as clicks (opens the note popup). The hook debounces preview updates via `deltaDays = Math.round(deltaPx / dayWidth)`, escape cancels, and a `justDraggedRef` flag suppresses the synthetic click that follows `pointerup`.
+
+Both flows call `suspendWatcher()` at drag start and `resumeWatcher()` at drop/cancel, so the file-watcher can't stomp optimistic state mid-drag.
+
+---
+
 ## File Structure
 
 ```
@@ -115,7 +137,11 @@ src/renderer/features/database/
 │   ├── constants.ts               # UNCATEGORIZED, DRAG_TYPE_CARD, LANE_COLOR_PRESETS
 │   └── types.ts                   # KanbanSnapshot, KanbanLane, KanbanDropOutcome
 ├── components/                    # Shared cells, popovers, note popup, etc.
-└── utils/                         # cellFormat, value coercion
+└── utils/
+    ├── cellFormat.ts              # Value coercion + date-range parsing
+    ├── calendarDrag.ts            # Pure: day-drop → next YAML value (date / date-range)
+    ├── calendarLayout.ts          # Pure: events → per-week segments with lanes
+    └── timelineDrag.ts            # Pure: move/resize + snapped delta → next YAML value
 ```
 
 ### Key Dependencies

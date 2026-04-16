@@ -7,7 +7,15 @@
  * Rows without dates appear in an "Unscheduled" section below.
  */
 
-import { useCallback, useMemo, useRef, useState, useEffect, type ReactElement } from 'react'
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useEffect,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement
+} from 'react'
 import {
   format,
   addDays,
@@ -25,6 +33,7 @@ import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { NotePopupModal } from './components/NotePopupModal'
+import { computeTimelineDragValue, type TimelineDragMode } from './utils/timelineDrag'
 
 interface DatabaseTimelineViewProps {
   databaseFolderPath: string
@@ -47,8 +56,18 @@ const ZOOM_CONFIGS: Record<ZoomLevel, ZoomConfig> = {
 const ROW_HEIGHT = 32
 const ROW_GAP = 2
 const HEADER_HEIGHT = 48
-const SIDEBAR_WIDTH = 200
 const TIMELINE_PADDING_DAYS = 7
+const EDGE_HANDLE_WIDTH = 6
+const DRAG_THRESHOLD_PX = 3
+
+interface DragState {
+  rowId: string
+  mode: TimelineDragMode
+  originX: number
+  originStart: Date
+  originEnd: Date
+  preview: { start: Date; end: Date } | null
+}
 
 interface ParsedRowDate {
   row: DatabaseRow
@@ -94,18 +113,22 @@ export function DatabaseTimelineView({
   databaseFolderPath
 }: DatabaseTimelineViewProps): ReactElement {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
-  const { meta, rows, reload } = useDatabaseView(databaseFolderPath)
+  const { meta, rows, reload, updateCell, suspendWatcher, resumeWatcher } =
+    useDatabaseView(databaseFolderPath)
 
   const [zoom, setZoom] = useState<ZoomLevel>('week')
   const [popupFilePath, setPopupFilePath] = useState<string | null>(null)
+  const [drag, setDrag] = useState<DragState | null>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
+  // Tracks whether the most recently completed pointer interaction was a drag,
+  // so the synthetic click that follows pointerup can be ignored without
+  // suppressing real clicks.
+  const justDraggedRef = useRef(false)
 
   // Find the date/date-range column
   const dateColumn = useMemo<DatabaseColumnSchema | null>(() => {
     if (!meta) return null
-    const dbEntry = useWorkspaceStore
-      .getState()
-      .databases.find((d) => d.id === meta.id)
+    const dbEntry = useWorkspaceStore.getState().databases.find((d) => d.id === meta.id)
     const configDateId =
       dbEntry?.viewConfig?.type === 'timeline' ? dbEntry.viewConfig.config.dateColumnId : null
     if (configDateId) {
@@ -211,6 +234,148 @@ export function DatabaseTimelineView({
     })
   }, [])
 
+  // Compute the candidate {start, end} given a snapped deltaDays for a drag mode.
+  const computePreviewRange = useCallback(
+    (state: DragState, deltaDays: number): { start: Date; end: Date } => {
+      const { mode, originStart, originEnd } = state
+      switch (mode) {
+        case 'move':
+          return {
+            start: addDays(originStart, deltaDays),
+            end: addDays(originEnd, deltaDays)
+          }
+        case 'resize-start': {
+          const candidate = addDays(originStart, deltaDays)
+          // Min 1-day duration: clamp start to <= end.
+          const clampedStart = candidate.getTime() > originEnd.getTime() ? originEnd : candidate
+          return { start: clampedStart, end: originEnd }
+        }
+        case 'resize-end': {
+          const candidate = addDays(originEnd, deltaDays)
+          const clampedEnd = candidate.getTime() < originStart.getTime() ? originStart : candidate
+          return { start: originStart, end: clampedEnd }
+        }
+      }
+    },
+    []
+  )
+
+  const beginDrag = useCallback(
+    (
+      e: ReactPointerEvent<HTMLDivElement>,
+      row: DatabaseRow,
+      start: Date,
+      end: Date,
+      mode: TimelineDragMode
+    ) => {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setDrag({
+        rowId: row.id,
+        mode,
+        originX: e.clientX,
+        originStart: start,
+        originEnd: end,
+        preview: null
+      })
+      suspendWatcher()
+    },
+    [suspendWatcher]
+  )
+
+  const handleDragPointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!drag) return
+      const deltaPx = e.clientX - drag.originX
+      if (drag.preview === null && Math.abs(deltaPx) < DRAG_THRESHOLD_PX) return
+      const deltaDays = Math.round(deltaPx / zoomConfig.dayWidth)
+      const preview = computePreviewRange(drag, deltaDays)
+      setDrag((prev) => (prev ? { ...prev, preview } : prev))
+    },
+    [drag, zoomConfig.dayWidth, computePreviewRange]
+  )
+
+  const handleDragPointerUp = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!drag) return
+      const wasDragged = drag.preview !== null
+      // Always release pointer + suspended watcher regardless of click/drag outcome.
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      } catch {
+        // pointer was never captured on this element — ignore
+      }
+
+      if (!wasDragged) {
+        setDrag(null)
+        resumeWatcher()
+        return
+      }
+
+      const row = rows.find((r) => r.id === drag.rowId)
+      if (!row || !dateColumn) {
+        setDrag(null)
+        resumeWatcher()
+        return
+      }
+
+      const deltaDays = Math.round((e.clientX - drag.originX) / zoomConfig.dayWidth)
+      const next = computeTimelineDragValue({
+        columnType: dateColumn.type as 'date' | 'date-range',
+        currentValue: row.yamlData[dateColumn.name],
+        mode: drag.mode,
+        deltaDays
+      })
+
+      justDraggedRef.current = true
+      // Suppress the synthetic click on the next tick.
+      window.setTimeout(() => {
+        justDraggedRef.current = false
+      }, 0)
+
+      const finalize = (): void => {
+        setDrag(null)
+        resumeWatcher()
+      }
+
+      if (next === null) {
+        finalize()
+        return
+      }
+
+      void updateCell(drag.rowId, dateColumn.name, next).finally(finalize)
+    },
+    [drag, rows, dateColumn, zoomConfig.dayWidth, updateCell, resumeWatcher]
+  )
+
+  const handleDragPointerCancel = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!drag) return
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      } catch {
+        // ignore
+      }
+      setDrag(null)
+      resumeWatcher()
+    },
+    [drag, resumeWatcher]
+  )
+
+  // Escape to cancel an in-progress drag.
+  useEffect(() => {
+    if (!drag) return
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        setDrag(null)
+        resumeWatcher()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [drag, resumeWatcher])
+
   // No date column — show setup prompt
   if (!dateColumn) {
     return (
@@ -256,124 +421,143 @@ export function DatabaseTimelineView({
         </div>
       </div>
 
-      {/* Timeline body */}
-      <div className="flex-1 overflow-hidden flex">
-        {/* Sidebar: row names */}
-        <div
-          className="shrink-0 overflow-y-auto border-r border-default"
-          style={{ width: SIDEBAR_WIDTH }}
-        >
-          <div style={{ height: HEADER_HEIGHT }} className="border-b border-default" />
-          {scheduled.map(({ row }) => {
-            const title = row.fileName.replace(/\.md$/, '')
-            return (
-              <button
-                key={row.id}
-                onClick={() => handleRowClick(row)}
-                className="w-full text-left px-3 text-xs text-neutral-ink truncate hover:bg-surface-overlay transition-colors"
-                style={{ height: ROW_HEIGHT + ROW_GAP }}
-                title={title}
-              >
-                {title}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Scrollable timeline */}
-        <div ref={timelineRef} className="flex-1 overflow-auto">
-          <div style={{ width: totalWidth, position: 'relative' }}>
-            {/* Time header */}
-            <div
-              className="sticky top-0 z-10 bg-surface-primary border-b border-default"
-              style={{ height: HEADER_HEIGHT }}
-            >
-              {/* Month labels row */}
-              <div className="flex h-1/2">
-                {monthLabels.map((m) => (
-                  <div
-                    key={`${m.month}-${m.startIdx}`}
-                    className="text-[10px] font-medium text-muted-text flex items-center px-1 border-r border-default/30"
-                    style={{ width: m.span * zoomConfig.dayWidth }}
-                  >
-                    {m.month}
-                  </div>
-                ))}
-              </div>
-              {/* Day labels row */}
-              <div className="flex h-1/2">
-                {headerDays.map((day, i) => {
-                  const today = isToday(day)
-                  const isMonday = day.getDay() === 1
-                  const isFirstOfMonth = day.getDate() === 1
-                  return (
-                    <div
-                      key={i}
-                      className={cn(
-                        'text-[9px] flex items-center justify-center border-r border-default/20',
-                        today && 'bg-accent-primary/10 font-bold text-accent-primary',
-                        !today && 'text-muted-text',
-                        (isMonday || isFirstOfMonth) && 'border-r-default/50'
-                      )}
-                      style={{ width: zoomConfig.dayWidth }}
-                    >
-                      {zoomConfig.dayWidth >= 16 ? format(day, zoomConfig.headerFormat) : ''}
-                    </div>
-                  )
-                })}
-              </div>
+      {/* Scrollable timeline (full-width, no sidebar) */}
+      <div ref={timelineRef} className="flex-1 overflow-auto">
+        <div style={{ width: totalWidth, position: 'relative' }}>
+          {/* Time header */}
+          <div
+            className="sticky top-0 z-10 bg-surface border-b border-default"
+            style={{ height: HEADER_HEIGHT }}
+          >
+            {/* Month labels row */}
+            <div className="flex h-1/2">
+              {monthLabels.map((m) => (
+                <div
+                  key={`${m.month}-${m.startIdx}`}
+                  className="text-[10px] font-medium text-muted-text flex items-center px-1 border-r border-default/30"
+                  style={{ width: m.span * zoomConfig.dayWidth }}
+                >
+                  {m.month}
+                </div>
+              ))}
             </div>
-
-            {/* Bars */}
-            <div style={{ position: 'relative' }}>
-              {scheduled.map(({ row, start, end }, i) => {
-                const startOffset = differenceInCalendarDays(start, timelineStart)
-                const duration = differenceInCalendarDays(end, start) + 1
-                const left = startOffset * zoomConfig.dayWidth
-                const width = Math.max(duration * zoomConfig.dayWidth, zoomConfig.dayWidth)
-                const top = i * (ROW_HEIGHT + ROW_GAP) + ROW_GAP / 2
-
+            {/* Day labels row */}
+            <div className="flex h-1/2">
+              {headerDays.map((day, i) => {
+                const today = isToday(day)
+                const isMonday = day.getDay() === 1
+                const isFirstOfMonth = day.getDate() === 1
                 return (
-                  <button
-                    key={row.id}
-                    onClick={() => handleRowClick(row)}
-                    className="absolute rounded-md bg-accent-primary/70 hover:bg-accent-primary/90 transition-colors cursor-pointer flex items-center px-2 overflow-hidden"
-                    style={{
-                      left,
-                      top,
-                      width,
-                      height: ROW_HEIGHT
-                    }}
-                    title={row.fileName.replace(/\.md$/, '')}
+                  <div
+                    key={i}
+                    className={cn(
+                      'text-[9px] flex items-center justify-center border-r border-default/20',
+                      today && 'bg-maek-red/10 font-bold text-maek-red',
+                      !today && 'text-muted-text',
+                      (isMonday || isFirstOfMonth) && 'border-r-default/50'
+                    )}
+                    style={{ width: zoomConfig.dayWidth }}
                   >
-                    <span className="text-[11px] text-white font-medium truncate">
-                      {row.fileName.replace(/\.md$/, '')}
-                    </span>
-                  </button>
+                    {zoomConfig.dayWidth >= 16 ? format(day, zoomConfig.headerFormat) : ''}
+                  </div>
                 )
               })}
+            </div>
+          </div>
 
-              {/* Today line */}
-              {todayOffset >= 0 && todayOffset <= totalDays && (
+          {/* Bars */}
+          <div style={{ position: 'relative' }}>
+            {scheduled.map(({ row, start, end }, i) => {
+              const isDragging = drag?.rowId === row.id
+              const renderStart = isDragging && drag.preview ? drag.preview.start : start
+              const renderEnd = isDragging && drag.preview ? drag.preview.end : end
+
+              const startOffset = differenceInCalendarDays(renderStart, timelineStart)
+              const duration = differenceInCalendarDays(renderEnd, renderStart) + 1
+              const left = startOffset * zoomConfig.dayWidth
+              const width = Math.max(duration * zoomConfig.dayWidth, zoomConfig.dayWidth)
+              const top = i * (ROW_HEIGHT + ROW_GAP) + ROW_GAP / 2
+              const title = row.fileName.replace(/\.md$/, '')
+              const isRange = dateColumn.type === 'date-range'
+
+              const onBodyClick = (): void => {
+                if (justDraggedRef.current) return
+                handleRowClick(row)
+              }
+
+              return (
                 <div
-                  className="absolute top-0 bottom-0 w-px bg-red-500 z-5 pointer-events-none"
-                  style={{
-                    left: todayOffset * zoomConfig.dayWidth + zoomConfig.dayWidth / 2,
-                    height: scheduled.length * (ROW_HEIGHT + ROW_GAP) || HEADER_HEIGHT
-                  }}
-                />
-              )}
+                  key={row.id}
+                  className="absolute group"
+                  style={{ left, top, width, height: ROW_HEIGHT }}
+                >
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onPointerDown={(e) => beginDrag(e, row, start, end, 'move')}
+                    onPointerMove={handleDragPointerMove}
+                    onPointerUp={handleDragPointerUp}
+                    onPointerCancel={handleDragPointerCancel}
+                    onClick={onBodyClick}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        handleRowClick(row)
+                      }
+                    }}
+                    className={cn(
+                      'absolute inset-0 rounded-md bg-maek-red hover:bg-maek-red/90 transition-colors flex items-center px-2 overflow-hidden select-none shadow-sm',
+                      isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                    )}
+                    title={title}
+                  >
+                    <span className="text-[11px] text-white font-medium truncate pointer-events-none">
+                      {title}
+                    </span>
+                  </div>
+                  {isRange && (
+                    <>
+                      <div
+                        onPointerDown={(e) => beginDrag(e, row, start, end, 'resize-start')}
+                        onPointerMove={handleDragPointerMove}
+                        onPointerUp={handleDragPointerUp}
+                        onPointerCancel={handleDragPointerCancel}
+                        className="absolute left-0 top-0 bottom-0 cursor-ew-resize bg-white/0 group-hover:bg-white/40 transition-colors"
+                        style={{ width: EDGE_HANDLE_WIDTH }}
+                        title="Drag to change start date"
+                      />
+                      <div
+                        onPointerDown={(e) => beginDrag(e, row, start, end, 'resize-end')}
+                        onPointerMove={handleDragPointerMove}
+                        onPointerUp={handleDragPointerUp}
+                        onPointerCancel={handleDragPointerCancel}
+                        className="absolute right-0 top-0 bottom-0 cursor-ew-resize bg-white/0 group-hover:bg-white/40 transition-colors"
+                        style={{ width: EDGE_HANDLE_WIDTH }}
+                        title="Drag to change end date"
+                      />
+                    </>
+                  )}
+                </div>
+              )
+            })}
 
-              {/* Ensure minimum height */}
+            {/* Today line */}
+            {todayOffset >= 0 && todayOffset <= totalDays && (
               <div
+                className="absolute top-0 bottom-0 w-px bg-red-500 z-5 pointer-events-none"
                 style={{
-                  height: Math.max(
-                    scheduled.length * (ROW_HEIGHT + ROW_GAP),
-                    200
-                  )
+                  left: todayOffset * zoomConfig.dayWidth + zoomConfig.dayWidth / 2,
+                  height: scheduled.length * (ROW_HEIGHT + ROW_GAP) || HEADER_HEIGHT
                 }}
               />
-            </div>
+            )}
+
+            {/* Ensure minimum height */}
+            <div
+              style={{
+                height: Math.max(scheduled.length * (ROW_HEIGHT + ROW_GAP), 200)
+              }}
+            />
           </div>
         </div>
       </div>
