@@ -55,8 +55,11 @@ export function DatabaseViewContainer({
     async (viewType: DatabaseViewType) => {
       setOptimisticView(viewType)
       if (!rootPath || !meta) return
-      // Persist to SQLite in the background
-      await window.api.databaseUpdateViewType(rootPath, meta.id, viewType)
+      // Preserve the existing viewConfig on type switches — the IPC wipes
+      // view_config_json to NULL when viewConfig is undefined, which would
+      // destroy persisted per-view settings (table's columnOrder / sort /
+      // filter, kanban's laneColors, etc.) every time the user toggles views.
+      await window.api.databaseUpdateViewType(rootPath, meta.id, viewType, meta.viewConfig)
       // Refresh the registry so other components see the updated viewType
       const result = await window.api.databaseGetAll(rootPath)
       if (result.success) {

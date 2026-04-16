@@ -6,6 +6,8 @@ import { IPC_CHANNELS } from '../../shared/constants'
 import type {
   DatabaseAddRowRequest,
   DatabaseAddRowResult,
+  DatabaseApplyKanbanDropRequest,
+  DatabaseApplyKanbanDropResult,
   DatabaseColumnSchema,
   DatabaseCreateRequest,
   DatabaseCreateResult,
@@ -343,6 +345,50 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
       } catch (err) {
         console.error('[IPC] database:reorderRows error:', err)
         return { success: false, error: errorMessage(err, 'Failed to reorder rows') }
+      }
+    }
+  )
+
+  // Atomic kanban drop commit: writes the moved card's select value to disk
+  // (if any), then reorders rows. Returns authoritative rows + database.
+  ipcMain.handle(
+    IPC_CHANNELS.DB_APPLY_KANBAN_DROP,
+    async (_, req: DatabaseApplyKanbanDropRequest): Promise<DatabaseApplyKanbanDropResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const database = getDatabaseById(db, req.databaseId)
+        if (!database) {
+          return { success: false, error: 'Database not found' }
+        }
+        if (req.orderedRowIds.length > 10_000) {
+          return { success: false, error: 'Too many rows to reorder' }
+        }
+
+        // Step 1 — file write (async, outside tx). Updates yaml + reindexes the single row.
+        if (req.rowMove) {
+          await updateRowCell(
+            db,
+            req.workspacePath,
+            database,
+            req.rowMove.rowId,
+            req.rowMove.groupColumnName,
+            req.rowMove.newValue
+          )
+        }
+
+        // Step 2 — atomic SQLite row-order update.
+        reorderRows(db, req.databaseId, req.orderedRowIds)
+
+        // Step 3 — return authoritative state.
+        const rows = getRowsByDatabase(db, req.databaseId)
+        const updated = getDatabaseById(db, req.databaseId)
+        if (!updated) {
+          return { success: false, error: 'Database disappeared after drop' }
+        }
+        return { success: true, rows, database: updated }
+      } catch (err) {
+        console.error('[IPC] database:applyKanbanDrop error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to apply kanban drop') }
       }
     }
   )

@@ -6,7 +6,7 @@
 //      the SQLite index against the disk state (mtime comparison) and returns fresh rows
 //   3. Expose mutation helpers that write to the markdown file first, then refresh
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '@shared/types'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 
@@ -30,6 +30,11 @@ interface DatabaseViewApi extends DatabaseViewState {
   renameRow: (rowId: string, newTitle: string) => Promise<boolean>
   /** Bulk-reorder rows by id (drag-and-drop). */
   reorderRows: (orderedRowIds: string[]) => Promise<void>
+  /** Replace local rows with an authoritative snapshot (used after atomic drops). */
+  applyAuthoritativeRows: (rows: DatabaseRow[]) => void
+  /** Ignore onDatabaseRowsChanged refetches until resumeWatcher() is called. */
+  suspendWatcher: () => void
+  resumeWatcher: () => void
 }
 
 /** Convert an absolute folder path to the workspace-relative form stored in SQLite. */
@@ -65,6 +70,9 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
   const [rows, setRows] = useState<DatabaseRow[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Gate for onDatabaseRowsChanged — set to true during active kanban drag so
+  // watcher-triggered refetches don't clobber optimistic local state.
+  const watcherSuspendedRef = useRef(false)
 
   const reload = useCallback(async () => {
     if (!rootPath || !meta) return
@@ -99,6 +107,7 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     if (!meta || !rootPath) return
     const unsubscribe = window.api.onDatabaseRowsChanged((payload) => {
       if (payload.workspacePath !== rootPath || payload.databaseId !== meta.id) return
+      if (watcherSuspendedRef.current) return
       void window.api.databaseGetRows(rootPath, meta.id).then((result) => {
         if (result.success) setRows(result.rows)
       })
@@ -106,16 +115,19 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     return unsubscribe
   }, [meta, rootPath])
 
-  const addRow = useCallback(async (initialValues?: Record<string, unknown>): Promise<DatabaseRow | null> => {
-    if (!rootPath || !meta) return null
-    const result = await window.api.databaseAddRow(rootPath, meta.id, initialValues)
-    if (!result.success) {
-      setError(result.error)
-      return null
-    }
-    await reload()
-    return result.row
-  }, [rootPath, meta, reload])
+  const addRow = useCallback(
+    async (initialValues?: Record<string, unknown>): Promise<DatabaseRow | null> => {
+      if (!rootPath || !meta) return null
+      const result = await window.api.databaseAddRow(rootPath, meta.id, initialValues)
+      if (!result.success) {
+        setError(result.error)
+        return null
+      }
+      await reload()
+      return result.row
+    },
+    [rootPath, meta, reload]
+  )
 
   const insertRow = useCallback(
     async (referenceRowId: string, position: 'above' | 'below'): Promise<DatabaseRow | null> => {
@@ -211,6 +223,18 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     [rootPath, meta, reload]
   )
 
+  const applyAuthoritativeRows = useCallback((authoritative: DatabaseRow[]): void => {
+    setRows(authoritative)
+  }, [])
+
+  const suspendWatcher = useCallback((): void => {
+    watcherSuspendedRef.current = true
+  }, [])
+
+  const resumeWatcher = useCallback((): void => {
+    watcherSuspendedRef.current = false
+  }, [])
+
   return {
     meta,
     rows,
@@ -223,6 +247,9 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     updateCell,
     updateSchema,
     renameRow,
-    reorderRows
+    reorderRows,
+    applyAuthoritativeRows,
+    suspendWatcher,
+    resumeWatcher
   }
 }

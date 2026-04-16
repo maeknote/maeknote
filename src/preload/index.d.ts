@@ -83,6 +83,8 @@ import type {
   DatabaseAddRowResult,
   DatabaseInsertRowResult,
   DatabaseReorderRowsResult,
+  DatabaseApplyKanbanDropRequest,
+  DatabaseApplyKanbanDropResult,
   DatabaseRenameRowResult,
   DatabaseUpdateCellResult,
   DatabaseDeleteRowResult,
@@ -335,6 +337,9 @@ export interface MaekAPI {
     databaseId: string,
     orderedRowIds: string[]
   ) => Promise<DatabaseReorderRowsResult>
+  databaseApplyKanbanDrop: (
+    req: DatabaseApplyKanbanDropRequest
+  ) => Promise<DatabaseApplyKanbanDropResult>
   databaseRenameRow: (
     workspacePath: string,
     databaseId: string,

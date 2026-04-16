@@ -107,6 +107,7 @@ export const IPC_CHANNELS = {
   DB_REORDER_ROWS: 'database:reorderRows',
   DB_RENAME_ROW: 'database:renameRow',
   DB_UPDATE_VIEW_TYPE: 'database:updateViewType',
+  DB_APPLY_KANBAN_DROP: 'database:applyKanbanDrop',
   DB_ROWS_CHANGED: 'database:rowsChanged',
   // Onboarding
   ONBOARDING_GET_SEEN: 'onboarding:getSeen',

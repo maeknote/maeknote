@@ -182,7 +182,15 @@ function parseYamlDataJson(raw: string): Record<string, unknown> {
 function parseViewConfigJson(raw: string | null): ViewTypeConfig | undefined {
   if (!raw) return undefined
   try {
-    return JSON.parse(raw) as ViewTypeConfig
+    const parsed = JSON.parse(raw) as ViewTypeConfig & { config?: unknown }
+    // Normalize legacy `{ type: 'table' }` rows (written before TableViewConfig
+    // existed) into the new `{ type: 'table', config: {} }` shape so the
+    // renderer's discriminated-union access (`viewConfig.config.columnOrder`
+    // etc.) is always safe. No SQL schema change — pure JSON-shape fix-up.
+    if (parsed && parsed.type === 'table' && (parsed as { config?: unknown }).config == null) {
+      return { type: 'table', config: {} }
+    }
+    return parsed as ViewTypeConfig
   } catch {
     return undefined
   }
@@ -236,7 +244,16 @@ export function createDatabaseRecord(
   db.prepare(
     `INSERT INTO databases (id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, params.folderPath, params.name, JSON.stringify(schema), viewType, viewConfigJson, now, now)
+  ).run(
+    id,
+    params.folderPath,
+    params.name,
+    JSON.stringify(schema),
+    viewType,
+    viewConfigJson,
+    now,
+    now
+  )
   return {
     id,
     folderPath: params.folderPath,

@@ -85,6 +85,8 @@ import type {
   DatabaseAddRowResult,
   DatabaseInsertRowResult,
   DatabaseReorderRowsResult,
+  DatabaseApplyKanbanDropRequest,
+  DatabaseApplyKanbanDropResult,
   DatabaseRenameRowResult,
   DatabaseUpdateCellResult,
   DatabaseDeleteRowResult,
@@ -535,6 +537,11 @@ const api = {
     orderedRowIds: string[]
   ): Promise<DatabaseReorderRowsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_REORDER_ROWS, { workspacePath, databaseId, orderedRowIds }),
+
+  databaseApplyKanbanDrop: (
+    req: DatabaseApplyKanbanDropRequest
+  ): Promise<DatabaseApplyKanbanDropResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_APPLY_KANBAN_DROP, req),
 
   databaseRenameRow: (
     workspacePath: string,

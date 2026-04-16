@@ -14,6 +14,7 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -30,9 +31,10 @@ import type {
   DatabaseFilterCondition,
   DatabaseViewState,
   NumberFormat,
-  SortDirection
+  SortDirection,
+  TableViewConfig,
+  ViewTypeConfig
 } from '@shared/types'
-import { EMPTY_VIEW_STATE } from '@shared/types'
 import type { FloatingMenuPosition } from '@renderer/shared/components'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { Cell } from './components/Cell'
@@ -46,6 +48,7 @@ import { computeAggregation, getAggregationOptions } from './utils/aggregation'
 import { applyFilter } from './utils/filterEvaluator'
 import { applySort } from './utils/rowSort'
 import { isOperatorAllowed } from './utils/filterOperators'
+import { mergeTableViewConfig, resolveColumnOrder } from './tableViewConfig'
 
 interface DatabaseTableViewProps {
   /** Absolute path of the database folder (doubles as the tab id). */
@@ -79,6 +82,15 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     reorderRows
   } = useDatabaseView(databaseFolderPath)
 
+  const rootPath = useWorkspaceStore((s) => s.rootPath)
+  const dbEntry = useWorkspaceStore((s) =>
+    meta ? s.databases.find((d) => d.id === meta.id) : undefined
+  )
+  const tableConfig = useMemo<TableViewConfig | null>(() => {
+    if (!dbEntry?.viewConfig) return null
+    return dbEntry.viewConfig.type === 'table' ? dbEntry.viewConfig.config : null
+  }, [dbEntry])
+
   // Column header dropdown state: which column is open, and where to anchor the menu.
   const [openColumnId, setOpenColumnId] = useState<string | null>(null)
   const [menuPosition, setMenuPosition] = useState<FloatingMenuPosition | null>(null)
@@ -86,19 +98,117 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   // on the anchor itself.
   const columnButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
 
+  // Optimistic override for column order during a drag drop. Holds the
+  // just-dropped id sequence until the store catches up with the persisted
+  // value, so the column doesn't visually snap back to the old order during
+  // the IPC round-trip.
+  const [optimisticColumnOrder, setOptimisticColumnOrder] = useState<string[] | null>(null)
+  const effectiveColumnOrder = optimisticColumnOrder ?? tableConfig?.columnOrder
+
   const columns = useMemo(() => {
     if (!meta) return []
-    return [...meta.schema].sort((a, b) => a.order - b.order)
-  }, [meta])
+    return resolveColumnOrder(meta.schema, effectiveColumnOrder)
+  }, [meta, effectiveColumnOrder])
 
-  // --- Sort + filter view state (session-local for Phase 1) ---
+  // Clear the optimistic override once the authoritative config matches it.
+  // We compare element-wise because the store always hands back fresh array
+  // references even when contents are identical.
+  useEffect(() => {
+    if (!optimisticColumnOrder) return
+    const stored = tableConfig?.columnOrder
+    if (!stored || stored.length !== optimisticColumnOrder.length) return
+    for (let i = 0; i < stored.length; i++) {
+      if (stored[i] !== optimisticColumnOrder[i]) return
+    }
+    setOptimisticColumnOrder(null)
+  }, [tableConfig?.columnOrder, optimisticColumnOrder])
+
+  // --- Sort + filter view state, persisted into TableViewConfig ---
   //
-  // Kept as plain React state rather than in the workspace store because
-  // these are pure display concerns and there's only one DatabaseTableView
-  // instance per open database tab. Phase 2 will swap this for a persisted
-  // round-trip via `databases.view_state_json` without changing the
-  // pipeline below.
-  const [viewState, setViewState] = useState<DatabaseViewState>(EMPTY_VIEW_STATE)
+  // Local React state drives the rendering pipeline so typing into a filter
+  // input stays snappy; writes to SQLite flow through `persistTableConfig`
+  // (sort — immediate; filter — debounced).
+  const [viewState, setViewState] = useState<DatabaseViewState>(() => {
+    const snap = useWorkspaceStore
+      .getState()
+      .databases.find((d) => d.folderPath === meta?.folderPath)?.viewConfig
+    const init = snap?.type === 'table' ? snap.config : null
+    return {
+      sort: init?.sort ?? [],
+      filter: init?.filter ?? { combinator: 'and', conditions: [] }
+    }
+  })
+
+  // Re-hydrate from the persisted config when switching databases so each
+  // database's last sort/filter state is restored. Guarded by meta.id so the
+  // user's own edits (which round-trip through the store) don't clobber
+  // their in-progress typing.
+  const lastHydratedIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!meta) return
+    if (lastHydratedIdRef.current === meta.id) return
+    lastHydratedIdRef.current = meta.id
+    setViewState({
+      sort: tableConfig?.sort ?? [],
+      filter: tableConfig?.filter ?? { combinator: 'and', conditions: [] }
+    })
+  }, [meta, tableConfig])
+
+  // CRITICAL: persistTableConfig is stabilized via a ref for the database id
+  // so its identity does NOT change every time the store updates. If it did,
+  // the sort/filter persist effects below would feed back into themselves —
+  // each persist triggers setDatabases → new meta ref → new persistTableConfig
+  // identity → effect re-fires → infinite write loop.
+  const databaseIdRef = useRef<string | null>(null)
+  databaseIdRef.current = meta?.id ?? null
+
+  const persistTableConfig = useCallback(
+    async (patch: Partial<TableViewConfig>): Promise<void> => {
+      const databaseId = databaseIdRef.current
+      if (!rootPath || !databaseId) return
+      const live = useWorkspaceStore.getState().databases.find((d) => d.id === databaseId)
+      const liveConfig: TableViewConfig | undefined =
+        live?.viewConfig?.type === 'table' ? live.viewConfig.config : undefined
+      const nextConfig = mergeTableViewConfig(liveConfig, patch)
+      const viewConfig: ViewTypeConfig = { type: 'table', config: nextConfig }
+      const result = await window.api.databaseUpdateViewType(
+        rootPath,
+        databaseId,
+        'table',
+        viewConfig
+      )
+      if (result.success) {
+        useWorkspaceStore
+          .getState()
+          .setDatabases(
+            useWorkspaceStore
+              .getState()
+              .databases.map((d) => (d.id === databaseId ? result.database : d))
+          )
+      }
+    },
+    [rootPath]
+  )
+
+  // Sort persists immediately — single rule, low-frequency action. Dep list
+  // is deliberately (viewState.sort, meta?.id) — persistTableConfig is stable
+  // and meta?.id is a primitive that only changes on database switch.
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || lastHydratedIdRef.current !== id) return
+    void persistTableConfig({ sort: viewState.sort })
+  }, [viewState.sort, meta?.id, persistTableConfig])
+
+  // Filter persists with a short debounce so typing into a condition value
+  // doesn't spam SQLite writes.
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || lastHydratedIdRef.current !== id) return
+    const handle = setTimeout(() => {
+      void persistTableConfig({ filter: viewState.filter })
+    }, 300)
+    return () => clearTimeout(handle)
+  }, [viewState.filter, meta?.id, persistTableConfig])
 
   // Newly added rows bypass the filter so an empty row the user just
   // created doesn't immediately disappear. The whitelist is a ref — it
@@ -175,7 +285,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   }, [])
 
   const clearAllViewState = useCallback((): void => {
-    setViewState(EMPTY_VIEW_STATE)
+    setViewState({ sort: [], filter: { combinator: 'and', conditions: [] } })
   }, [])
 
   /**
@@ -261,6 +371,67 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   const handleRowDragEnd = useCallback(() => {
     setDragRowId(null)
     setDropTargetIdx(null)
+  }, [])
+
+  // --- Column header drag-to-reorder ---
+  //
+  // Persists a `columnOrder` list on TableViewConfig so reordering does not
+  // mutate `DatabaseColumnSchema.order` — other views (kanban card previews,
+  // etc.) keep seeing the schema's canonical order.
+  const [dragColumnId, setDragColumnId] = useState<string | null>(null)
+  const [colDropTargetIdx, setColDropTargetIdx] = useState<number | null>(null)
+
+  const handleColumnDragStart = useCallback(
+    (columnId: string) => (e: DragEvent<HTMLElement>) => {
+      setDragColumnId(columnId)
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData('text/plain', columnId)
+    },
+    []
+  )
+
+  const handleColumnDragOver = useCallback(
+    (idx: number) => (e: DragEvent<HTMLTableCellElement>) => {
+      if (!dragColumnId) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      const rect = e.currentTarget.getBoundingClientRect()
+      const midX = rect.left + rect.width / 2
+      const targetIdx = e.clientX < midX ? idx : idx + 1
+      setColDropTargetIdx(targetIdx)
+    },
+    [dragColumnId]
+  )
+
+  const handleColumnDrop = useCallback(
+    (e: DragEvent<HTMLTableCellElement>) => {
+      e.preventDefault()
+      if (!dragColumnId || colDropTargetIdx === null) return
+      const currentIdx = columns.findIndex((c) => c.id === dragColumnId)
+      if (currentIdx === -1) {
+        setDragColumnId(null)
+        setColDropTargetIdx(null)
+        return
+      }
+      const ids = columns.map((c) => c.id)
+      ids.splice(currentIdx, 1)
+      const insertIdx = colDropTargetIdx > currentIdx ? colDropTargetIdx - 1 : colDropTargetIdx
+      ids.splice(insertIdx, 0, dragColumnId)
+      setDragColumnId(null)
+      setColDropTargetIdx(null)
+      if (ids.length > 0) {
+        // Paint the new order immediately; the effect clears the override
+        // once the authoritative config matches.
+        setOptimisticColumnOrder(ids)
+        void persistTableConfig({ columnOrder: ids })
+      }
+    },
+    [dragColumnId, colDropTargetIdx, columns, persistTableConfig]
+  )
+
+  const handleColumnDragEnd = useCallback(() => {
+    setDragColumnId(null)
+    setColDropTargetIdx(null)
   }, [])
 
   // --- Title cell edit (rename row file) ---
@@ -489,12 +660,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     <div className="h-full flex flex-col overflow-hidden">
       {/* Status strip */}
       <div className="flex items-center gap-2 px-6 py-2 text-xs text-muted-text">
-        {isLoading ? (
-          <span className="flex items-center gap-1.5">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            Syncing…
-          </span>
-        ) : filteredRows.length !== rows.length ? (
+        {filteredRows.length !== rows.length ? (
           <span>
             {visibleRows.length} of {rows.length} rows
           </span>
@@ -529,7 +695,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
            * the sticky handle area visually empty and lets horizontal lines start
            * cleanly at the first data column.
            */}
-          <thead className="sticky top-0 z-[2] bg-surface">
+          <thead className="sticky top-0 z-[2] bg-surface shadow-[0_4px_6px_-4px_rgba(0,0,0,0.1)] dark:shadow-[0_4px_6px_-4px_rgba(0,0,0,0.4)]">
             <tr>
               {/* Leading sticky handle cell — intentionally borderless */}
               <th className="sticky left-0 z-[3] w-8 bg-surface" aria-hidden="true" />
@@ -545,25 +711,47 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
               {columns.map((col, idx) => {
                 const sortDir = sortByColumnId.get(col.id)
                 const hasFilter = filterByColumnId.has(col.id)
+                const isDragging = dragColumnId === col.id
+                const showLeftIndicator = colDropTargetIdx === idx && !isDragging
+                const showRightIndicator =
+                  idx === columns.length - 1 && colDropTargetIdx === columns.length && !isDragging
                 return (
                   <th
                     key={col.id}
                     className={cn(
-                      'p-0 text-left border-b border-[var(--glass-border)]',
+                      'relative p-0 text-left border-b border-[var(--glass-border)]',
                       // Drop the right border on the rightmost data column so the
                       // table edge doesn't show a stray vertical line.
-                      idx < columns.length - 1 && 'border-r'
+                      idx < columns.length - 1 && 'border-r',
+                      isDragging && 'opacity-40'
                     )}
                     onContextMenu={(e) => openColumnMenu(e, col.id)}
+                    onDragOver={handleColumnDragOver(idx)}
+                    onDrop={handleColumnDrop}
+                    onDragEnd={handleColumnDragEnd}
                   >
+                    {showLeftIndicator && (
+                      <span
+                        className="pointer-events-none absolute -left-px top-1/2 -translate-y-1/2 h-[24px] w-[2px] rounded-full bg-maek-red z-[5]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {showRightIndicator && (
+                      <span
+                        className="pointer-events-none absolute -right-px top-1/2 -translate-y-1/2 h-[24px] w-[2px] rounded-full bg-maek-red z-[5]"
+                        aria-hidden="true"
+                      />
+                    )}
                     <button
                       ref={(el) => {
                         if (el) columnButtonRefs.current.set(col.id, el)
                         else columnButtonRefs.current.delete(col.id)
                       }}
                       type="button"
+                      draggable
+                      onDragStart={handleColumnDragStart(col.id)}
                       onClick={(e) => openColumnMenu(e, col.id)}
-                      className="flex w-full items-center gap-1.5 px-3 py-2.5 text-left hover:bg-surface-overlay/60 transition-colors"
+                      className="flex w-full items-center gap-1.5 px-3 py-2.5 text-left hover:bg-surface-overlay/60 transition-colors cursor-grab active:cursor-grabbing"
                     >
                       <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-surface-overlay px-1 text-[10px] font-semibold text-muted-text">
                         {TYPE_BADGE[col.type]}
@@ -742,7 +930,11 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           </tbody>
 
           {columns.length > 0 && (
-            <tfoot>
+            // tfoot is sticky to the viewport bottom so aggregation stats and
+            // the "+ New row" button stay reachable at any scroll position.
+            // Background must be opaque so scrolled rows don't bleed through —
+            // the /30 tint sits on the tr over this opaque base.
+            <tfoot className="sticky bottom-0 z-[2] bg-surface shadow-[0_-4px_6px_-4px_rgba(0,0,0,0.1)] dark:shadow-[0_-4px_6px_-4px_rgba(0,0,0,0.4)]">
               {/*
                * Statistics row — always rendered when columns exist (even with zero
                * rows) so that the "+ New row" affordance in the leading handle cell
@@ -752,7 +944,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                */}
               <tr className="bg-surface-overlay/30">
                 {/* Leading handle cell — hosts the persistent "+ New row" button. */}
-                <td className="sticky left-0 z-[1] w-8 bg-surface-overlay/30 align-middle">
+                <td className="sticky left-0 z-[3] w-8 bg-surface align-middle">
                   <div className="group relative mx-auto flex h-6 w-6 items-center justify-center">
                     <button
                       type="button"

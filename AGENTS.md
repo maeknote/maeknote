@@ -183,7 +183,8 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
 | Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings, AI provider keys, model catalog management |
 | Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, file-aware context, apply-to-file flow |
-| Terminal | [docs/features/terminal.md](./docs/features/terminal.md) | Embedded PTY terminal with xterm.js, chat/terminal tab switching |
+| Terminal | [docs/features/terminal.md](./docs/features/terminal.md) | Embedded PTY terminal with xterm.js, portal-based keep-alive across panel toggles |
+| Database | [docs/features/database.md](./docs/features/database.md) | Notion-style database views (table, kanban, calendar, timeline) backed by SQLite index |
 
 ### Planning & Tracking
 

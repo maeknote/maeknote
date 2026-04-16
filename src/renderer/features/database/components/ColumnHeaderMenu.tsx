@@ -23,7 +23,6 @@ import {
   List,
   Plus,
   Trash2,
-  X,
   XCircle
 } from 'lucide-react'
 import {
@@ -41,6 +40,7 @@ import type {
   SortDirection
 } from '@shared/types'
 import { FilterEditor } from './FilterEditor'
+import { SelectOptionsReorderList } from './SelectOptionsReorderList'
 
 interface ColumnHeaderMenuProps {
   isOpen: boolean
@@ -462,6 +462,7 @@ export function ColumnHeaderMenu({
             onMouseLeave={scheduleCloseSubmenu}
           >
             <OptionsEditor
+              columnId={column.id}
               options={column.options ?? []}
               onChange={(next) => void onChangeOptions(next)}
             />
@@ -477,11 +478,12 @@ export function ColumnHeaderMenu({
 // ========================================
 
 interface OptionsEditorProps {
+  columnId: string
   options: string[]
   onChange: (next: string[]) => void
 }
 
-function OptionsEditor({ options, onChange }: OptionsEditorProps): ReactElement {
+function OptionsEditor({ columnId, options, onChange }: OptionsEditorProps): ReactElement {
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -541,29 +543,12 @@ function OptionsEditor({ options, onChange }: OptionsEditorProps): ReactElement 
         </button>
       </div>
 
-      {/* Existing chips listed one per row, in insertion order, below the input. */}
-      {options.length === 0 ? (
-        <div className="px-1 text-[11px] text-muted-text">No options yet.</div>
-      ) : (
-        <div className="flex flex-col gap-1 px-1">
-          {options.map((opt) => (
-            <div
-              key={opt}
-              className="flex items-center justify-between gap-2 rounded-md bg-surface-overlay px-2 py-1 text-[11px] text-neutral-ink"
-            >
-              <span className="truncate">{opt}</span>
-              <button
-                type="button"
-                onClick={() => removeOption(opt)}
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-text hover:bg-red-500/20 hover:text-red-500"
-                aria-label={`Remove option ${opt}`}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      <SelectOptionsReorderList
+        options={options}
+        onReorder={onChange}
+        onRemove={removeOption}
+        droppableId={`options-${columnId}`}
+      />
     </div>
   )
 }

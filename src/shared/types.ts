@@ -849,11 +849,34 @@ export interface CalendarViewConfig {
 export interface KanbanViewConfig {
   /** select column ID used for grouping */
   groupColumnId: string | null
+  /** Per-lane color mapping: option value → preset color key */
+  laneColors?: Record<string, string>
+}
+
+/**
+ * View-specific configuration for table view.
+ *
+ * All fields are optional so legacy `{ type: 'table' }` rows (written before
+ * this config existed) can be normalized to `{ type: 'table', config: {} }`
+ * at hydration time without any semantic drift.
+ */
+export interface TableViewConfig {
+  /**
+   * Explicit display order of columns by id. Ids no longer present in the
+   * schema are ignored at render time; schema columns not listed here fall
+   * back to `schema.order` sequencing. See `resolveColumnOrder` in the
+   * database feature.
+   */
+  columnOrder?: string[]
+  /** Persisted sort rules. Phase 1 emits at most one rule. */
+  sort?: DatabaseSortRule[]
+  /** Persisted filter state. */
+  filter?: DatabaseFilterState
 }
 
 /** Discriminated union of view-specific configurations */
 export type ViewTypeConfig =
-  | { type: 'table' }
+  | { type: 'table'; config: TableViewConfig }
   | { type: 'kanban'; config: KanbanViewConfig }
   | { type: 'timeline'; config: TimelineViewConfig }
   | { type: 'calendar'; config: CalendarViewConfig }
@@ -936,10 +959,10 @@ export interface DatabaseMeta {
   /** View-specific configuration (column bindings, zoom, etc.) */
   viewConfig?: ViewTypeConfig
   /**
-   * Current sort / filter state for the table view. Optional because it is
-   * not persisted yet (Phase 1 is session-local); left here so the persisted
-   * path (Phase 2) can simply start populating this field without further
-   * type changes.
+   * @deprecated Superseded by `TableViewConfig` (sort / filter now persist
+   * inside `viewConfig.config` on the `'table'` variant). Kept only for
+   * backwards-compatible reads during rollout; new code should not write to
+   * or read from this field.
    */
   viewState?: DatabaseViewState
   createdAt: number
@@ -1167,6 +1190,24 @@ export interface DatabaseReorderRowsRequest {
 }
 
 export type DatabaseReorderRowsResult = { success: true } | { success: false; error: string }
+
+export interface DatabaseApplyKanbanDropRequest {
+  workspacePath: string
+  databaseId: string
+  /** Set when a card crossed to a different lane. Writes the new select value to the row's yaml. */
+  rowMove: {
+    rowId: string
+    groupColumnName: string
+    /** New option value, or empty string for "No Value". */
+    newValue: string
+  } | null
+  /** All visible rows in their final sort order. */
+  orderedRowIds: string[]
+}
+
+export type DatabaseApplyKanbanDropResult =
+  | { success: true; rows: DatabaseRow[]; database: DatabaseMeta }
+  | { success: false; error: string }
 
 export interface DatabaseRenameRowRequest {
   workspacePath: string
