@@ -4,7 +4,12 @@
 // to the column's declared type. Parsing is permissive: any value that cannot
 // be coerced cleanly is treated as the type's empty value.
 
-import type { DatabaseColumnType, DatabaseDateRangeValue, NumberFormat } from '@shared/types'
+import type {
+  DatabaseColumnSchema,
+  DatabaseColumnType,
+  DatabaseDateRangeValue,
+  NumberFormat
+} from '@shared/types'
 
 /** Render a number according to the column's number format. */
 export function formatNumberValue(value: number, format: NumberFormat | undefined): string {
@@ -124,6 +129,37 @@ export function coerceList(value: unknown): string[] {
   }
   if (typeof value === 'string' && value.trim() !== '') return [value]
   return []
+}
+
+/**
+ * Format a value as read-only text for non-editor display (table cells, card
+ * previews, etc.). `boolean` and `multi-select` return an empty string because
+ * those types render custom UI (checkbox / chip row) rather than a text span.
+ */
+export function formatDisplay(column: DatabaseColumnSchema, value: unknown): string {
+  switch (column.type) {
+    case 'number': {
+      const n = coerceNumber(value)
+      return n === null ? '' : formatNumberValue(n, column.numberFormat)
+    }
+    case 'boolean':
+      return ''
+    case 'date':
+      return coerceDateString(value)
+    case 'date-range': {
+      const range = parseDateRange(value)
+      if (!range.start && !range.end) return ''
+      return `${range.start ?? '…'} → ${range.end ?? '…'}`
+    }
+    case 'list':
+      return coerceList(value).join(', ')
+    case 'multi-select':
+      return ''
+    case 'select':
+      return coerceText(value)
+    default:
+      return coerceText(value)
+  }
 }
 
 /** Default empty value for a given column type (used when adding new rows). */

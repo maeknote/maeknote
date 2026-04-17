@@ -14,7 +14,12 @@ import { useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { join } from '@renderer/lib/pathUtils'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
-import type { DatabaseColumnSchema, DatabaseMeta, DatabaseViewType } from '@shared/types'
+import type {
+  DatabaseColumnSchema,
+  DatabaseMeta,
+  DatabaseViewType,
+  ViewTypeConfig
+} from '@shared/types'
 import { useBrowseAsFolderStore } from '../stores/browseAsFolderStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 
@@ -29,41 +34,67 @@ interface DatabaseOperations {
 const DEFAULT_DB_NAME = 'New Database'
 const MAX_AUTO_INCREMENT = 99
 
-/** Default schema for newly created databases — one plain text column. */
-const DEFAULT_SCHEMA: DatabaseColumnSchema[] = [
-  { id: crypto.randomUUID(), name: 'Content', type: 'text', order: 0 }
-]
-
-/** Default schema for kanban databases — Status grouping column + Priority + Content. */
-const KANBAN_DEFAULT_SCHEMA: DatabaseColumnSchema[] = [
-  {
-    id: crypto.randomUUID(),
-    name: 'Status',
-    type: 'select',
-    order: 0,
-    options: ['To Do', 'In Progress', 'Done']
-  },
-  {
-    id: crypto.randomUUID(),
-    name: 'Priority',
-    type: 'select',
-    order: 1,
-    options: ['Low', 'Medium', 'High']
-  },
-  {
-    id: crypto.randomUUID(),
-    name: 'Content',
-    type: 'text',
-    order: 2
-  }
-]
-
+/**
+ * Build the default schema for a new database given the chosen view type.
+ * Each column id is freshly minted so successive calls don't collide.
+ */
 function getDefaultSchemaForViewType(viewType: DatabaseViewType): DatabaseColumnSchema[] {
   switch (viewType) {
     case 'kanban':
-      return KANBAN_DEFAULT_SCHEMA.map((col) => ({ ...col, id: crypto.randomUUID() }))
+      return [
+        {
+          id: crypto.randomUUID(),
+          name: 'Status',
+          type: 'select',
+          order: 0,
+          options: ['To Do', 'In Progress', 'Done']
+        },
+        {
+          id: crypto.randomUUID(),
+          name: 'Priority',
+          type: 'select',
+          order: 1,
+          options: ['Low', 'Medium', 'High']
+        },
+        { id: crypto.randomUUID(), name: 'Content', type: 'text', order: 2 }
+      ]
+    case 'calendar':
+      return [
+        { id: crypto.randomUUID(), name: 'Date', type: 'date', order: 0 },
+        { id: crypto.randomUUID(), name: 'Content', type: 'text', order: 1 }
+      ]
+    case 'timeline':
+      return [
+        { id: crypto.randomUUID(), name: 'Period', type: 'date-range', order: 0 },
+        { id: crypto.randomUUID(), name: 'Content', type: 'text', order: 1 }
+      ]
     default:
-      return DEFAULT_SCHEMA.map((col) => ({ ...col, id: crypto.randomUUID() }))
+      return [{ id: crypto.randomUUID(), name: 'Content', type: 'text', order: 0 }]
+  }
+}
+
+/**
+ * Bind the primary column (by name) of the default schema to the view's
+ * config slot so the new database opens in the expected layout immediately.
+ * Chart / table fall back to main-process defaults.
+ */
+function buildInitialViewConfig(
+  viewType: DatabaseViewType,
+  schema: DatabaseColumnSchema[]
+): ViewTypeConfig | undefined {
+  const findId = (name: string): string | null => schema.find((c) => c.name === name)?.id ?? null
+  switch (viewType) {
+    case 'kanban':
+      return { type: 'kanban', config: { groupColumnId: findId('Status') } }
+    case 'calendar':
+      return { type: 'calendar', config: { dateColumnId: findId('Date') } }
+    case 'timeline':
+      return {
+        type: 'timeline',
+        config: { dateColumnId: findId('Period'), zoom: 'month' }
+      }
+    default:
+      return undefined
   }
 }
 
@@ -99,7 +130,15 @@ export function useDatabaseOperations(): DatabaseOperations {
         }
 
         const schema = getDefaultSchemaForViewType(viewType)
-        const result = await window.api.databaseCreate(rootPath, absoluteFolder, name, schema, viewType)
+        const viewConfig = buildInitialViewConfig(viewType, schema)
+        const result = await window.api.databaseCreate(
+          rootPath,
+          absoluteFolder,
+          name,
+          schema,
+          viewType,
+          viewConfig
+        )
         if (result.success) {
           await refreshRegistry(rootPath)
           // NOTE: Inline rename-on-create is intentionally skipped because the rename

@@ -8,7 +8,15 @@
  * overlapping events vertically.
  */
 
-import { useCallback, useMemo, useState, type DragEvent, type ReactElement } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactElement
+} from 'react'
 import {
   startOfMonth,
   endOfMonth,
@@ -24,13 +32,28 @@ import {
 } from 'date-fns'
 import { Calendar, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
-import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
+import type {
+  CalendarViewConfig,
+  DatabaseColumnSchema,
+  DatabaseFilterCondition,
+  DatabaseRow,
+  DatabaseSortRule,
+  DatabaseViewState,
+  SortDirection,
+  ViewTypeConfig
+} from '@shared/types'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
+import { EmptyViewState } from './components/EmptyViewState'
 import { NotePopupModal } from './components/NotePopupModal'
+import { DateColumnSelector } from './components/DateColumnSelector'
+import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { coerceDateString, parseDateRange } from './utils/cellFormat'
 import { computeCalendarDropValue } from './utils/calendarDrag'
 import { layoutCalendarWeeks, type CalendarRowDates } from './utils/calendarLayout'
+import { applyFilter } from './utils/filterEvaluator'
+import { applySort } from './utils/rowSort'
+import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 
 const ROW_DRAG_MIME = 'application/x-maek-row-id'
 
@@ -76,7 +99,7 @@ export function DatabaseCalendarView({
   databaseFolderPath
 }: DatabaseCalendarViewProps): ReactElement {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
-  const { meta, rows, addRow, updateCell, reload, suspendWatcher, resumeWatcher } =
+  const { meta, rows, addRow, updateCell, updateSchema, reload, suspendWatcher, resumeWatcher } =
     useDatabaseView(databaseFolderPath)
 
   const [currentMonth, setCurrentMonth] = useState(() => startOfMonth(new Date()))
@@ -84,24 +107,150 @@ export function DatabaseCalendarView({
   const [draggingRowId, setDraggingRowId] = useState<string | null>(null)
   const [hoverDayKey, setHoverDayKey] = useState<string | null>(null)
 
-  // Find the date column to use (date preferred over date-range).
-  const dateColumn = useMemo<DatabaseColumnSchema | null>(() => {
-    if (!meta) return null
-    const dbEntry = useWorkspaceStore.getState().databases.find((d) => d.id === meta.id)
-    const configDateId =
-      dbEntry?.viewConfig?.type === 'calendar' ? dbEntry.viewConfig.config.dateColumnId : null
-    if (configDateId) {
-      const col = meta.schema.find((c) => c.id === configDateId)
-      if (col) return col
-    }
-    return (
-      meta.schema.find((c) => c.type === 'date') ??
-      meta.schema.find((c) => c.type === 'date-range') ??
-      null
-    )
+  // Subscribe to the database's viewConfig so UI reacts when the selected
+  // date column / filter / sort changes.
+  const dbEntry = useWorkspaceStore((s) =>
+    meta ? s.databases.find((d) => d.id === meta.id) : undefined
+  )
+  const calendarConfig = useMemo<CalendarViewConfig | null>(() => {
+    if (!dbEntry?.viewConfig) return null
+    return dbEntry.viewConfig.type === 'calendar' ? dbEntry.viewConfig.config : null
+  }, [dbEntry])
+
+  // Candidate date/date-range columns, sorted by the schema's own order so
+  // the selector list matches the other column-aware UIs.
+  const dateColumnCandidates = useMemo<DatabaseColumnSchema[]>(() => {
+    if (!meta) return []
+    return [...meta.schema]
+      .filter((c) => c.type === 'date' || c.type === 'date-range')
+      .sort((a, b) => a.order - b.order)
   }, [meta])
 
+  const columns = useMemo<DatabaseColumnSchema[]>(() => {
+    if (!meta) return []
+    return [...meta.schema].sort((a, b) => a.order - b.order)
+  }, [meta])
+
+  // Resolve the effective date column. Config wins if the id still exists;
+  // otherwise prefer a plain `date` column and fall back to `date-range`.
+  const dateColumn = useMemo<DatabaseColumnSchema | null>(() => {
+    if (!meta) return null
+    const configDateId = calendarConfig?.dateColumnId ?? null
+    if (configDateId) {
+      const col = meta.schema.find((c) => c.id === configDateId)
+      if (col && (col.type === 'date' || col.type === 'date-range')) return col
+    }
+    return dateColumnCandidates.find((c) => c.type === 'date') ?? dateColumnCandidates[0] ?? null
+  }, [meta, calendarConfig, dateColumnCandidates])
+
   const dateColumnType = dateColumn?.type as 'date' | 'date-range' | undefined
+
+  // --- Sort + filter view state, persisted into CalendarViewConfig ---
+  // See DatabaseKanbanView for why `hydratedForId` is state (not a ref).
+  const [viewState, setViewState] = useState<DatabaseViewState>(() =>
+    readViewState(calendarConfig ?? undefined)
+  )
+  const [hydratedForId, setHydratedForId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!meta) return
+    if (hydratedForId === meta.id) return
+    setViewState(readViewState(calendarConfig ?? undefined))
+    setHydratedForId(meta.id)
+  }, [meta, calendarConfig, hydratedForId])
+
+  const databaseIdRef = useRef<string | null>(null)
+  databaseIdRef.current = meta?.id ?? null
+
+  const persistCalendarConfig = useCallback(
+    async (patch: Partial<CalendarViewConfig>): Promise<void> => {
+      const databaseId = databaseIdRef.current
+      if (!rootPath || !databaseId) return
+      const live = useWorkspaceStore.getState().databases.find((d) => d.id === databaseId)
+      const liveConfig: CalendarViewConfig =
+        live?.viewConfig?.type === 'calendar' ? live.viewConfig.config : { dateColumnId: null }
+      const nextConfig = mergeViewConfig<CalendarViewConfig>(liveConfig, patch)
+      const viewConfig: ViewTypeConfig = { type: 'calendar', config: nextConfig }
+      const result = await window.api.databaseUpdateViewType(
+        rootPath,
+        databaseId,
+        'calendar',
+        viewConfig
+      )
+      if (result.success) {
+        useWorkspaceStore
+          .getState()
+          .setDatabases(
+            useWorkspaceStore
+              .getState()
+              .databases.map((d) => (d.id === databaseId ? result.database : d))
+          )
+      }
+    },
+    [rootPath]
+  )
+
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || hydratedForId !== id) return
+    void persistCalendarConfig({ sort: viewState.sort })
+  }, [viewState.sort, hydratedForId, meta?.id, persistCalendarConfig])
+
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || hydratedForId !== id) return
+    const handle = setTimeout(() => {
+      void persistCalendarConfig({ filter: viewState.filter })
+    }, 300)
+    return () => clearTimeout(handle)
+  }, [viewState.filter, hydratedForId, meta?.id, persistCalendarConfig])
+
+  // Multi-rule sort: if the column already has a rule, update its direction
+  // in place (preserves its priority position); otherwise append a new one.
+  // `direction === null` removes the rule.
+  const setSortForColumn = useCallback(
+    (columnId: string, direction: SortDirection | null): void => {
+      setViewState((prev) => {
+        if (direction === null) {
+          return { ...prev, sort: prev.sort.filter((r) => r.columnId !== columnId) }
+        }
+        const exists = prev.sort.some((r) => r.columnId === columnId)
+        const next = exists
+          ? prev.sort.map((r) => (r.columnId === columnId ? { ...r, direction } : r))
+          : [...prev.sort, { columnId, direction }]
+        return { ...prev, sort: next }
+      })
+    },
+    []
+  )
+  // Replace the entire sort array — used by the sort menu's drag-to-reorder.
+  const reorderSortRules = useCallback((rules: DatabaseSortRule[]): void => {
+    setViewState((prev) => ({ ...prev, sort: rules }))
+  }, [])
+  const setFilterForColumn = useCallback((next: DatabaseFilterCondition): void => {
+    setViewState((prev) => {
+      const without = prev.filter.conditions.filter((c) => c.columnId !== next.columnId)
+      return { ...prev, filter: { ...prev.filter, conditions: [...without, next] } }
+    })
+  }, [])
+  const clearFilterForColumn = useCallback((columnId: string): void => {
+    setViewState((prev) => ({
+      ...prev,
+      filter: {
+        ...prev.filter,
+        conditions: prev.filter.conditions.filter((c) => c.columnId !== columnId)
+      }
+    }))
+  }, [])
+  const clearAllViewState = useCallback((): void => {
+    setViewState({ sort: [], filter: { combinator: 'and', conditions: [] } })
+  }, [])
+
+  const handleChangeDateColumn = useCallback(
+    async (columnId: string): Promise<void> => {
+      await persistCalendarConfig({ dateColumnId: columnId })
+    },
+    [persistCalendarConfig]
+  )
 
   // Build the calendar grid days (always full weeks: Sun..Sat).
   const calendarDays = useMemo(() => {
@@ -114,19 +263,27 @@ export function DatabaseCalendarView({
 
   const weeks = useMemo(() => chunkIntoWeeks(calendarDays), [calendarDays])
 
+  // Apply filter then sort before assigning events to the calendar grid.
+  // Sort affects intra-day event ordering and influences overlap lane
+  // assignment when multiple events compete for the same row.
+  const visibleRows = useMemo(() => {
+    const filtered = applyFilter(rows, columns, viewState.filter)
+    return viewState.sort.length > 0 ? applySort(filtered, columns, viewState.sort) : filtered
+  }, [rows, columns, viewState.filter, viewState.sort])
+
   // Parse rows into {start, end} events; rows without a usable date go to unscheduled.
   const { events, unscheduled } = useMemo(() => {
     const events: CalendarRowDates[] = []
     const unscheduled: DatabaseRow[] = []
     if (!dateColumn || !dateColumnType) return { events, unscheduled }
 
-    for (const row of rows) {
+    for (const row of visibleRows) {
       const parsed = parseRowDates(row, dateColumn, dateColumnType)
       if (parsed) events.push(parsed)
       else unscheduled.push(row)
     }
     return { events, unscheduled }
-  }, [rows, dateColumn, dateColumnType])
+  }, [visibleRows, dateColumn, dateColumnType])
 
   const weekLayouts = useMemo(() => layoutCalendarWeeks(weeks, events), [weeks, events])
 
@@ -224,24 +381,31 @@ export function DatabaseCalendarView({
     setCurrentMonth(startOfMonth(new Date()))
   }, [])
 
-  // No date column — show setup prompt
+  // No date column — show setup prompt with CTA to add a Date column.
   if (!dateColumn) {
     return (
-      <div className="flex h-full items-center justify-center text-muted-text">
-        <div className="flex flex-col items-center gap-3">
-          <Calendar className="w-10 h-10 opacity-40" />
-          <p className="text-sm font-medium">Calendar View</p>
-          <p className="text-xs opacity-60">
-            Add a Date or Date Range column to enable Calendar view
-          </p>
-        </div>
-      </div>
+      <EmptyViewState
+        icon={<Calendar className="w-10 h-10" />}
+        title="Calendar View"
+        description="Add a Date column to enable Calendar view"
+        actionLabel="Add Date Column"
+        onAction={async () => {
+          if (!meta) return
+          const newCol: DatabaseColumnSchema = {
+            id: crypto.randomUUID(),
+            name: 'Date',
+            type: 'date',
+            order: meta.schema.length
+          }
+          await updateSchema([...meta.schema, newCol])
+        }}
+      />
     )
   }
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Header */}
+      {/* Header: month nav on the left, date-column selector + row count on the right. */}
       <div className="flex items-center justify-between px-4 py-2 shrink-0">
         <div className="flex items-center gap-2">
           <button
@@ -266,10 +430,31 @@ export function DatabaseCalendarView({
             Today
           </button>
         </div>
-        <div className="text-xs text-muted-text">
-          {rows.length} rows &middot; {dateColumn.name}
+        <div className="flex items-center gap-3 text-xs text-muted-text">
+          <DateColumnSelector
+            columns={dateColumnCandidates}
+            currentColumnId={dateColumn.id}
+            onChange={handleChangeDateColumn}
+          />
+          <span>
+            {visibleRows.length}
+            {visibleRows.length !== rows.length && (
+              <span className="opacity-60"> of {rows.length}</span>
+            )}{' '}
+            rows
+          </span>
         </div>
       </div>
+
+      <ViewFilterSortToolbar
+        columns={columns}
+        viewState={viewState}
+        onSetFilter={setFilterForColumn}
+        onClearFilter={clearFilterForColumn}
+        onSetSort={setSortForColumn}
+        onReorderSort={reorderSortRules}
+        onClearAll={clearAllViewState}
+      />
 
       {/* Calendar Grid */}
       <div className="flex-1 overflow-auto px-3 pb-3">

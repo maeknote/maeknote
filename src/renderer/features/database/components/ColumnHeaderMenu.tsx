@@ -3,53 +3,31 @@
 // Sections (in order):
 //   1. Name input (always)
 //   2. Insert column left/right
-//   3. Sort ascending / Sort descending / Clear sort
-//   4. Filter trigger → opens a Filter submenu to the right
-//   5. Type selector (closes the menu after selection)
-//   6. Format trigger → opens a Format submenu to the right (number columns only)
-//   7. Options trigger → opens an Options submenu to the right (select / multi-select only)
-//   8. Delete column
+//   3. Type selector (closes the menu after selection)
+//   4. Format trigger → opens a Format submenu to the right (number columns only)
+//   5. Options trigger → opens an Options submenu to the right (select / multi-select only)
+//   6. Delete column
 //
-// Format / Options / Filter live in side submenus (separate FloatingMenu instances) so the
-// parent menu stays compact and the wider editors don't break the layout.
+// Sort and filter live in the view-level `ViewFilterSortToolbar` so every
+// database view (table / kanban / calendar / timeline) shares one entry
+// point. Format / Options live in side submenus (separate FloatingMenu
+// instances) so the parent menu stays compact.
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import {
-  ArrowDown,
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ArrowUp,
-  Filter,
-  List,
-  Plus,
-  Trash2,
-  XCircle
-} from 'lucide-react'
+import { ArrowLeftToLine, ArrowRightToLine, List, Plus, Trash2 } from 'lucide-react'
 import {
   FloatingMenu,
   MenuItem,
   MenuSeparator,
   type FloatingMenuPosition
 } from '@renderer/shared/components'
-import type {
-  DatabaseColumnSchema,
-  DatabaseColumnType,
-  DatabaseFilterCondition,
-  DatabaseSortRule,
-  NumberFormat,
-  SortDirection
-} from '@shared/types'
-import { FilterEditor } from './FilterEditor'
+import type { DatabaseColumnSchema, DatabaseColumnType, NumberFormat } from '@shared/types'
 import { SelectOptionsReorderList } from './SelectOptionsReorderList'
 
 interface ColumnHeaderMenuProps {
   isOpen: boolean
   position: FloatingMenuPosition | null
   column: DatabaseColumnSchema
-  /** Current sort rule on this column (if any) — used for ✓ state on menu items. */
-  sortRule: DatabaseSortRule | null
-  /** Current filter condition on this column (if any) — used to seed FilterEditor. */
-  filterCondition: DatabaseFilterCondition | null
   onClose: () => void
   onChangeName: (newName: string) => void | Promise<void>
   onChangeType: (newType: DatabaseColumnType) => void | Promise<void>
@@ -57,15 +35,6 @@ interface ColumnHeaderMenuProps {
   onChangeOptions: (options: string[]) => void | Promise<void>
   onInsertLeft: () => void | Promise<void>
   onInsertRight: () => void | Promise<void>
-  /**
-   * Set (or clear) the sort rule for this column. Passing `null` clears it.
-   * The parent decides whether to replace the existing sort or append.
-   */
-  onSetSort: (direction: SortDirection | null) => void
-  /** Upsert the filter condition on this column. */
-  onSetFilter: (condition: DatabaseFilterCondition) => void
-  /** Remove the existing filter condition on this column. */
-  onClearFilter: () => void
   onDelete: () => void | Promise<void>
 }
 
@@ -89,14 +58,12 @@ const NUMBER_FORMAT_LABELS: Array<{ format: NumberFormat; label: string; sample:
   { format: 'currency-krw', label: 'KRW', sample: '₩1,234' }
 ]
 
-type SubmenuKind = 'format' | 'options' | 'filter' | null
+type SubmenuKind = 'format' | 'options' | null
 
 export function ColumnHeaderMenu({
   isOpen,
   position,
   column,
-  sortRule,
-  filterCondition,
   onClose,
   onChangeName,
   onChangeType,
@@ -104,9 +71,6 @@ export function ColumnHeaderMenu({
   onChangeOptions,
   onInsertLeft,
   onInsertRight,
-  onSetSort,
-  onSetFilter,
-  onClearFilter,
   onDelete
 }: ColumnHeaderMenuProps): ReactElement {
   // Initial draft comes from the column prop. The parent remounts this component
@@ -120,17 +84,12 @@ export function ColumnHeaderMenu({
   const closeTimerRef = useRef<number | null>(null)
   const formatTriggerRef = useRef<HTMLButtonElement>(null)
   const optionsTriggerRef = useRef<HTMLButtonElement>(null)
-  const filterTriggerRef = useRef<HTMLButtonElement>(null)
   // Refs to the submenu inner wrappers — passed as `extraDismissRefs` to the
   // parent FloatingMenu so that clicks inside the submenu (which lives in a
   // separate portal) don't dismiss the parent menu.
   const formatSubmenuInnerRef = useRef<HTMLDivElement>(null)
   const optionsSubmenuInnerRef = useRef<HTMLDivElement>(null)
-  const filterSubmenuInnerRef = useRef<HTMLDivElement>(null)
-  const extraDismissRefs = useMemo(
-    () => [formatSubmenuInnerRef, optionsSubmenuInnerRef, filterSubmenuInnerRef],
-    []
-  )
+  const extraDismissRefs = useMemo(() => [formatSubmenuInnerRef, optionsSubmenuInnerRef], [])
 
   // Focus the name input after the FloatingMenu finishes mounting.
   useEffect(() => {
@@ -165,10 +124,7 @@ export function ColumnHeaderMenu({
     }, 200)
   }
 
-  const openSubmenu = (
-    kind: 'format' | 'options' | 'filter',
-    triggerEl: HTMLElement | null
-  ): void => {
+  const openSubmenu = (kind: 'format' | 'options', triggerEl: HTMLElement | null): void => {
     cancelClose()
     if (!triggerEl) return
     const rect = triggerEl.getBoundingClientRect()
@@ -247,57 +203,6 @@ export function ColumnHeaderMenu({
             }}
           />
         </div>
-
-        <MenuSeparator />
-
-        {/* Sort section — direct execution, closes the menu immediately.
-            A ✓ on the active direction doubles as the "cancel" affordance
-            (click it again to clear) alongside the explicit Clear sort row. */}
-        <div onMouseEnter={scheduleCloseSubmenu}>
-          <MenuItem
-            icon={<ArrowUp className="w-4 h-4" />}
-            label="Sort ascending"
-            selected={sortRule?.direction === 'asc'}
-            shortcut={sortRule?.direction === 'asc' ? '✓' : undefined}
-            onClick={() => {
-              onSetSort(sortRule?.direction === 'asc' ? null : 'asc')
-              onClose()
-            }}
-          />
-          <MenuItem
-            icon={<ArrowDown className="w-4 h-4" />}
-            label="Sort descending"
-            selected={sortRule?.direction === 'desc'}
-            shortcut={sortRule?.direction === 'desc' ? '✓' : undefined}
-            onClick={() => {
-              onSetSort(sortRule?.direction === 'desc' ? null : 'desc')
-              onClose()
-            }}
-          />
-          {sortRule && (
-            <MenuItem
-              icon={<XCircle className="w-4 h-4" />}
-              label="Clear sort"
-              onClick={() => {
-                onSetSort(null)
-                onClose()
-              }}
-            />
-          )}
-        </div>
-
-        <MenuSeparator />
-
-        {/* Filter trigger — opens the FilterEditor as a right-side submenu. */}
-        <MenuItem
-          ref={filterTriggerRef}
-          icon={<Filter className="w-4 h-4" />}
-          label={filterCondition ? 'Edit filter' : 'Filter'}
-          shortcut={filterCondition ? '●' : '▶'}
-          onMouseEnter={() => openSubmenu('filter', filterTriggerRef.current)}
-          onMouseLeave={scheduleCloseSubmenu}
-          onClick={() => openSubmenu('filter', filterTriggerRef.current)}
-        />
 
         <MenuSeparator />
 
@@ -410,39 +315,6 @@ export function ColumnHeaderMenu({
                 />
               )
             })}
-          </div>
-        </FloatingMenu>
-      )}
-
-      {/* Filter submenu — edits live incrementally as the user types so
-          dismissing the menu persists the current state without a confirm
-          click. Clicks inside do not dismiss the parent menu (the inner
-          wrapper ref is in extraDismissRefs above). */}
-      {submenuKind === 'filter' && (
-        <FloatingMenu
-          isOpen
-          position={submenuPosition}
-          onClose={() => setSubmenuKind(null)}
-          minWidth={280}
-        >
-          <div
-            ref={filterSubmenuInnerRef}
-            onMouseEnter={cancelClose}
-            onMouseLeave={scheduleCloseSubmenu}
-          >
-            <FilterEditor
-              column={column}
-              condition={filterCondition}
-              onChange={onSetFilter}
-              onRemove={
-                filterCondition
-                  ? () => {
-                      onClearFilter()
-                      setSubmenuKind(null)
-                    }
-                  : undefined
-              }
-            />
           </div>
         </FloatingMenu>
       )}

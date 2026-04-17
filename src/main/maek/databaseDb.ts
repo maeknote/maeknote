@@ -179,31 +179,66 @@ function parseYamlDataJson(raw: string): Record<string, unknown> {
   }
 }
 
-function parseViewConfigJson(raw: string | null): ViewTypeConfig | undefined {
-  if (!raw) return undefined
+/**
+ * On-disk shape of `view_config_json`: a record keyed by view type so every
+ * view keeps its own config (columnOrder / laneColors / dateColumnId / zoom /
+ * sort / filter) independently. Switching views no longer wipes the previous
+ * view's settings — each view's slot is preserved until that view rewrites it.
+ */
+type StoredViewConfigs = {
+  table?: unknown
+  kanban?: unknown
+  calendar?: unknown
+  timeline?: unknown
+}
+
+function parseStoredViewConfigs(raw: string | null): StoredViewConfigs {
+  if (!raw) return {}
   try {
-    const parsed = JSON.parse(raw) as ViewTypeConfig & { config?: unknown }
-    // Normalize legacy `{ type: 'table' }` rows (written before TableViewConfig
-    // existed) into the new `{ type: 'table', config: {} }` shape so the
-    // renderer's discriminated-union access (`viewConfig.config.columnOrder`
-    // etc.) is always safe. No SQL schema change — pure JSON-shape fix-up.
-    if (parsed && parsed.type === 'table' && (parsed as { config?: unknown }).config == null) {
-      return { type: 'table', config: {} }
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    // Legacy single-view shape `{ type, config? }` — hoist into the record so
+    // the user's existing per-view config survives the upgrade.
+    const legacyType = (parsed as { type?: unknown }).type
+    if (typeof legacyType === 'string') {
+      if (legacyType === 'chart') return {}
+      if (
+        legacyType === 'table' ||
+        legacyType === 'kanban' ||
+        legacyType === 'calendar' ||
+        legacyType === 'timeline'
+      ) {
+        const legacyConfig = (parsed as { config?: unknown }).config ?? {}
+        return { [legacyType]: legacyConfig } as StoredViewConfigs
+      }
+      return {}
     }
-    return parsed as ViewTypeConfig
+    return parsed as StoredViewConfigs
   } catch {
-    return undefined
+    return {}
   }
 }
 
+function projectActiveViewConfig(
+  record: StoredViewConfigs,
+  viewType: DatabaseViewType
+): ViewTypeConfig | undefined {
+  if (viewType === 'chart') return { type: 'chart' }
+  const cfg = record[viewType] as object | undefined
+  if (!cfg) return undefined
+  return { type: viewType, config: cfg } as ViewTypeConfig
+}
+
 function mapDatabaseRow(raw: DatabaseRawRow): DatabaseMeta {
+  const viewType = (raw.view_type as DatabaseViewType) ?? 'table'
+  const record = parseStoredViewConfigs(raw.view_config_json)
   return {
     id: raw.id,
     folderPath: raw.folder_path,
     name: raw.name,
     schema: parseSchemaJson(raw.schema_json),
-    viewType: (raw.view_type as DatabaseViewType) ?? 'table',
-    viewConfig: parseViewConfigJson(raw.view_config_json),
+    viewType,
+    viewConfig: projectActiveViewConfig(record, viewType),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at
   }
@@ -240,7 +275,11 @@ export function createDatabaseRecord(
   const now = Date.now()
   const schema = params.schema ?? []
   const viewType = params.viewType ?? 'table'
-  const viewConfigJson = params.viewConfig ? JSON.stringify(params.viewConfig) : null
+  const initialRecord: StoredViewConfigs = {}
+  if (params.viewConfig && params.viewConfig.type !== 'chart') {
+    initialRecord[params.viewConfig.type] = params.viewConfig.config
+  }
+  const viewConfigJson = params.viewConfig ? JSON.stringify(initialRecord) : null
   db.prepare(
     `INSERT INTO databases (id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -325,8 +364,18 @@ export function updateDatabaseViewType(
   viewType: DatabaseViewType,
   viewConfig?: ViewTypeConfig
 ): DatabaseMeta | null {
+  const existing = db
+    .prepare(`SELECT view_config_json FROM databases WHERE id = ?`)
+    .get(databaseId) as { view_config_json: string | null } | undefined
+  if (!existing) return null
+  // Merge the caller's patch into the stored per-view record. Passing an
+  // undefined viewConfig means "type switch only" and preserves every slot.
+  const record = parseStoredViewConfigs(existing.view_config_json)
+  if (viewConfig && viewConfig.type !== 'chart') {
+    record[viewConfig.type] = viewConfig.config
+  }
   const now = Date.now()
-  const viewConfigJson = viewConfig ? JSON.stringify(viewConfig) : null
+  const viewConfigJson = JSON.stringify(record)
   const result = db
     .prepare(
       `UPDATE databases

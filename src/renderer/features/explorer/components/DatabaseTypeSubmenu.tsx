@@ -36,13 +36,13 @@ const DATABASE_TYPE_OPTIONS: DatabaseTypeOption[] = [
     type: 'timeline',
     label: 'Timeline',
     icon: <GanttChart className="w-3.5 h-3.5" />,
-    enabled: false
+    enabled: true
   },
   {
     type: 'calendar',
     label: 'Calendar',
     icon: <Calendar className="w-3.5 h-3.5" />,
-    enabled: false
+    enabled: true
   },
   { type: 'chart', label: 'Chart', icon: <BarChart3 className="w-3.5 h-3.5" />, enabled: false }
 ]

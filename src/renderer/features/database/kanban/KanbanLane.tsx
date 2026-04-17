@@ -30,6 +30,7 @@ interface KanbanLaneProps {
   onOpenInPopup: (row: DatabaseRow) => void
   onColorChange: (laneKey: string, colorKey: string) => void
   onMoveLane: (laneKey: string, direction: 'left' | 'right') => void
+  onDeleteLane: (laneKey: string) => void
 }
 
 export function KanbanLane({
@@ -44,7 +45,8 @@ export function KanbanLane({
   onOpenAsPage,
   onOpenInPopup,
   onColorChange,
-  onMoveLane
+  onMoveLane,
+  onDeleteLane
 }: KanbanLaneProps): ReactElement {
   const color = getColorPreset(colorKey)
   const canCustomize = laneKey !== UNCATEGORIZED
@@ -67,6 +69,7 @@ export function KanbanLane({
             canMoveRight={canMoveRight}
             onMoveLeft={() => onMoveLane(laneKey, 'left')}
             onMoveRight={() => onMoveLane(laneKey, 'right')}
+            onDelete={() => onDeleteLane(laneKey)}
           />
         )}
         <div className="flex items-center gap-1.5 px-3 py-2 w-full select-none">

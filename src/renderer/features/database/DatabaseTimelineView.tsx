@@ -29,11 +29,26 @@ import {
 } from 'date-fns'
 import { GanttChart, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
-import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
+import type {
+  DatabaseColumnSchema,
+  DatabaseFilterCondition,
+  DatabaseRow,
+  DatabaseSortRule,
+  DatabaseViewState,
+  SortDirection,
+  TimelineViewConfig,
+  ViewTypeConfig
+} from '@shared/types'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
+import { EmptyViewState } from './components/EmptyViewState'
 import { NotePopupModal } from './components/NotePopupModal'
+import { DateColumnSelector } from './components/DateColumnSelector'
+import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { computeTimelineDragValue, type TimelineDragMode } from './utils/timelineDrag'
+import { applyFilter } from './utils/filterEvaluator'
+import { applySort } from './utils/rowSort'
+import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 
 interface DatabaseTimelineViewProps {
   databaseFolderPath: string
@@ -113,10 +128,9 @@ export function DatabaseTimelineView({
   databaseFolderPath
 }: DatabaseTimelineViewProps): ReactElement {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
-  const { meta, rows, reload, updateCell, suspendWatcher, resumeWatcher } =
+  const { meta, rows, reload, updateCell, updateSchema, suspendWatcher, resumeWatcher } =
     useDatabaseView(databaseFolderPath)
 
-  const [zoom, setZoom] = useState<ZoomLevel>('week')
   const [popupFilePath, setPopupFilePath] = useState<string | null>(null)
   const [drag, setDrag] = useState<DragState | null>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
@@ -125,22 +139,165 @@ export function DatabaseTimelineView({
   // suppressing real clicks.
   const justDraggedRef = useRef(false)
 
-  // Find the date/date-range column
+  // Subscribe to viewConfig so the date selector / filter / sort / zoom react
+  // to store updates (including when our own persist call round-trips).
+  const dbEntry = useWorkspaceStore((s) =>
+    meta ? s.databases.find((d) => d.id === meta.id) : undefined
+  )
+  const timelineConfig = useMemo<TimelineViewConfig | null>(() => {
+    if (!dbEntry?.viewConfig) return null
+    return dbEntry.viewConfig.type === 'timeline' ? dbEntry.viewConfig.config : null
+  }, [dbEntry])
+
+  const [zoom, setZoom] = useState<ZoomLevel>(() => timelineConfig?.zoom ?? 'week')
+
+  const columns = useMemo<DatabaseColumnSchema[]>(() => {
+    if (!meta) return []
+    return [...meta.schema].sort((a, b) => a.order - b.order)
+  }, [meta])
+
+  const dateColumnCandidates = useMemo<DatabaseColumnSchema[]>(
+    () => columns.filter((c) => c.type === 'date' || c.type === 'date-range'),
+    [columns]
+  )
+
+  // Resolve the effective date column. Config wins when its id still exists;
+  // otherwise prefer `date-range` and fall back to `date`.
   const dateColumn = useMemo<DatabaseColumnSchema | null>(() => {
     if (!meta) return null
-    const dbEntry = useWorkspaceStore.getState().databases.find((d) => d.id === meta.id)
-    const configDateId =
-      dbEntry?.viewConfig?.type === 'timeline' ? dbEntry.viewConfig.config.dateColumnId : null
+    const configDateId = timelineConfig?.dateColumnId ?? null
     if (configDateId) {
       const col = meta.schema.find((c) => c.id === configDateId)
-      if (col) return col
+      if (col && (col.type === 'date' || col.type === 'date-range')) return col
     }
     return (
-      meta.schema.find((c) => c.type === 'date-range') ??
-      meta.schema.find((c) => c.type === 'date') ??
-      null
+      dateColumnCandidates.find((c) => c.type === 'date-range') ?? dateColumnCandidates[0] ?? null
     )
-  }, [meta])
+  }, [meta, timelineConfig, dateColumnCandidates])
+
+  // --- Sort + filter view state, persisted into TimelineViewConfig ---
+  // See DatabaseKanbanView for why `hydratedForId` is state (not a ref).
+  const [viewState, setViewState] = useState<DatabaseViewState>(() =>
+    readViewState(timelineConfig ?? undefined)
+  )
+  const [hydratedForId, setHydratedForId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!meta) return
+    if (hydratedForId === meta.id) return
+    setViewState(readViewState(timelineConfig ?? undefined))
+    if (timelineConfig?.zoom) setZoom(timelineConfig.zoom)
+    setHydratedForId(meta.id)
+  }, [meta, timelineConfig, hydratedForId])
+
+  const databaseIdRef = useRef<string | null>(null)
+  databaseIdRef.current = meta?.id ?? null
+
+  const persistTimelineConfig = useCallback(
+    async (patch: Partial<TimelineViewConfig>): Promise<void> => {
+      const databaseId = databaseIdRef.current
+      if (!rootPath || !databaseId) return
+      const live = useWorkspaceStore.getState().databases.find((d) => d.id === databaseId)
+      const liveConfig: TimelineViewConfig =
+        live?.viewConfig?.type === 'timeline'
+          ? live.viewConfig.config
+          : { dateColumnId: null, zoom: 'week' }
+      const nextConfig = mergeViewConfig<TimelineViewConfig>(liveConfig, patch)
+      const viewConfig: ViewTypeConfig = { type: 'timeline', config: nextConfig }
+      const result = await window.api.databaseUpdateViewType(
+        rootPath,
+        databaseId,
+        'timeline',
+        viewConfig
+      )
+      if (result.success) {
+        useWorkspaceStore
+          .getState()
+          .setDatabases(
+            useWorkspaceStore
+              .getState()
+              .databases.map((d) => (d.id === databaseId ? result.database : d))
+          )
+      }
+    },
+    [rootPath]
+  )
+
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || hydratedForId !== id) return
+    void persistTimelineConfig({ sort: viewState.sort })
+  }, [viewState.sort, hydratedForId, meta?.id, persistTimelineConfig])
+
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || hydratedForId !== id) return
+    const handle = setTimeout(() => {
+      void persistTimelineConfig({ filter: viewState.filter })
+    }, 300)
+    return () => clearTimeout(handle)
+  }, [viewState.filter, hydratedForId, meta?.id, persistTimelineConfig])
+
+  // Persist zoom immediately whenever it changes after hydration so the
+  // user's preferred scale survives app restart.
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || hydratedForId !== id) return
+    void persistTimelineConfig({ zoom })
+  }, [zoom, hydratedForId, meta?.id, persistTimelineConfig])
+
+  // Multi-rule sort: if the column already has a rule, update its direction
+  // in place (preserves its priority position); otherwise append a new one.
+  // `direction === null` removes the rule.
+  const setSortForColumn = useCallback(
+    (columnId: string, direction: SortDirection | null): void => {
+      setViewState((prev) => {
+        if (direction === null) {
+          return { ...prev, sort: prev.sort.filter((r) => r.columnId !== columnId) }
+        }
+        const exists = prev.sort.some((r) => r.columnId === columnId)
+        const next = exists
+          ? prev.sort.map((r) => (r.columnId === columnId ? { ...r, direction } : r))
+          : [...prev.sort, { columnId, direction }]
+        return { ...prev, sort: next }
+      })
+    },
+    []
+  )
+  // Replace the entire sort array — used by the sort menu's drag-to-reorder.
+  const reorderSortRules = useCallback((rules: DatabaseSortRule[]): void => {
+    setViewState((prev) => ({ ...prev, sort: rules }))
+  }, [])
+  const setFilterForColumn = useCallback((next: DatabaseFilterCondition): void => {
+    setViewState((prev) => {
+      const without = prev.filter.conditions.filter((c) => c.columnId !== next.columnId)
+      return { ...prev, filter: { ...prev.filter, conditions: [...without, next] } }
+    })
+  }, [])
+  const clearFilterForColumn = useCallback((columnId: string): void => {
+    setViewState((prev) => ({
+      ...prev,
+      filter: {
+        ...prev.filter,
+        conditions: prev.filter.conditions.filter((c) => c.columnId !== columnId)
+      }
+    }))
+  }, [])
+  const clearAllViewState = useCallback((): void => {
+    setViewState({ sort: [], filter: { combinator: 'and', conditions: [] } })
+  }, [])
+  const handleChangeDateColumn = useCallback(
+    async (columnId: string): Promise<void> => {
+      await persistTimelineConfig({ dateColumnId: columnId })
+    },
+    [persistTimelineConfig]
+  )
+
+  // Apply filter then sort. Sort controls the vertical row order in the
+  // Gantt body; unscheduled rows inherit the same ordering.
+  const visibleRows = useMemo(() => {
+    const filtered = applyFilter(rows, columns, viewState.filter)
+    return viewState.sort.length > 0 ? applySort(filtered, columns, viewState.sort) : filtered
+  }, [rows, columns, viewState.filter, viewState.sort])
 
   // Parse row dates
   const { scheduled, unscheduled } = useMemo(() => {
@@ -149,7 +306,7 @@ export function DatabaseTimelineView({
 
     if (!dateColumn) return { scheduled, unscheduled }
 
-    for (const row of rows) {
+    for (const row of visibleRows) {
       const parsed = parseDateValue(row, dateColumn)
       if (parsed) {
         scheduled.push({ row, ...parsed })
@@ -159,7 +316,7 @@ export function DatabaseTimelineView({
     }
 
     return { scheduled, unscheduled }
-  }, [rows, dateColumn])
+  }, [visibleRows, dateColumn])
 
   // Calculate the time range for the timeline
   const { timelineStart, timelineEnd, totalDays } = useMemo(() => {
@@ -376,18 +533,25 @@ export function DatabaseTimelineView({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [drag, resumeWatcher])
 
-  // No date column — show setup prompt
+  // No date column — show setup prompt with CTA to add a Period column.
   if (!dateColumn) {
     return (
-      <div className="flex h-full items-center justify-center text-muted-text">
-        <div className="flex flex-col items-center gap-3">
-          <GanttChart className="w-10 h-10 opacity-40" />
-          <p className="text-sm font-medium">Timeline View</p>
-          <p className="text-xs opacity-60">
-            Add a Date or Date Range column to enable Timeline view
-          </p>
-        </div>
-      </div>
+      <EmptyViewState
+        icon={<GanttChart className="w-10 h-10" />}
+        title="Timeline View"
+        description="Add a Period column to enable Timeline view"
+        actionLabel="Add Period Column"
+        onAction={async () => {
+          if (!meta) return
+          const newCol: DatabaseColumnSchema = {
+            id: crypto.randomUUID(),
+            name: 'Period',
+            type: 'date-range',
+            order: meta.schema.length
+          }
+          await updateSchema([...meta.schema, newCol])
+        }}
+      />
     )
   }
 
@@ -395,10 +559,14 @@ export function DatabaseTimelineView({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Toolbar */}
+      {/* Toolbar: date-column selector + scheduled count on the left, zoom on the right */}
       <div className="flex items-center justify-between px-4 py-1.5 shrink-0">
         <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-text">{dateColumn.name}</span>
+          <DateColumnSelector
+            columns={dateColumnCandidates}
+            currentColumnId={dateColumn.id}
+            onChange={handleChangeDateColumn}
+          />
           <span className="text-xs text-muted-text">&middot;</span>
           <span className="text-xs text-muted-text">{scheduled.length} scheduled</span>
         </div>
@@ -420,6 +588,16 @@ export function DatabaseTimelineView({
           </button>
         </div>
       </div>
+
+      <ViewFilterSortToolbar
+        columns={columns}
+        viewState={viewState}
+        onSetFilter={setFilterForColumn}
+        onClearFilter={clearFilterForColumn}
+        onSetSort={setSortForColumn}
+        onReorderSort={reorderSortRules}
+        onClearAll={clearAllViewState}
+      />
 
       {/* Scrollable timeline (full-width, no sidebar) */}
       <div ref={timelineRef} className="flex-1 overflow-auto">

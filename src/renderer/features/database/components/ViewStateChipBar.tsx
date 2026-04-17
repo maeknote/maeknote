@@ -78,7 +78,7 @@ export function ViewStateChipBar({
 // Chips
 // ========================================
 
-function SortChip({
+export function SortChip({
   column,
   rule,
   onRemove
@@ -104,7 +104,7 @@ function SortChip({
   )
 }
 
-function FilterChip({
+export function FilterChip({
   column,
   condition,
   onRemove

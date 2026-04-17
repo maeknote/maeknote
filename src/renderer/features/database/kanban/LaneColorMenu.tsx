@@ -6,7 +6,7 @@
 // canCustomize check.
 
 import { useCallback, useRef, useState, type ReactElement } from 'react'
-import { ArrowLeft, ArrowRight, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowRight, MoreHorizontal, Trash2 } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { LANE_COLOR_PRESETS } from './constants'
 
@@ -17,6 +17,7 @@ interface LaneColorMenuProps {
   canMoveRight: boolean
   onMoveLeft: () => void
   onMoveRight: () => void
+  onDelete: () => void
 }
 
 export function LaneColorMenu({
@@ -25,7 +26,8 @@ export function LaneColorMenu({
   canMoveLeft,
   canMoveRight,
   onMoveLeft,
-  onMoveRight
+  onMoveRight,
+  onDelete
 }: LaneColorMenuProps): ReactElement {
   const [open, setOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
@@ -108,6 +110,22 @@ export function LaneColorMenu({
               >
                 <ArrowRight className="w-3.5 h-3.5" />
                 Move lane right
+              </button>
+            </div>
+
+            <div className="my-1.5 border-t border-white/5" />
+
+            <div className="flex flex-col gap-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onDelete()
+                  setOpen(false)
+                }}
+                className="flex items-center gap-2 px-2 py-1 rounded-md text-xs text-red-500/90 hover:bg-red-500/10 hover:text-red-500 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete lane
               </button>
             </div>
 

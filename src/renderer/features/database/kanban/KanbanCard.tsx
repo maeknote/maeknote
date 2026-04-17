@@ -4,11 +4,11 @@
 // passed in from KanbanLane. This file renders the card body only.
 
 import { type ReactElement } from 'react'
-import { ExternalLink, Maximize2 } from 'lucide-react'
+import { Check, ExternalLink, Maximize2, Minus } from 'lucide-react'
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
 import { cn } from '@renderer/lib/utils'
-import { coerceList, coerceText } from '../utils/cellFormat'
+import { coerceBoolean, coerceList, formatDisplay, isEmpty } from '../utils/cellFormat'
 
 interface KanbanCardProps {
   row: DatabaseRow
@@ -23,33 +23,42 @@ function rowTitle(fileName: string): string {
   return fileName.endsWith('.md') ? fileName.slice(0, -3) : fileName
 }
 
+type PreviewKind = 'chip' | 'text' | 'chip-list' | 'boolean'
+
 interface PreviewField {
+  id: string
   name: string
-  display: string
-  isChip: boolean
+  kind: PreviewKind
+  /** For 'text' and 'chip' kinds. */
+  display?: string
+  /** For 'chip-list' kind (multi-select). */
+  items?: string[]
+  /** For 'boolean' kind. */
+  checked?: boolean
 }
 
 function buildPreviews(row: DatabaseRow, previewColumns: DatabaseColumnSchema[]): PreviewField[] {
-  const previews: PreviewField[] = []
+  const fields: PreviewField[] = []
   for (const col of previewColumns) {
-    if (previews.length >= 2) break
     const raw = row.yamlData[col.name]
-    if (raw === undefined || raw === null || raw === '') continue
+    if (isEmpty(raw, col.type)) continue
 
     if (col.type === 'select') {
-      const text = coerceText(raw)
-      if (text) previews.push({ name: col.name, display: text, isChip: true })
+      const text = formatDisplay(col, raw)
+      if (text) fields.push({ id: col.id, name: col.name, kind: 'chip', display: text })
     } else if (col.type === 'multi-select') {
       const items = coerceList(raw)
       if (items.length > 0) {
-        previews.push({ name: col.name, display: items.join(', '), isChip: true })
+        fields.push({ id: col.id, name: col.name, kind: 'chip-list', items })
       }
-    } else if (col.type === 'text') {
-      const text = coerceText(raw)
-      if (text) previews.push({ name: col.name, display: text, isChip: false })
+    } else if (col.type === 'boolean') {
+      fields.push({ id: col.id, name: col.name, kind: 'boolean', checked: coerceBoolean(raw) })
+    } else {
+      const text = formatDisplay(col, raw)
+      if (text) fields.push({ id: col.id, name: col.name, kind: 'text', display: text })
     }
   }
-  return previews
+  return fields
 }
 
 export function KanbanCard({
@@ -121,14 +130,33 @@ export function KanbanCard({
       {previews.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1">
           {previews.map((p) => (
-            <div key={p.name} className="min-w-0">
-              {p.isChip ? (
+            <div key={p.id} className="min-w-0">
+              {p.kind === 'chip' && (
                 <span className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate max-w-full">
                   {p.display}
                 </span>
-              ) : (
-                <p className="text-xs text-muted-text truncate">{p.display}</p>
               )}
+              {p.kind === 'chip-list' && (
+                <div className="flex flex-wrap gap-1 min-w-0">
+                  {p.items!.map((item, idx) => (
+                    <span
+                      key={`${p.id}-${idx}`}
+                      className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate max-w-full"
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {p.kind === 'boolean' && (
+                <div className="flex items-center gap-1 text-xs text-muted-text">
+                  <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-default bg-surface-overlay text-neutral-ink">
+                    {p.checked ? <Check className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                  </span>
+                  <span className="truncate">{p.name}</span>
+                </div>
+              )}
+              {p.kind === 'text' && <p className="text-xs text-muted-text truncate">{p.display}</p>}
             </div>
           ))}
         </div>

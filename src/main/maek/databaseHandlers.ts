@@ -34,7 +34,8 @@ import type {
   DatabaseUpdateSchemaRequest,
   DatabaseUpdateSchemaResult,
   DatabaseUpdateViewTypeRequest,
-  DatabaseUpdateViewTypeResult
+  DatabaseUpdateViewTypeResult,
+  DatabaseViewType
 } from '../../shared/types'
 import {
   createDatabaseRecord,
@@ -70,6 +71,66 @@ function normalizeFolderPath(workspacePath: string, folderPath: string): string 
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback
+}
+
+/**
+ * Build frontmatter overrides for the starter row so the new database
+ * visibly demonstrates the chosen view immediately:
+ *   - kanban   → first select column gets its first option (e.g. "To Do")
+ *   - calendar → first date column gets today's date
+ *   - timeline → first date-range column gets [today-1, today+1]
+ *
+ * Columns without a match fall through to the normal column defaults.
+ */
+function buildStarterRowValues(
+  viewType: DatabaseViewType | undefined,
+  schema: DatabaseColumnSchema[]
+): Record<string, unknown> {
+  if (!viewType || viewType === 'table' || viewType === 'chart') return {}
+
+  const values: Record<string, unknown> = {}
+  const toIso = (d: Date): string => {
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
+  }
+  const today = new Date()
+
+  if (viewType === 'kanban') {
+    const col = schema.find((c) => c.type === 'select' && (c.options?.length ?? 0) > 0)
+    if (col && col.options && col.options[0]) values[col.name] = col.options[0]
+    return values
+  }
+
+  if (viewType === 'calendar') {
+    const col = schema.find((c) => c.type === 'date') ?? schema.find((c) => c.type === 'date-range')
+    if (col && col.type === 'date') values[col.name] = toIso(today)
+    else if (col && col.type === 'date-range') {
+      const yesterday = new Date(today)
+      yesterday.setDate(today.getDate() - 1)
+      const tomorrow = new Date(today)
+      tomorrow.setDate(today.getDate() + 1)
+      values[col.name] = { start: toIso(yesterday), end: toIso(tomorrow) }
+    }
+    return values
+  }
+
+  if (viewType === 'timeline') {
+    const col = schema.find((c) => c.type === 'date-range') ?? schema.find((c) => c.type === 'date')
+    if (col && col.type === 'date-range') {
+      const yesterday = new Date(today)
+      yesterday.setDate(today.getDate() - 1)
+      const tomorrow = new Date(today)
+      tomorrow.setDate(today.getDate() + 1)
+      values[col.name] = { start: toIso(yesterday), end: toIso(tomorrow) }
+    } else if (col && col.type === 'date') {
+      values[col.name] = toIso(today)
+    }
+    return values
+  }
+
+  return values
 }
 
 export function registerDatabaseHandlers(ipcMain: IpcMain): void {
@@ -118,6 +179,19 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
           viewType: req.viewType,
           viewConfig: req.viewConfig
         })
+
+        // Seed a starter row so the new database is not visually empty on
+        // first open. Pre-fill the primary property for the chosen view so
+        // the card/event/bar actually appears on the board. Failures here
+        // should not abort DB creation — the record already exists and the
+        // user can add rows manually.
+        try {
+          const initialValues = buildStarterRowValues(req.viewType, defaultSchema)
+          await createRowFile(db, req.workspacePath, database, initialValues)
+        } catch (rowErr) {
+          console.error('[IPC] database:create starter row failed:', rowErr)
+        }
+
         return { success: true, database }
       } catch (err) {
         console.error('[IPC] database:create error:', err)
@@ -187,12 +261,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
     async (_, req: DatabaseUpdateViewTypeRequest): Promise<DatabaseUpdateViewTypeResult> => {
       try {
         const db = await getDatabaseDb(req.workspacePath)
-        const updated = updateDatabaseViewType(
-          db,
-          req.databaseId,
-          req.viewType,
-          req.viewConfig
-        )
+        const updated = updateDatabaseViewType(db, req.databaseId, req.viewType, req.viewConfig)
         if (!updated) {
           return { success: false, error: 'Database not found' }
         }

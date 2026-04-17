@@ -837,12 +837,20 @@ export interface TimelineViewConfig {
   dateColumnId: string | null
   /** Zoom level */
   zoom: 'day' | 'week' | 'month'
+  /** Persisted sort rules. Phase 1 emits at most one rule. */
+  sort?: DatabaseSortRule[]
+  /** Persisted filter state. */
+  filter?: DatabaseFilterState
 }
 
 /** View-specific configuration for calendar view */
 export interface CalendarViewConfig {
   /** date column ID used for calendar placement */
   dateColumnId: string | null
+  /** Persisted sort rules. Phase 1 emits at most one rule. */
+  sort?: DatabaseSortRule[]
+  /** Persisted filter state. */
+  filter?: DatabaseFilterState
 }
 
 /** View-specific configuration for kanban view */
@@ -851,6 +859,16 @@ export interface KanbanViewConfig {
   groupColumnId: string | null
   /** Per-lane color mapping: option value → preset color key */
   laneColors?: Record<string, string>
+  /**
+   * Column ids the user has selected to preview on each card. The row title
+   * is always shown; this controls the additional fields beneath it. When
+   * empty or undefined, the card falls back to the first non-group columns.
+   */
+  cardFieldIds?: string[]
+  /** Persisted sort rules. Phase 1 emits at most one rule. */
+  sort?: DatabaseSortRule[]
+  /** Persisted filter state. */
+  filter?: DatabaseFilterState
 }
 
 /**

@@ -29,6 +29,7 @@ import type {
   DatabaseColumnSchema,
   DatabaseColumnType,
   DatabaseFilterCondition,
+  DatabaseSortRule,
   DatabaseViewState,
   NumberFormat,
   SortDirection,
@@ -42,7 +43,7 @@ import { ColumnHeaderMenu } from './components/ColumnHeaderMenu'
 import { RowHandleMenu } from './components/RowHandleMenu'
 import { TitleCellToolbar } from './components/TitleCellToolbar'
 import { NotePopupModal } from './components/NotePopupModal'
-import { ViewStateChipBar } from './components/ViewStateChipBar'
+import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { computeAggregation, getAggregationOptions } from './utils/aggregation'
 import { applyFilter } from './utils/filterEvaluator'
@@ -140,19 +141,24 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   })
 
   // Re-hydrate from the persisted config when switching databases so each
-  // database's last sort/filter state is restored. Guarded by meta.id so the
-  // user's own edits (which round-trip through the store) don't clobber
-  // their in-progress typing.
-  const lastHydratedIdRef = useRef<string | null>(null)
+  // database's last sort/filter state is restored.
+  //
+  // `hydratedForId` is STATE (not a ref). setViewState and setHydratedForId
+  // are batched together, so the persist effects below only observe
+  // `hydratedForId === meta.id` on the render AFTER viewState is already
+  // the hydrated value. Using a ref here would let persist fire in the same
+  // commit as hydration with viewState still pre-hydration → empty sort /
+  // filter would be written back to SQLite, clobbering persisted data.
+  const [hydratedForId, setHydratedForId] = useState<string | null>(null)
   useEffect(() => {
     if (!meta) return
-    if (lastHydratedIdRef.current === meta.id) return
-    lastHydratedIdRef.current = meta.id
+    if (hydratedForId === meta.id) return
     setViewState({
       sort: tableConfig?.sort ?? [],
       filter: tableConfig?.filter ?? { combinator: 'and', conditions: [] }
     })
-  }, [meta, tableConfig])
+    setHydratedForId(meta.id)
+  }, [meta, tableConfig, hydratedForId])
 
   // CRITICAL: persistTableConfig is stabilized via a ref for the database id
   // so its identity does NOT change every time the store updates. If it did,
@@ -190,25 +196,24 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     [rootPath]
   )
 
-  // Sort persists immediately — single rule, low-frequency action. Dep list
-  // is deliberately (viewState.sort, meta?.id) — persistTableConfig is stable
-  // and meta?.id is a primitive that only changes on database switch.
+  // Sort persists immediately — low-frequency action. Guards on `hydratedForId`
+  // so we never persist pre-hydration viewState to SQLite.
   useEffect(() => {
     const id = meta?.id
-    if (!id || lastHydratedIdRef.current !== id) return
+    if (!id || hydratedForId !== id) return
     void persistTableConfig({ sort: viewState.sort })
-  }, [viewState.sort, meta?.id, persistTableConfig])
+  }, [viewState.sort, hydratedForId, meta?.id, persistTableConfig])
 
   // Filter persists with a short debounce so typing into a condition value
   // doesn't spam SQLite writes.
   useEffect(() => {
     const id = meta?.id
-    if (!id || lastHydratedIdRef.current !== id) return
+    if (!id || hydratedForId !== id) return
     const handle = setTimeout(() => {
       void persistTableConfig({ filter: viewState.filter })
     }, 300)
     return () => clearTimeout(handle)
-  }, [viewState.filter, meta?.id, persistTableConfig])
+  }, [viewState.filter, hydratedForId, meta?.id, persistTableConfig])
 
   // Newly added rows bypass the filter so an empty row the user just
   // created doesn't immediately disappear. The whitelist is a ref — it
@@ -249,8 +254,9 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   // --- viewState mutators ---
 
   /**
-   * Set (or clear) the sort rule for one column. Passing `null` clears it.
-   * Phase 1 is single-column sort, so any existing rule is replaced.
+   * Multi-rule sort: if the column already has a rule, update its direction
+   * in place (preserves its priority position); otherwise append a new one.
+   * `direction === null` removes the rule.
    */
   const setSortForColumn = useCallback(
     (columnId: string, direction: SortDirection | null): void => {
@@ -258,11 +264,19 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
         if (direction === null) {
           return { ...prev, sort: prev.sort.filter((r) => r.columnId !== columnId) }
         }
-        return { ...prev, sort: [{ columnId, direction }] }
+        const exists = prev.sort.some((r) => r.columnId === columnId)
+        const next = exists
+          ? prev.sort.map((r) => (r.columnId === columnId ? { ...r, direction } : r))
+          : [...prev.sort, { columnId, direction }]
+        return { ...prev, sort: next }
       })
     },
     []
   )
+  // Replace the entire sort array — used by the sort menu's drag-to-reorder.
+  const reorderSortRules = useCallback((rules: DatabaseSortRule[]): void => {
+    setViewState((prev) => ({ ...prev, sort: rules }))
+  }, [])
 
   const setFilterForColumn = useCallback((next: DatabaseFilterCondition): void => {
     setViewState((prev) => {
@@ -658,26 +672,29 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* Status strip */}
-      <div className="flex items-center gap-2 px-6 py-2 text-xs text-muted-text">
-        {filteredRows.length !== rows.length ? (
-          <span>
-            {visibleRows.length} of {rows.length} rows
-          </span>
-        ) : (
-          <span>
-            {rows.length} {rows.length === 1 ? 'row' : 'rows'}
-          </span>
-        )}
-      </div>
-
-      {/* Active sort / filter summary — renders nothing when empty. */}
-      <ViewStateChipBar
+      {/* Unified toolbar: row count on the left, active filter/sort chips in
+          the middle, [Filter][Sort] buttons on the right. Matches the
+          kanban/calendar/timeline layout so all views share one interaction
+          pattern. */}
+      <ViewFilterSortToolbar
         columns={columns}
         viewState={viewState}
-        onRemoveSort={(columnId) => setSortForColumn(columnId, null)}
-        onRemoveFilter={clearFilterForColumn}
+        onSetFilter={setFilterForColumn}
+        onClearFilter={clearFilterForColumn}
+        onSetSort={setSortForColumn}
+        onReorderSort={reorderSortRules}
         onClearAll={clearAllViewState}
+        leading={
+          filteredRows.length !== rows.length ? (
+            <span>
+              {visibleRows.length} of {rows.length} rows
+            </span>
+          ) : (
+            <span>
+              {rows.length} {rows.length === 1 ? 'row' : 'rows'}
+            </span>
+          )
+        }
       />
 
       {error && (
@@ -1044,12 +1061,6 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           isOpen={openColumnId !== null}
           position={menuPosition}
           column={activeColumn}
-          sortRule={
-            sortByColumnId.has(activeColumn.id)
-              ? { columnId: activeColumn.id, direction: sortByColumnId.get(activeColumn.id)! }
-              : null
-          }
-          filterCondition={filterByColumnId.get(activeColumn.id) ?? null}
           onClose={closeColumnMenu}
           onChangeName={(newName) => handleColumnRename(activeColumn.id, newName)}
           onChangeType={(newType) => handleColumnTypeChange(activeColumn.id, newType)}
@@ -1057,9 +1068,6 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           onChangeOptions={(opts) => handleColumnOptionsChange(activeColumn.id, opts)}
           onInsertLeft={() => handleInsertColumn(activeColumn.id, 'left')}
           onInsertRight={() => handleInsertColumn(activeColumn.id, 'right')}
-          onSetSort={(direction) => setSortForColumn(activeColumn.id, direction)}
-          onSetFilter={setFilterForColumn}
-          onClearFilter={() => clearFilterForColumn(activeColumn.id)}
           onDelete={() => handleColumnDelete(activeColumn.id)}
         />
       )}

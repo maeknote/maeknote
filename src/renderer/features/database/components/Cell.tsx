@@ -15,7 +15,7 @@ import {
   coerceList,
   coerceNumber,
   coerceText,
-  formatNumberValue,
+  formatDisplay,
   parseDateRange
 } from '../utils/cellFormat'
 
@@ -33,36 +33,6 @@ interface CellProps {
 const INPUT_CLASS =
   'w-full h-full px-2 text-sm text-neutral-ink bg-[var(--color-input-bg)] border border-[var(--color-input-border-focus)] outline-none rounded-sm placeholder:text-muted-text'
 const READ_CLASS = 'w-full h-full px-3 py-1.5 text-sm text-neutral-ink truncate'
-
-/** Format a value as read-only text for the cell's display state. */
-function formatDisplay(column: DatabaseColumnSchema, value: unknown): string {
-  switch (column.type) {
-    case 'number': {
-      const n = coerceNumber(value)
-      return n === null ? '' : formatNumberValue(n, column.numberFormat)
-    }
-    case 'boolean':
-      // Boolean cells render an actual <input type="checkbox"> rather than
-      // returning text from formatDisplay.
-      return ''
-    case 'date':
-      return coerceDateString(value)
-    case 'date-range': {
-      const range = parseDateRange(value)
-      if (!range.start && !range.end) return ''
-      return `${range.start ?? '…'} → ${range.end ?? '…'}`
-    }
-    case 'list':
-      return coerceList(value).join(', ')
-    case 'multi-select':
-      // Multi-select renders chips inline (handled by the component, not here).
-      return ''
-    case 'select':
-      return coerceText(value)
-    default:
-      return coerceText(value)
-  }
-}
 
 /** Render a small read-only chip used by multi-select cell display. */
 function ChipBadge({ label }: { label: string }): ReactElement {

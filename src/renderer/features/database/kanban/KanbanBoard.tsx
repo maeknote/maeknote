@@ -25,6 +25,7 @@ interface KanbanBoardProps {
   onOpenInPopup: (row: DatabaseRow) => void
   onLaneColorChange: (laneKey: string, colorKey: string) => void
   onMoveLane: (laneKey: string, direction: 'left' | 'right') => void
+  onDeleteLane: (laneKey: string) => void
 }
 
 export function KanbanBoard({
@@ -39,7 +40,8 @@ export function KanbanBoard({
   onOpenAsPage,
   onOpenInPopup,
   onLaneColorChange,
-  onMoveLane
+  onMoveLane,
+  onDeleteLane
 }: KanbanBoardProps): ReactElement {
   const optionLanes = useMemo<KanbanLaneModel[]>(
     () =>
@@ -81,6 +83,7 @@ export function KanbanBoard({
               onOpenInPopup={onOpenInPopup}
               onColorChange={onLaneColorChange}
               onMoveLane={onMoveLane}
+              onDeleteLane={onDeleteLane}
             />
           ))}
 
@@ -97,6 +100,7 @@ export function KanbanBoard({
             onOpenInPopup={onOpenInPopup}
             onColorChange={onLaneColorChange}
             onMoveLane={onMoveLane}
+            onDeleteLane={onDeleteLane}
           />
 
           <div className="flex items-start pt-2.5 shrink-0">

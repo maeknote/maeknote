@@ -10,22 +10,32 @@
 // All drag state + commit flow lives in useKanbanBoard + applyKanbanDrop.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { ChevronDown, ChevronRight, Columns3, Loader2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Columns3, Loader2, SlidersHorizontal } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { FloatingMenu, type FloatingMenuPosition } from '@renderer/shared/components'
 import type {
   DatabaseColumnSchema,
+  DatabaseFilterCondition,
   DatabaseRow,
+  DatabaseSortRule,
+  DatabaseViewState,
   KanbanViewConfig,
+  SortDirection,
   ViewTypeConfig
 } from '@shared/types'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
+import { CardFieldPicker } from './components/CardFieldPicker'
+import { EmptyViewState } from './components/EmptyViewState'
 import { NotePopupModal } from './components/NotePopupModal'
 import { SelectOptionsReorderList } from './components/SelectOptionsReorderList'
+import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { KanbanBoard } from './kanban/KanbanBoard'
 import { useKanbanBoard } from './kanban/useKanbanBoard'
 import { UNCATEGORIZED } from './kanban/constants'
+import { mergeViewConfig, readViewState } from './viewConfigHelpers'
+import { applyFilter } from './utils/filterEvaluator'
+import { applySort } from './utils/rowSort'
 
 interface DatabaseKanbanViewProps {
   databaseFolderPath: string
@@ -55,6 +65,12 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   const [showGroupSelector, setShowGroupSelector] = useState(false)
   const [groupByMenuPos, setGroupByMenuPos] = useState<FloatingMenuPosition | null>(null)
   const groupByButtonRef = useRef<HTMLButtonElement>(null)
+
+  // "Properties" toolbar menu — lets the user toggle which columns render
+  // as preview fields on each card. Title is always shown implicitly.
+  const [propertiesOpen, setPropertiesOpen] = useState(false)
+  const [propertiesPos, setPropertiesPos] = useState<FloatingMenuPosition | null>(null)
+  const propertiesButtonRef = useRef<HTMLButtonElement>(null)
 
   // Group-by nested flyout state (Part B — reorder options for a hovered column).
   const [hoveredColId, setHoveredColId] = useState<string | null>(null)
@@ -103,31 +119,81 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
 
   const laneOptions = useMemo<string[]>(() => (groupColumn?.options ?? []).slice(), [groupColumn])
 
-  const previewColumns = useMemo(
-    () =>
-      groupColumn
-        ? columns.filter((c) => c.id !== groupColumn.id).slice(0, 3)
-        : columns.slice(0, 3),
-    [columns, groupColumn]
+  // --- Sort + filter view state, persisted into KanbanViewConfig ---
+  //
+  // Local React state drives rendering for snappy input; writes flow through
+  // persistKanbanConfig (sort immediate, filter debounced 300ms).
+  //
+  // `hydratedForId` is STATE (not a ref) so setViewState and the hydration
+  // marker land in the same React batch. If we used a ref, the ref update
+  // would be visible synchronously to the persist effect in the same commit
+  // while `viewState` was still the pre-hydration empty value — persisting
+  // the empty state back to SQLite and overwriting the user's data. With a
+  // state flag, the persist effect only sees `hydratedForId === meta.id`
+  // on the render AFTER viewState has been updated.
+  const [viewState, setViewState] = useState<DatabaseViewState>(() =>
+    readViewState(kanbanConfig ?? undefined)
+  )
+  const [hydratedForId, setHydratedForId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!meta) return
+    if (hydratedForId === meta.id) return
+    setViewState(readViewState(kanbanConfig ?? undefined))
+    setHydratedForId(meta.id)
+  }, [meta, kanbanConfig, hydratedForId])
+
+  // Cards preview a subset of columns. When the user has explicitly picked
+  // fields via the Properties menu, honour that order and selection. When
+  // they haven't, fall back to the first few non-group columns. In both
+  // cases the group column is excluded because its value is already
+  // implicit from the lane the card sits in.
+  const MAX_CARD_FIELDS = 6
+  const cardFieldIds = kanbanConfig?.cardFieldIds
+  const previewColumns = useMemo<DatabaseColumnSchema[]>(() => {
+    if (cardFieldIds && cardFieldIds.length > 0) {
+      const picked: DatabaseColumnSchema[] = []
+      for (const id of cardFieldIds) {
+        if (picked.length >= MAX_CARD_FIELDS) break
+        const col = columns.find((c) => c.id === id)
+        if (!col) continue
+        if (groupColumn && col.id === groupColumn.id) continue
+        picked.push(col)
+      }
+      return picked
+    }
+    return groupColumn
+      ? columns.filter((c) => c.id !== groupColumn.id).slice(0, 3)
+      : columns.slice(0, 3)
+  }, [columns, groupColumn, cardFieldIds])
+
+  // Filter rows before distributing into lanes. Filter-hidden cards drop out
+  // of the DOM entirely so the user can't drag them.
+  const filteredRows = useMemo(
+    () => applyFilter(rows, columns, viewState.filter),
+    [rows, columns, viewState.filter]
   )
 
-  // Partition rows into lanes (including UNCATEGORIZED) using the current
-  // sortOrder for display order.
+  // Partition filtered rows into lanes. Intra-lane ordering follows the
+  // user's sort rule when active; otherwise falls back to persisted
+  // sortOrder (the current manual-reorder behavior).
   const lanesByKey = useMemo<Map<string, DatabaseRow[]>>(() => {
     const map = new Map<string, DatabaseRow[]>()
     if (!groupColumn) return map
     for (const opt of laneOptions) map.set(opt, [])
     map.set(UNCATEGORIZED, [])
     const optionSet = new Set(laneOptions)
-    const sorted = [...rows].sort((a, b) => a.sortOrder - b.sortOrder)
-    for (const row of sorted) {
+    const ordered =
+      viewState.sort.length > 0
+        ? applySort(filteredRows, columns, viewState.sort)
+        : [...filteredRows].sort((a, b) => a.sortOrder - b.sortOrder)
+    for (const row of ordered) {
       const raw = row.yamlData[groupColumn.name]
       const value = typeof raw === 'string' ? raw.trim() : ''
       const key = value && optionSet.has(value) ? value : UNCATEGORIZED
       map.get(key)!.push(row)
     }
     return map
-  }, [rows, groupColumn, laneOptions])
+  }, [filteredRows, columns, groupColumn, laneOptions, viewState.sort])
 
   const { onDragStart, onDragEnd } = useKanbanBoard({
     workspacePath: rootPath ?? '',
@@ -143,19 +209,29 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
 
   // --- Non-DnD mutations -------------------------------------------------
 
+  // See DatabaseTableView.persistTableConfig for why this uses a ref for the
+  // database id: the persist effects below feed back into the store, which
+  // would otherwise invalidate the callback's identity and spin an infinite
+  // write loop.
+  const databaseIdRef = useRef<string | null>(null)
+  databaseIdRef.current = meta?.id ?? null
+  const fallbackGroupColumnIdRef = useRef<string | null>(null)
+  fallbackGroupColumnIdRef.current = groupColumn?.id ?? null
+
   const persistKanbanConfig = useCallback(
     async (patch: Partial<KanbanViewConfig>) => {
-      if (!rootPath || !meta) return
-      const liveDbEntry = useWorkspaceStore.getState().databases.find((d) => d.id === meta.id)
+      const databaseId = databaseIdRef.current
+      if (!rootPath || !databaseId) return
+      const liveDbEntry = useWorkspaceStore.getState().databases.find((d) => d.id === databaseId)
       const liveConfig: KanbanViewConfig =
         liveDbEntry?.viewConfig?.type === 'kanban'
           ? liveDbEntry.viewConfig.config
-          : { groupColumnId: groupColumn?.id ?? null }
-      const next: KanbanViewConfig = { ...liveConfig, ...patch }
+          : { groupColumnId: fallbackGroupColumnIdRef.current }
+      const next = mergeViewConfig<KanbanViewConfig>(liveConfig, patch)
       const viewConfig: ViewTypeConfig = { type: 'kanban', config: next }
       const result = await window.api.databaseUpdateViewType(
         rootPath,
-        meta.id,
+        databaseId,
         'kanban',
         viewConfig
       )
@@ -165,12 +241,73 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
           .setDatabases(
             useWorkspaceStore
               .getState()
-              .databases.map((d) => (d.id === meta.id ? result.database : d))
+              .databases.map((d) => (d.id === databaseId ? result.database : d))
           )
       }
     },
-    [rootPath, meta, groupColumn]
+    [rootPath]
   )
+
+  // Persist sort immediately (low frequency action). Guards on `hydratedForId`
+  // so we never persist pre-hydration viewState to SQLite.
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || hydratedForId !== id) return
+    void persistKanbanConfig({ sort: viewState.sort })
+  }, [viewState.sort, hydratedForId, meta?.id, persistKanbanConfig])
+
+  // Debounce filter persistence so typing into a condition value doesn't
+  // spam SQLite writes.
+  useEffect(() => {
+    const id = meta?.id
+    if (!id || hydratedForId !== id) return
+    const handle = setTimeout(() => {
+      void persistKanbanConfig({ filter: viewState.filter })
+    }, 300)
+    return () => clearTimeout(handle)
+  }, [viewState.filter, hydratedForId, meta?.id, persistKanbanConfig])
+
+  // viewState mutators (same shape as DatabaseTableView's helpers).
+  // Multi-rule sort: if the column already has a rule, update its direction
+  // in place (preserves its priority position); otherwise append a new one.
+  // `direction === null` removes the rule.
+  const setSortForColumn = useCallback(
+    (columnId: string, direction: SortDirection | null): void => {
+      setViewState((prev) => {
+        if (direction === null) {
+          return { ...prev, sort: prev.sort.filter((r) => r.columnId !== columnId) }
+        }
+        const exists = prev.sort.some((r) => r.columnId === columnId)
+        const next = exists
+          ? prev.sort.map((r) => (r.columnId === columnId ? { ...r, direction } : r))
+          : [...prev.sort, { columnId, direction }]
+        return { ...prev, sort: next }
+      })
+    },
+    []
+  )
+  // Replace the entire sort array — used by the sort menu's drag-to-reorder.
+  const reorderSortRules = useCallback((rules: DatabaseSortRule[]): void => {
+    setViewState((prev) => ({ ...prev, sort: rules }))
+  }, [])
+  const setFilterForColumn = useCallback((next: DatabaseFilterCondition): void => {
+    setViewState((prev) => {
+      const without = prev.filter.conditions.filter((c) => c.columnId !== next.columnId)
+      return { ...prev, filter: { ...prev.filter, conditions: [...without, next] } }
+    })
+  }, [])
+  const clearFilterForColumn = useCallback((columnId: string): void => {
+    setViewState((prev) => ({
+      ...prev,
+      filter: {
+        ...prev.filter,
+        conditions: prev.filter.conditions.filter((c) => c.columnId !== columnId)
+      }
+    }))
+  }, [])
+  const clearAllViewState = useCallback((): void => {
+    setViewState({ sort: [], filter: { combinator: 'and', conditions: [] } })
+  }, [])
 
   const openRowAsPage = useCallback(
     (row: DatabaseRow) => {
@@ -220,6 +357,43 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     await updateSchema(meta.schema.map((c) => (c.id === groupColumn.id ? updatedCol : c)))
   }, [groupColumn, meta, updateSchema])
 
+  // Effective list of card-field column ids: user override → explicit list,
+  // otherwise the fallback preview list (non-group, first few). The picker
+  // reflects this so the user sees what is actually rendered on the card.
+  const effectiveCardFieldIds = useMemo<string[]>(
+    () =>
+      cardFieldIds && cardFieldIds.length > 0 ? cardFieldIds : previewColumns.map((c) => c.id),
+    [cardFieldIds, previewColumns]
+  )
+
+  const toggleCardField = useCallback(
+    (columnId: string, on: boolean) => {
+      const base = effectiveCardFieldIds
+      const next = on
+        ? base.includes(columnId)
+          ? base
+          : [...base, columnId]
+        : base.filter((id) => id !== columnId)
+      void persistKanbanConfig({ cardFieldIds: next })
+    },
+    [effectiveCardFieldIds, persistKanbanConfig]
+  )
+
+  // Columns available in the Properties picker — excludes the group column
+  // because its value is already implicit from the lane the card sits in.
+  const propertiesPickerColumns = useMemo<DatabaseColumnSchema[]>(
+    () => (groupColumn ? columns.filter((c) => c.id !== groupColumn.id) : columns),
+    [columns, groupColumn]
+  )
+
+  const openPropertiesMenu = useCallback(() => {
+    const el = propertiesButtonRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    setPropertiesPos({ x: rect.left, y: rect.bottom })
+    setPropertiesOpen(true)
+  }, [])
+
   const handleLaneColorChange = useCallback(
     (laneKey: string, colorKey: string) => {
       const next = { ...laneColors }
@@ -266,6 +440,36 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
       void updateSchema(meta.schema.map((c) => (c.id === colId ? updatedCol : c)))
     },
     [meta, updateSchema]
+  )
+
+  // Remove an option from a select column. When the deleted value happens to
+  // be the current group column's option, rows holding that value naturally
+  // fall into the UNCATEGORIZED lane on the next render (optionSet lookup
+  // fails → fallback branch). Also drops any persisted lane color for the
+  // now-defunct lane so the config doesn't accumulate stale keys.
+  const removeOptionFromColumn = useCallback(
+    (colId: string, value: string) => {
+      if (!meta) return
+      const col = meta.schema.find((c) => c.id === colId)
+      if (!col) return
+      const nextOptions = (col.options ?? []).filter((o) => o !== value)
+      const updatedCol: DatabaseColumnSchema = { ...col, options: nextOptions }
+      void updateSchema(meta.schema.map((c) => (c.id === colId ? updatedCol : c)))
+      if (groupColumn && groupColumn.id === colId && laneColors[value]) {
+        const nextColors = { ...laneColors }
+        delete nextColors[value]
+        void persistKanbanConfig({ laneColors: nextColors })
+      }
+    },
+    [meta, updateSchema, groupColumn, laneColors, persistKanbanConfig]
+  )
+
+  const handleDeleteLane = useCallback(
+    (laneKey: string) => {
+      if (!groupColumn || laneKey === UNCATEGORIZED) return
+      removeOptionFromColumn(groupColumn.id, laneKey)
+    },
+    [groupColumn, removeOptionFromColumn]
   )
 
   // Group-by menu open/close
@@ -338,29 +542,23 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
 
   if (meta && !groupColumn) {
     return (
-      <div className="flex h-full items-center justify-center text-muted-text">
-        <div className="flex flex-col items-center gap-3">
-          <Columns3 className="w-10 h-10 opacity-40" />
-          <p className="text-sm font-medium">Kanban View</p>
-          <p className="text-xs opacity-60">Add a Select column to enable Kanban grouping</p>
-          <button
-            onClick={async () => {
-              if (!meta) return
-              const newCol: DatabaseColumnSchema = {
-                id: crypto.randomUUID(),
-                name: 'Status',
-                type: 'select',
-                order: meta.schema.length,
-                options: ['To Do', 'In Progress', 'Done']
-              }
-              await updateSchema([...meta.schema, newCol])
-            }}
-            className="mt-1 px-3 py-1.5 text-xs font-medium rounded-md bg-maek-red text-white hover:bg-maek-red/90 transition-colors"
-          >
-            Add Status Column
-          </button>
-        </div>
-      </div>
+      <EmptyViewState
+        icon={<Columns3 className="w-10 h-10" />}
+        title="Kanban View"
+        description="Add a Select column to enable Kanban grouping"
+        actionLabel="Add Status Column"
+        onAction={async () => {
+          if (!meta) return
+          const newCol: DatabaseColumnSchema = {
+            id: crypto.randomUUID(),
+            name: 'Status',
+            type: 'select',
+            order: meta.schema.length,
+            options: ['To Do', 'In Progress', 'Done']
+          }
+          await updateSchema([...meta.schema, newCol])
+        }}
+      />
     )
   }
 
@@ -392,7 +590,10 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     <div className="flex h-full flex-col overflow-hidden">
       <div className="flex items-center gap-3 px-4 py-1.5 text-xs text-muted-text shrink-0">
         <span>
-          {rows.length} {rows.length === 1 ? 'card' : 'cards'}
+          {filteredRows.length} {filteredRows.length === 1 ? 'card' : 'cards'}
+          {filteredRows.length !== rows.length && (
+            <span className="opacity-60"> of {rows.length}</span>
+          )}
         </span>
         {isLoading && <Loader2 className="w-3 h-3 animate-spin" />}
 
@@ -457,6 +658,7 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
                     <SelectOptionsReorderList
                       options={hoveredCol.options ?? []}
                       onReorder={(next) => reorderOptionsForColumn(hoveredCol.id, next)}
+                      onRemove={(value) => removeOptionFromColumn(hoveredCol.id, value)}
                       droppableId={`groupby-options-${hoveredCol.id}`}
                     />
                   </div>
@@ -466,6 +668,43 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
           </div>
         )}
       </div>
+
+      <ViewFilterSortToolbar
+        columns={columns}
+        viewState={viewState}
+        onSetFilter={setFilterForColumn}
+        onClearFilter={clearFilterForColumn}
+        onSetSort={setSortForColumn}
+        onReorderSort={reorderSortRules}
+        onClearAll={clearAllViewState}
+        trailing={
+          <button
+            ref={propertiesButtonRef}
+            type="button"
+            onClick={() => (propertiesOpen ? setPropertiesOpen(false) : openPropertiesMenu())}
+            className={cn(
+              'flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-overlay transition-colors',
+              effectiveCardFieldIds.length > 0 && 'text-neutral-ink'
+            )}
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            <span>Properties</span>
+            {effectiveCardFieldIds.length > 0 && (
+              <span className="text-[10px] opacity-70">({effectiveCardFieldIds.length})</span>
+            )}
+          </button>
+        }
+      />
+
+      <CardFieldPicker
+        columns={propertiesPickerColumns}
+        selectedIds={effectiveCardFieldIds}
+        onToggle={toggleCardField}
+        isOpen={propertiesOpen}
+        position={propertiesPos}
+        onClose={() => setPropertiesOpen(false)}
+        anchorRef={propertiesButtonRef}
+      />
 
       <KanbanBoard
         laneOptions={laneOptions}
@@ -480,6 +719,7 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
         onOpenInPopup={openRowInPopup}
         onLaneColorChange={handleLaneColorChange}
         onMoveLane={moveLane}
+        onDeleteLane={handleDeleteLane}
       />
 
       {popupFilePath && (

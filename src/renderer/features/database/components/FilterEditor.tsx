@@ -17,7 +17,7 @@
 // semantic because everything is already persisted incrementally.
 
 import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { Trash2 } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import type {
   DatabaseColumnSchema,
   DatabaseFilterCondition,
@@ -38,6 +38,13 @@ interface FilterEditorProps {
   onChange: (next: DatabaseFilterCondition) => void
   /** Remove the condition entirely. Only shown when an existing condition is present. */
   onRemove?: () => void
+  /**
+   * Signal that the user is done editing — renders a check button in the
+   * header. The condition is already applied live via `onChange`, so this
+   * is purely an "I'm done, close the popover" action for callers that
+   * manage the popover's visibility themselves.
+   */
+  onDone?: () => void
 }
 
 const INPUT_CLASS =
@@ -47,7 +54,8 @@ export function FilterEditor({
   column,
   condition,
   onChange,
-  onRemove
+  onRemove,
+  onDone
 }: FilterEditorProps): ReactElement {
   // Seed draft state from the existing condition, or default to the first
   // operator allowed for this column type.
@@ -97,22 +105,35 @@ export function FilterEditor({
 
   return (
     <div className="flex w-[260px] flex-col gap-2 p-3">
-      {/* Header: column name on the left, remove icon on the right. */}
+      {/* Header: column name on the left, done (✓) and remove (🗑) on the right. */}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-muted-text">
           {column.name}
         </div>
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-text hover:bg-red-500/15 hover:text-red-500"
-            aria-label="Remove filter"
-            title="Remove filter"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onDone && (
+            <button
+              type="button"
+              onClick={onDone}
+              className="flex h-5 w-5 items-center justify-center rounded text-muted-text hover:bg-maek-red/15 hover:text-maek-red"
+              aria-label="Apply filter and close"
+              title="Apply filter and close"
+            >
+              <Check className="h-3 w-3" />
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="flex h-5 w-5 items-center justify-center rounded text-muted-text hover:bg-red-500/15 hover:text-red-500"
+              aria-label="Remove filter"
+              title="Remove filter"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Operator select */}
