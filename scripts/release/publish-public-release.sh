@@ -24,6 +24,19 @@ if [[ -n "${RELEASE_TAG:-}" ]]; then
 fi
 RELEASE_TAG="v$VERSION"
 
+# Release notes resolution (inline into the GitHub release).
+# Precedence:
+#   1. RELEASE_NOTES_FILE env var (explicit override)
+#   2. docs/release-notes/v<version>.md (convention)
+# If neither exists, fall back to a generic "Release v<version>" line.
+RELEASE_NOTES_FILE="${RELEASE_NOTES_FILE:-$ROOT_DIR/docs/release-notes/$RELEASE_TAG.md}"
+if [[ -f "$RELEASE_NOTES_FILE" ]]; then
+  echo "Release notes: $RELEASE_NOTES_FILE"
+else
+  echo "Release notes: (not found at $RELEASE_NOTES_FILE — using fallback)"
+  RELEASE_NOTES_FILE=""
+fi
+
 if [[ "$RELEASE_DRY_RUN" != "1" ]]; then
   if ! gh auth status -h github.com >/dev/null 2>&1; then
     echo "Error: gh auth is not configured for github.com." >&2
@@ -84,12 +97,27 @@ printf '  - %s\n' "${assets[@]}"
 
 if gh release view "$RELEASE_TAG" --repo "$RELEASE_REPO" >/dev/null 2>&1; then
   echo "Release $RELEASE_TAG already exists in $RELEASE_REPO. Reusing it."
+  # Refresh the existing release's notes so re-runs pick up any updates
+  # to the notes file without requiring a manual edit in the GitHub UI.
+  if [[ -n "$RELEASE_NOTES_FILE" ]]; then
+    run_cmd gh release edit "$RELEASE_TAG" \
+      --repo "$RELEASE_REPO" \
+      --notes-file "$RELEASE_NOTES_FILE"
+  fi
 else
-  run_cmd gh release create "$RELEASE_TAG" \
-    --repo "$RELEASE_REPO" \
-    --title "$RELEASE_TAG" \
-    --draft \
-    --notes "Release $RELEASE_TAG"
+  if [[ -n "$RELEASE_NOTES_FILE" ]]; then
+    run_cmd gh release create "$RELEASE_TAG" \
+      --repo "$RELEASE_REPO" \
+      --title "$RELEASE_TAG" \
+      --draft \
+      --notes-file "$RELEASE_NOTES_FILE"
+  else
+    run_cmd gh release create "$RELEASE_TAG" \
+      --repo "$RELEASE_REPO" \
+      --title "$RELEASE_TAG" \
+      --draft \
+      --notes "Release $RELEASE_TAG"
+  fi
 fi
 
 run_cmd gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$RELEASE_REPO" --clobber

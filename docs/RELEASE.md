@@ -10,6 +10,35 @@
 - 릴리즈 태그는 `v<version>`으로 자동 생성됩니다.
 - `RELEASE_TAG` 수동 오버라이드는 불가합니다.
 
+## 1a. 릴리즈 노트 작성
+
+`docs/release-notes/v<version>.md` 파일에 유저 사이드 기능 중심으로 릴리즈 노트를
+작성합니다. 이 파일이 존재하면 `npm run release:publish` 단계에서 자동으로
+`--notes-file`로 전달되어 GitHub 릴리즈에 인라인 반영됩니다.
+
+포맷 예시:
+
+```markdown
+**New Features**
+
+- Area: short user-facing description
+- Area: short user-facing description
+
+**Improvements**
+
+- Area: what got better and why it matters
+
+**Bug Fixes**
+
+- Area: what was fixed
+```
+
+참고:
+- 파일이 없으면 `Release v<version>`이라는 기본 문구로 fallback됩니다.
+- `RELEASE_NOTES_FILE` 환경 변수로 경로를 명시적으로 덮어쓸 수 있습니다.
+- 이미 존재하는 릴리즈에 대해 `publish` 스크립트를 재실행하면 현재 노트 파일
+  내용으로 `gh release edit --notes-file`이 수행되어 노트가 갱신됩니다.
+
 ## 2. `dev` 반영
 
 ```bash
