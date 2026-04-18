@@ -41,7 +41,7 @@ type HighlightNode =
       children?: HighlightNode[]
     }
 
-export function TextPreviewPane({ source }: PreviewFormatProps): ReactElement {
+export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactElement {
   const [isWrapped, setIsWrapped] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -73,6 +73,7 @@ export function TextPreviewPane({ source }: PreviewFormatProps): ReactElement {
 
   return (
     <DocumentViewer
+      tabId={tab.id}
       toolbarActions={
         <>
           <button

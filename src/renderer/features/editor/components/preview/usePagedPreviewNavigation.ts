@@ -76,11 +76,8 @@ export function usePagedPreviewNavigation({
   useEffect(() => {
     dispatch({ type: 'reset' })
     itemRefs.current = []
-
-    const container = scrollContainerRef.current
-    if (container) {
-      container.scrollTop = 0
-    }
+    // Scroll position is owned by useTabScrollPersistence; don't clobber it here.
+    // Otherwise tab switches would always land at the top of the document.
   }, [resetKey])
 
   useEffect(() => {

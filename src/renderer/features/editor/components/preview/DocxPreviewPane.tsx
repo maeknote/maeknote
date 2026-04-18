@@ -21,7 +21,7 @@ interface DocxPreviewState {
   error: string | null
 }
 
-export function DocxPreviewPane({ source }: PreviewFormatProps) {
+export function DocxPreviewPane({ tab, source }: PreviewFormatProps) {
   const [state, setState] = useState<DocxPreviewState>({
     html: null,
     warning: null,
@@ -76,6 +76,7 @@ export function DocxPreviewPane({ source }: PreviewFormatProps) {
   return (
     <DocumentViewer
       scrollContainerRef={scrollContainerRef}
+      tabId={tab.id}
       zoom={{
         scale,
         onZoomOut: () => setScale((value) => clampScale(value - 0.1)),

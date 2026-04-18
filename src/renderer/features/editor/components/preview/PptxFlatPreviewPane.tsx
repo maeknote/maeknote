@@ -271,7 +271,7 @@ function SlideBlockView({ block }: { block: PptxSlideBlock }): ReactElement {
   )
 }
 
-export function PptxFlatPreviewPane({ source }: PreviewFormatProps): ReactElement {
+export function PptxFlatPreviewPane({ tab, source }: PreviewFormatProps): ReactElement {
   const [deck, setDeck] = useState<PptxDeckData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [scale, setScale] = useState(1)
@@ -331,6 +331,7 @@ export function PptxFlatPreviewPane({ source }: PreviewFormatProps): ReactElemen
   return (
     <DocumentViewer
       scrollContainerRef={scrollContainerRef}
+      tabId={tab.id}
       itemNavigation={{
         totalItems: deck.slides.length,
         itemInput,

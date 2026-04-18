@@ -105,7 +105,7 @@ function PageCanvas({ document, pageNumber, scale, onRenderError }: PageCanvasPr
   )
 }
 
-export function PdfPreviewPane({ source }: PreviewFormatProps): ReactElement {
+export function PdfPreviewPane({ tab, source }: PreviewFormatProps): ReactElement {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [renderError, setRenderError] = useState<string | null>(null)
@@ -178,6 +178,7 @@ export function PdfPreviewPane({ source }: PreviewFormatProps): ReactElement {
   return (
     <DocumentViewer
       scrollContainerRef={scrollContainerRef}
+      tabId={tab.id}
       itemNavigation={{
         totalItems: document.numPages,
         itemInput,

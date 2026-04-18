@@ -34,7 +34,7 @@ function parseSheets(bytes: ArrayBuffer): SheetTableData[] {
   })
 }
 
-export function SheetPreviewPane({ source }: PreviewFormatProps) {
+export function SheetPreviewPane({ tab, source }: PreviewFormatProps) {
   const sheets = useMemo(() => parseSheets(source.bytes), [source.bytes])
   const [activeSheetName, setActiveSheetName] = useState<string>(sheets[0]?.name ?? '')
   const [scale, setScale] = useState(1)
@@ -56,6 +56,7 @@ export function SheetPreviewPane({ source }: PreviewFormatProps) {
   return (
     <DocumentViewer
       scrollContainerRef={scrollContainerRef}
+      tabId={tab.id}
       zoom={{
         scale,
         onZoomOut: () => setScale((value) => clampScale(value - 0.1)),

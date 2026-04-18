@@ -1,11 +1,13 @@
-import type { KeyboardEventHandler, ReactElement, ReactNode, RefObject } from 'react'
+import { useRef, type KeyboardEventHandler, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
+import { useTabScrollPersistence } from '../../hooks/useTabScrollPersistence'
 
 interface DocumentViewerProps {
   children: ReactNode
   statusText?: string | null
   scrollContainerRef?: RefObject<HTMLDivElement | null>
+  tabId?: string
   backgroundClassName?: string
   contentClassName?: string
   toolbarActions?: ReactNode
@@ -29,6 +31,7 @@ export function DocumentViewer({
   children,
   statusText = null,
   scrollContainerRef,
+  tabId,
   backgroundClassName,
   contentClassName,
   toolbarActions,
@@ -36,6 +39,10 @@ export function DocumentViewer({
   zoom = null
 }: DocumentViewerProps): ReactElement {
   const hasToolbar = Boolean(statusText || itemNavigation || zoom || toolbarActions)
+  const internalScrollRef = useRef<HTMLDivElement | null>(null)
+  const effectiveScrollRef = scrollContainerRef ?? internalScrollRef
+
+  useTabScrollPersistence(tabId ?? '', effectiveScrollRef)
 
   return (
     <div
@@ -94,7 +101,7 @@ export function DocumentViewer({
         </div>
       )}
 
-      <div ref={scrollContainerRef} className="flex-1 overflow-auto px-5 py-5">
+      <div ref={effectiveScrollRef} className="flex-1 overflow-auto px-5 py-5">
         <div className={cn('flex flex-col items-center gap-5', contentClassName)}>{children}</div>
       </div>
     </div>
