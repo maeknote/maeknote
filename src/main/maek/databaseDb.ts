@@ -387,6 +387,52 @@ export function updateDatabaseViewType(
   return getDatabaseById(db, databaseId)
 }
 
+/**
+ * Rewrite `folder_path` for every database whose folder lives at `oldRelative`
+ * or anywhere beneath it. Used when a folder is moved or renamed from the
+ * explorer — the files are renamed on disk by `fs.rename`, but the registry
+ * still points at the old POSIX-relative path until this runs.
+ *
+ * Returns the number of database rows that were updated.
+ */
+export function updateDatabaseFolderPrefix(
+  db: Database.Database,
+  oldRelative: string,
+  newRelative: string
+): number {
+  if (oldRelative === newRelative) return 0
+
+  const now = Date.now()
+  const exact = db
+    .prepare(`UPDATE databases SET folder_path = ?, updated_at = ? WHERE folder_path = ?`)
+    .run(newRelative, now, oldRelative)
+
+  // Descendants: any database whose folder is inside the moved folder.
+  const oldPrefix = `${oldRelative}/`
+  const escapedPrefix = oldPrefix.replace(/[\\%_]/g, '\\$&')
+  const descendants = db
+    .prepare(
+      `SELECT id, folder_path FROM databases
+       WHERE folder_path LIKE ? ESCAPE '\\'`
+    )
+    .all(`${escapedPrefix}%`) as Array<{ id: string; folder_path: string }>
+
+  if (descendants.length > 0) {
+    const updateStmt = db.prepare(
+      `UPDATE databases SET folder_path = ?, updated_at = ? WHERE id = ?`
+    )
+    const tx = db.transaction(() => {
+      for (const row of descendants) {
+        const suffix = row.folder_path.slice(oldPrefix.length)
+        updateStmt.run(`${newRelative}/${suffix}`, now, row.id)
+      }
+    })
+    tx()
+  }
+
+  return exact.changes + descendants.length
+}
+
 export function renameDatabase(
   db: Database.Database,
   databaseId: string,

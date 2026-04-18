@@ -471,7 +471,14 @@ const api = {
     viewType?: DatabaseViewType,
     viewConfig?: ViewTypeConfig
   ): Promise<DatabaseCreateResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_CREATE, { workspacePath, folderPath, name, schema, viewType, viewConfig }),
+    ipcRenderer.invoke(IPC_CHANNELS.DB_CREATE, {
+      workspacePath,
+      folderPath,
+      name,
+      schema,
+      viewType,
+      viewConfig
+    }),
 
   databaseDelete: (workspacePath: string, databaseId: string): Promise<DatabaseDeleteResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE, { workspacePath, databaseId }),
@@ -583,6 +590,15 @@ const api = {
     ): void => callback(payload)
     ipcRenderer.on(IPC_CHANNELS.DB_ROWS_CHANGED, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.DB_ROWS_CHANGED, handler)
+  },
+
+  onDatabaseRegistryChanged: (
+    callback: (payload: { workspacePath: string }) => void
+  ): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: { workspacePath: string }): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.DB_REGISTRY_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.DB_REGISTRY_CHANGED, handler)
   },
 
   // Onboarding

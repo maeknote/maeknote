@@ -109,6 +109,7 @@ export const IPC_CHANNELS = {
   DB_UPDATE_VIEW_TYPE: 'database:updateViewType',
   DB_APPLY_KANBAN_DROP: 'database:applyKanbanDrop',
   DB_ROWS_CHANGED: 'database:rowsChanged',
+  DB_REGISTRY_CHANGED: 'database:registryChanged',
   // Onboarding
   ONBOARDING_GET_SEEN: 'onboarding:getSeen',
   ONBOARDING_SET_SEEN: 'onboarding:setSeen'

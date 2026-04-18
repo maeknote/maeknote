@@ -1,6 +1,6 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, clipboard, nativeTheme, Menu } from 'electron'
 import type { MenuItemConstructorOptions, OpenDialogOptions } from 'electron'
-import { join, basename, dirname, extname, resolve, sep } from 'path'
+import { join, basename, dirname, extname, relative, resolve, sep } from 'path'
 import { existsSync, statSync } from 'fs'
 import {
   rename,
@@ -117,7 +117,7 @@ import type {
 } from '../shared/types'
 import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
 import { registerDatabaseHandlers } from './maek/databaseHandlers'
-import { closeAllDatabaseDbs } from './maek/databaseDb'
+import { closeAllDatabaseDbs, getDatabaseDb, updateDatabaseFolderPrefix } from './maek/databaseDb'
 import { handleDatabaseFileEvent } from './maek/databaseSync'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
@@ -1074,7 +1074,7 @@ app.whenReady().then(async () => {
   // IPC Handler: Move file or folder
   ipcMain.handle(
     IPC_CHANNELS.FILE_MOVE,
-    async (_, req: MoveFileRequest): Promise<MoveFileResult> => {
+    async (event, req: MoveFileRequest): Promise<MoveFileResult> => {
       const { sourcePath, destPath } = req
 
       // Pre-flight validation
@@ -1090,6 +1090,36 @@ app.whenReady().then(async () => {
       // Execute the move
       try {
         await rename(sourcePath, destPath)
+
+        // Keep the database registry in sync when a registered database folder
+        // (or any of its ancestors) is moved inside the watched workspace.
+        // Without this, `databases.folder_path` still points at the old
+        // location and the folder appears "not registered" until a manual
+        // reload.
+        const watcher = windowWatchers.get(event.sender.id)
+        const rootPath = watcher?.getRootPath()
+        if (rootPath) {
+          const toWorkspaceRelative = (absolute: string): string | null => {
+            const rel = relative(rootPath, absolute)
+            if (!rel || rel.startsWith('..') || rel.includes(`..${sep}`)) return null
+            return rel.split(sep).join('/')
+          }
+
+          const oldRel = toWorkspaceRelative(sourcePath)
+          const newRel = toWorkspaceRelative(destPath)
+          if (oldRel !== null && newRel !== null && oldRel !== newRel) {
+            try {
+              const db = await getDatabaseDb(rootPath)
+              const changed = updateDatabaseFolderPrefix(db, oldRel, newRel)
+              if (changed > 0 && !event.sender.isDestroyed()) {
+                event.sender.send(IPC_CHANNELS.DB_REGISTRY_CHANGED, { workspacePath: rootPath })
+              }
+            } catch (dbErr) {
+              console.error('[IPC] file move: failed to update database registry:', dbErr)
+            }
+          }
+        }
+
         return { success: true }
       } catch (err) {
         console.error('[IPC] file move error:', err)

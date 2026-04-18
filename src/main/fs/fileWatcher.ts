@@ -24,7 +24,7 @@ const IGNORED_PATTERNS = [
   '**/.next/**',
   '**/.nuxt/**',
   '**/coverage/**',
-  '**/.turbo/**',
+  '**/.turbo/**'
 ]
 
 export class FileWatcher {
@@ -34,6 +34,10 @@ export class FileWatcher {
 
   constructor(rootPath: string) {
     this.rootPath = rootPath
+  }
+
+  getRootPath(): string {
+    return this.rootPath
   }
 
   /**
@@ -52,7 +56,7 @@ export class FileWatcher {
     this.dam = new EventDam(this.rootPath, onChanges, {
       debounceMs: 100,
       maxBatchSize: 500,
-      maxHoldMs: 300,
+      maxHoldMs: 300
     })
 
     this.watcher = chokidar.watch(this.rootPath, {
@@ -72,11 +76,11 @@ export class FileWatcher {
       ignoreInitial: true, // Don't emit events for existing files
       awaitWriteFinish: {
         stabilityThreshold: 100,
-        pollInterval: 50,
+        pollInterval: 50
       },
       // Performance optimizations
       usePolling: false,
-      alwaysStat: false,
+      alwaysStat: false
     })
 
     this.watcher
@@ -101,7 +105,7 @@ export class FileWatcher {
     const event: RawFileEvent = {
       type,
       path,
-      timestamp: Date.now(),
+      timestamp: Date.now()
     }
 
     this.dam.push(event)

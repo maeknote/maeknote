@@ -361,6 +361,7 @@ export interface MaekAPI {
   onDatabaseRowsChanged: (
     callback: (payload: { workspacePath: string; databaseId: string }) => void
   ) => () => void
+  onDatabaseRegistryChanged: (callback: (payload: { workspacePath: string }) => void) => () => void
 
   // Onboarding
   getOnboardingSeen: () => Promise<GetOnboardingSeenResult>

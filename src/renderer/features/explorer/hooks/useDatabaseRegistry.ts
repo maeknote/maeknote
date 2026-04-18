@@ -39,8 +39,18 @@ export function useDatabaseRegistry(): void {
 
     void load()
 
+    // Re-fetch when the main process tells us the registry changed — e.g.
+    // after a folder move that rewrote `databases.folder_path`. Without this
+    // the in-memory list still points at the pre-move paths and the folder
+    // shows up as an un-registered directory in the tree.
+    const unsubscribe = window.api.onDatabaseRegistryChanged((payload) => {
+      if (payload.workspacePath !== rootPath) return
+      void load()
+    })
+
     return () => {
       cancelled = true
+      unsubscribe()
     }
   }, [rootPath, setDatabases])
 }
