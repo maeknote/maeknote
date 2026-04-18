@@ -124,26 +124,26 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       return
     }
 
-    const applySelection = (): void => {
+    // tree.get() only returns visible nodes, so we can't rely on it when the
+    // target is buried inside collapsed folders. Use the id-based TreeApi
+    // methods, which walk the full data tree via DFS.
+    tree.openParents(focusNodeId)
+    if (targetNode.isDir) {
+      tree.open(focusNodeId)
+    }
+
+    const finish = (): void => {
       if (cancelled) return
-      const treeNode = tree.get(focusNodeId)
-      if (!treeNode) return
-
-      treeNode.openParents()
-      if (treeNode.data.isDir) {
-        treeNode.open()
-      }
-
-      tree.select(treeNode)
+      tree.select(focusNodeId)
       setFocusNodeId(null)
     }
 
-    const scrollTask = tree.scrollTo(focusNodeId)
+    const scrollTask = tree.scrollTo(focusNodeId, 'center')
 
     if (scrollTask) {
-      scrollTask.then(applySelection).catch(applySelection)
+      scrollTask.then(finish).catch(finish)
     } else {
-      applySelection()
+      finish()
     }
 
     return () => {
