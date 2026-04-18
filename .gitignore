@@ -11,6 +11,9 @@ out
 # Editor cache
 .eslintcache
 
+# TypeScript incremental build info
+*.tsbuildinfo
+
 # Logs
 *.log*
 
