@@ -56,7 +56,7 @@ export function TabBar({
   const duplicateNames = useDuplicateNames()
 
   // Drag & Drop state
-  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [dragTabId, setDragTabId] = useState<string | null>(null)
   const [dropPosition, setDropPosition] = useState<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -65,41 +65,75 @@ export function TabBar({
   const [showFilePicker, setShowFilePicker] = useState(false)
   const plusButtonRef = useRef<HTMLButtonElement>(null)
 
-  const handleDragStart = useCallback((e: DragEvent, index: number) => {
-    setDragIndex(index)
-    e.dataTransfer.effectAllowed = 'move'
-    e.dataTransfer.setData('text/plain', String(index))
-  }, [])
+  const dragIndex = useMemo(
+    () => (dragTabId === null ? -1 : tabs.findIndex((t) => t.id === dragTabId)),
+    [dragTabId, tabs]
+  )
 
-  const handleDragOver = useCallback((e: DragEvent, index: number) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = 'move'
-    // Determine if cursor is on left or right half of the tab
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const midX = rect.left + rect.width / 2
-    setDropPosition(e.clientX < midX ? index : index + 1)
+  const handleDragStart = useCallback((e: DragEvent, tabId: string) => {
+    setDragTabId(tabId)
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', tabId)
   }, [])
 
   const handleDragEnd = useCallback(() => {
-    setDragIndex(null)
+    setDragTabId(null)
     setDropPosition(null)
   }, [])
 
-  const handleDrop = useCallback(
+  const computeDropPosition = useCallback((clientX: number): number => {
+    const container = scrollRef.current
+    if (!container) return 0
+    const tabEls = container.querySelectorAll<HTMLElement>('[data-tab-id]')
+    if (tabEls.length === 0) return 0
+    for (let i = 0; i < tabEls.length; i++) {
+      const rect = tabEls[i].getBoundingClientRect()
+      if (clientX < rect.left + rect.width / 2) return i
+    }
+    return tabEls.length
+  }, [])
+
+  const handleContainerDragOver = useCallback(
     (e: DragEvent) => {
+      if (dragTabId === null) return
       e.preventDefault()
-      if (dragIndex !== null && dropPosition !== null) {
-        // Adjust target: removing the dragged item shifts indices after it
-        let target = dropPosition
-        if (dragIndex < target) target -= 1
-        if (dragIndex !== target) {
-          useTabStore.getState().reorderTabs(dragIndex, target)
+      e.dataTransfer.dropEffect = 'move'
+      const next = computeDropPosition(e.clientX)
+      setDropPosition((prev) => (prev === next ? prev : next))
+    },
+    [dragTabId, computeDropPosition]
+  )
+
+  const handleContainerDrop = useCallback(
+    (e: DragEvent) => {
+      if (dragTabId === null) return
+      e.preventDefault()
+      const position = dropPosition ?? computeDropPosition(e.clientX)
+      const allTabs = useTabStore.getState().tabs
+      const fromStoreIndex = allTabs.findIndex((t) => t.id === dragTabId)
+      if (fromStoreIndex >= 0) {
+        // Map visible-tab drop position back to a store index.
+        let toStoreIndex: number
+        if (position >= tabs.length) {
+          const lastVisibleId = tabs[tabs.length - 1]?.id
+          const lastStoreIdx = lastVisibleId
+            ? allTabs.findIndex((t) => t.id === lastVisibleId)
+            : -1
+          toStoreIndex = lastStoreIdx + 1
+        } else {
+          const targetId = tabs[position].id
+          toStoreIndex = allTabs.findIndex((t) => t.id === targetId)
+        }
+        // reorderTabs expects an existing index; removing the source shifts later items left.
+        if (fromStoreIndex < toStoreIndex) toStoreIndex -= 1
+        if (toStoreIndex >= 0 && toStoreIndex < allTabs.length && fromStoreIndex !== toStoreIndex) {
+          useTabStore.getState().reorderTabs(fromStoreIndex, toStoreIndex)
         }
       }
-      setDragIndex(null)
+      setDragTabId(null)
       setDropPosition(null)
     },
-    [dragIndex, dropPosition]
+    [dragTabId, dropPosition, tabs, computeDropPosition]
   )
 
   const handleCreateNote = useCallback(() => {
@@ -133,19 +167,29 @@ export function TabBar({
         </div>
       )}
 
-      {/* Scrollable tab area - container allows drag, individual Tabs have no-drag */}
+      {/* Scrollable tab area - container owns drag-over/drop so empty edges accept drops */}
       <div
         ref={scrollRef}
         className="flex items-end flex-1 h-full overflow-x-auto tab-scroll-hide px-[14px] gap-0 min-w-0"
+        onDragOver={handleContainerDragOver}
+        onDrop={handleContainerDrop}
       >
+        {/* Drop indicator before first tab */}
+        {dragTabId !== null && dropPosition === 0 && dragIndex !== 0 && (
+          <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+        )}
         {tabs.map((tab, index) => {
           const isActive = tab.id === activeTabId
           const showDivider = shouldShowDivider(tabs, index, activeTabId)
-          const isDragging = dragIndex !== null
-          const showDropIndicator = isDragging && dropPosition === index && dropPosition !== dragIndex && dropPosition !== dragIndex + 1
+          const isDragging = dragTabId !== null
+          const showDropIndicator =
+            isDragging &&
+            dropPosition === index &&
+            dropPosition !== dragIndex &&
+            dropPosition !== dragIndex + 1
 
           return (
-            <div key={tab.id} className="flex items-end shrink-0">
+            <div key={tab.id} data-tab-id={tab.id} className="flex items-end shrink-0">
               {/* Vertical divider / drop indicator */}
               {index > 0 && (
                 <div
@@ -162,19 +206,18 @@ export function TabBar({
                 tab={tab}
                 isActive={isActive}
                 showParentName={duplicateNames.has(tab.name)}
-                index={index}
                 onDragStart={handleDragStart}
-                onDragOver={handleDragOver}
                 onDragEnd={handleDragEnd}
-                onDrop={handleDrop}
               />
             </div>
           )
         })}
         {/* Drop indicator after last tab */}
-        {dragIndex !== null && dropPosition === tabs.length && dropPosition !== dragIndex + 1 && (
-          <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
-        )}
+        {dragTabId !== null &&
+          dropPosition === tabs.length &&
+          dropPosition !== dragIndex + 1 && (
+            <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+          )}
 
         {/* New note button - only shown when tabs exist */}
         {tabs.length > 0 && (

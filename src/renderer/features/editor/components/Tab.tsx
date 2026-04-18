@@ -11,11 +11,8 @@ interface TabProps {
   tab: TabItem
   isActive: boolean
   showParentName: boolean
-  index: number
-  onDragStart: (e: DragEvent, index: number) => void
-  onDragOver: (e: DragEvent, index: number) => void
+  onDragStart: (e: DragEvent, tabId: string) => void
   onDragEnd: () => void
-  onDrop: (e: DragEvent) => void
 }
 
 const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
@@ -24,11 +21,8 @@ export function Tab({
   tab,
   isActive,
   showParentName,
-  index,
   onDragStart,
-  onDragOver,
   onDragEnd,
-  onDrop,
 }: TabProps) {
   const { setActiveTab, closeTab, pinTab } = useTabStore()
   const isDirty = isTabDirty(tab)
@@ -89,10 +83,8 @@ export function Tab({
       onAuxClick={handleAuxClick}
       onDoubleClick={handleDoubleClick}
       draggable
-      onDragStart={(e) => onDragStart(e, index)}
-      onDragOver={(e) => onDragOver(e, index)}
+      onDragStart={(e) => onDragStart(e, tab.id)}
       onDragEnd={onDragEnd}
-      onDrop={onDrop}
     >
       {/* File icon */}
       <FileIcon
