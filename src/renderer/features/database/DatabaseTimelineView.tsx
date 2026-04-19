@@ -27,7 +27,7 @@ import {
   min as dateMin,
   max as dateMax
 } from 'date-fns'
-import { GanttChart, ZoomIn, ZoomOut } from 'lucide-react'
+import { GanttChart, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type {
   DatabaseColumnSchema,
@@ -128,7 +128,7 @@ export function DatabaseTimelineView({
   databaseFolderPath
 }: DatabaseTimelineViewProps): ReactElement {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
-  const { meta, rows, reload, updateCell, updateSchema, suspendWatcher, resumeWatcher } =
+  const { meta, rows, addRow, reload, updateCell, updateSchema, suspendWatcher, resumeWatcher } =
     useDatabaseView(databaseFolderPath)
 
   const [popupFilePath, setPopupFilePath] = useState<string | null>(null)
@@ -382,6 +382,18 @@ export function DatabaseTimelineView({
     [rootPath, meta]
   )
 
+  const handleAddRow = useCallback(async (): Promise<void> => {
+    if (!dateColumn) return
+    const newRow = await addRow()
+    if (!newRow) return
+    const now = new Date()
+    const today = format(now, 'yyyy-MM-dd')
+    const tomorrow = format(addDays(now, 1), 'yyyy-MM-dd')
+    const value =
+      dateColumn.type === 'date-range' ? { start: today, end: tomorrow } : today
+    await updateCell(newRow.id, dateColumn.name, value)
+  }, [addRow, updateCell, dateColumn])
+
   const cycleZoom = useCallback((direction: 'in' | 'out') => {
     const levels: ZoomLevel[] = ['month', 'week', 'day']
     setZoom((current) => {
@@ -571,6 +583,16 @@ export function DatabaseTimelineView({
           <span className="text-xs text-muted-text">{scheduled.length} scheduled</span>
         </div>
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void handleAddRow()}
+            className="flex items-center gap-1 px-2 h-6 rounded text-xs text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+            title="New row"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New row</span>
+          </button>
+          <span className="mx-1 h-4 w-px bg-default/60" aria-hidden />
           <button
             onClick={() => cycleZoom('out')}
             className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
