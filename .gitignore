@@ -23,3 +23,6 @@ out
 
 # oh-my-mermaid
 .omm
+
+# Claude Code runtime state (per-session, never commit)
+.claude/scheduled_tasks.lock
