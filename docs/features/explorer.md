@@ -235,7 +235,8 @@ Flow when user right-clicks on a file, folder, or empty space
      │                  │                    │ <────────────────── │
 
 Note: When targetNode is null (right-click on empty space or root area),
-the context menu shows only New File / New Folder actions (isRoot=true).
+the context menu uses isRoot=true and shows New File / New Database /
+New Folder / Paste actions.
 ```
 
 ---
@@ -357,10 +358,14 @@ Explorer.tsx (Orchestrator)
 │       │   └── Move to Trash     # Cmd+Backspace
 │       └── ExplorerContextMenu   # Root area context menu (empty space right-click)
 │           ├── New File
-│           └── New Folder
+│           ├── New Database      # Hover → view-type submenu
+│           ├── New Folder
+│           └── Paste              # Cmd+V (disabled when clipboard empty)
 ├── ExplorerContextMenu           # Empty state context menu (no files in workspace)
 │   ├── New File
-│   └── New Folder
+│   ├── New Database              # Hover → view-type submenu
+│   ├── New Folder
+│   └── Paste                      # Cmd+V (disabled when clipboard empty)
 ```
 
 ---
@@ -399,13 +404,14 @@ Explorer.tsx (Orchestrator)
 | Action | Folder | File | Root Area | Shortcut | IPC Channel |
 |--------|:------:|:----:|:---------:|----------|-------------|
 | New File | O | X | O | - | `fs:file:create` |
+| New Database | O | X | O | - | `database:create` (hover → view-type submenu) |
 | New Folder | O | X | O | - | `fs:folder:create` |
 | Copy | O | O | X | `Cmd+C` | (in-memory clipboard) |
-| Paste | O | O | X | `Cmd+V` | `fs:file:copy` (internal) / `fs:file:import` (system clipboard) |
+| Paste | O | O | O | `Cmd+V` | `fs:file:copy` (internal) / `fs:file:import` (system clipboard) |
 | Rename | O | O | X | `Enter` | `fs:file:move` |
 | Move to Trash | O | O | X | `Cmd+Backspace` | `fs:file:delete` |
 
-Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show only New File/New Folder actions.
+Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show New File / New Database / New Folder / Paste actions. Paste is disabled when no copied path is available.
 
 All create entry points (header buttons, tree/root context menu, empty-state context menu, editor `⌘N`/new note) now resolve target directory through the same context-first rule.
 

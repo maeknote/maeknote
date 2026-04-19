@@ -82,6 +82,10 @@ function useHoverSubmenu() {
   }, [clearTimer])
 
   // Attach hover listeners to the portal DOM node so entering it cancels close.
+  // Also stop mousedown propagation so that an enclosing FloatingMenu's
+  // useDismissible (attached at document) does not treat clicks inside this
+  // submenu portal as "outside" and close the parent menu before the click
+  // handler on a MenuItem can run.
   useEffect(() => {
     const node = portalRef.current
     if (!node) return
@@ -92,12 +96,17 @@ function useHoverSubmenu() {
     const handleLeave = (): void => {
       scheduleClose()
     }
+    const stopMouseDown = (e: MouseEvent): void => {
+      e.stopPropagation()
+    }
 
     node.addEventListener('mouseenter', handleEnter)
     node.addEventListener('mouseleave', handleLeave)
+    node.addEventListener('mousedown', stopMouseDown)
     return () => {
       node.removeEventListener('mouseenter', handleEnter)
       node.removeEventListener('mouseleave', handleLeave)
+      node.removeEventListener('mousedown', stopMouseDown)
     }
   }, [isOpen, clearTimer, scheduleClose])
 

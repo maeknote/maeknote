@@ -45,7 +45,7 @@ export function Explorer(): ReactElement {
   const { showToast } = useToast()
 
   // File operations for root-level actions
-  const { createNewFileInContext, createNewFolderInContext } = useFileOperations()
+  const { createNewFileInContext, createNewFolderInContext, pasteFile } = useFileOperations()
   const { createDatabase } = useDatabaseOperations()
 
   // Empty state context menu
@@ -68,9 +68,12 @@ export function Explorer(): ReactElement {
         case 'newDatabase':
           await createDatabase(rootPath)
           break
+        case 'paste':
+          if (rootPath) await pasteFile(rootPath)
+          break
       }
     },
-    [createNewFileInContext, createNewFolderInContext, createDatabase, rootPath]
+    [createNewFileInContext, createNewFolderInContext, createDatabase, pasteFile, rootPath]
   )
 
   const handleEmptyCreateDatabase = useCallback(
