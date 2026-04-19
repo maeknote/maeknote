@@ -73,6 +73,9 @@ export const IPC_CHANNELS = {
   // Tab session persistence
   TABS_SAVE_SESSION: 'tabs:session:save',
   TABS_LOAD_SESSION: 'tabs:session:load',
+  // Recent files (search recency)
+  RECENT_FILES_SAVE: 'search:recentFiles:save',
+  RECENT_FILES_LOAD: 'search:recentFiles:load',
   // App version
   GET_APP_VERSION: 'app:getVersion',
   // Auto-update events (main → renderer)

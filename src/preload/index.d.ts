@@ -61,6 +61,9 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
+  RecentFilesData,
+  SaveRecentFilesResult,
+  LoadRecentFilesResult,
   OpenImageDialogResult,
   ChatReadAttachmentResult,
   UpdateEventPayload,
@@ -269,6 +272,10 @@ export interface MaekAPI {
   // Tab session persistence
   saveTabSession: (workspacePath: string, session: TabSession) => Promise<SaveTabSessionResult>
   loadTabSession: (workspacePath: string) => Promise<LoadTabSessionResult>
+
+  // Recent files (search recency)
+  saveRecentFiles: (workspacePath: string, data: RecentFilesData) => Promise<SaveRecentFilesResult>
+  loadRecentFiles: (workspacePath: string) => Promise<LoadRecentFilesResult>
 
   // App version
   getAppVersion: () => Promise<string>

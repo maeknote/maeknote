@@ -590,6 +590,21 @@ export type LoadTabSessionResult =
   | { success: true; session: TabSession }
   | { success: false; error: string }
 
+export interface RecentFileEntry {
+  lastOpenedAt: number
+  openCount: number
+}
+
+export interface RecentFilesData {
+  version: number
+  entries: Record<string, RecentFileEntry>
+}
+
+export type SaveRecentFilesResult = { success: true } | { success: false; error: string }
+export type LoadRecentFilesResult =
+  | { success: true; data: RecentFilesData }
+  | { success: false; error: string }
+
 // ========================================
 // Chat Types
 // ========================================

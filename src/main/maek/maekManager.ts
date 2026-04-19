@@ -1,12 +1,14 @@
 import { existsSync } from 'fs'
 import { mkdir, readFile, writeFile } from 'fs/promises'
 import { join, basename } from 'path'
-import type { MaekWorkspaceConfig, TabSession } from '../../shared/types'
+import type { MaekWorkspaceConfig, RecentFilesData, TabSession } from '../../shared/types'
 import { MAEK_CONFIG_VERSION } from '../../shared/types'
 
 export const MAEK_FOLDER = '.maek'
 export const CONFIG_FILE = 'config.json'
 export const TABS_FILE = 'tabs.json'
+export const RECENT_FILES_FILE = 'recentFiles.json'
+export const RECENT_FILES_VERSION = 1
 
 /** Get .maek folder path for a workspace */
 export function getMaekPath(workspacePath: string): string {
@@ -47,7 +49,7 @@ export async function initMaek(
   const config: MaekWorkspaceConfig = {
     version: MAEK_CONFIG_VERSION,
     name: basename(workspacePath),
-    createdAt: Date.now(),
+    createdAt: Date.now()
   }
 
   await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8')
@@ -55,9 +57,7 @@ export async function initMaek(
 }
 
 /** Read .maek/config.json */
-export async function readMaekConfig(
-  workspacePath: string
-): Promise<MaekWorkspaceConfig | null> {
+export async function readMaekConfig(workspacePath: string): Promise<MaekWorkspaceConfig | null> {
   const configPath = getConfigPath(workspacePath)
   if (!existsSync(configPath)) {
     return null
@@ -76,10 +76,7 @@ export async function writeMaekConfig(
 }
 
 /** Save tab session to .maek/tabs.json */
-export async function saveTabSession(
-  workspacePath: string,
-  session: TabSession
-): Promise<void> {
+export async function saveTabSession(workspacePath: string, session: TabSession): Promise<void> {
   const maekPath = getMaekPath(workspacePath)
   if (!existsSync(maekPath)) {
     await mkdir(maekPath, { recursive: true })
@@ -89,9 +86,7 @@ export async function saveTabSession(
 }
 
 /** Load tab session from .maek/tabs.json */
-export async function loadTabSession(
-  workspacePath: string
-): Promise<TabSession | null> {
+export async function loadTabSession(workspacePath: string): Promise<TabSession | null> {
   const tabsPath = join(workspacePath, MAEK_FOLDER, TABS_FILE)
   if (!existsSync(tabsPath)) {
     return null
@@ -109,6 +104,41 @@ export async function loadTabSession(
       return null
     }
     return parsed as TabSession
+  } catch {
+    return null
+  }
+}
+
+/** Save recent files (search recency) to .maek/recentFiles.json */
+export async function saveRecentFiles(workspacePath: string, data: RecentFilesData): Promise<void> {
+  const maekPath = getMaekPath(workspacePath)
+  if (!existsSync(maekPath)) {
+    await mkdir(maekPath, { recursive: true })
+  }
+  const filePath = join(workspacePath, MAEK_FOLDER, RECENT_FILES_FILE)
+  await writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8')
+}
+
+/** Load recent files from .maek/recentFiles.json */
+export async function loadRecentFiles(workspacePath: string): Promise<RecentFilesData | null> {
+  const filePath = join(workspacePath, MAEK_FOLDER, RECENT_FILES_FILE)
+  if (!existsSync(filePath)) {
+    return null
+  }
+  try {
+    const content = await readFile(filePath, 'utf-8')
+    const parsed = JSON.parse(content)
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      typeof parsed.version !== 'number' ||
+      parsed.version !== RECENT_FILES_VERSION ||
+      typeof parsed.entries !== 'object' ||
+      parsed.entries === null
+    ) {
+      return null
+    }
+    return parsed as RecentFilesData
   } catch {
     return null
   }

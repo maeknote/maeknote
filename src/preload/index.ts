@@ -63,6 +63,9 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
+  RecentFilesData,
+  SaveRecentFilesResult,
+  LoadRecentFilesResult,
   OpenImageDialogResult,
   ChatReadAttachmentResult,
   UpdateEventPayload,
@@ -392,6 +395,13 @@ const api = {
 
   loadTabSession: (workspacePath: string): Promise<LoadTabSessionResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.TABS_LOAD_SESSION, { workspacePath }),
+
+  // Recent files (search recency)
+  saveRecentFiles: (workspacePath: string, data: RecentFilesData): Promise<SaveRecentFilesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_SAVE, { workspacePath, data }),
+
+  loadRecentFiles: (workspacePath: string): Promise<LoadRecentFilesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_LOAD, { workspacePath }),
 
   // App version
   getAppVersion: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),

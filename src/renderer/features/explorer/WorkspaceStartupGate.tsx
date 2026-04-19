@@ -5,6 +5,7 @@ import type { FileNode, ScanResult, WindowLaunchContext } from '@shared/types'
 import { FirstWorkspaceSetupModal } from './components/FirstWorkspaceSetupModal'
 import { useWorkspaceStore } from './stores/workspaceStore'
 import { useSettingsStore } from '../settings'
+import { useRecentFilesStore } from '../search'
 
 function findLaunchTargetNode(
   scanResult: ScanResult,
@@ -71,6 +72,15 @@ export function WorkspaceStartupGate(): ReactElement {
       }
 
       await window.api.setLastWorkspace(path)
+
+      const recentResult = await window.api.loadRecentFiles(path)
+      if (!cancelled) {
+        const data = recentResult.success ? recentResult.data : null
+        useRecentFilesStore.getState().hydrate(path, data)
+        const existingIds = new Set(result.data.files.map((f) => f.id))
+        useRecentFilesStore.getState().pruneMissing(existingIds)
+      }
+
       return result.data
     }
 

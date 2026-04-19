@@ -4,6 +4,7 @@ import type { FrontmatterViewMode, TabItem, TabOpenPayload } from '../types'
 import type { PersistedTab } from '@shared/types'
 import { useHeadingCollapseStore } from './headingCollapseStore'
 import { validateFrontmatterYaml } from '../utils/frontmatter'
+import { useRecentFilesStore } from '../../search/stores/recentFilesStore'
 
 interface ClosedTabSnapshot {
   tab: TabItem
@@ -72,6 +73,8 @@ export const useTabStore = create<TabState>()(
     openTab: (id, name, parentName, payload, isEphemeral) => {
       const state = get()
 
+      useRecentFilesStore.getState().recordOpen(id)
+
       // Already open → activate (and pin if requested as non-ephemeral)
       const existingIndex = state.tabs.findIndex((t) => t.id === id)
       if (existingIndex !== -1) {
@@ -79,7 +82,7 @@ export const useTabStore = create<TabState>()(
           // Pin the existing ephemeral tab
           set({
             tabs: state.tabs.map((t) => (t.id === id ? { ...t, isEphemeral: false } : t)),
-            activeTabId: id,
+            activeTabId: id
           })
         } else {
           set({ activeTabId: id })
@@ -97,7 +100,7 @@ export const useTabStore = create<TabState>()(
         viewKind: payload.viewKind,
         previewFormat: payload.previewFormat,
         previewNonce: 0,
-        isEphemeral,
+        isEphemeral
       }
 
       // If opening as ephemeral and an ephemeral tab already exists → replace it in-place
@@ -117,7 +120,7 @@ export const useTabStore = create<TabState>()(
           set({
             tabs: newTabs,
             activeTabId: id,
-            scrollPositionsByTabId: nextScrollPositions,
+            scrollPositionsByTabId: nextScrollPositions
           })
           return
         }
@@ -126,7 +129,7 @@ export const useTabStore = create<TabState>()(
       // Otherwise, add new tab at the end
       set({
         tabs: [...state.tabs, newTab],
-        activeTabId: id,
+        activeTabId: id
       })
     },
 
@@ -159,7 +162,7 @@ export const useTabStore = create<TabState>()(
         scrollPositionsByTabId: nextScrollPositions,
         recentlyClosedTabs: preserveInHistory
           ? buildRecentlyClosedTabs(state.recentlyClosedTabs, [{ tab: closedTab, scrollTop }])
-          : state.recentlyClosedTabs,
+          : state.recentlyClosedTabs
       })
     },
 
@@ -173,7 +176,7 @@ export const useTabStore = create<TabState>()(
         .filter((t) => idSet.has(t.id))
         .map((tab) => ({
           tab,
-          scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0,
+          scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0
         }))
 
       for (const id of ids) {
@@ -199,7 +202,7 @@ export const useTabStore = create<TabState>()(
         scrollPositionsByTabId: nextScrollPositions,
         recentlyClosedTabs: preserveInHistory
           ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
-          : state.recentlyClosedTabs,
+          : state.recentlyClosedTabs
       })
     },
 
@@ -210,9 +213,7 @@ export const useTabStore = create<TabState>()(
     pinTab: (id) => {
       const state = get()
       set({
-        tabs: state.tabs.map((t) =>
-          t.id === id ? { ...t, isEphemeral: false } : t
-        ),
+        tabs: state.tabs.map((t) => (t.id === id ? { ...t, isEphemeral: false } : t))
       })
     },
 
@@ -225,7 +226,7 @@ export const useTabStore = create<TabState>()(
       set({
         tabs: state.tabs.map((t) =>
           t.id === id ? { ...t, bodyContent: content, isEphemeral: false } : t
-        ),
+        )
       })
     },
 
@@ -242,12 +243,12 @@ export const useTabStore = create<TabState>()(
                 frontmatter: {
                   ...t.frontmatter,
                   raw,
-                  validationError: validateFrontmatterYaml(raw),
+                  validationError: validateFrontmatterYaml(raw)
                 },
-                isEphemeral: false,
+                isEphemeral: false
               }
             : t
-        ),
+        )
       })
     },
 
@@ -259,11 +260,11 @@ export const useTabStore = create<TabState>()(
                 ...t,
                 frontmatter: {
                   ...t.frontmatter,
-                  expanded: !t.frontmatter.expanded,
-                },
+                  expanded: !t.frontmatter.expanded
+                }
               }
             : t
-        ),
+        )
       }))
     },
 
@@ -275,11 +276,11 @@ export const useTabStore = create<TabState>()(
                 ...t,
                 frontmatter: {
                   ...t.frontmatter,
-                  viewMode: mode,
-                },
+                  viewMode: mode
+                }
               }
             : t
-        ),
+        )
       }))
     },
 
@@ -292,11 +293,11 @@ export const useTabStore = create<TabState>()(
                 savedBodyContent: t.bodyContent,
                 frontmatter: {
                   ...t.frontmatter,
-                  savedRaw: t.frontmatter.raw,
-                },
+                  savedRaw: t.frontmatter.raw
+                }
               }
             : t
-        ),
+        )
       }))
     },
 
@@ -311,11 +312,11 @@ export const useTabStore = create<TabState>()(
                 frontmatter: {
                   ...payload.frontmatter,
                   expanded: t.frontmatter.expanded,
-                  viewMode: t.frontmatter.viewMode,
-                },
+                  viewMode: t.frontmatter.viewMode
+                }
               }
             : t
-        ),
+        )
       }))
     },
 
@@ -329,11 +330,9 @@ export const useTabStore = create<TabState>()(
       useHeadingCollapseStore.getState().renameTab(oldId, newId)
 
       set({
-        tabs: state.tabs.map((t) =>
-          t.id === oldId ? { ...t, id: newId, name: newName } : t
-        ),
+        tabs: state.tabs.map((t) => (t.id === oldId ? { ...t, id: newId, name: newName } : t)),
         activeTabId: state.activeTabId === oldId ? newId : state.activeTabId,
-        scrollPositionsByTabId: nextScrollPositions,
+        scrollPositionsByTabId: nextScrollPositions
       })
     },
 
@@ -354,7 +353,10 @@ export const useTabStore = create<TabState>()(
       })
 
       let newActiveTabId = state.activeTabId
-      if (newActiveTabId && (newActiveTabId === oldPrefix || newActiveTabId.startsWith(oldPrefix + '/'))) {
+      if (
+        newActiveTabId &&
+        (newActiveTabId === oldPrefix || newActiveTabId.startsWith(oldPrefix + '/'))
+      ) {
         newActiveTabId = newPrefix + newActiveTabId.slice(oldPrefix.length)
       }
 
@@ -379,7 +381,7 @@ export const useTabStore = create<TabState>()(
       set({
         tabs: newTabs,
         activeTabId: newActiveTabId,
-        scrollPositionsByTabId: nextScrollPositions,
+        scrollPositionsByTabId: nextScrollPositions
       })
     },
 
@@ -393,8 +395,8 @@ export const useTabStore = create<TabState>()(
         return {
           scrollPositionsByTabId: {
             ...state.scrollPositionsByTabId,
-            [id]: scrollTop,
-          },
+            [id]: scrollTop
+          }
         }
       })
     },
@@ -402,10 +404,8 @@ export const useTabStore = create<TabState>()(
     invalidatePreview: (id) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'preview'
-            ? { ...t, previewNonce: t.previewNonce + 1 }
-            : t
-        ),
+          t.id === id && t.viewKind === 'preview' ? { ...t, previewNonce: t.previewNonce + 1 } : t
+        )
       }))
     },
 
@@ -432,7 +432,7 @@ export const useTabStore = create<TabState>()(
       const preserveInHistory = options?.preserveInHistory ?? false
       const closedTabs = state.tabs.map((tab) => ({
         tab,
-        scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0,
+        scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0
       }))
 
       for (const tab of state.tabs) {
@@ -445,7 +445,7 @@ export const useTabStore = create<TabState>()(
         scrollPositionsByTabId: {},
         recentlyClosedTabs: preserveInHistory
           ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
-          : state.recentlyClosedTabs,
+          : state.recentlyClosedTabs
       })
     },
 
@@ -459,7 +459,7 @@ export const useTabStore = create<TabState>()(
         bodyContent: tab.bodyContent,
         frontmatter: { ...tab.frontmatter },
         viewKind: tab.viewKind,
-        previewFormat: tab.previewFormat,
+        previewFormat: tab.previewFormat
       }
 
       get().openTab(tab.id, tab.name, tab.parentName, payload, false)
@@ -468,7 +468,7 @@ export const useTabStore = create<TabState>()(
       }
 
       set({
-        recentlyClosedTabs: state.recentlyClosedTabs.slice(0, -1),
+        recentlyClosedTabs: state.recentlyClosedTabs.slice(0, -1)
       })
 
       return true
@@ -476,9 +476,7 @@ export const useTabStore = create<TabState>()(
 
     getTabsUnderPath: (pathPrefix) => {
       const state = get()
-      return state.tabs.filter(
-        (t) => t.id === pathPrefix || t.id.startsWith(pathPrefix + '/')
-      )
+      return state.tabs.filter((t) => t.id === pathPrefix || t.id.startsWith(pathPrefix + '/'))
     },
 
     getSessionSnapshot: () => {
@@ -486,18 +484,20 @@ export const useTabStore = create<TabState>()(
       const headingCollapseState = useHeadingCollapseStore.getState()
       return {
         activeTabId: state.activeTabId,
-        tabs: state.tabs.filter((t) => !t.isPopup).map((t) => {
-          const collapsedHeadings = headingCollapseState.getCollapsed(t.id)
-          return {
-            id: t.id,
-            name: t.name,
-            parentName: t.parentName,
-            isEphemeral: t.isEphemeral,
-            ...(collapsedHeadings.length > 0 ? { collapsedHeadings } : {}),
-          }
-        }),
+        tabs: state.tabs
+          .filter((t) => !t.isPopup)
+          .map((t) => {
+            const collapsedHeadings = headingCollapseState.getCollapsed(t.id)
+            return {
+              id: t.id,
+              name: t.name,
+              parentName: t.parentName,
+              isEphemeral: t.isEphemeral,
+              ...(collapsedHeadings.length > 0 ? { collapsedHeadings } : {})
+            }
+          })
       }
-    },
+    }
   }))
 )
 
@@ -511,7 +511,7 @@ export const useActiveTab = (): TabItem | null => {
 }
 
 export const useTabScrollTop = (tabId: string | null): number =>
-  useTabStore((s) => (tabId ? s.scrollPositionsByTabId[tabId] ?? 0 : 0))
+  useTabStore((s) => (tabId ? (s.scrollPositionsByTabId[tabId] ?? 0) : 0))
 
 export const useDuplicateNames = (): Set<string> => {
   const tabs = useTabStore((s) => s.tabs)

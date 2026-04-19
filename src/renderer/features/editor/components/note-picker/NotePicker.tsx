@@ -1,4 +1,11 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
+import React, {
+  useState,
+  useMemo,
+  useEffect,
+  useRef,
+  useCallback,
+  useDeferredValue
+} from 'react'
 import { createPortal } from 'react-dom'
 import { FileText, Search } from 'lucide-react'
 import { computePosition, offset, flip, shift } from '@floating-ui/dom'
@@ -6,11 +13,25 @@ import { useWorkspaceStore } from '../../../explorer/stores/workspaceStore'
 import { useNotePickerStore } from '../../stores/notePickerStore'
 import { useTabStore } from '../../stores/tabStore'
 import { getDisplayName } from '../../utils/displayName'
+import {
+  HighlightMatch,
+  SEARCH_TUNING,
+  createFuse,
+  getNameMatchIndices,
+  getPathMatchIndices,
+  indexFiles,
+  recencyScoreFor,
+  scoreFiles,
+  topRecentsFrom,
+  useRecentFilesStore,
+  type RankedResult
+} from '../../../search'
 import type { FileNode } from '@shared/types'
 
 export function NotePicker(): React.ReactNode {
   const { isOpen, position, onSelect, close } = useNotePickerStore()
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [focusedIndex, setFocusedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -32,17 +53,35 @@ export function NotePicker(): React.ReactNode {
   )
 
   // Filter to .md files only, exclude current note
-  const filtered = useMemo(() => {
+  const mdFiles = useMemo(() => {
     const activeTabId = useTabStore.getState().activeTabId
-    const mdFiles = files.filter((f) => !f.isDir && f.name.endsWith('.md') && f.id !== activeTabId)
-    if (!query.trim()) return mdFiles
-    const q = query.toLowerCase()
-    return mdFiles.filter((f) => {
-      const relPath = getRelativePath(f)
-      const searchTarget = relPath ? `${relPath}/${f.name}` : f.name
-      return searchTarget.toLowerCase().includes(q)
-    })
-  }, [files, query, getRelativePath])
+    return files.filter((f) => !f.isDir && f.name.endsWith('.md') && f.id !== activeTabId)
+  }, [files])
+
+  const fuse = useMemo(() => {
+    const indexed = indexFiles(mdFiles, getRelativePath)
+    return createFuse(indexed)
+  }, [mdFiles, getRelativePath])
+
+  const recentEntries = useRecentFilesStore((s) => s.entries)
+
+  const results = useMemo((): RankedResult[] => {
+    if (!deferredQuery.trim()) {
+      const topRecents = topRecentsFrom(recentEntries, SEARCH_TUNING.emptyStateRecentsLimit)
+      const byId = new Map(mdFiles.map((f) => [f.id, f]))
+      const recentResults: RankedResult[] = []
+      const seen = new Set<string>()
+      for (const r of topRecents) {
+        const file = byId.get(r.fileId)
+        if (!file) continue
+        recentResults.push({ file, score: 0, matches: [] })
+        seen.add(file.id)
+      }
+      const remainder = mdFiles.filter((f) => !seen.has(f.id))
+      return [...recentResults, ...remainder.map((file) => ({ file, score: 0, matches: [] as [] }))]
+    }
+    return scoreFiles(fuse, deferredQuery, (fileId) => recencyScoreFor(recentEntries[fileId]))
+  }, [fuse, mdFiles, deferredQuery, recentEntries])
 
   // Reset state when opening
   useEffect(() => {
@@ -109,16 +148,16 @@ export function NotePicker(): React.ReactNode {
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault()
-        setFocusedIndex((prev) => (prev < filtered.length - 1 ? prev + 1 : prev))
+        setFocusedIndex((prev) => (prev < results.length - 1 ? prev + 1 : prev))
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
         setFocusedIndex((prev) => (prev > 0 ? prev - 1 : 0))
-      } else if (e.key === 'Enter' && focusedIndex >= 0 && focusedIndex < filtered.length) {
+      } else if (e.key === 'Enter' && focusedIndex >= 0 && focusedIndex < results.length) {
         e.preventDefault()
-        handleSelect(filtered[focusedIndex])
+        handleSelect(results[focusedIndex].file)
       }
     },
-    [filtered, focusedIndex, handleSelect, close]
+    [results, focusedIndex, handleSelect, close]
   )
 
   // Reset focused index when query changes
@@ -163,14 +202,17 @@ export function NotePicker(): React.ReactNode {
 
       {/* File list */}
       <div ref={listRef} className="maek-note-picker-list">
-        {filtered.length === 0 ? (
+        {results.length === 0 ? (
           <div className="maek-note-picker-empty">
             {query ? 'No notes found' : 'No notes in workspace'}
           </div>
         ) : (
-          filtered.map((file, index) => {
+          results.map((result, index) => {
+            const { file, matches } = result
             const relativePath = getRelativePath(file)
             const isFocused = index === focusedIndex
+            const nameIndices = getNameMatchIndices(matches)
+            const pathIndices = getPathMatchIndices(matches, relativePath)
             return (
               <button
                 key={file.id}
@@ -180,9 +222,13 @@ export function NotePicker(): React.ReactNode {
               >
                 <FileText className="maek-note-picker-item-icon" />
                 <div className="maek-note-picker-item-text">
-                  <span className="maek-note-picker-item-name">{getDisplayName(file.name)}</span>
+                  <span className="maek-note-picker-item-name">
+                    <HighlightMatch text={getDisplayName(file.name)} indices={nameIndices} />
+                  </span>
                   {relativePath && (
-                    <span className="maek-note-picker-item-path">{relativePath}</span>
+                    <span className="maek-note-picker-item-path">
+                      <HighlightMatch text={relativePath} indices={pathIndices} />
+                    </span>
                   )}
                 </div>
               </button>

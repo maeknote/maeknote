@@ -102,6 +102,9 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
+  RecentFilesData,
+  SaveRecentFilesResult,
+  LoadRecentFilesResult,
   OpenImageDialogResult,
   ChatReadAttachmentRequest,
   ChatReadAttachmentResult,
@@ -115,7 +118,13 @@ import type {
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
-import { initMaek, saveTabSession, loadTabSession } from './maek/maekManager'
+import {
+  initMaek,
+  saveTabSession,
+  loadTabSession,
+  saveRecentFiles,
+  loadRecentFiles
+} from './maek/maekManager'
 import { registerDatabaseHandlers } from './maek/databaseHandlers'
 import { closeAllDatabaseDbs, getDatabaseDb, updateDatabaseFolderPrefix } from './maek/databaseDb'
 import { handleDatabaseFileEvent } from './maek/databaseSync'
@@ -1774,6 +1783,46 @@ app.whenReady().then(async () => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to load tab session'
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Save recent files to .maek/recentFiles.json
+  ipcMain.handle(
+    IPC_CHANNELS.RECENT_FILES_SAVE,
+    async (
+      _,
+      req: { workspacePath: string; data: RecentFilesData }
+    ): Promise<SaveRecentFilesResult> => {
+      try {
+        await saveRecentFiles(req.workspacePath, req.data)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] save recent files error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to save recent files'
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Load recent files from .maek/recentFiles.json
+  ipcMain.handle(
+    IPC_CHANNELS.RECENT_FILES_LOAD,
+    async (_, req: { workspacePath: string }): Promise<LoadRecentFilesResult> => {
+      try {
+        const data = await loadRecentFiles(req.workspacePath)
+        if (!data) {
+          return { success: false, error: 'No recent files found' }
+        }
+        return { success: true, data }
+      } catch (err) {
+        console.error('[IPC] load recent files error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to load recent files'
         }
       }
     }
