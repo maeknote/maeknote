@@ -684,12 +684,19 @@ export function DatabaseTimelineView({
                       }
                     }}
                     className={cn(
-                      'absolute inset-0 rounded-md bg-maek-red hover:bg-maek-red/90 transition-colors flex items-center px-2 overflow-hidden select-none shadow-sm',
+                      'absolute inset-0 rounded-md bg-maek-red hover:bg-maek-red/90 transition-colors flex items-center px-2 select-none shadow-sm',
                       isDragging ? 'cursor-grabbing' : 'cursor-grab'
                     )}
                     title={title}
                   >
-                    <span className="text-[11px] text-white font-medium truncate pointer-events-none">
+                    {/* Title is allowed to overflow the bar to the right so
+                        short-duration rows still show their identity. The
+                        text-shadow keeps the white label legible once it
+                        spills onto the timeline background. */}
+                    <span
+                      className="text-[11px] text-white font-medium whitespace-nowrap pointer-events-none"
+                      style={{ textShadow: '0 0 2px rgba(0,0,0,0.55), 0 1px 1px rgba(0,0,0,0.35)' }}
+                    >
                       {title}
                     </span>
                   </div>
