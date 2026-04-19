@@ -33,6 +33,8 @@ interface CellProps {
 const INPUT_CLASS =
   'w-full h-full px-2 text-sm text-neutral-ink bg-[var(--color-input-bg)] border border-[var(--color-input-border-focus)] outline-none rounded-sm placeholder:text-muted-text'
 const READ_CLASS = 'w-full h-full px-3 py-1.5 text-sm text-neutral-ink truncate'
+const READ_CLASS_WRAP =
+  'w-full h-full px-3 py-1.5 text-sm text-neutral-ink whitespace-pre-wrap break-words'
 
 /** Render a small read-only chip used by multi-select cell display. */
 function ChipBadge({ label }: { label: string }): ReactElement {
@@ -89,12 +91,15 @@ export function Cell({ column, value, onCommit, onAddOption }: CellProps): React
 
   if (!isEditing) {
     const display = formatDisplay(column, value)
+    // Text cells preserve newlines and wrap long content. Other types stay
+    // single-line + truncated so dates / numbers / chips don't grow rows.
+    const readClass = column.type === 'text' ? READ_CLASS_WRAP : READ_CLASS
     return (
       <button
         type="button"
         onClick={startEdit}
         className={cn(
-          READ_CLASS,
+          readClass,
           'text-left hover:bg-surface-overlay/60 transition-colors',
           display === '' && 'text-muted-text/50'
         )}
@@ -156,8 +161,25 @@ interface ColumnEditorProps extends EditorProps {
 
 function TextEditor({ value, onCommit, close }: EditorProps): ReactElement {
   const [draft, setDraft] = useState(coerceText(value))
-  const inputRef = useRef<HTMLInputElement>(null)
-  useEffect(() => inputRef.current?.focus(), [])
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Auto-grow: match the textarea height to its content on every keystroke
+  // so the row expands as the user adds new lines.
+  const resize = useCallback(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [])
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.focus()
+    // Place caret at the end so editing existing content doesn't reset position.
+    el.setSelectionRange(el.value.length, el.value.length)
+    resize()
+  }, [resize])
 
   const commit = (): void => {
     onCommit(draft)
@@ -165,18 +187,30 @@ function TextEditor({ value, onCommit, close }: EditorProps): ReactElement {
   }
 
   return (
-    <input
-      ref={inputRef}
-      type="text"
-      className={INPUT_CLASS}
+    <textarea
+      ref={textareaRef}
+      rows={1}
+      className={cn(
+        INPUT_CLASS,
+        'min-h-9 py-1.5 resize-none whitespace-pre-wrap break-words leading-5 overflow-hidden'
+      )}
       value={draft}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        resize()
+      }}
       onBlur={commit}
       onKeyDown={(e) => {
-        // Skip Enter while an IME composition is in progress so the final
-        // composed character isn't dropped.
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
-        else if (e.key === 'Escape') close()
+        // Cmd/Ctrl+Enter commits; bare Enter inserts a newline so multi-line
+        // text input feels natural. Escape cancels without committing.
+        // Skip the commit shortcut while an IME composition is in progress.
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+          e.preventDefault()
+          commit()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          close()
+        }
       }}
     />
   )
