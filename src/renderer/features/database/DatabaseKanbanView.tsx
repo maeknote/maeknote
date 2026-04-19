@@ -72,12 +72,16 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   const [propertiesPos, setPropertiesPos] = useState<FloatingMenuPosition | null>(null)
   const propertiesButtonRef = useRef<HTMLButtonElement>(null)
 
-  // Group-by nested flyout state (Part B — reorder options for a hovered column).
-  const [hoveredColId, setHoveredColId] = useState<string | null>(null)
+  // Group-by nested flyout state (Part B — reorder options for the hovered
+  // column). Hover opens with a short delay; smart placement (right when it
+  // fits, otherwise left of the parent menu) keeps the flyout from ever
+  // landing on top of the parent group-by menu.
+  const [openFlyoutColId, setOpenFlyoutColId] = useState<string | null>(null)
   const [flyoutPos, setFlyoutPos] = useState<FloatingMenuPosition | null>(null)
   const flyoutInnerRef = useRef<HTMLDivElement>(null)
   const hoverOpenTimerRef = useRef<number | null>(null)
   const hoverCloseTimerRef = useRef<number | null>(null)
+  const FLYOUT_MIN_WIDTH = 220
 
   // Clear pending timers on unmount.
   useEffect(() => {
@@ -410,7 +414,7 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   const handleChangeGroupColumn = useCallback(
     async (columnId: string) => {
       setShowGroupSelector(false)
-      setHoveredColId(null)
+      setOpenFlyoutColId(null)
       await persistKanbanConfig({ groupColumnId: columnId })
     },
     [persistKanbanConfig]
@@ -483,7 +487,7 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
 
   const closeGroupByMenu = useCallback(() => {
     setShowGroupSelector(false)
-    setHoveredColId(null)
+    setOpenFlyoutColId(null)
     if (hoverOpenTimerRef.current !== null) {
       window.clearTimeout(hoverOpenTimerRef.current)
       hoverOpenTimerRef.current = null
@@ -494,8 +498,10 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     }
   }, [])
 
-  // Hover intent for the nested flyout — 120 ms open, 200 ms close, matching
-  // the ColumnHeaderMenu submenu timing.
+  // Hover intent for the nested flyout — 120 ms open, 200 ms close. Picks
+  // left vs right of the option row based on viewport space so the flyout
+  // never overlaps the parent group-by menu (FloatingMenu's auto-flip would
+  // otherwise land on top of the parent when the right side overflows).
   const scheduleOpenFlyout = useCallback((colId: string, rowEl: HTMLElement) => {
     if (hoverCloseTimerRef.current !== null) {
       window.clearTimeout(hoverCloseTimerRef.current)
@@ -505,9 +511,12 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
       window.clearTimeout(hoverOpenTimerRef.current)
     }
     const rect = rowEl.getBoundingClientRect()
+    const pad = 8
+    const fitsRight = rect.right + 4 + FLYOUT_MIN_WIDTH <= window.innerWidth - pad
+    const x = fitsRight ? rect.right + 4 : Math.max(pad, rect.left - FLYOUT_MIN_WIDTH - 4)
     hoverOpenTimerRef.current = window.setTimeout(() => {
-      setFlyoutPos({ x: rect.right + 4, y: rect.top })
-      setHoveredColId(colId)
+      setFlyoutPos({ x, y: rect.top })
+      setOpenFlyoutColId(colId)
       hoverOpenTimerRef.current = null
     }, 120)
   }, [])
@@ -521,7 +530,7 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
       window.clearTimeout(hoverCloseTimerRef.current)
     }
     hoverCloseTimerRef.current = window.setTimeout(() => {
-      setHoveredColId(null)
+      setOpenFlyoutColId(null)
       hoverCloseTimerRef.current = null
     }, 200)
   }, [])
@@ -533,9 +542,9 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     }
   }, [])
 
-  const hoveredCol = useMemo(
-    () => (hoveredColId ? (meta?.schema.find((c) => c.id === hoveredColId) ?? null) : null),
-    [hoveredColId, meta]
+  const openFlyoutCol = useMemo(
+    () => (openFlyoutColId ? (meta?.schema.find((c) => c.id === openFlyoutColId) ?? null) : null),
+    [openFlyoutColId, meta]
   )
 
   // --- Fallback UIs ------------------------------------------------------
@@ -616,17 +625,18 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
               extraDismissRefs={flyoutExtraDismissRefs}
               minWidth={180}
             >
-              {selectColumns.map((col) => (
-                <div
-                  key={col.id}
-                  onMouseEnter={(e) => scheduleOpenFlyout(col.id, e.currentTarget)}
-                  onMouseLeave={scheduleCloseFlyout}
-                >
+              {selectColumns.map((col) => {
+                const isActiveGroup = col.id === groupColumn.id
+                return (
                   <button
+                    key={col.id}
+                    type="button"
                     onClick={() => void handleChangeGroupColumn(col.id)}
+                    onMouseEnter={(e) => scheduleOpenFlyout(col.id, e.currentTarget)}
+                    onMouseLeave={scheduleCloseFlyout}
                     className={cn(
                       'w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs transition-colors',
-                      col.id === groupColumn.id
+                      isActiveGroup
                         ? 'text-neutral-ink font-medium bg-surface-overlay'
                         : 'text-muted-text hover:text-neutral-ink hover:bg-surface-overlay'
                     )}
@@ -634,16 +644,16 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
                     <span className="flex-1 truncate">{col.name}</span>
                     <ChevronRight className="w-3 h-3 opacity-60" />
                   </button>
-                </div>
-              ))}
+                )
+              })}
             </FloatingMenu>
 
-            {hoveredCol && (
+            {openFlyoutCol && (
               <FloatingMenu
                 isOpen={showGroupSelector}
                 position={flyoutPos}
-                onClose={() => setHoveredColId(null)}
-                minWidth={220}
+                onClose={() => setOpenFlyoutColId(null)}
+                minWidth={FLYOUT_MIN_WIDTH}
               >
                 <div
                   ref={flyoutInnerRef}
@@ -656,10 +666,10 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
                   </div>
                   <div className="max-h-[60vh] overflow-y-auto">
                     <SelectOptionsReorderList
-                      options={hoveredCol.options ?? []}
-                      onReorder={(next) => reorderOptionsForColumn(hoveredCol.id, next)}
-                      onRemove={(value) => removeOptionFromColumn(hoveredCol.id, value)}
-                      droppableId={`groupby-options-${hoveredCol.id}`}
+                      options={openFlyoutCol.options ?? []}
+                      onReorder={(next) => reorderOptionsForColumn(openFlyoutCol.id, next)}
+                      onRemove={(value) => removeOptionFromColumn(openFlyoutCol.id, value)}
+                      droppableId={`groupby-options-${openFlyoutCol.id}`}
                     />
                   </div>
                 </div>
