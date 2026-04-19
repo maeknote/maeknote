@@ -77,6 +77,9 @@ export function ColumnHeaderMenu({
   // per column (via React `key`), so we never need to sync draft ↔ prop via effect.
   const [nameDraft, setNameDraft] = useState(column.name)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Track the last committed name so repeated commit attempts (e.g. blur + close)
+  // don't fire onChangeName twice with the same value.
+  const committedNameRef = useRef(column.name)
 
   // Submenu state
   const [submenuKind, setSubmenuKind] = useState<SubmenuKind>(null)
@@ -134,11 +137,21 @@ export function ColumnHeaderMenu({
 
   const commitName = (): void => {
     const trimmed = nameDraft.trim()
-    if (trimmed === '' || trimmed === column.name) {
-      setNameDraft(column.name)
+    if (trimmed === '' || trimmed === committedNameRef.current) {
+      setNameDraft(committedNameRef.current)
       return
     }
+    committedNameRef.current = trimmed
     void onChangeName(trimmed)
+  }
+
+  // Commit any pending name edit before the menu actually closes. Outside-click
+  // dismissal via useDismissible fires on `mousedown`, which unmounts the input
+  // before its native `blur` can run — without this wrapper the draft would be
+  // silently dropped.
+  const handleClose = (): void => {
+    commitName()
+    onClose()
   }
 
   const isNumber = column.type === 'number'
@@ -151,7 +164,7 @@ export function ColumnHeaderMenu({
       <FloatingMenu
         isOpen={isOpen}
         position={position}
-        onClose={onClose}
+        onClose={handleClose}
         minWidth={240}
         extraDismissRefs={extraDismissRefs}
       >
