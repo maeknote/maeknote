@@ -1,31 +1,47 @@
 // File Watcher - Monitors file system changes using chokidar
 // Integrates with EventDam for batched updates
 
-import { statSync } from 'fs'
+import { statSync, type Stats } from 'fs'
+import { sep } from 'path'
 import chokidar, { type FSWatcher } from 'chokidar'
 import { EventDam } from './eventDam'
 import type { RawFileEvent, FileChangeList, FileChangeType } from '../../shared/types'
 
 /**
- * Patterns to ignore during watching
- * Matches the patterns in fileSystem.ts
+ * Directory / file segment names to exclude from watching.
+ * Matches the patterns in fileSystem.ts.
+ *
+ * Note: chokidar v5 treats string entries in `ignored` as exact-equality
+ * matchers (not globs), so we must do the segment check ourselves inside
+ * the predicate below. Without this, .maek / node_modules / .git events
+ * flood the EventDam and delay the `add` for newly created notes.
  */
-const IGNORED_PATTERNS = [
-  '**/node_modules/**',
-  '**/.git/**',
-  '**/.DS_Store',
-  '**/dist/**',
-  '**/build/**',
-  '**/.maek/**',
-  '**/.vscode/**',
-  '**/.idea/**',
-  '**/__pycache__/**',
-  '**/.pytest_cache/**',
-  '**/.next/**',
-  '**/.nuxt/**',
-  '**/coverage/**',
-  '**/.turbo/**'
-]
+const IGNORED_SEGMENTS = new Set([
+  'node_modules',
+  '.git',
+  '.DS_Store',
+  'dist',
+  'build',
+  '.maek',
+  '.vscode',
+  '.idea',
+  '__pycache__',
+  '.pytest_cache',
+  '.next',
+  '.nuxt',
+  'coverage',
+  '.turbo'
+])
+
+function pathHasIgnoredSegment(path: string): boolean {
+  // Split on both POSIX and platform separators so the check works regardless
+  // of how chokidar normalizes the path it hands us.
+  const segments = sep === '/' ? path.split('/') : path.split(/[\\/]/)
+  for (const seg of segments) {
+    if (IGNORED_SEGMENTS.has(seg)) return true
+  }
+  return false
+}
 
 export class FileWatcher {
   private watcher: FSWatcher | null = null
@@ -60,18 +76,22 @@ export class FileWatcher {
     })
 
     this.watcher = chokidar.watch(this.rootPath, {
-      ignored: [
-        ...IGNORED_PATTERNS,
-        // Skip special files (named pipes, sockets, device files)
-        (path: string) => {
+      // Single predicate handles both ignored directories and special files.
+      // Reuses chokidar's stats when available to avoid an extra sync stat
+      // call per path during the initial scan of large workspaces.
+      ignored: (path: string, stats?: Stats) => {
+        if (pathHasIgnoredSegment(path)) return true
+        const s = stats ?? (() => {
           try {
-            const s = statSync(path)
-            return !s.isFile() && !s.isDirectory()
+            return statSync(path)
           } catch {
-            return false
+            return null
           }
-        }
-      ],
+        })()
+        if (!s) return false
+        // Skip special files (named pipes, sockets, device files)
+        return !s.isFile() && !s.isDirectory()
+      },
       persistent: true,
       ignoreInitial: true, // Don't emit events for existing files
       awaitWriteFinish: {
