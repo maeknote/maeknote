@@ -4,7 +4,7 @@
 // plain flex children (no Droppable wrapper for lane reorder). Each lane owns
 // its own vertical card Droppable.
 
-import { useMemo, type ReactElement } from 'react'
+import { useMemo, type MouseEvent, type ReactElement } from 'react'
 import { Plus } from 'lucide-react'
 import { DragDropContext, type DropResult, type OnDragStartResponder } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
@@ -26,6 +26,7 @@ interface KanbanBoardProps {
   onLaneColorChange: (laneKey: string, colorKey: string) => void
   onMoveLane: (laneKey: string, direction: 'left' | 'right') => void
   onDeleteLane: (laneKey: string) => void
+  onCardContextMenu?: (rowId: string) => (e: MouseEvent) => void
 }
 
 export function KanbanBoard({
@@ -41,7 +42,8 @@ export function KanbanBoard({
   onOpenInPopup,
   onLaneColorChange,
   onMoveLane,
-  onDeleteLane
+  onDeleteLane,
+  onCardContextMenu
 }: KanbanBoardProps): ReactElement {
   const optionLanes = useMemo<KanbanLaneModel[]>(
     () =>
@@ -84,6 +86,7 @@ export function KanbanBoard({
               onColorChange={onLaneColorChange}
               onMoveLane={onMoveLane}
               onDeleteLane={onDeleteLane}
+              onCardContextMenu={onCardContextMenu}
             />
           ))}
 
@@ -101,6 +104,7 @@ export function KanbanBoard({
             onColorChange={onLaneColorChange}
             onMoveLane={onMoveLane}
             onDeleteLane={onDeleteLane}
+            onCardContextMenu={onCardContextMenu}
           />
 
           <div className="flex items-start pt-2.5 shrink-0">

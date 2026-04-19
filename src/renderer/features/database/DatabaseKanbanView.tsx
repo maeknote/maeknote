@@ -28,6 +28,7 @@ import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { CardFieldPicker } from './components/CardFieldPicker'
 import { EmptyViewState } from './components/EmptyViewState'
 import { NotePopupModal } from './components/NotePopupModal'
+import { useRowContextMenu } from './components/RowContextMenu'
 import { SelectOptionsReorderList } from './components/SelectOptionsReorderList'
 import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { KanbanBoard } from './kanban/KanbanBoard'
@@ -54,12 +55,17 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     isLoading,
     error,
     addRow,
+    deleteRow,
     updateSchema,
     reload,
     applyAuthoritativeRows,
     suspendWatcher,
     resumeWatcher
   } = useDatabaseView(databaseFolderPath)
+
+  const { openFor: openRowContextMenu, menu: rowContextMenu } = useRowContextMenu(
+    (rowId) => void deleteRow(rowId)
+  )
 
   const [popupFilePath, setPopupFilePath] = useState<string | null>(null)
   const [showGroupSelector, setShowGroupSelector] = useState(false)
@@ -730,7 +736,10 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
         onLaneColorChange={handleLaneColorChange}
         onMoveLane={moveLane}
         onDeleteLane={handleDeleteLane}
+        onCardContextMenu={openRowContextMenu}
       />
+
+      {rowContextMenu}
 
       {popupFilePath && (
         <NotePopupModal

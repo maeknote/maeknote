@@ -3,7 +3,7 @@
 // Drag mechanics are owned by @hello-pangea/dnd via the <Draggable> wrapper
 // passed in from KanbanLane. This file renders the card body only.
 
-import { type ReactElement } from 'react'
+import { type MouseEvent, type ReactElement } from 'react'
 import { Check, ExternalLink, Maximize2, Minus } from 'lucide-react'
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
@@ -17,6 +17,7 @@ interface KanbanCardProps {
   snapshot: DraggableStateSnapshot
   onOpenAsPage: (row: DatabaseRow) => void
   onOpenInPopup: (row: DatabaseRow) => void
+  onContextMenu?: (e: MouseEvent) => void
 }
 
 function rowTitle(fileName: string): string {
@@ -67,7 +68,8 @@ export function KanbanCard({
   provided,
   snapshot,
   onOpenAsPage,
-  onOpenInPopup
+  onOpenInPopup,
+  onContextMenu
 }: KanbanCardProps): ReactElement {
   const previews = buildPreviews(row, previewColumns)
 
@@ -81,6 +83,7 @@ export function KanbanCard({
       {...provided.draggableProps}
       /* eslint-disable-next-line react-hooks/refs */
       {...provided.dragHandleProps}
+      onContextMenu={onContextMenu}
       className={cn(
         'group/card relative rounded-lg border border-[var(--glass-border)] bg-surface p-3',
         'hover:border-[var(--color-input-border-focus)] hover:shadow-sm',

@@ -46,6 +46,7 @@ import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { EmptyViewState } from './components/EmptyViewState'
 import { NotePopupModal } from './components/NotePopupModal'
+import { useRowContextMenu } from './components/RowContextMenu'
 import { DateColumnSelector } from './components/DateColumnSelector'
 import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { coerceDateString, parseDateRange } from './utils/cellFormat'
@@ -99,8 +100,21 @@ export function DatabaseCalendarView({
   databaseFolderPath
 }: DatabaseCalendarViewProps): ReactElement {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
-  const { meta, rows, addRow, updateCell, updateSchema, reload, suspendWatcher, resumeWatcher } =
-    useDatabaseView(databaseFolderPath)
+  const {
+    meta,
+    rows,
+    addRow,
+    deleteRow,
+    updateCell,
+    updateSchema,
+    reload,
+    suspendWatcher,
+    resumeWatcher
+  } = useDatabaseView(databaseFolderPath)
+
+  const { openFor: openRowContextMenu, menu: rowContextMenu } = useRowContextMenu(
+    (rowId) => void deleteRow(rowId)
+  )
 
   const [currentMonth, setCurrentMonth] = useState(() => startOfMonth(new Date()))
   const [popupFilePath, setPopupFilePath] = useState<string | null>(null)
@@ -549,6 +563,7 @@ export function DatabaseCalendarView({
                         onDragStart={handleChipDragStart(seg.row)}
                         onDragEnd={handleChipDragEnd}
                         onClick={() => handleRowClick(seg.row)}
+                        onContextMenu={openRowContextMenu(seg.row.id)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
@@ -602,6 +617,7 @@ export function DatabaseCalendarView({
                     onDragStart={handleChipDragStart(row)}
                     onDragEnd={handleChipDragEnd}
                     onClick={() => handleRowClick(row)}
+                    onContextMenu={openRowContextMenu(row.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
@@ -621,6 +637,8 @@ export function DatabaseCalendarView({
           </div>
         )}
       </div>
+
+      {rowContextMenu}
 
       {/* Note popup modal */}
       {popupFilePath && (

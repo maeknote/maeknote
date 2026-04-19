@@ -6,7 +6,7 @@
 //     Draggable (cards)
 //   Add Card button
 
-import { type ReactElement } from 'react'
+import { type MouseEvent, type ReactElement } from 'react'
 import { Plus } from 'lucide-react'
 import { Draggable, Droppable } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
@@ -31,6 +31,7 @@ interface KanbanLaneProps {
   onColorChange: (laneKey: string, colorKey: string) => void
   onMoveLane: (laneKey: string, direction: 'left' | 'right') => void
   onDeleteLane: (laneKey: string) => void
+  onCardContextMenu?: (rowId: string) => (e: MouseEvent) => void
 }
 
 export function KanbanLane({
@@ -46,7 +47,8 @@ export function KanbanLane({
   onOpenInPopup,
   onColorChange,
   onMoveLane,
-  onDeleteLane
+  onDeleteLane,
+  onCardContextMenu
 }: KanbanLaneProps): ReactElement {
   const color = getColorPreset(colorKey)
   const canCustomize = laneKey !== UNCATEGORIZED
@@ -122,6 +124,7 @@ export function KanbanLane({
                       snapshot={cardSnapshot}
                       onOpenAsPage={onOpenAsPage}
                       onOpenInPopup={onOpenInPopup}
+                      onContextMenu={onCardContextMenu?.(row.id)}
                     />
                   )}
                 </Draggable>

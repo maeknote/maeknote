@@ -43,6 +43,7 @@ import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { EmptyViewState } from './components/EmptyViewState'
 import { NotePopupModal } from './components/NotePopupModal'
+import { useRowContextMenu } from './components/RowContextMenu'
 import { DateColumnSelector } from './components/DateColumnSelector'
 import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { computeTimelineDragValue, type TimelineDragMode } from './utils/timelineDrag'
@@ -128,8 +129,21 @@ export function DatabaseTimelineView({
   databaseFolderPath
 }: DatabaseTimelineViewProps): ReactElement {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
-  const { meta, rows, addRow, reload, updateCell, updateSchema, suspendWatcher, resumeWatcher } =
-    useDatabaseView(databaseFolderPath)
+  const {
+    meta,
+    rows,
+    addRow,
+    deleteRow,
+    reload,
+    updateCell,
+    updateSchema,
+    suspendWatcher,
+    resumeWatcher
+  } = useDatabaseView(databaseFolderPath)
+
+  const { openFor: openRowContextMenu, menu: rowContextMenu } = useRowContextMenu(
+    (rowId) => void deleteRow(rowId)
+  )
 
   const [popupFilePath, setPopupFilePath] = useState<string | null>(null)
   const [drag, setDrag] = useState<DragState | null>(null)
@@ -699,6 +713,7 @@ export function DatabaseTimelineView({
                     onPointerUp={handleDragPointerUp}
                     onPointerCancel={handleDragPointerCancel}
                     onClick={onBodyClick}
+                    onContextMenu={openRowContextMenu(row.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
@@ -782,6 +797,7 @@ export function DatabaseTimelineView({
                 <button
                   key={row.id}
                   onClick={() => handleRowClick(row)}
+                  onContextMenu={openRowContextMenu(row.id)}
                   className="px-2 py-1 text-xs rounded-md bg-surface-overlay text-muted-text hover:text-neutral-ink transition-colors"
                 >
                   {title}
@@ -791,6 +807,8 @@ export function DatabaseTimelineView({
           </div>
         </div>
       )}
+
+      {rowContextMenu}
 
       {/* Note popup modal */}
       {popupFilePath && (
