@@ -31,7 +31,7 @@ export function FilePicker({ onClose }: FilePickerProps) {
   const [focusedIndex, setFocusedIndex] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const files = useWorkspaceStore((s) => s.files)
+  const files = useWorkspaceStore((s) => s.searchableFiles)
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)

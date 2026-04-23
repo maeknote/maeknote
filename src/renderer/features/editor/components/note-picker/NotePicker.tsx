@@ -38,7 +38,7 @@ export function NotePicker(): React.ReactNode {
   const containerRef = useRef<HTMLDivElement>(null)
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 })
 
-  const files = useWorkspaceStore((s) => s.files)
+  const files = useWorkspaceStore((s) => s.searchableFiles)
   const rootPath = useWorkspaceStore((s) => s.rootPath)
 
   const getRelativePath = useCallback(

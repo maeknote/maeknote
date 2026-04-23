@@ -7,6 +7,40 @@ import type { DatabaseMeta, FileNode, ScanResult, FileChangeList } from '@shared
 import { applyChanges } from '../utils/surgicalUpdate'
 import { useBrowseAsFolderStore } from './browseAsFolderStore'
 
+/** Build the set of absolute paths for each registered database folder. */
+function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
+  const set = new Set<string>()
+  for (const db of databases) {
+    const normalized = db.folderPath.split('/').filter(Boolean).join('/')
+    set.add(normalized ? `${rootPath}/${normalized}` : rootPath)
+  }
+  return set
+}
+
+/**
+ * Search-facing projection of the raw file list.
+ *   - Includes every node (database folder children are NOT filtered out).
+ *   - Database folder nodes are tagged with `isDatabase = true` so pickers can render
+ *     the Table icon and route them through the database open intent.
+ *   - Browse-as-folder state is intentionally ignored: search always sees all files.
+ */
+function deriveSearchableFiles(
+  rawFiles: FileNode[],
+  rootPath: string | null,
+  databases: DatabaseMeta[]
+): FileNode[] {
+  if (!rootPath || databases.length === 0) {
+    return rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
+  }
+  const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
+  return rawFiles.map((node) => {
+    if (dbAbsolutePaths.has(node.id)) {
+      return { ...node, isDatabase: true }
+    }
+    return node.isDatabase ? { ...node, isDatabase: false } : node
+  })
+}
+
 /**
  * Given raw scanner output + the list of registered databases,
  * produce the FileNode array that should be shown in the tree:
@@ -23,13 +57,7 @@ function deriveVisibleFiles(
     return rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
   }
 
-  // Build absolute paths for each registered database folder (O(n)).
-  const dbAbsolutePaths = new Set<string>()
-  for (const db of databases) {
-    const normalized = db.folderPath.split('/').filter(Boolean).join('/')
-    const abs = normalized ? `${rootPath}/${normalized}` : rootPath
-    dbAbsolutePaths.add(abs)
-  }
+  const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
 
   // Determine which nodes should be hidden because an ancestor is a database folder.
   const result: FileNode[] = []
@@ -73,6 +101,11 @@ interface WorkspaceState {
   rawFiles: FileNode[]
   /** Derived tree data: `rawFiles` with database folders marked and their children hidden. */
   files: FileNode[]
+  /**
+   * Search-facing file list: every node including database folder descendants,
+   * with database folders tagged `isDatabase = true`. Used by FilePicker/NotePicker.
+   */
+  searchableFiles: FileNode[]
   /** List of registered database metadata for the current workspace. */
   databases: DatabaseMeta[]
   selectedFile: FileNode | null
@@ -118,6 +151,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     rootName: null,
     rawFiles: [],
     files: [],
+    searchableFiles: [],
     databases: [],
     selectedFile: null,
     createContextDir: null,
@@ -137,6 +171,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         rootName: result.rootName,
         rawFiles: result.files,
         files: deriveVisibleFiles(result.files, result.rootPath, databases),
+        searchableFiles: deriveSearchableFiles(result.files, result.rootPath, databases),
         databases,
         selectedFile: null,
         createContextDir: null,
@@ -151,6 +186,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         rootName: null,
         rawFiles: [],
         files: [],
+        searchableFiles: [],
         databases: [],
         selectedFile: null,
         createContextDir: null,
@@ -163,7 +199,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       const browsingIds = useBrowseAsFolderStore.getState().browsingIds
       set({
         databases,
-        files: deriveVisibleFiles(state.rawFiles, state.rootPath, databases, browsingIds)
+        files: deriveVisibleFiles(state.rawFiles, state.rootPath, databases, browsingIds),
+        searchableFiles: deriveSearchableFiles(state.rawFiles, state.rootPath, databases)
       })
     },
 
@@ -228,6 +265,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         state.databases,
         browsingIds
       )
+      const nextSearchableFiles = deriveSearchableFiles(
+        nextRawFiles,
+        state.rootPath,
+        state.databases
+      )
 
       // Check if selected file was deleted from the visible tree.
       let newSelectedFile = state.selectedFile
@@ -247,6 +289,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       set({
         rawFiles: nextRawFiles,
         files: nextFiles,
+        searchableFiles: nextSearchableFiles,
         selectedFile: newSelectedFile,
         createContextDir,
         lastChangeSeq: changeList.seq
@@ -257,6 +300,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
 // Selector hooks for optimized re-renders
 export const useFiles = (): FileNode[] => useWorkspaceStore((s) => s.files)
+export const useSearchableFiles = (): FileNode[] =>
+  useWorkspaceStore((s) => s.searchableFiles)
 export const useRootPath = (): string | null => useWorkspaceStore((s) => s.rootPath)
 export const useRootName = (): string | null => useWorkspaceStore((s) => s.rootName)
 export const useSelectedFile = (): FileNode | null => useWorkspaceStore((s) => s.selectedFile)
