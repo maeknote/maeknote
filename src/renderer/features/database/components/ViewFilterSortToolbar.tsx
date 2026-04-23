@@ -51,6 +51,7 @@ import type {
 import { FilterEditor } from './FilterEditor'
 import { FilterChip, SortChip } from './ViewStateChipBar'
 import { defaultOperatorForType } from '../utils/filterOperators'
+import { TITLE_SORT_COLUMN_ID, createTitleSortColumn } from '../utils/rowSort'
 
 interface ViewFilterSortToolbarProps {
   columns: DatabaseColumnSchema[]
@@ -168,9 +169,17 @@ export function ViewFilterSortToolbar({
     () => new Set(activeSortRules.map((r) => r.columnId)),
     [activeSortRules]
   )
+  // Title is not a real schema column, but it is sortable — prepend a
+  // virtual entry so the picker offers it alongside real columns. Filter
+  // UI intentionally does NOT include title (title filtering would need
+  // its own operator set and is out of scope here).
+  const sortableColumns = useMemo<DatabaseColumnSchema[]>(
+    () => [createTitleSortColumn(), ...columns],
+    [columns]
+  )
   const availableSortColumns = useMemo(
-    () => columns.filter((c) => !activeSortColumnIds.has(c.id)),
-    [columns, activeSortColumnIds]
+    () => sortableColumns.filter((c) => !activeSortColumnIds.has(c.id)),
+    [sortableColumns, activeSortColumnIds]
   )
 
   const hasFilter = viewState.filter.conditions.length > 0
@@ -251,6 +260,11 @@ export function ViewFilterSortToolbar({
   // keeps `items-center` so short chip rows still align on one visual line.
   const columnsById = useMemo(() => {
     const map = new Map<string, DatabaseColumnSchema>()
+    // Register the virtual title column first so title-sort chips can
+    // resolve even though title isn't a real schema column. Real columns
+    // with id collisions (impossible — title uses a sentinel id) would
+    // override it.
+    map.set(TITLE_SORT_COLUMN_ID, createTitleSortColumn())
     for (const col of columns) map.set(col.id, col)
     return map
   }, [columns])
@@ -418,7 +432,7 @@ export function ViewFilterSortToolbar({
         anchorRef={sortButtonRef}
         minWidth={260}
       >
-        {columns.length === 0 ? (
+        {sortableColumns.length === 0 ? (
           <div className="px-3 py-2 text-[11px] text-muted-text">No columns</div>
         ) : (
           <div className="py-1.5">
@@ -442,7 +456,7 @@ export function ViewFilterSortToolbar({
                     type={DRAG_TYPE_SORT_RULE}
                     renderClone={(provided, snapshot, rubric) => {
                       const rule = activeSortRules[rubric.source.index]
-                      const col = columns.find((c) => c.id === rule.columnId)
+                      const col = sortableColumns.find((c) => c.id === rule.columnId)
                       if (!col) return <div ref={provided.innerRef} {...provided.draggableProps} />
                       return renderActiveSortRow(rule, col, provided, snapshot)
                     }}
@@ -454,7 +468,7 @@ export function ViewFilterSortToolbar({
                         className="flex flex-col gap-1 px-2"
                       >
                         {activeSortRules.map((rule, idx) => {
-                          const col = columns.find((c) => c.id === rule.columnId)
+                          const col = sortableColumns.find((c) => c.id === rule.columnId)
                           if (!col) return null
                           return (
                             <Draggable

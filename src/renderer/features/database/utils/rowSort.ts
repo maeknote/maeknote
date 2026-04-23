@@ -29,6 +29,36 @@ import {
 type Comparator = (a: DatabaseRow, b: DatabaseRow) => number
 
 /**
+ * Sentinel column id for the row's title. Title is not a real schema
+ * column — it's derived from `DatabaseRow.fileName` — so we expose it to
+ * the sort pipeline via a virtual column with this reserved id.
+ *
+ * The sentinel starts and ends with underscores, a prefix no user-created
+ * column id (UUID) can produce.
+ */
+export const TITLE_SORT_COLUMN_ID = '__title__'
+
+/** Build the virtual "Title" column used by the sort UI and pipeline. */
+export function createTitleSortColumn(label = 'Title'): DatabaseColumnSchema {
+  return {
+    id: TITLE_SORT_COLUMN_ID,
+    name: label,
+    type: 'text',
+    // Virtual column; `order` is unused because it never lives in the
+    // persisted schema array. -1 makes it obvious if it ever leaks.
+    order: -1
+  }
+}
+
+/** Extract the raw value used by sort for a given column. */
+function getSortValue(row: DatabaseRow, column: DatabaseColumnSchema): unknown {
+  if (column.id === TITLE_SORT_COLUMN_ID) {
+    return row.fileName.replace(/\.md$/i, '')
+  }
+  return row.yamlData[column.name]
+}
+
+/**
  * Build a comparator for one sort rule. The returned function is safe to
  * compose (see `applySort`) and handles empties uniformly: a row whose
  * value is empty always sorts after a row whose value is non-empty.
@@ -40,8 +70,8 @@ export function makeColumnComparator(
   const dir = direction === 'desc' ? -1 : 1
 
   return (rowA, rowB) => {
-    const rawA = rowA.yamlData[column.name]
-    const rawB = rowB.yamlData[column.name]
+    const rawA = getSortValue(rowA, column)
+    const rawB = getSortValue(rowB, column)
     const emptyA = isEmpty(rawA, column.type)
     const emptyB = isEmpty(rawB, column.type)
 
@@ -137,8 +167,12 @@ export function applySort(
   if (sort.length === 0) return rows
 
   // Build comparators for each rule, skipping rules whose column has been
-  // removed (defensive — DatabaseTableView also cleans these up).
+  // removed (defensive — DatabaseTableView also cleans these up). The
+  // virtual title column is not part of the schema, so register it here
+  // so a `__title__` sort rule resolves without requiring every caller to
+  // inject the virtual column into their columns array.
   const byId = new Map<string, DatabaseColumnSchema>()
+  byId.set(TITLE_SORT_COLUMN_ID, createTitleSortColumn())
   for (const col of columns) byId.set(col.id, col)
 
   const comparators: Comparator[] = []

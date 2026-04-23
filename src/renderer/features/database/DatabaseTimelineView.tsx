@@ -659,7 +659,9 @@ export function DatabaseTimelineView({
             <div className="flex h-1/2">
               {headerDays.map((day, i) => {
                 const today = isToday(day)
-                const isMonday = day.getDay() === 1
+                const dow = day.getDay()
+                const isWeekend = dow === 0 || dow === 6
+                const isMonday = dow === 1
                 const isFirstOfMonth = day.getDate() === 1
                 return (
                   <div
@@ -667,6 +669,7 @@ export function DatabaseTimelineView({
                     className={cn(
                       'text-[9px] flex items-center justify-center border-r border-default/20',
                       today && 'bg-maek-red/10 font-bold text-maek-red',
+                      !today && isWeekend && 'bg-black/[0.05] dark:bg-white/[0.05]',
                       !today && 'text-muted-text',
                       (isMonday || isFirstOfMonth) && 'border-r-default/50'
                     )}
@@ -681,6 +684,18 @@ export function DatabaseTimelineView({
 
           {/* Bars */}
           <div style={{ position: 'relative' }}>
+            {/* Weekend column stripes (sit behind bars). */}
+            {headerDays.map((day, i) => {
+              const dow = day.getDay()
+              if (dow !== 0 && dow !== 6) return null
+              return (
+                <div
+                  key={`weekend-${i}`}
+                  className="absolute top-0 bottom-0 bg-black/[0.04] dark:bg-white/[0.04] pointer-events-none"
+                  style={{ left: i * zoomConfig.dayWidth, width: zoomConfig.dayWidth }}
+                />
+              )
+            })}
             {scheduled.map(({ row, start, end }, i) => {
               const isDragging = drag?.rowId === row.id
               const renderStart = isDragging && drag.preview ? drag.preview.start : start
