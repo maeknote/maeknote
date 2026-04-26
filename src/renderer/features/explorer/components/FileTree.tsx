@@ -96,11 +96,17 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const databases = useWorkspaceStore((s) => s.databases)
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
   const [treeApi, setTreeApi] = useState<TreeApi<TreeNode> | null>(null)
+  const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null)
 
+  // Capture both the TreeApi and its internal scroll container in the ref
+  // callback. Children's DOM refs commit before the parent's imperative handle,
+  // so by the time this fires, tree.listEl.current is already populated by
+  // react-window's FixedSizeList outerRef.
   const handleTreeRef = useCallback((tree: TreeApi<TreeNode> | null | undefined): void => {
     const nextTree = tree ?? null
     treeRef.current = nextTree
     setTreeApi(nextTree)
+    setScrollContainer(nextTree?.listEl.current ?? null)
   }, [])
 
   // Keyboard shortcuts
@@ -441,8 +447,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
           return (
             <div className="relative" style={{ height, width }}>
-              {/* Folder drop zone highlight overlay */}
-              <FolderHighlight />
+              {/* Folder drop zone highlight overlay (portaled into the scroll container) */}
+              <FolderHighlight container={scrollContainer} />
 
               <Tree<TreeNode>
                 ref={handleTreeRef}

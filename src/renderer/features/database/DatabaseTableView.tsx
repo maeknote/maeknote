@@ -47,7 +47,7 @@ import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { computeAggregation, getAggregationOptions } from './utils/aggregation'
 import { applyFilter } from './utils/filterEvaluator'
-import { applySort } from './utils/rowSort'
+import { applySort, TITLE_SORT_COLUMN_ID } from './utils/rowSort'
 import { isOperatorAllowed } from './utils/filterOperators'
 import { mergeTableViewConfig, resolveColumnOrder } from './tableViewConfig'
 
@@ -716,13 +716,22 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
             <tr>
               {/* Leading sticky handle cell — intentionally borderless */}
               <th className="sticky left-0 z-[3] w-8 bg-surface" aria-hidden="true" />
-              {/* Fixed Title column — always first, derived from file name */}
+              {/* Fixed Title column — always first, derived from file name.
+                  Sort indicator mirrors the data-column headers so a Title
+                  sort rule is discoverable even though the Title column
+                  has no dropdown menu. */}
               <th className="p-0 text-left border-b border-r border-[var(--glass-border)]">
                 <div className="flex w-full items-center gap-1.5 px-3 py-2.5">
                   <span className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-surface-overlay px-1 text-[10px] font-semibold text-muted-text">
                     Aa
                   </span>
                   <span className="truncate text-xs font-medium text-neutral-ink">Title</span>
+                  {sortByColumnId.get(TITLE_SORT_COLUMN_ID) === 'asc' && (
+                    <ArrowUp className="h-3 w-3 shrink-0 text-muted-text" aria-hidden="true" />
+                  )}
+                  {sortByColumnId.get(TITLE_SORT_COLUMN_ID) === 'desc' && (
+                    <ArrowDown className="h-3 w-3 shrink-0 text-muted-text" aria-hidden="true" />
+                  )}
                 </div>
               </th>
               {columns.map((col, idx) => {

@@ -501,6 +501,8 @@ export function DatabaseCalendarView({
                   const inMonth = isSameMonth(day, currentMonth)
                   const today = isToday(day)
                   const isHoverTarget = hoverDayKey === key
+                  const dow = day.getDay()
+                  const isWeekend = dow === 0 || dow === 6
                   return (
                     <div
                       key={key}
@@ -509,7 +511,9 @@ export function DatabaseCalendarView({
                       onDrop={(e) => void handleDayDrop(key)(e)}
                       className={cn(
                         'rounded-md border border-transparent transition-colors group',
-                        inMonth ? 'bg-surface' : 'bg-warm-vellum/40',
+                        !inMonth && 'bg-warm-vellum/40',
+                        inMonth && !isWeekend && 'bg-surface',
+                        inMonth && isWeekend && 'bg-black/[0.05] dark:bg-white/[0.05]',
                         'hover:border-border-default/50',
                         isHoverTarget && 'border-maek-red bg-maek-red/5'
                       )}

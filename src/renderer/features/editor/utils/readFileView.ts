@@ -21,3 +21,11 @@ export function createPreviewTabOpenPayload(format: PreviewFormat): TabOpenPaylo
     previewFormat: format
   }
 }
+
+/**
+ * Build a `TabOpenPayload` for a database folder. Database tabs have no markdown
+ * body or frontmatter — the table view hook pulls schema and rows on its own.
+ */
+export function createDatabaseTabOpenPayload(): TabOpenPayload {
+  return { ...createEmptyTabOpenPayload(), viewKind: 'database' }
+}

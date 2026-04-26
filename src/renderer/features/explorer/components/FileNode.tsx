@@ -1,6 +1,6 @@
 import { useLayoutEffect, useCallback, useRef, type ReactElement } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
-import { ChevronRight, Folder, FolderOpen, File, Table } from 'lucide-react'
+import { ChevronRight, File, Table } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type { FileNode as FileNodeType } from '../types'
 import { useDragStore } from '../stores/dragStore'
@@ -190,14 +190,19 @@ export function FileNode({
     [node, data, setSelectedFile]
   )
 
-  // Determine which icon to show
-  // Browse-as-folder databases use the Table icon but gain a chevron.
-  const Icon = isDatabase ? Table : isDir ? (isOpen ? FolderOpen : Folder) : File
+  // Icon policy: only database folders and non-markdown files show an icon.
+  // Regular folders and .md notes render text-only for a lighter tree.
+  const showIcon = isDatabase || (!isDir && !name.toLowerCase().endsWith('.md'))
+  const Icon = isDatabase ? Table : File
 
   // Compute inline styles for special states
-  // Note: Drop target highlighting is now handled by FolderHighlight overlay
+  // Note: Drop target highlighting is now handled by FolderHighlight overlay.
+  // react-arborist injects paddingLeft=level*indent via its RowContainer; we
+  // drop it so our own depth guide spans are the single source of indent.
   const computedStyle = (() => {
-    let result = { ...style }
+    const rest: React.CSSProperties = { ...(style as React.CSSProperties) }
+    delete rest.paddingLeft
+    let result: React.CSSProperties = rest
 
     // Keyboard focus - accent color outline (overrides browser's yellow)
     if (isFocused && !isSelected) {
@@ -221,7 +226,14 @@ export function FileNode({
         data-file-node
         className="flex items-center h-7 px-2"
       >
-        <span style={{ width: node.level * 12 }} className="shrink-0" />
+        {Array.from({ length: node.level }).map((_, i) => (
+          <span
+            key={i}
+            aria-hidden
+            className="shrink-0 self-stretch border-l border-[var(--color-border-subtle)]"
+            style={{ width: 12 }}
+          />
+        ))}
         <span className="w-4 h-4 flex items-center justify-center shrink-0">
           {isDir && (!isDatabase || isBrowsing) && (
             <ChevronRight
@@ -229,7 +241,7 @@ export function FileNode({
             />
           )}
         </span>
-        <Icon className="w-4 h-4 mr-2 shrink-0" />
+        {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
         <input
           autoFocus
           defaultValue={name}
@@ -284,8 +296,15 @@ export function FileNode({
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
     >
-      {/* Indent spacer based on depth */}
-      <span style={{ width: node.level * 12 }} className="shrink-0" />
+      {/* Depth guide lines: one vertical line per ancestor level */}
+      {Array.from({ length: node.level }).map((_, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="shrink-0 self-stretch border-l border-[var(--color-border-subtle)]"
+          style={{ width: 12 }}
+        />
+      ))}
 
       {/* Chevron for folders (database folders render as leaf notes, no chevron) */}
       <span className="w-4 h-4 flex items-center justify-center shrink-0">
@@ -296,11 +315,13 @@ export function FileNode({
         )}
       </span>
 
-      {/* File/Folder icon */}
-      <Icon className="w-4 h-4 mr-2 shrink-0" />
+      {/* Icon only for databases and non-markdown files */}
+      {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
 
       {/* File name */}
-      <span className="truncate">{isDir || isDatabase ? name : getDisplayName(name)}</span>
+      <span className={cn('truncate', !showIcon && 'ml-1')}>
+        {isDir || isDatabase ? name : getDisplayName(name)}
+      </span>
     </div>
   )
 }
