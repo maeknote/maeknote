@@ -3,6 +3,37 @@ import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
 import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
+import { createDatabaseTabOpenPayload } from '../utils/readFileView'
+import type { DatabaseMeta, PersistedTab } from '@shared/types'
+import type { TabOpenPayload } from '../types'
+
+/** Absolute paths of registered database folders in the current workspace. */
+function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
+  const set = new Set<string>()
+  for (const db of databases) {
+    const normalized = db.folderPath.split('/').filter(Boolean).join('/')
+    set.add(normalized ? `${rootPath}/${normalized}` : rootPath)
+  }
+  return set
+}
+
+/**
+ * Resolve the open-payload for a persisted tab.
+ *
+ * Database tabs cannot be rehydrated via `FILE_GET_VIEW_KIND` because that IPC
+ * rejects non-file paths, so we short-circuit and build the database payload
+ * directly. `viewKind` was added to `PersistedTab` after initial release — for
+ * sessions saved before that, we fall back to matching the tab path against the
+ * workspace's registered database folders.
+ */
+async function resolvePersistedTabPayload(
+  tab: PersistedTab,
+  databasePaths: Set<string>
+): Promise<TabOpenPayload | null> {
+  const isDatabase = tab.viewKind === 'database' || databasePaths.has(tab.id)
+  if (isDatabase) return createDatabaseTabOpenPayload()
+  return resolveTabOpenPayload(tab.id)
+}
 
 const DEBOUNCE_MS = 1_000
 
@@ -76,10 +107,24 @@ export function useTabPersistence(): void {
       isRestoringRef.current = true
 
       try {
+        // Legacy sessions (saved before `viewKind` was added to PersistedTab) need
+        // the database registry to re-identify database tabs. Fetch it directly
+        // from main so we don't race `useDatabaseRegistry`, which also reacts to
+        // rootPath changes. Skip the fetch when every persisted tab already has
+        // a viewKind — the common path after one save with the new code.
+        const needsDatabaseFallback = session.tabs.some((t) => t.viewKind === undefined)
+        let databasePaths = new Set<string>()
+        if (needsDatabaseFallback) {
+          const dbResult = await window.api.databaseGetAll(rootPath)
+          if (dbResult.success) {
+            databasePaths = databaseAbsolutePaths(rootPath, dbResult.databases)
+          }
+        }
+
         const results = await Promise.allSettled(
           session.tabs.map(async (tab) => ({
             tab,
-            payload: await resolveTabOpenPayload(tab.id)
+            payload: await resolvePersistedTabPayload(tab, databasePaths)
           }))
         )
 

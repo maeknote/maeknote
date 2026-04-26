@@ -2,21 +2,7 @@ import { useEffect } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
-import { createEmptyFrontmatterState } from '../utils/frontmatter'
-import type { TabOpenPayload } from '../types'
-
-/**
- * Build a `TabOpenPayload` for a database folder. Database tabs have no markdown
- * body or frontmatter — the table view hook pulls the schema and rows on its own.
- */
-function createDatabaseTabOpenPayload(): TabOpenPayload {
-  return {
-    bodyContent: '',
-    frontmatter: createEmptyFrontmatterState(),
-    viewKind: 'database',
-    previewFormat: null
-  }
-}
+import { createDatabaseTabOpenPayload } from '../utils/readFileView'
 
 /**
  * Bridges file selection in the Explorer to the tab system in the Editor.

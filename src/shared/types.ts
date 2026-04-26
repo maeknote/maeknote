@@ -577,6 +577,12 @@ export interface PersistedTab {
   parentName: string
   isEphemeral: boolean
   collapsedHeadings?: string[]
+  /**
+   * Content kind persisted alongside the tab so non-file tabs (e.g. database folders)
+   * can be restored without re-running `FILE_GET_VIEW_KIND`, which rejects non-files.
+   * Optional for backward compatibility with sessions saved before this field existed.
+   */
+  viewKind?: 'editor' | 'preview' | 'database' | 'unsupported'
 }
 
 export interface TabSession {

@@ -493,6 +493,7 @@ export const useTabStore = create<TabState>()(
               name: t.name,
               parentName: t.parentName,
               isEphemeral: t.isEphemeral,
+              viewKind: t.viewKind,
               ...(collapsedHeadings.length > 0 ? { collapsedHeadings } : {})
             }
           })
