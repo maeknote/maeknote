@@ -306,10 +306,17 @@ export function DatabaseTimelineView({
     [persistTimelineConfig]
   )
 
+  // Newly added rows bypass the filter so a row the user just created
+  // doesn't immediately disappear because its non-date columns are empty
+  // defaults that a persisted filter rejects.
+  const pendingRowIds = useRef<Set<string>>(new Set())
+
   // Apply filter then sort. Sort controls the vertical row order in the
   // Gantt body; unscheduled rows inherit the same ordering.
   const visibleRows = useMemo(() => {
-    const filtered = applyFilter(rows, columns, viewState.filter)
+    /* eslint-disable-next-line react-hooks/refs */
+    const pending = pendingRowIds.current
+    const filtered = applyFilter(rows, columns, viewState.filter, pending)
     return viewState.sort.length > 0 ? applySort(filtered, columns, viewState.sort) : filtered
   }, [rows, columns, viewState.filter, viewState.sort])
 
@@ -379,14 +386,18 @@ export function DatabaseTimelineView({
     return labels
   }, [headerDays])
 
-  // Scroll to today on mount
-  useEffect(() => {
+  const scrollToToday = useCallback((): void => {
     const el = timelineRef.current
     if (!el) return
     const todayOffset = differenceInCalendarDays(new Date(), timelineStart)
     const scrollTarget = todayOffset * zoomConfig.dayWidth - el.clientWidth / 3
     el.scrollLeft = Math.max(0, scrollTarget)
   }, [timelineStart, zoomConfig.dayWidth])
+
+  // Scroll to today on mount
+  useEffect(() => {
+    scrollToToday()
+  }, [scrollToToday])
 
   const handleRowClick = useCallback(
     (row: DatabaseRow) => {
@@ -398,15 +409,14 @@ export function DatabaseTimelineView({
 
   const handleAddRow = useCallback(async (): Promise<void> => {
     if (!dateColumn) return
-    const newRow = await addRow()
-    if (!newRow) return
     const now = new Date()
     const today = format(now, 'yyyy-MM-dd')
     const tomorrow = format(addDays(now, 1), 'yyyy-MM-dd')
     const value =
       dateColumn.type === 'date-range' ? { start: today, end: tomorrow } : today
-    await updateCell(newRow.id, dateColumn.name, value)
-  }, [addRow, updateCell, dateColumn])
+    const newRow = await addRow({ [dateColumn.name]: value })
+    if (newRow) pendingRowIds.current.add(newRow.id)
+  }, [addRow, dateColumn])
 
   const cycleZoom = useCallback((direction: 'in' | 'out') => {
     const levels: ZoomLevel[] = ['month', 'week', 'day']
@@ -604,7 +614,16 @@ export function DatabaseTimelineView({
             title="New row"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>New row</span>
+            <span>New</span>
+          </button>
+          <span className="mx-1 h-4 w-px bg-default/60" aria-hidden />
+          <button
+            type="button"
+            onClick={scrollToToday}
+            className="px-2 h-6 rounded text-xs font-medium text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+            title="Scroll to today"
+          >
+            Today
           </button>
           <span className="mx-1 h-4 w-px bg-default/60" aria-hidden />
           <button
