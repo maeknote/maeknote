@@ -56,7 +56,9 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     error,
     addRow,
     deleteRow,
+    updateCell,
     updateSchema,
+    renameRow,
     reload,
     applyAuthoritativeRows,
     suspendWatcher,
@@ -452,6 +454,36 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     [meta, updateSchema]
   )
 
+  // Append a brand-new option to a select / multi-select column's schema.
+  // Wired into KanbanCardFieldEditor so users can create options inline from
+  // a card's chip popover.
+  const addColumnOption = useCallback(
+    (colId: string, newOption: string) => {
+      if (!meta) return
+      const col = meta.schema.find((c) => c.id === colId)
+      if (!col) return
+      const existing = col.options ?? []
+      if (existing.includes(newOption)) return
+      const updatedCol: DatabaseColumnSchema = { ...col, options: [...existing, newOption] }
+      void updateSchema(meta.schema.map((c) => (c.id === colId ? updatedCol : c)))
+    },
+    [meta, updateSchema]
+  )
+
+  const handleCardUpdateCell = useCallback(
+    (rowId: string, columnName: string, value: unknown) => {
+      void updateCell(rowId, columnName, value)
+    },
+    [updateCell]
+  )
+
+  const handleCardRenameRow = useCallback(
+    (rowId: string, newTitle: string) => {
+      void renameRow(rowId, newTitle)
+    },
+    [renameRow]
+  )
+
   // Remove an option from a select column. When the deleted value happens to
   // be the current group column's option, rows holding that value naturally
   // fall into the UNCATEGORIZED lane on the next render (optionSet lookup
@@ -737,6 +769,9 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
         onMoveLane={moveLane}
         onDeleteLane={handleDeleteLane}
         onCardContextMenu={openRowContextMenu}
+        onUpdateCell={handleCardUpdateCell}
+        onAddColumnOption={addColumnOption}
+        onRenameRow={handleCardRenameRow}
       />
 
       {rowContextMenu}
