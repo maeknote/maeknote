@@ -36,6 +36,7 @@ import { useKanbanBoard } from './kanban/useKanbanBoard'
 import { UNCATEGORIZED } from './kanban/constants'
 import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 import { applyFilter } from './utils/filterEvaluator'
+import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
 
 interface DatabaseKanbanViewProps {
@@ -347,10 +348,13 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   const handleAddCard = useCallback(
     (laneKey: string) => {
       if (!groupColumn) return
-      const value = laneKey === UNCATEGORIZED ? '' : laneKey
-      void addRow({ [groupColumn.name]: value })
+      const laneValue = laneKey === UNCATEGORIZED ? '' : laneKey
+      // Lane choice is the user's explicit intent for the group column, so it
+      // overrides any filter-derived value on that same column.
+      const filterDefaults = deriveDefaultsFromFilter(viewState.filter, columns)
+      void addRow({ ...filterDefaults, [groupColumn.name]: laneValue })
     },
-    [groupColumn, addRow]
+    [groupColumn, addRow, viewState.filter, columns]
   )
 
   const handleAddLane = useCallback(async () => {

@@ -53,6 +53,7 @@ import { coerceDateString, parseDateRange } from './utils/cellFormat'
 import { computeCalendarDropValue } from './utils/calendarDrag'
 import { layoutCalendarWeeks, type CalendarRowDates } from './utils/calendarLayout'
 import { applyFilter } from './utils/filterEvaluator'
+import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
 import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 
@@ -312,13 +313,15 @@ export function DatabaseCalendarView({
   const handleDayClick = useCallback(
     async (day: Date) => {
       if (!dateColumn || !dateColumnType) return
-      const newRow = await addRow()
-      if (!newRow) return
       const dayKey = format(day, 'yyyy-MM-dd')
-      const value = dateColumnType === 'date-range' ? { start: dayKey, end: dayKey } : dayKey
-      await updateCell(newRow.id, dateColumn.name, value)
+      const dayValue = dateColumnType === 'date-range' ? { start: dayKey, end: dayKey } : dayKey
+      // The clicked day is the user's explicit intent for the date column,
+      // so it overrides any filter-derived value on that same column. Other
+      // filter conditions are still injected so the new row stays visible.
+      const filterDefaults = deriveDefaultsFromFilter(viewState.filter, columns)
+      await addRow({ ...filterDefaults, [dateColumn.name]: dayValue })
     },
-    [addRow, updateCell, dateColumn, dateColumnType]
+    [addRow, dateColumn, dateColumnType, viewState.filter, columns]
   )
 
   const handleChipDragStart = useCallback(

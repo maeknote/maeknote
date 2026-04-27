@@ -162,6 +162,24 @@ export function formatDisplay(column: DatabaseColumnSchema, value: unknown): str
   }
 }
 
+/** Today's date as an ISO string in the local timezone. */
+export function todayISO(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+/** Add `days` to an ISO date string. Returns '' if input is invalid. */
+export function addDaysISO(dateStr: string, days: number): string {
+  if (!dateStr) return ''
+  const d = new Date(`${dateStr}T00:00:00Z`)
+  if (Number.isNaN(d.getTime())) return ''
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
 /** Default empty value for a given column type (used when adding new rows). */
 export function defaultValueForType(type: DatabaseColumnType): unknown {
   switch (type) {

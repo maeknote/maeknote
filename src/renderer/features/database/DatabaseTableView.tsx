@@ -47,6 +47,7 @@ import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { computeAggregation, getAggregationOptions } from './utils/aggregation'
 import { applyFilter } from './utils/filterEvaluator'
+import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort, TITLE_SORT_COLUMN_ID } from './utils/rowSort'
 import { isOperatorAllowed } from './utils/filterOperators'
 import { mergeTableViewConfig, resolveColumnOrder } from './tableViewConfig'
@@ -215,21 +216,8 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     return () => clearTimeout(handle)
   }, [viewState.filter, hydratedForId, meta?.id, persistTableConfig])
 
-  // Newly added rows bypass the filter so an empty row the user just
-  // created doesn't immediately disappear. The whitelist is a ref — it
-  // doesn't need to trigger re-renders because `addRow` already calls
-  // `reload()` which drives a re-render via the rows array.
-  const pendingRowIds = useRef<Set<string>>(new Set())
-
-  // The `pendingRowIds` ref is intentionally *not* a memo dependency —
-  // changes to it should not invalidate the filter pipeline on their own;
-  // they only take effect on the next natural re-render (new row triggers
-  // `reload()`). Access the ref inside the callback rather than during
-  // render to keep the exhaustive-deps check happy.
   const filteredRows = useMemo(() => {
-    /* eslint-disable-next-line react-hooks/refs */
-    const pending = pendingRowIds.current
-    return applyFilter(rows, columns, viewState.filter, pending)
+    return applyFilter(rows, columns, viewState.filter)
   }, [rows, columns, viewState.filter])
 
   const visibleRows = useMemo(
@@ -303,28 +291,31 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   }, [])
 
   /**
-   * Add a new row and register its id in `pendingRowIds` so it bypasses
-   * the current filter for this session. Without this, a new empty row
-   * would immediately disappear whenever any filter is active.
+   * Add a new row, pre-populating columns with values that satisfy the
+   * active filter so the row stays visible without an out-of-band whitelist.
    *
    * Declared before the early return so the hook order stays stable
    * between the loading and loaded branches.
    */
   const handleAddRow = useCallback(async (): Promise<void> => {
-    const newRow = await addRow()
-    if (newRow) {
-      pendingRowIds.current.add(newRow.id)
-    }
-  }, [addRow])
+    const initialValues = deriveDefaultsFromFilter(viewState.filter, columns)
+    await addRow(Object.keys(initialValues).length > 0 ? initialValues : undefined)
+  }, [addRow, viewState.filter, columns])
 
   const handleInsertRow = useCallback(
     async (referenceRowId: string, position: 'above' | 'below'): Promise<void> => {
+      // The IPC for `insertRow` doesn't accept initial values, so we patch
+      // the new row's filter-derived cells in a follow-up sequence. Each
+      // `updateCell` does an optimistic merge, so the row settles into the
+      // visible set as soon as the last cell satisfying the filter is set.
       const newRow = await insertRow(referenceRowId, position)
-      if (newRow) {
-        pendingRowIds.current.add(newRow.id)
+      if (!newRow) return
+      const initialValues = deriveDefaultsFromFilter(viewState.filter, columns)
+      for (const [columnName, value] of Object.entries(initialValues)) {
+        await updateCell(newRow.id, columnName, value)
       }
     },
-    [insertRow]
+    [insertRow, updateCell, viewState.filter, columns]
   )
 
   // --- Drag-and-drop row reorder state ---

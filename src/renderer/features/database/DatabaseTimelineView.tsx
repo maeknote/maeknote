@@ -48,6 +48,7 @@ import { DateColumnSelector } from './components/DateColumnSelector'
 import { ViewFilterSortToolbar } from './components/ViewFilterSortToolbar'
 import { computeTimelineDragValue, type TimelineDragMode } from './utils/timelineDrag'
 import { applyFilter } from './utils/filterEvaluator'
+import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
 import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 
@@ -306,17 +307,10 @@ export function DatabaseTimelineView({
     [persistTimelineConfig]
   )
 
-  // Newly added rows bypass the filter so a row the user just created
-  // doesn't immediately disappear because its non-date columns are empty
-  // defaults that a persisted filter rejects.
-  const pendingRowIds = useRef<Set<string>>(new Set())
-
   // Apply filter then sort. Sort controls the vertical row order in the
   // Gantt body; unscheduled rows inherit the same ordering.
   const visibleRows = useMemo(() => {
-    /* eslint-disable-next-line react-hooks/refs */
-    const pending = pendingRowIds.current
-    const filtered = applyFilter(rows, columns, viewState.filter, pending)
+    const filtered = applyFilter(rows, columns, viewState.filter)
     return viewState.sort.length > 0 ? applySort(filtered, columns, viewState.sort) : filtered
   }, [rows, columns, viewState.filter, viewState.sort])
 
@@ -412,11 +406,16 @@ export function DatabaseTimelineView({
     const now = new Date()
     const today = format(now, 'yyyy-MM-dd')
     const tomorrow = format(addDays(now, 1), 'yyyy-MM-dd')
-    const value =
+    const timelineDefault =
       dateColumn.type === 'date-range' ? { start: today, end: tomorrow } : today
-    const newRow = await addRow({ [dateColumn.name]: value })
-    if (newRow) pendingRowIds.current.add(newRow.id)
-  }, [addRow, dateColumn])
+    // Filter-derived defaults take priority over the timeline's today fallback
+    // so a date filter like `date-after 2030-01-01` lands in a satisfying day,
+    // not today. Non-date filter conditions are also injected so the new row
+    // survives view-switches without an out-of-band whitelist.
+    const filterDefaults = deriveDefaultsFromFilter(viewState.filter, columns)
+    const payload = { [dateColumn.name]: timelineDefault, ...filterDefaults }
+    await addRow(payload)
+  }, [addRow, dateColumn, viewState.filter, columns])
 
   const cycleZoom = useCallback((direction: 'in' | 'out') => {
     const levels: ZoomLevel[] = ['month', 'week', 'day']
