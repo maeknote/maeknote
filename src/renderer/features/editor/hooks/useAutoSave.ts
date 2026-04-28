@@ -15,7 +15,7 @@ export const useAutoSaveStore = create<AutoSaveState>((set) => ({
   setStatus: (status) => set({ status }),
 }))
 
-const DEBOUNCE_DELAY = 1500
+export const AUTOSAVE_DEBOUNCE_DELAY = 1500
 export const SAVED_DISPLAY_DURATION = 1500
 
 /** Save a single tab by id if it has unsaved changes. Returns true if saved. */
@@ -85,7 +85,7 @@ export function useAutoSave(): void {
           } else {
             setStatus('idle')
           }
-        }, DEBOUNCE_DELAY)
+        }, AUTOSAVE_DEBOUNCE_DELAY)
       }
     )
 
