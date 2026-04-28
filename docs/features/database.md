@@ -6,14 +6,14 @@
 
 ## System Overview
 
-A "database" is a folder whose rows are markdown files with YAML frontmatter. The workspace's SQLite index (`.maek/database.db`) caches row metadata (yaml values, sort order, mtime) so views can render without re-scanning disk on every interaction.
+A "database" is a folder whose rows are markdown files with YAML frontmatter. The workspace's SQLite index (`.maek/database.sqlite`) caches row metadata (yaml values, sort order, mtime) so views can render without re-scanning disk on every interaction.
 
 ```
 Workspace folder (source of truth: markdown + yaml frontmatter)
         │
         │   databaseSync.ts — mtime-based reconciliation
         ▼
-.maek/database.db  (SQLite: databases, rows, schema)
+.maek/database.sqlite  (SQLite: databases, rows, schema)
         │
         │   databaseHandlers.ts — IPC
         ▼

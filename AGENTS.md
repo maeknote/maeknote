@@ -33,7 +33,11 @@ maeknote-app/
 │       │   ├── explorer/    # File tree sidebar + context menu
 │       │   ├── settings/    # App settings modal + workspace management
 │       │   ├── chat/        # AI chat panel + right panel container
-│       │   └── terminal/    # Embedded terminal (xterm.js + PTY)
+│       │   ├── terminal/    # Embedded terminal (xterm.js + PTY)
+│       │   ├── database/    # Notion-style database views (table, kanban, calendar, timeline)
+│       │   ├── search/      # Fuse.js-based fuzzy file search + recency ranking utilities
+│       │   ├── onboarding/  # First-launch onboarding modal
+│       │   └── updater/     # Auto-update banner + state hydration
 │       └── layouts/         # MainLayout (3-column resizable)
 └── docs/                    # Documentation
     ├── FRONTEND.md          # Frontend conventions
@@ -137,6 +141,10 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/main/fs/fileSystem.ts` | Directory scanning |
 | `src/main/preview/previewResolver.ts` | Preview source resolution (format -> renderer strategy + byte payload) |
 | `src/main/maek/maekManager.ts` | .maek folder initialization, config management, and tab session persistence |
+| `src/main/maek/databaseDb.ts` | SQLite operations for database feature (`.maek/database.sqlite`) |
+| `src/main/maek/databaseHandlers.ts` | IPC handlers for `database:*` channels |
+| `src/main/maek/databaseSync.ts` | Disk ↔ SQLite reconciliation for database rows (mtime-based) |
+| `src/main/fs/eventDam.ts` | File watcher event batching, debouncing, and deduplication |
 | `src/main/terminal/ptyManager.ts` | PTY lifecycle management via node-pty (spawn, I/O batching, cleanup) |
 | `src/renderer/features/explorer/WorkspaceStartupGate.tsx` | First-launch workspace bootstrap and restore gate |
 | `src/renderer/layouts/MainLayout.tsx` | 3-column layout |
@@ -185,6 +193,8 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, file-aware context, apply-to-file flow |
 | Terminal | [docs/features/terminal.md](./docs/features/terminal.md) | Embedded PTY terminal with xterm.js, portal-based keep-alive across panel toggles |
 | Database | [docs/features/database.md](./docs/features/database.md) | Notion-style database views (table, kanban, calendar, timeline) backed by SQLite index |
+| Onboarding | [docs/features/onboarding.md](./docs/features/onboarding.md) | First-launch onboarding modal walkthrough |
+| Updater | [docs/features/updater.md](./docs/features/updater.md) | Auto-update banner and main-process update state |
 
 ### Planning & Tracking
 
