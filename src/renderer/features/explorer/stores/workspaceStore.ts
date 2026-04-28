@@ -141,8 +141,22 @@ interface WorkspaceState {
   refreshVisibleFiles: () => void
 
   // Surgical update action
-  applyFileChanges: (changeList: FileChangeList) => void
+  applyFileChanges: (changeList: FileChangeList, options?: { fromRescan?: boolean }) => void
+
+  // Manual full rescan triggered by the refresh button.
+  rescanWorkspace: () => Promise<{ success: boolean; error?: string; total?: number }>
 }
+
+/**
+ * Module-scoped scheduler for orphan-recovery rescans.
+ *
+ * Lives outside the store so the debounce timers and in-flight set survive
+ * re-renders without leaking into Zustand state. One scheduler is shared
+ * across the workspace because there is only one active workspace at a time.
+ */
+const RESCAN_DEBOUNCE_MS = 200
+const orphanRescanTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const orphanRescanInFlight = new Set<string>()
 
 export const useWorkspaceStore = create<WorkspaceState>()(
   subscribeWithSelector((set, get) => ({
@@ -237,7 +251,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       })
     },
 
-    applyFileChanges: (changeList) => {
+    applyFileChanges: (changeList, options) => {
       const state = get()
 
       // Validate sequence (ignore stale/duplicate batches)
@@ -253,7 +267,12 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       }
 
       // Apply surgical updates to the raw (unfiltered) file list.
-      const { files: nextRawFiles, added, deleted } = applyChanges(state.rawFiles, changeList)
+      const {
+        files: nextRawFiles,
+        added,
+        deleted,
+        orphanParents
+      } = applyChanges(state.rawFiles, changeList)
 
       console.log(`[WorkspaceStore] Applied changes: +${added} -${deleted}`)
 
@@ -294,14 +313,83 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         createContextDir,
         lastChangeSeq: changeList.seq
       })
+
+      // Orphan recovery: when chokidar drops `addDir`, the child node lands
+      // in `rawFiles` but `buildTree` cannot place it. Ask main to rescan
+      // each missing parent — `applyChanges` is idempotent so the eventual
+      // batch only fills the gap. Do not recurse from rescan-originated
+      // batches to avoid infinite loops if the parent path is genuinely
+      // unreadable.
+      if (!options?.fromRescan && orphanParents.length > 0 && state.rootPath) {
+        console.warn('[WorkspaceStore] orphan parents detected, scheduling rescan:', orphanParents)
+        const rootPath = state.rootPath
+        for (const parent of orphanParents) {
+          if (orphanRescanInFlight.has(parent)) continue
+          const existing = orphanRescanTimers.get(parent)
+          if (existing) clearTimeout(existing)
+          const timer = setTimeout(() => {
+            orphanRescanTimers.delete(parent)
+            orphanRescanInFlight.add(parent)
+            void window.api
+              .rescanDirectory(parent, rootPath)
+              .then((res) => {
+                if (res.success) {
+                  get().applyFileChanges(res.changes, { fromRescan: true })
+                } else {
+                  console.warn('[WorkspaceStore] rescanDirectory failed:', parent, res.error)
+                }
+              })
+              .catch((err) => {
+                console.warn('[WorkspaceStore] rescanDirectory threw:', parent, err)
+              })
+              .finally(() => {
+                orphanRescanInFlight.delete(parent)
+              })
+          }, RESCAN_DEBOUNCE_MS)
+          orphanRescanTimers.set(parent, timer)
+        }
+      }
+    },
+
+    rescanWorkspace: async () => {
+      const state = get()
+      if (!state.rootPath) {
+        return { success: false, error: 'No active workspace' }
+      }
+      try {
+        const res = await window.api.rescanWorkspace()
+        if (!res.success) {
+          return { success: false, error: res.error }
+        }
+        const { rootPath, rootName, files } = res.data
+        // Workspace may have been switched while the scan was in flight.
+        if (rootPath !== get().rootPath) {
+          return { success: false, error: 'Workspace changed during rescan' }
+        }
+        const databases = get().databases
+        const browsingIds = useBrowseAsFolderStore.getState().browsingIds
+        const nextFiles = deriveVisibleFiles(files, rootPath, databases, browsingIds)
+        const nextSearchableFiles = deriveSearchableFiles(files, rootPath, databases)
+        set({
+          rootPath,
+          rootName,
+          rawFiles: files,
+          files: nextFiles,
+          searchableFiles: nextSearchableFiles
+        })
+        return { success: true, total: files.length }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown error'
+        console.error('[WorkspaceStore] rescanWorkspace error:', error)
+        return { success: false, error: message }
+      }
     }
   }))
 )
 
 // Selector hooks for optimized re-renders
 export const useFiles = (): FileNode[] => useWorkspaceStore((s) => s.files)
-export const useSearchableFiles = (): FileNode[] =>
-  useWorkspaceStore((s) => s.searchableFiles)
+export const useSearchableFiles = (): FileNode[] => useWorkspaceStore((s) => s.searchableFiles)
 export const useRootPath = (): string | null => useWorkspaceStore((s) => s.rootPath)
 export const useRootName = (): string | null => useWorkspaceStore((s) => s.rootName)
 export const useSelectedFile = (): FileNode | null => useWorkspaceStore((s) => s.selectedFile)

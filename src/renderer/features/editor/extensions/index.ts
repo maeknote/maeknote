@@ -1,7 +1,7 @@
 import type { AnyExtension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Markdown } from 'tiptap-markdown'
+import { MaekMarkdown } from './markdown'
 import TaskItem from '@tiptap/extension-task-item'
 import { MaekTaskList } from './taskListMarkdown'
 import { TableRow } from '@tiptap/extension-table-row'
@@ -37,7 +37,7 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     Placeholder.configure({
       placeholder: "Type '/' for commands..."
     }),
-    Markdown.configure({
+    MaekMarkdown.configure({
       html: true,
       transformPastedText: true,
       transformCopiedText: true

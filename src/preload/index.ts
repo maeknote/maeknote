@@ -17,6 +17,8 @@ import type {
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
   FileChangeList,
+  RescanDirectoryResult,
+  RescanWorkspaceResult,
   MoveFileResult,
   ReadFileResult,
   GetFileViewKindResult,
@@ -196,6 +198,19 @@ const api = {
    * Stop watching the current directory
    */
   stopWatching: (): Promise<{ success: boolean }> => ipcRenderer.invoke(IPC_CHANNELS.WATCH_STOP),
+
+  /**
+   * Rescan a single directory (one level deep) to recover missing tree
+   * branches when chokidar drops events. Idempotent on the renderer side.
+   */
+  rescanDirectory: (absPath: string, rootPath: string): Promise<RescanDirectoryResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FS_RESCAN_DIRECTORY, { absPath, rootPath }),
+
+  /**
+   * Full rescan of the active workspace (manual refresh button).
+   */
+  rescanWorkspace: (): Promise<RescanWorkspaceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FS_RESCAN_WORKSPACE),
 
   /**
    * Subscribe to file change events

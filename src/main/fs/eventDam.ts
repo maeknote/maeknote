@@ -25,17 +25,13 @@ export class EventDam {
   private config: EventDamConfig
   private onFlush: FlushCallback
 
-  constructor(
-    rootPath: string,
-    onFlush: FlushCallback,
-    config: Partial<EventDamConfig> = {}
-  ) {
+  constructor(rootPath: string, onFlush: FlushCallback, config: Partial<EventDamConfig> = {}) {
     this.rootPath = rootPath
     this.onFlush = onFlush
     this.config = {
       debounceMs: config.debounceMs ?? 100,
       maxBatchSize: config.maxBatchSize ?? 500,
-      maxHoldMs: config.maxHoldMs ?? 300,
+      maxHoldMs: config.maxHoldMs ?? 300
     }
   }
 
@@ -84,7 +80,7 @@ export class EventDam {
     const changeList: FileChangeList = {
       rootPath: this.rootPath,
       seq: ++this.seq,
-      changes,
+      changes
     }
 
     this.onFlush(changeList)
@@ -160,13 +156,17 @@ export class EventDam {
    * Create a FileNode from a path
    */
   private createFileNode(path: string, isDir: boolean): FileNode | null {
-    if (!existsSync(path)) return null
+    if (!existsSync(path)) {
+      console.warn('[EventDam] dropped add — file no longer exists:', path)
+      return null
+    }
 
     // Verify isDir matches actual file type
     try {
       const stat = statSync(path)
       isDir = stat.isDirectory()
-    } catch {
+    } catch (error) {
+      console.warn('[EventDam] dropped add — stat failed:', path, error)
       return null
     }
 
@@ -178,7 +178,7 @@ export class EventDam {
       id: path,
       name: basename(path),
       parent: parentId,
-      isDir,
+      isDir
     }
   }
 

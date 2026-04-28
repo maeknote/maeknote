@@ -1,14 +1,26 @@
-// KanbanCard — single draggable card. Pure presentation + hover actions.
+// KanbanCard — single draggable card. Pure presentation + hover actions +
+// inline property editing.
 //
 // Drag mechanics are owned by @hello-pangea/dnd via the <Draggable> wrapper
-// passed in from KanbanLane. This file renders the card body only.
+// passed in from KanbanLane. Inline edit triggers are wrapped in <button>
+// or <input>, which @hello-pangea/dnd ignores for drag initiation, so
+// click-to-edit never starts a drag accidentally. Lane additionally sets
+// isDragDisabled while this card has an open editor.
 
-import { type MouseEvent, type ReactElement } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement
+} from 'react'
 import { Check, ExternalLink, Maximize2, Minus } from 'lucide-react'
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
 import { cn } from '@renderer/lib/utils'
 import { coerceBoolean, coerceList, formatDisplay, isEmpty } from '../utils/cellFormat'
+import { KanbanCardFieldEditor } from './KanbanCardFieldEditor'
 
 interface KanbanCardProps {
   row: DatabaseRow
@@ -18,6 +30,15 @@ interface KanbanCardProps {
   onOpenAsPage: (row: DatabaseRow) => void
   onOpenInPopup: (row: DatabaseRow) => void
   onContextMenu?: (e: MouseEvent) => void
+  /** Persist a property value change. */
+  onUpdateCell?: (rowId: string, columnName: string, value: unknown) => void
+  /** Append a new option to a select / multi-select column. */
+  onAddColumnOption?: (columnId: string, newOption: string) => void
+  /** Persist a title (file name) rename. */
+  onRenameRow?: (rowId: string, newTitle: string) => void
+  /** Notify parent when this card enters or leaves any edit state (so the
+   *  Draggable can be marked isDragDisabled). */
+  onEditingChange?: (rowId: string, isEditing: boolean) => void
 }
 
 function rowTitle(fileName: string): string {
@@ -27,14 +48,10 @@ function rowTitle(fileName: string): string {
 type PreviewKind = 'chip' | 'text' | 'chip-list' | 'boolean'
 
 interface PreviewField {
-  id: string
-  name: string
+  column: DatabaseColumnSchema
   kind: PreviewKind
-  /** For 'text' and 'chip' kinds. */
   display?: string
-  /** For 'chip-list' kind (multi-select). */
   items?: string[]
-  /** For 'boolean' kind. */
   checked?: boolean
 }
 
@@ -46,17 +63,17 @@ function buildPreviews(row: DatabaseRow, previewColumns: DatabaseColumnSchema[])
 
     if (col.type === 'select') {
       const text = formatDisplay(col, raw)
-      if (text) fields.push({ id: col.id, name: col.name, kind: 'chip', display: text })
+      if (text) fields.push({ column: col, kind: 'chip', display: text })
     } else if (col.type === 'multi-select') {
       const items = coerceList(raw)
       if (items.length > 0) {
-        fields.push({ id: col.id, name: col.name, kind: 'chip-list', items })
+        fields.push({ column: col, kind: 'chip-list', items })
       }
     } else if (col.type === 'boolean') {
-      fields.push({ id: col.id, name: col.name, kind: 'boolean', checked: coerceBoolean(raw) })
+      fields.push({ column: col, kind: 'boolean', checked: coerceBoolean(raw) })
     } else {
       const text = formatDisplay(col, raw)
-      if (text) fields.push({ id: col.id, name: col.name, kind: 'text', display: text })
+      if (text) fields.push({ column: col, kind: 'text', display: text })
     }
   }
   return fields
@@ -69,19 +86,60 @@ export function KanbanCard({
   snapshot,
   onOpenAsPage,
   onOpenInPopup,
-  onContextMenu
+  onContextMenu,
+  onUpdateCell,
+  onAddColumnOption,
+  onRenameRow,
+  onEditingChange
 }: KanbanCardProps): ReactElement {
   const previews = buildPreviews(row, previewColumns)
 
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null)
+  const fieldAnchorRefs = useRef(new Map<string, HTMLButtonElement | null>())
+
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [titleDraft, setTitleDraft] = useState('')
+  const titleInputRef = useRef<HTMLInputElement>(null)
+
+  const isEditing = editingFieldId !== null || editingTitle
+  useEffect(() => {
+    onEditingChange?.(row.id, isEditing)
+  }, [isEditing, row.id, onEditingChange])
+
+  useEffect(() => {
+    if (editingTitle) titleInputRef.current?.focus()
+  }, [editingTitle])
+
+  const startTitleEdit = (): void => {
+    setTitleDraft(rowTitle(row.fileName))
+    setEditingTitle(true)
+  }
+  const commitTitle = (): void => {
+    const next = titleDraft.trim() || 'Untitled'
+    if (next !== rowTitle(row.fileName)) onRenameRow?.(row.id, next)
+    setEditingTitle(false)
+  }
+  const cancelTitle = (): void => {
+    setEditingTitle(false)
+  }
+  const onTitleKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      commitTitle()
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      cancelTitle()
+    }
+  }
+
+  const editingField = editingFieldId
+    ? (previewColumns.find((c) => c.id === editingFieldId) ?? null)
+    : null
+
   return (
     <div
-      // `provided.innerRef` is a callback ref from @hello-pangea/dnd, not a
-      // React ref object — the react-hooks/refs lint rule misclassifies it.
-      /* eslint-disable-next-line react-hooks/refs */
       ref={provided.innerRef}
-      /* eslint-disable-next-line react-hooks/refs */
       {...provided.draggableProps}
-      /* eslint-disable-next-line react-hooks/refs */
       {...provided.dragHandleProps}
       onContextMenu={onContextMenu}
       className={cn(
@@ -126,43 +184,122 @@ export function KanbanCard({
         </div>
       </div>
 
-      <p className="text-sm font-medium text-neutral-ink truncate pr-12">
-        {rowTitle(row.fileName)}
-      </p>
+      {editingTitle ? (
+        <input
+          ref={titleInputRef}
+          type="text"
+          value={titleDraft}
+          onChange={(e) => setTitleDraft(e.target.value)}
+          onBlur={commitTitle}
+          onKeyDown={onTitleKeyDown}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full pr-12 rounded-sm border border-[var(--color-input-border-focus)] bg-[var(--color-input-bg)] px-1.5 py-0.5 text-sm font-medium text-neutral-ink outline-none"
+          spellCheck={false}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            if (onRenameRow) startTitleEdit()
+          }}
+          className={cn(
+            'block w-full pr-12 text-left text-sm font-medium text-neutral-ink truncate rounded-sm',
+            onRenameRow && 'hover:bg-surface-overlay/60 transition-colors'
+          )}
+        >
+          {rowTitle(row.fileName)}
+        </button>
+      )}
 
       {previews.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1">
-          {previews.map((p) => (
-            <div key={p.id} className="min-w-0">
-              {p.kind === 'chip' && (
-                <span className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate max-w-full">
-                  {p.display}
-                </span>
-              )}
-              {p.kind === 'chip-list' && (
-                <div className="flex flex-wrap gap-1 min-w-0">
-                  {p.items!.map((item, idx) => (
-                    <span
-                      key={`${p.id}-${idx}`}
-                      className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate max-w-full"
-                    >
-                      {item}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {p.kind === 'boolean' && (
-                <div className="flex items-center gap-1 text-xs text-muted-text">
+          {previews.map((p) => {
+            const col = p.column
+
+            if (p.kind === 'boolean') {
+              const checked = p.checked ?? false
+              return (
+                <button
+                  key={col.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onUpdateCell?.(row.id, col.name, !checked)
+                  }}
+                  className={cn(
+                    'flex items-center gap-1 rounded-sm px-1 py-0.5 text-xs text-muted-text text-left',
+                    onUpdateCell && 'hover:bg-surface-overlay/60 transition-colors'
+                  )}
+                  aria-pressed={checked}
+                >
                   <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-default bg-surface-overlay text-neutral-ink">
-                    {p.checked ? <Check className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                    {checked ? <Check className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
                   </span>
-                  <span className="truncate">{p.name}</span>
-                </div>
-              )}
-              {p.kind === 'text' && <p className="text-xs text-muted-text truncate">{p.display}</p>}
-            </div>
-          ))}
+                  <span className="truncate">{col.name}</span>
+                </button>
+              )
+            }
+
+            return (
+              <button
+                key={col.id}
+                type="button"
+                ref={(el) => {
+                  fieldAnchorRefs.current.set(col.id, el)
+                }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (onUpdateCell) setEditingFieldId(col.id)
+                }}
+                className={cn(
+                  'min-w-0 w-full text-left rounded-sm px-1 py-0.5',
+                  onUpdateCell && 'hover:bg-surface-overlay/60 transition-colors'
+                )}
+              >
+                {p.kind === 'chip' && (
+                  <span className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate max-w-full">
+                    {p.display}
+                  </span>
+                )}
+                {p.kind === 'chip-list' && (
+                  <div className="flex flex-wrap gap-1 min-w-0">
+                    {p.items!.map((item, idx) => (
+                      <span
+                        key={`${col.id}-${idx}`}
+                        className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate max-w-full"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {p.kind === 'text' && (
+                  <p className="text-xs text-muted-text truncate">{p.display}</p>
+                )}
+              </button>
+            )
+          })}
         </div>
+      )}
+
+      {editingField && onUpdateCell && (
+        <KanbanCardFieldEditor
+          column={editingField}
+          value={row.yamlData[editingField.name]}
+          anchorRef={{
+            get current() {
+              return fieldAnchorRefs.current.get(editingField.id) ?? null
+            }
+          }}
+          onCommit={(next) => onUpdateCell(row.id, editingField.name, next)}
+          onClose={() => setEditingFieldId(null)}
+          onAddOption={
+            onAddColumnOption
+              ? (newOption) => onAddColumnOption(editingField.id, newOption)
+              : undefined
+          }
+        />
       )}
     </div>
   )

@@ -15,6 +15,8 @@ import type {
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
   FileChangeList,
+  RescanDirectoryResult,
+  RescanWorkspaceResult,
   MoveFileResult,
   ReadFileResult,
   GetFileViewKindResult,
@@ -175,6 +177,16 @@ export interface MaekAPI {
    * Stop watching the current directory
    */
   stopWatching: () => Promise<{ success: boolean }>
+
+  /**
+   * Rescan a single directory one level deep (orphan recovery).
+   */
+  rescanDirectory: (absPath: string, rootPath: string) => Promise<RescanDirectoryResult>
+
+  /**
+   * Full workspace rescan triggered by the manual refresh button.
+   */
+  rescanWorkspace: () => Promise<RescanWorkspaceResult>
 
   /**
    * Subscribe to file change events

@@ -4,7 +4,7 @@
 // plain flex children (no Droppable wrapper for lane reorder). Each lane owns
 // its own vertical card Droppable.
 
-import { useMemo, type MouseEvent, type ReactElement } from 'react'
+import { useCallback, useMemo, useState, type MouseEvent, type ReactElement } from 'react'
 import { Plus } from 'lucide-react'
 import { DragDropContext, type DropResult, type OnDragStartResponder } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
@@ -27,6 +27,9 @@ interface KanbanBoardProps {
   onMoveLane: (laneKey: string, direction: 'left' | 'right') => void
   onDeleteLane: (laneKey: string) => void
   onCardContextMenu?: (rowId: string) => (e: MouseEvent) => void
+  onUpdateCell?: (rowId: string, columnName: string, value: unknown) => void
+  onAddColumnOption?: (columnId: string, newOption: string) => void
+  onRenameRow?: (rowId: string, newTitle: string) => void
 }
 
 export function KanbanBoard({
@@ -43,8 +46,22 @@ export function KanbanBoard({
   onLaneColorChange,
   onMoveLane,
   onDeleteLane,
-  onCardContextMenu
+  onCardContextMenu,
+  onUpdateCell,
+  onAddColumnOption,
+  onRenameRow
 }: KanbanBoardProps): ReactElement {
+  // Single source of truth: only one card may have an inline editor open at a
+  // time across the whole board. The active row's <Draggable> gets
+  // isDragDisabled so a click-into-edit doesn't initiate a drag.
+  const [editingRowId, setEditingRowId] = useState<string | null>(null)
+  const handleCardEditingChange = useCallback((rowId: string, isEditing: boolean) => {
+    setEditingRowId((prev) => {
+      if (isEditing) return rowId
+      return prev === rowId ? null : prev
+    })
+  }, [])
+
   const optionLanes = useMemo<KanbanLaneModel[]>(
     () =>
       laneOptions.map((key) => ({
@@ -80,6 +97,7 @@ export function KanbanBoard({
               colorKey={laneColors[lane.key]}
               laneIndex={idx}
               laneCount={optionLanes.length}
+              editingRowId={editingRowId}
               onAddCard={onAddCard}
               onOpenAsPage={onOpenAsPage}
               onOpenInPopup={onOpenInPopup}
@@ -87,6 +105,10 @@ export function KanbanBoard({
               onMoveLane={onMoveLane}
               onDeleteLane={onDeleteLane}
               onCardContextMenu={onCardContextMenu}
+              onUpdateCell={onUpdateCell}
+              onAddColumnOption={onAddColumnOption}
+              onRenameRow={onRenameRow}
+              onCardEditingChange={handleCardEditingChange}
             />
           ))}
 
@@ -98,6 +120,7 @@ export function KanbanBoard({
             colorKey={laneColors[UNCATEGORIZED]}
             laneIndex={-1}
             laneCount={optionLanes.length}
+            editingRowId={editingRowId}
             onAddCard={onAddCard}
             onOpenAsPage={onOpenAsPage}
             onOpenInPopup={onOpenInPopup}
@@ -105,6 +128,10 @@ export function KanbanBoard({
             onMoveLane={onMoveLane}
             onDeleteLane={onDeleteLane}
             onCardContextMenu={onCardContextMenu}
+            onUpdateCell={onUpdateCell}
+            onAddColumnOption={onAddColumnOption}
+            onRenameRow={onRenameRow}
+            onCardEditingChange={handleCardEditingChange}
           />
 
           <div className="flex items-start pt-2.5 shrink-0">

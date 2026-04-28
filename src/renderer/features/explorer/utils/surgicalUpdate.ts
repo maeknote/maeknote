@@ -11,14 +11,12 @@ import type { FileNode, FileChangeList, ApplyChangesResult } from '@shared/types
  * 2. Additions are inserted maintaining sort order
  * 3. Array mutations use splice/push for efficiency
  */
-export function applyChanges(
-  files: FileNode[],
-  changeList: FileChangeList
-): ApplyChangesResult {
+export function applyChanges(files: FileNode[], changeList: FileChangeList): ApplyChangesResult {
   // Create mutable copy
   const result = [...files]
   let added = 0
   let deleted = 0
+  const orphanParentSet = new Set<string>()
 
   // Build index for O(1) lookups
   const indexById = new Map<string, number>()
@@ -61,12 +59,26 @@ export function applyChanges(
         // Rebuild index after insertion
         rebuildIndex(result, indexById)
         added++
+
+        // Detect orphan: parent path is set but not present in the tree.
+        // chokidar can drop `addDir` on macOS, leaving children unreachable
+        // because `buildTree` silently discards nodes whose parent lookup
+        // fails. Surface the missing parent so the caller can rescan it.
+        const parentId = change.node.parent
+        if (parentId !== null && !indexById.has(parentId)) {
+          orphanParentSet.add(parentId)
+        }
         break
       }
     }
   }
 
-  return { files: result, added, deleted }
+  return {
+    files: result,
+    added,
+    deleted,
+    orphanParents: Array.from(orphanParentSet)
+  }
 }
 
 /**

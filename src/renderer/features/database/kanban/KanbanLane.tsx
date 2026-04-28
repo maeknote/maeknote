@@ -25,6 +25,8 @@ interface KanbanLaneProps {
   laneIndex: number
   /** Total count of option lanes (excluding UNCATEGORIZED). */
   laneCount: number
+  /** Row id whose card currently has an inline editor open (drag disabled). */
+  editingRowId: string | null
   onAddCard: (laneKey: string) => void
   onOpenAsPage: (row: DatabaseRow) => void
   onOpenInPopup: (row: DatabaseRow) => void
@@ -32,6 +34,10 @@ interface KanbanLaneProps {
   onMoveLane: (laneKey: string, direction: 'left' | 'right') => void
   onDeleteLane: (laneKey: string) => void
   onCardContextMenu?: (rowId: string) => (e: MouseEvent) => void
+  onUpdateCell?: (rowId: string, columnName: string, value: unknown) => void
+  onAddColumnOption?: (columnId: string, newOption: string) => void
+  onRenameRow?: (rowId: string, newTitle: string) => void
+  onCardEditingChange?: (rowId: string, isEditing: boolean) => void
 }
 
 export function KanbanLane({
@@ -42,13 +48,18 @@ export function KanbanLane({
   colorKey,
   laneIndex,
   laneCount,
+  editingRowId,
   onAddCard,
   onOpenAsPage,
   onOpenInPopup,
   onColorChange,
   onMoveLane,
   onDeleteLane,
-  onCardContextMenu
+  onCardContextMenu,
+  onUpdateCell,
+  onAddColumnOption,
+  onRenameRow,
+  onCardEditingChange
 }: KanbanLaneProps): ReactElement {
   const color = getColorPreset(colorKey)
   const canCustomize = laneKey !== UNCATEGORIZED
@@ -115,7 +126,12 @@ export function KanbanLane({
               className="space-y-1.5 min-h-[40px]"
             >
               {rows.map((row, idx) => (
-                <Draggable key={row.id} draggableId={row.id} index={idx}>
+                <Draggable
+                  key={row.id}
+                  draggableId={row.id}
+                  index={idx}
+                  isDragDisabled={editingRowId === row.id}
+                >
                   {(cardProvided, cardSnapshot) => (
                     <KanbanCard
                       row={row}
@@ -125,6 +141,10 @@ export function KanbanLane({
                       onOpenAsPage={onOpenAsPage}
                       onOpenInPopup={onOpenInPopup}
                       onContextMenu={onCardContextMenu?.(row.id)}
+                      onUpdateCell={onUpdateCell}
+                      onAddColumnOption={onAddColumnOption}
+                      onRenameRow={onRenameRow}
+                      onEditingChange={onCardEditingChange}
                     />
                   )}
                 </Draggable>

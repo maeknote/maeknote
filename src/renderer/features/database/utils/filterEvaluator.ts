@@ -17,13 +17,15 @@ import type {
   DatabaseRow
 } from '@shared/types'
 import {
+  addDaysISO,
   coerceBoolean,
   coerceDateString,
   coerceList,
   coerceNumber,
   coerceText,
   isEmpty,
-  parseDateRange
+  parseDateRange,
+  todayISO
 } from './cellFormat'
 
 /** Normalize text for case-insensitive matching. Locale-aware lowercase. */
@@ -57,24 +59,6 @@ function splitListTokens(value: unknown): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter((s) => s !== '')
-}
-
-/** Add `days` to an ISO date string. Returns '' if input is invalid. */
-function addDaysISO(dateStr: string, days: number): string {
-  if (!dateStr) return ''
-  const d = new Date(`${dateStr}T00:00:00Z`)
-  if (Number.isNaN(d.getTime())) return ''
-  d.setUTCDate(d.getUTCDate() + days)
-  return d.toISOString().slice(0, 10)
-}
-
-/** Today's date as an ISO string in the local timezone. */
-function todayISO(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
 }
 
 /**
@@ -275,15 +259,13 @@ export function evaluateCondition(
  * Apply a full filter state to a row array. Returns a new array (stable
  * order — we never reorder here; sorting happens in the next stage).
  *
- * `pendingRowIds` is a pass-through whitelist for rows that should bypass
- * filtering entirely. `DatabaseTableView` uses this for newly added rows so
- * an empty row the user just created doesn't immediately disappear.
+ * Newly added rows survive a filter via filter-derived defaults injected at
+ * `addRow` time (see `filterDefaults.ts`), not via an out-of-band whitelist.
  */
 export function applyFilter(
   rows: DatabaseRow[],
   columns: DatabaseColumnSchema[],
-  filter: DatabaseFilterState,
-  pendingRowIds?: Set<string>
+  filter: DatabaseFilterState
 ): DatabaseRow[] {
   const conditions = filter.conditions
   if (conditions.length === 0) return rows
@@ -299,7 +281,6 @@ export function applyFilter(
   if (active.length === 0) return rows
 
   return rows.filter((row) => {
-    if (pendingRowIds?.has(row.id)) return true
     // `and` combinator — every condition must pass.
     for (const cond of active) {
       const col = byId.get(cond.columnId)

@@ -36,6 +36,7 @@ import { useKanbanBoard } from './kanban/useKanbanBoard'
 import { UNCATEGORIZED } from './kanban/constants'
 import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 import { applyFilter } from './utils/filterEvaluator'
+import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
 
 interface DatabaseKanbanViewProps {
@@ -56,7 +57,9 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     error,
     addRow,
     deleteRow,
+    updateCell,
     updateSchema,
+    renameRow,
     reload,
     applyAuthoritativeRows,
     suspendWatcher,
@@ -345,10 +348,13 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   const handleAddCard = useCallback(
     (laneKey: string) => {
       if (!groupColumn) return
-      const value = laneKey === UNCATEGORIZED ? '' : laneKey
-      void addRow({ [groupColumn.name]: value })
+      const laneValue = laneKey === UNCATEGORIZED ? '' : laneKey
+      // Lane choice is the user's explicit intent for the group column, so it
+      // overrides any filter-derived value on that same column.
+      const filterDefaults = deriveDefaultsFromFilter(viewState.filter, columns)
+      void addRow({ ...filterDefaults, [groupColumn.name]: laneValue })
     },
-    [groupColumn, addRow]
+    [groupColumn, addRow, viewState.filter, columns]
   )
 
   const handleAddLane = useCallback(async () => {
@@ -450,6 +456,36 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
       void updateSchema(meta.schema.map((c) => (c.id === colId ? updatedCol : c)))
     },
     [meta, updateSchema]
+  )
+
+  // Append a brand-new option to a select / multi-select column's schema.
+  // Wired into KanbanCardFieldEditor so users can create options inline from
+  // a card's chip popover.
+  const addColumnOption = useCallback(
+    (colId: string, newOption: string) => {
+      if (!meta) return
+      const col = meta.schema.find((c) => c.id === colId)
+      if (!col) return
+      const existing = col.options ?? []
+      if (existing.includes(newOption)) return
+      const updatedCol: DatabaseColumnSchema = { ...col, options: [...existing, newOption] }
+      void updateSchema(meta.schema.map((c) => (c.id === colId ? updatedCol : c)))
+    },
+    [meta, updateSchema]
+  )
+
+  const handleCardUpdateCell = useCallback(
+    (rowId: string, columnName: string, value: unknown) => {
+      void updateCell(rowId, columnName, value)
+    },
+    [updateCell]
+  )
+
+  const handleCardRenameRow = useCallback(
+    (rowId: string, newTitle: string) => {
+      void renameRow(rowId, newTitle)
+    },
+    [renameRow]
   )
 
   // Remove an option from a select column. When the deleted value happens to
@@ -737,6 +773,9 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
         onMoveLane={moveLane}
         onDeleteLane={handleDeleteLane}
         onCardContextMenu={openRowContextMenu}
+        onUpdateCell={handleCardUpdateCell}
+        onAddColumnOption={addColumnOption}
+        onRenameRow={handleCardRenameRow}
       />
 
       {rowContextMenu}

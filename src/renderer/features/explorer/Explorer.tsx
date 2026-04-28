@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { useCallback, useState } from 'react'
-import { FilePlus, FolderOpen, FolderPlus, Loader2, Settings } from 'lucide-react'
+import { FilePlus, FolderOpen, FolderPlus, Loader2, RefreshCw, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { basename } from '@renderer/lib/pathUtils'
@@ -40,6 +40,8 @@ export function Explorer(): ReactElement {
   // Store actions
   const setWorkspace = useWorkspaceStore((s) => s.setWorkspace)
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
+  const rescanWorkspace = useWorkspaceStore((s) => s.rescanWorkspace)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
   const removeMaekWorkspace = useSettingsStore((s) => s.removeMaekWorkspace)
   const { showToast } = useToast()
@@ -143,6 +145,21 @@ export function Explorer(): ReactElement {
     [createDatabase, rootPath]
   )
 
+  const handleRefreshTree = useCallback(async (): Promise<void> => {
+    if (isRefreshing) return
+    setIsRefreshing(true)
+    try {
+      const result = await rescanWorkspace()
+      if (result.success) {
+        showToast(`Refreshed: ${result.total ?? 0} items`, 'success')
+      } else {
+        showToast(result.error ?? 'Refresh failed', 'error')
+      }
+    } finally {
+      setIsRefreshing(false)
+    }
+  }, [isRefreshing, rescanWorkspace, showToast])
+
   // Derived state
   const hasWorkspace = rootPath !== null
   const hasFiles = files.length > 0
@@ -201,6 +218,19 @@ export function Explorer(): ReactElement {
               </button>
               <span className="absolute top-full right-0 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
                 New Folder
+              </span>
+            </div>
+            <div className="relative group">
+              <button
+                onClick={() => void handleRefreshTree()}
+                disabled={isRefreshing}
+                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label="Refresh folder tree"
+              >
+                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              </button>
+              <span className="absolute top-full right-0 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
+                Refresh
               </span>
             </div>
           </div>

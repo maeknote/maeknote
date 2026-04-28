@@ -208,7 +208,42 @@ export interface ApplyChangesResult {
   added: number
   /** Number of nodes deleted */
   deleted: number
+  /**
+   * Absolute paths of parent directories referenced by newly added nodes
+   * but missing from the tree. Caller may trigger a partial rescan to
+   * recover the missing branch (chokidar can drop `addDir` events on macOS).
+   */
+  orphanParents: string[]
 }
+
+/**
+ * Request payload for the partial directory rescan IPC.
+ */
+export interface RescanDirectoryRequest {
+  /** Absolute path of the directory to rescan (must be inside the workspace). */
+  absPath: string
+  /** Workspace root the caller is currently bound to. */
+  rootPath: string
+}
+
+/**
+ * Response payload for the partial directory rescan IPC.
+ *
+ * Returns a `FileChangeList` shaped like the watcher's broadcasts so the
+ * renderer can feed it back through `applyFileChanges` unchanged. Only
+ * additions are emitted — deletions remain chokidar's responsibility.
+ */
+export type RescanDirectoryResult =
+  | { success: true; changes: FileChangeList }
+  | { success: false; error: string }
+
+/**
+ * Response payload for a full workspace rescan triggered by the manual
+ * refresh button. Returns the same shape as `ScanResult`.
+ */
+export type RescanWorkspaceResult =
+  | { success: true; data: ScanResult }
+  | { success: false; error: string }
 
 // ========================================
 // File Move Types

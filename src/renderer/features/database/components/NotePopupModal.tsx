@@ -7,12 +7,21 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import { createPortal } from 'react-dom'
 import { Loader2, X } from 'lucide-react'
 import { useTabStore } from '../../editor/stores/tabStore'
-import { useAutoSaveStore, SAVED_DISPLAY_DURATION } from '../../editor/hooks/useAutoSave'
+import {
+  useAutoSaveStore,
+  SAVED_DISPLAY_DURATION,
+  AUTOSAVE_DEBOUNCE_DELAY
+} from '../../editor/hooks/useAutoSave'
 import { TitleBar } from '../../editor/components/TitleBar'
 import { Breadcrumb } from '../../editor/components/Breadcrumb'
 import { FrontmatterPanel } from '../../editor/components/FrontmatterPanel'
 import { EditorPane } from '../../editor/components/EditorPane'
-import { splitFrontmatter, composeMarkdownFile } from '../../editor/utils/frontmatter'
+import {
+  splitFrontmatter,
+  composeMarkdownFile,
+  getTabFileContent,
+  isTabDirty
+} from '../../editor/utils/frontmatter'
 import type { TabItem, TabOpenPayload } from '../../editor/types'
 import { useToast } from '@renderer/shared/components'
 
@@ -31,6 +40,7 @@ export function NotePopupModal({
   const [loadError, setLoadError] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { showToast } = useToast()
 
   // Subscribe to the popup's tab in the store for live updates.
@@ -83,7 +93,17 @@ export function NotePopupModal({
 
     return () => {
       cancelled = true
-      // Remove the temporary tab on unmount.
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
+      // Fire-and-forget save of any unsaved edits before discarding the temp tab.
+      const tab = useTabStore.getState().tabs.find((t) => t.id === filePath)
+      if (tab && tab.viewKind === 'editor' && isTabDirty(tab)) {
+        const content = getTabFileContent(tab)
+        void window.api.writeFile(filePath, content).then((result) => {
+          if (result.success) {
+            useTabStore.getState().markSaved(filePath)
+          }
+        })
+      }
       useTabStore.setState((state) => ({
         tabs: state.tabs.filter((t) => t.id !== filePath)
       }))
@@ -146,6 +166,28 @@ export function NotePopupModal({
   const handleRename = useCallback(async () => {
     // Rename is handled via the database table view's title cell.
   }, [])
+
+  // Debounced auto-save: useAutoSave only tracks the active tab, but the popup
+  // tab is intentionally non-active, so it needs its own debounce loop.
+  useEffect(() => {
+    if (!ready) return
+    const unsubscribe = useTabStore.subscribe(
+      (state) => {
+        const tab = state.tabs.find((t) => t.id === filePath)
+        if (!tab || tab.viewKind !== 'editor') return null
+        return getTabFileContent(tab)
+      },
+      () => {
+        if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
+        autosaveTimerRef.current = setTimeout(() => {
+          const tab = useTabStore.getState().tabs.find((t) => t.id === filePath)
+          if (!tab || tab.viewKind !== 'editor' || !isTabDirty(tab)) return
+          void handleSave(tab.bodyContent)
+        }, AUTOSAVE_DEBOUNCE_DELAY)
+      }
+    )
+    return unsubscribe
+  }, [filePath, ready, handleSave])
 
   // Portal target: the editor content area below the tab bar.
   const portalTarget = document.getElementById('editor-content-area')

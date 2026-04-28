@@ -1,9 +1,10 @@
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
-import { readdirSync, statSync } from 'fs'
+import { readdirSync, statSync, type Dirent } from 'fs'
+import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
-import type { FileNode } from '../../shared/types'
+import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
 
 /**
  * Patterns to ignore during scanning
@@ -23,7 +24,7 @@ const IGNORED_PATTERNS = new Set([
   '.next',
   '.nuxt',
   'coverage',
-  '.turbo',
+  '.turbo'
 ])
 
 /**
@@ -86,7 +87,7 @@ export function scanDirectory(rootPath: string): FileNode[] {
         id: fullPath,
         name: entry,
         parent: parentId,
-        isDir: isDirectory,
+        isDir: isDirectory
       }
       results.push(node)
 
@@ -119,4 +120,59 @@ export function scanDirectory(rootPath: string): FileNode[] {
  */
 export function getDirectoryName(dirPath: string): string {
   return basename(dirPath)
+}
+
+let rescanSeqCounter = 1_000_000
+
+function nextRescanSeq(): number {
+  rescanSeqCounter += 1
+  return rescanSeqCounter
+}
+
+/**
+ * Read one directory non-recursively and produce an `add` `FileChangeList`
+ * for every entry currently present on disk.
+ *
+ * Used to recover from chokidar dropping `addDir` events: when the renderer
+ * detects a node whose parent is missing from the tree, it asks main to
+ * rescan that parent. Idempotent — entries already in the tree are skipped
+ * by `applyChanges` via the indexById check.
+ *
+ * Async (uses `fs.promises.readdir` with dirents) so it does not block the
+ * main process event loop. Does NOT emit deletions — chokidar owns that.
+ */
+export async function rescanDirectoryShallow(absPath: string): Promise<FileChangeList> {
+  let entries: Dirent[]
+  try {
+    entries = await readdir(absPath, { withFileTypes: true })
+  } catch (error) {
+    console.warn(`[FileSystem] rescanDirectoryShallow failed: ${absPath}`, error)
+    return { rootPath: absPath, seq: nextRescanSeq(), changes: [] }
+  }
+
+  const changes: FileChange[] = []
+  for (const entry of entries) {
+    if (shouldIgnore(entry.name)) continue
+    if (!entry.isFile() && !entry.isDirectory()) continue
+
+    const fullPath = join(absPath, entry.name)
+    const isDir = entry.isDirectory()
+    const node: FileNode = {
+      id: fullPath,
+      name: entry.name,
+      parent: absPath,
+      isDir
+    }
+    changes.push({ op: 'add', node, isDir })
+  }
+
+  // Shallowest-first within this batch is trivially satisfied (single level),
+  // but keep the order stable: directories before files.
+  changes.sort((a, b) => {
+    const aDir = a.node?.isDir ? 0 : 1
+    const bDir = b.node?.isDir ? 0 : 1
+    return aDir - bDir
+  })
+
+  return { rootPath: absPath, seq: nextRescanSeq(), changes }
 }
