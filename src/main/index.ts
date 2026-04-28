@@ -21,7 +21,7 @@ import {
   getChatAttachmentValidationMessage,
   isChatAttachmentExtensionAllowed
 } from '../shared/chat-attachment-policy'
-import { scanDirectory } from './fs/fileSystem'
+import { rescanDirectoryShallow, scanDirectory } from './fs/fileSystem'
 import { FileWatcher } from './fs/fileWatcher'
 import { validateMove } from './fs/moveValidation'
 import { initDatabase } from './ai/db'
@@ -50,6 +50,9 @@ import type {
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
   FileChangeList,
+  RescanDirectoryRequest,
+  RescanDirectoryResult,
+  RescanWorkspaceResult,
   MoveFileRequest,
   MoveFileResult,
   ReadFileRequest,
@@ -1078,6 +1081,66 @@ app.whenReady().then(async () => {
   ipcMain.handle(IPC_CHANNELS.WATCH_STOP, (event): { success: boolean } => {
     stopWatcherForWindow(event.sender.id)
     return { success: true }
+  })
+
+  // IPC Handler: Partial rescan of a single directory.
+  // Used by the renderer's orphan-recovery flow to rebuild a branch when
+  // chokidar drops `addDir` events. See `rescanDirectoryShallow` for details.
+  ipcMain.handle(
+    IPC_CHANNELS.FS_RESCAN_DIRECTORY,
+    async (event, req: RescanDirectoryRequest): Promise<RescanDirectoryResult> => {
+      try {
+        const watcher = windowWatchers.get(event.sender.id)
+        const watcherRoot = watcher?.getRootPath()
+        if (!watcherRoot || watcherRoot !== req.rootPath) {
+          return { success: false, error: 'Workspace mismatch' }
+        }
+        const normalizedTarget = resolve(req.absPath)
+        const normalizedRoot = resolve(req.rootPath)
+        const isInside =
+          normalizedTarget === normalizedRoot || normalizedTarget.startsWith(normalizedRoot + sep)
+        if (!isInside) {
+          return { success: false, error: 'Path outside workspace' }
+        }
+        const changes = await rescanDirectoryShallow(normalizedTarget)
+        // Override the `rootPath` so the renderer's workspace-match guard
+        // accepts the batch (rescanDirectoryShallow defaults to absPath).
+        const payload: FileChangeList = { ...changes, rootPath: req.rootPath }
+        console.log(
+          `[Main] partial rescan: ${normalizedTarget} → ${payload.changes.length} entries`
+        )
+        return { success: true, changes: payload }
+      } catch (error) {
+        console.error('[IPC] rescanDirectory error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Full workspace rescan triggered by the manual refresh button.
+  ipcMain.handle(IPC_CHANNELS.FS_RESCAN_WORKSPACE, (event): RescanWorkspaceResult => {
+    try {
+      const watcher = windowWatchers.get(event.sender.id)
+      const rootPath = watcher?.getRootPath()
+      if (!rootPath) {
+        return { success: false, error: 'No active workspace' }
+      }
+      if (!existsSync(rootPath)) {
+        return { success: false, error: 'Workspace path no longer exists' }
+      }
+      const rootName = basename(rootPath)
+      const files = scanDirectory(rootPath)
+      return { success: true, data: { rootPath, rootName, files } }
+    } catch (error) {
+      console.error('[IPC] rescanWorkspace error:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      }
+    }
   })
 
   // IPC Handler: Move file or folder

@@ -20,6 +20,9 @@ export const IPC_CHANNELS = {
   FILE_CHANGES: 'fs:changes',
   WATCH_START: 'fs:watch:start',
   WATCH_STOP: 'fs:watch:stop',
+  // Manual / partial rescan (orphan recovery + user refresh)
+  FS_RESCAN_DIRECTORY: 'fs:rescan:directory',
+  FS_RESCAN_WORKSPACE: 'fs:rescan:workspace',
   // File content change (external modification)
   FILE_CONTENT_CHANGED: 'fs:file:contentChanged',
   // File operations
