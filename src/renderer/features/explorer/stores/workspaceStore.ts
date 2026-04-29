@@ -17,6 +17,21 @@ function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set
   return set
 }
 
+// Tree display order: regular folders → database folders → files.
+// Database folders render as leaf notes in the tree, so grouping them between
+// browsable folders and files keeps the visual cluster stable.
+function nodeTier(n: FileNode): 0 | 1 | 2 {
+  if (!n.isDir) return 2
+  return n.isDatabase ? 1 : 0
+}
+
+function compareTreeNodes(a: FileNode, b: FileNode): number {
+  const ta = nodeTier(a)
+  const tb = nodeTier(b)
+  if (ta !== tb) return ta - tb
+  return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+}
+
 /**
  * Search-facing projection of the raw file list.
  *   - Includes every node (database folder children are NOT filtered out).
@@ -29,16 +44,20 @@ function deriveSearchableFiles(
   rootPath: string | null,
   databases: DatabaseMeta[]
 ): FileNode[] {
+  let result: FileNode[]
   if (!rootPath || databases.length === 0) {
-    return rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
+    result = rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
+  } else {
+    const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
+    result = rawFiles.map((node) => {
+      if (dbAbsolutePaths.has(node.id)) {
+        return { ...node, isDatabase: true }
+      }
+      return node.isDatabase ? { ...node, isDatabase: false } : node
+    })
   }
-  const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
-  return rawFiles.map((node) => {
-    if (dbAbsolutePaths.has(node.id)) {
-      return { ...node, isDatabase: true }
-    }
-    return node.isDatabase ? { ...node, isDatabase: false } : node
-  })
+  result.sort(compareTreeNodes)
+  return result
 }
 
 /**
@@ -54,7 +73,9 @@ function deriveVisibleFiles(
   browsingAsFolder: Set<string> = new Set()
 ): FileNode[] {
   if (!rootPath || databases.length === 0) {
-    return rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
+    const result = rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
+    result.sort(compareTreeNodes)
+    return result
   }
 
   const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
@@ -81,6 +102,7 @@ function deriveVisibleFiles(
       result.push(node)
     }
   }
+  result.sort(compareTreeNodes)
   return result
 }
 
