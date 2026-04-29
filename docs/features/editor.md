@@ -178,6 +178,14 @@
 │                                                                          │
 │   DEDUP: If Cmd+S already saved, debounce re-checks dirty state        │
 │          before writing → no duplicate writes.                           │
+│                                                                          │
+│   SEMANTIC-CHANGE GUARD (silent-dirty mitigation):                      │
+│   Tiptap's markdown round-trip can normalize whitespace, bullet glyphs, │
+│   and heading styles, leaving `bodyContent !== savedBodyContent` even   │
+│   when the user has not edited anything. saveTabIfDirty calls           │
+│   hasSemanticChangeFromDisk(tab) and, when there is no semantic delta   │
+│   vs the on-disk file, calls markSaved(id) WITHOUT writing — preserving │
+│   the original formatting on disk and avoiding spurious "Saved" flashes.│
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -193,6 +201,11 @@
 │   SELF-WRITE FILTER (Main):                                             │
 │   App's own writes are tracked in recentSelfWrites set (2s TTL)         │
 │   → chokidar change events for self-writes are suppressed               │
+│                                                                          │
+│   DISK CACHE REFRESH:                                                    │
+│   Every change event calls setDiskFileContent(id, rawDisk) so the       │
+│   semantic-change guard (hasSemanticChangeFromDisk) keeps comparing      │
+│   against current disk bytes for subsequent autosaves.                  │
 │                                                                          │
 │   CLEAN TAB (composed markdown === last saved file):                    │
 │   → Silent reload: reloadContent(id, parsedPayload)                     │
@@ -273,6 +286,8 @@
 │                                 │  updateFrontmatterRaw(id, raw)       │
 │                                 │  toggleFrontmatterExpanded(id)       │
 │                                 │  markSaved(id)                       │
+│                                 │  rebaseSaved(id, normalizedBody)     │
+│                                 │  setDiskFileContent(id, raw)         │
 │                                 │  reloadContent(id, payload)          │
 │                                 │  renameTab(oldId, newId, newName)    │
 │                                 │  rebasePaths(oldPrefix, newPrefix)   │
@@ -288,15 +303,21 @@
 │    id: string,             // Absolute file path (unique ID)            │
 │    name: string,           // Filename with extension                   │
 │    parentName: string,     // Parent folder name (for disambiguation)   │
-│    bodyContent: string,    // Current markdown body                     │
+│    bodyContent: string,    // Current markdown body (Tiptap output)     │
 │    savedBodyContent: string, // Body at last save                       │
+│    diskFileContent: string,  // Raw frontmatter+body as last read/written│
+│    diskNormalizedBody: string, // Tiptap-normalized snapshot of disk    │
+│                                // body, captured in EditorPane onCreate;│
+│                                // baseline for semantic-change guard.    │
 │    frontmatter: {          // YAML frontmatter state                    │
 │      raw, savedRaw, expanded, validationError, lineEnding               │
 │    },                                                                   │
-│    viewKind: 'editor' | 'preview' | 'unsupported',                      │
+│    viewKind: 'editor' | 'preview' | 'unsupported' | 'database',         │
 │    previewFormat: 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | 'text' | 'code' | null, │
 │    previewNonce: number,   // Incremented to force preview reload       │
 │    isEphemeral: boolean,   // Temporary tab replaced by next ephemeral  │
+│    isPopup?: boolean,      // True for tabs injected by NotePopupModal; │
+│                            // excluded from session persistence.         │
 │  }                                                                       │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Selector Hooks (Optimized re-rendering)                                 │
@@ -433,13 +454,13 @@ Editor.tsx (Orchestrator)
 | `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
 | `hooks/useHeadingCollapseSync.ts` | Restores collapsed heading state on editor mount and syncs plugin state changes back to the heading collapse store |
 | `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9) |
-| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot |
+| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot, three-tier disk/saved/current content tracking (`diskFileContent` / `diskNormalizedBody` / `savedBodyContent`) with `rebaseSaved` and `setDiskFileContent` actions |
 | `stores/headingCollapseStore.ts` | Zustand - per-tab collapsed heading keys, synced to tab session persistence |
 | `stores/imageResizeStore.ts` | Zustand - session-scoped image resize widths keyed by `notePath::src` |
 | `stores/editorRuntimeStore.ts` | Active editor runtime bridge for inline insert operations |
 | `services/noteImageImport.ts` | Renderer-side note image import plumbing and placeholder-anchor helpers |
 | `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
-| `utils/frontmatter.ts` | Split/compose markdown frontmatter, validation, dirty detection helpers |
+| `utils/frontmatter.ts` | Split/compose markdown frontmatter, validation, dirty detection helpers, `hasSemanticChangeFromDisk` (silent-dirty guard) |
 | `utils/mathPreview.ts` | Shared KaTeX preview renderer for inline and block math |
 | `utils/openFileTab.ts` | Resolves editor/preview/unsupported tab payloads |
 | `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
