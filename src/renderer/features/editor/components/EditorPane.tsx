@@ -343,6 +343,12 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
     },
     onCreate: ({ editor }) => {
       editorRef.current = editor
+      // Capture Tiptap's normalized round-trip of the initial content as the dirty baseline.
+      // Without this, lossless round-trip differences (bullet markers, heading style, etc.)
+      // would mark the tab dirty before the user typed anything, blocking external file
+      // sync auto-reload.
+      const normalized = getMarkdownFromEditor(editor)
+      useTabStore.getState().rebaseSaved(tabId, normalized)
     },
     onDestroy: () => {
       editorRef.current = null
@@ -526,15 +532,19 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
     }
   }, [editor, tabId])
 
-  // Update content when initialContent changes
+  // Update content when initialContent changes (e.g., external file sync reload)
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
       const currentContent = getMarkdownFromEditor(editor)
       if (currentContent !== initialContent) {
         editor.commands.setContent(initialContent, { emitUpdate: false })
+        // Re-align baseline to the post-setContent normalized output so the tab is clean
+        // and matches Tiptap's actual document state.
+        const reNormalized = getMarkdownFromEditor(editor)
+        useTabStore.getState().rebaseSaved(tabId, reNormalized)
       }
     }
-  }, [editor, initialContent])
+  }, [editor, initialContent, tabId])
 
   if (!editor) {
     return (

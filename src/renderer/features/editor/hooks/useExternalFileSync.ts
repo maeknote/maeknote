@@ -13,7 +13,8 @@ export function useExternalFileSync(): void {
 
   useEffect(() => {
     const unsub = window.api.onFileContentChanged(async (filePath) => {
-      const { tabs, reloadContent, invalidatePreview } = useTabStore.getState()
+      const { tabs, reloadContent, invalidatePreview, setDiskFileContent } =
+        useTabStore.getState()
       const tab = tabs.find((t) => t.id === filePath)
       if (!tab) return
 
@@ -30,6 +31,10 @@ export function useExternalFileSync(): void {
 
       const diskContent = result.content
       const diskPayload = toTabOpenPayload(result)
+
+      // Refresh the cached disk raw regardless of branch below — this keeps
+      // hasSemanticChangeFromDisk accurate for subsequent autosaves.
+      setDiskFileContent(tab.id, diskContent)
 
       // Disk content matches what we last saved — duplicate event, ignore
       if (diskContent === getTabFileContent({ ...tab, bodyContent: tab.savedBodyContent, frontmatter: { ...tab.frontmatter, raw: tab.frontmatter.savedRaw } })) return

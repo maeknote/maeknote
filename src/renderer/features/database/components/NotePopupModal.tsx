@@ -20,6 +20,7 @@ import {
   splitFrontmatter,
   composeMarkdownFile,
   getTabFileContent,
+  hasSemanticChangeFromDisk,
   isTabDirty
 } from '../../editor/utils/frontmatter'
 import type { TabItem, TabOpenPayload } from '../../editor/types'
@@ -29,12 +30,18 @@ interface NotePopupModalProps {
   filePath: string
   onClose: () => void
   onSaved?: () => void
+  /** Optional rename hook. Called when the user edits the title and submits.
+   *  The parent must do the actual rename (databaseRenameRow IPC) and update
+   *  its own popupFilePath state to the new absolute path so this modal
+   *  picks up the new file via its filePath prop. Throws on failure. */
+  onRename?: (newFileName: string) => Promise<void>
 }
 
 export function NotePopupModal({
   filePath,
   onClose,
-  onSaved
+  onSaved,
+  onRename
 }: NotePopupModalProps): ReactElement | null {
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -78,7 +85,9 @@ export function NotePopupModal({
         previewFormat: null,
         previewNonce: 0,
         isEphemeral: false,
-        isPopup: true
+        isPopup: true,
+        diskFileContent: payload.diskFileContent,
+        diskNormalizedBody: ''
       }
 
       // Add to store WITHOUT activating (keep database tab active).
@@ -97,12 +106,17 @@ export function NotePopupModal({
       // Fire-and-forget save of any unsaved edits before discarding the temp tab.
       const tab = useTabStore.getState().tabs.find((t) => t.id === filePath)
       if (tab && tab.viewKind === 'editor' && isTabDirty(tab)) {
-        const content = getTabFileContent(tab)
-        void window.api.writeFile(filePath, content).then((result) => {
-          if (result.success) {
-            useTabStore.getState().markSaved(filePath)
-          }
-        })
+        if (!hasSemanticChangeFromDisk(tab)) {
+          useTabStore.getState().markSaved(filePath)
+        } else {
+          const content = getTabFileContent(tab)
+          void window.api.writeFile(filePath, content).then((result) => {
+            if (result.success) {
+              useTabStore.getState().markSaved(filePath)
+              useTabStore.getState().setDiskFileContent(filePath, content)
+            }
+          })
+        }
       }
       useTabStore.setState((state) => ({
         tabs: state.tabs.filter((t) => t.id !== filePath)
@@ -140,10 +154,19 @@ export function NotePopupModal({
         useTabStore.getState().updateBodyContent(filePath, content)
       }
 
+      const tabForSave =
+        useTabStore.getState().tabs.find((t) => t.id === filePath) ?? currentTab
+
+      // Normalization-only diff → don't rewrite the disk file.
+      if (!hasSemanticChangeFromDisk(tabForSave)) {
+        useTabStore.getState().markSaved(filePath)
+        return
+      }
+
       const nextContent = composeMarkdownFile(
-        currentTab.frontmatter.raw,
+        tabForSave.frontmatter.raw,
         content,
-        currentTab.frontmatter.lineEnding
+        tabForSave.frontmatter.lineEnding
       )
 
       const { setStatus } = useAutoSaveStore.getState()
@@ -151,6 +174,7 @@ export function NotePopupModal({
       const result = await window.api.writeFile(filePath, nextContent)
       if (result.success) {
         useTabStore.getState().markSaved(filePath)
+        useTabStore.getState().setDiskFileContent(filePath, nextContent)
         setStatus('saved')
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
         savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_DURATION)
@@ -163,9 +187,26 @@ export function NotePopupModal({
     [filePath, onSaved, showToast]
   )
 
-  const handleRename = useCallback(async () => {
-    // Rename is handled via the database table view's title cell.
-  }, [])
+  const handleRename = useCallback(
+    async (newFileName: string) => {
+      if (!onRename) return
+      // Flush any pending body/frontmatter edits to the OLD path BEFORE the
+      // rename so the unmount-cleanup save (which still references the old
+      // path via the closure) sees a clean tab and doesn't try to write to a
+      // file that no longer exists. After this awaits, isTabDirty(tab) is
+      // false because handleSave called markSaved.
+      const tab = useTabStore.getState().tabs.find((t) => t.id === filePath)
+      if (tab && tab.viewKind === 'editor' && isTabDirty(tab)) {
+        await handleSave(tab.bodyContent)
+      }
+      // Parent performs the IPC rename and is expected to update its
+      // popupFilePath state to the new absolute path. That re-renders this
+      // modal with a new `filePath` prop, which makes the load effect tear
+      // down the old tab and load the renamed file fresh.
+      await onRename(newFileName)
+    },
+    [filePath, handleSave, onRename]
+  )
 
   // Debounced auto-save: useAutoSave only tracks the active tab, but the popup
   // tab is intentionally non-active, so it needs its own debounce loop.

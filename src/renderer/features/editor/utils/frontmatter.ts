@@ -42,7 +42,8 @@ export function splitFrontmatter(rawFile: string): TabOpenPayload {
       bodyContent: rawFile,
       frontmatter: createEmptyFrontmatterState(lineEnding),
       viewKind: 'editor',
-      previewFormat: null
+      previewFormat: null,
+      diskFileContent: rawFile
     }
   }
 
@@ -52,7 +53,8 @@ export function splitFrontmatter(rawFile: string): TabOpenPayload {
       bodyContent: rawFile,
       frontmatter: createEmptyFrontmatterState(lineEnding),
       viewKind: 'editor',
-      previewFormat: null
+      previewFormat: null,
+      diskFileContent: rawFile
     }
   }
 
@@ -71,7 +73,8 @@ export function splitFrontmatter(rawFile: string): TabOpenPayload {
       viewMode: 'properties'
     },
     viewKind: 'editor',
-    previewFormat: null
+    previewFormat: null,
+    diskFileContent: rawFile
   }
 }
 
@@ -95,7 +98,8 @@ export function createEmptyTabOpenPayload(): TabOpenPayload {
     bodyContent: '',
     frontmatter: createEmptyFrontmatterState(),
     viewKind: 'editor',
-    previewFormat: null
+    previewFormat: null,
+    diskFileContent: ''
   }
 }
 
@@ -109,6 +113,25 @@ export function isTabDirty(tab: TabItem): boolean {
 
 export function getTabFileContent(tab: TabItem): string {
   return composeMarkdownFile(tab.frontmatter.raw, tab.bodyContent, tab.frontmatter.lineEnding)
+}
+
+/**
+ * Returns true when the tab's current state represents an actual user edit relative to the
+ * on-disk file — not just a Tiptap parse/serialize normalization difference.
+ *
+ * `diskNormalizedBody` is captured in EditorPane onCreate by feeding the disk body through
+ * Tiptap once and capturing the round-trip result. After that, comparing `bodyContent` to
+ * `diskNormalizedBody` reveals whether the user has actually changed the document.
+ *
+ * Falls back to `savedBodyContent` when `diskNormalizedBody` has not been populated yet
+ * (e.g. between a `reloadContent` and the next `setContent` cycle).
+ */
+export function hasSemanticChangeFromDisk(tab: TabItem): boolean {
+  if (tab.viewKind !== 'editor') return false
+  const baseline = tab.diskNormalizedBody !== '' ? tab.diskNormalizedBody : tab.savedBodyContent
+  if (tab.bodyContent !== baseline) return true
+  if (tab.frontmatter.raw !== tab.frontmatter.savedRaw) return true
+  return false
 }
 
 export function getFrontmatterLineCount(frontmatterRaw: string | null): number {

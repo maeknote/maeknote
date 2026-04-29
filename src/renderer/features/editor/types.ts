@@ -41,6 +41,8 @@ export interface TabOpenPayload {
   frontmatter: FrontmatterState
   viewKind: TabViewKind
   previewFormat: PreviewFormat | null
+  /** Raw file content as read from disk (frontmatter + body), preserved verbatim. */
+  diskFileContent: string
 }
 
 // Tab types
@@ -67,6 +69,14 @@ export interface TabItem {
   isEphemeral: boolean
   /** Whether this tab is opened inside a popup (center peek) and should be hidden from the tab bar */
   isPopup?: boolean
+  /** Raw file content as read from disk (frontmatter + body). Source of truth for the on-disk file. */
+  diskFileContent: string
+  /**
+   * Body content after Tiptap parse → re-serialize round-trip, captured at mount or after
+   * a disk-side change is applied. Empty string when not yet computed.
+   * Used to distinguish "user actually edited" from "Tiptap normalized the markdown".
+   */
+  diskNormalizedBody: string
 }
 
 // Table types
