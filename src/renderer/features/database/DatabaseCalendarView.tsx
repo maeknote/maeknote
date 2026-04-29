@@ -310,6 +310,23 @@ export function DatabaseCalendarView({
     [rootPath, meta]
   )
 
+  const handlePopupRename = useCallback(
+    async (newFileName: string): Promise<void> => {
+      if (!rootPath || !meta || !popupFilePath) throw new Error('Workspace not ready')
+      const currentRow = rows.find(
+        (r) => resolveRowFilePath(rootPath, meta.folderPath, r.fileName) === popupFilePath
+      )
+      if (!currentRow) throw new Error('Row not found for popup')
+      const newTitle = newFileName.replace(/\.md$/i, '')
+      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      if (!result.success) throw new Error(result.error)
+      const newPath = resolveRowFilePath(rootPath, meta.folderPath, result.row.fileName)
+      setPopupFilePath(newPath)
+      await reload()
+    },
+    [rootPath, meta, rows, popupFilePath, reload]
+  )
+
   const handleDayClick = useCallback(
     async (day: Date) => {
       if (!dateColumn || !dateColumnType) return
@@ -653,6 +670,7 @@ export function DatabaseCalendarView({
           filePath={popupFilePath}
           onClose={() => setPopupFilePath(null)}
           onSaved={() => void reload()}
+          onRename={handlePopupRename}
         />
       )}
     </div>

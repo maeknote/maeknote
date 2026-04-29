@@ -401,6 +401,26 @@ export function DatabaseTimelineView({
     [rootPath, meta]
   )
 
+  const handlePopupRename = useCallback(
+    async (newFileName: string): Promise<void> => {
+      if (!rootPath || !meta || !popupFilePath) throw new Error('Workspace not ready')
+      const currentRow = rows.find(
+        (r) => resolveRowFilePath(rootPath, meta.folderPath, r.fileName) === popupFilePath
+      )
+      if (!currentRow) throw new Error('Row not found for popup')
+      // newFileName arrives with `.md` already appended by the title bar.
+      const newTitle = newFileName.replace(/\.md$/i, '')
+      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      if (!result.success) throw new Error(result.error)
+      const newPath = resolveRowFilePath(rootPath, meta.folderPath, result.row.fileName)
+      // Drive the popup to reload from the new path. The modal's load effect
+      // tears down the old tab and re-injects a fresh one keyed by newPath.
+      setPopupFilePath(newPath)
+      await reload()
+    },
+    [rootPath, meta, rows, popupFilePath, reload]
+  )
+
   const handleAddRow = useCallback(async (): Promise<void> => {
     if (!dateColumn) return
     const now = new Date()
@@ -849,6 +869,7 @@ export function DatabaseTimelineView({
           filePath={popupFilePath}
           onClose={() => setPopupFilePath(null)}
           onSaved={() => void reload()}
+          onRename={handlePopupRename}
         />
       )}
     </div>
