@@ -340,6 +340,52 @@ export async function updateRowCell(
   })
 }
 
+/** Remove a single yaml field from a row's frontmatter and reindex. Used when
+ *  the kanban drop target is the No Value lane: the user expects the select
+ *  property to disappear entirely, not stay around as an empty string. */
+export async function removeRowCell(
+  db: Database.Database,
+  workspacePath: string,
+  database: DatabaseMeta,
+  rowId: string,
+  columnName: string
+): Promise<DatabaseRow> {
+  const rows = getRowsByDatabase(db, database.id)
+  const target = rows.find((r) => r.id === rowId)
+  if (!target) {
+    throw new Error(`Row not found: ${rowId}`)
+  }
+
+  const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
+  const absolutePath = path.join(absoluteFolder, target.fileName)
+
+  const current = await readMarkdownWithFrontmatter(absolutePath)
+  if (!current) {
+    throw new Error(`Failed to read row file: ${target.fileName}`)
+  }
+
+  if (!(columnName in current.yamlData)) {
+    return target
+  }
+
+  const nextYamlData: Record<string, unknown> = { ...current.yamlData }
+  delete nextYamlData[columnName]
+
+  const mtime = await writeMarkdownWithFrontmatter(
+    absolutePath,
+    nextYamlData,
+    current.body,
+    current.lineEnding
+  )
+
+  return upsertRow(db, {
+    databaseId: database.id,
+    fileName: target.fileName,
+    yamlData: nextYamlData,
+    fileMtime: mtime
+  })
+}
+
 /** Delete the markdown file for a row and clear it from SQLite. */
 export async function deleteRowFile(
   db: Database.Database,

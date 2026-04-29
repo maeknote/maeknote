@@ -1268,12 +1268,13 @@ export type DatabaseReorderRowsResult = { success: true } | { success: false; er
 export interface DatabaseApplyKanbanDropRequest {
   workspacePath: string
   databaseId: string
-  /** Set when a card crossed to a different lane. Writes the new select value to the row's yaml. */
+  /** Set when a card crossed to a different lane. Writes the new select value to the row's yaml,
+   *  or removes the field entirely when newValue is null (drop onto the No Value lane). */
   rowMove: {
     rowId: string
     groupColumnName: string
-    /** New option value, or empty string for "No Value". */
-    newValue: string
+    /** New option value, or null when the property should be removed (No Value lane). */
+    newValue: string | null
   } | null
   /** All visible rows in their final sort order. */
   orderedRowIds: string[]

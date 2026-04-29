@@ -54,6 +54,7 @@ import {
   createRowFile,
   createRowFileAtPosition,
   deleteRowFile,
+  removeRowCell,
   renameRowFile,
   syncDatabaseFromDisk,
   updateRowCell
@@ -434,15 +435,26 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         }
 
         // Step 1 — file write (async, outside tx). Updates yaml + reindexes the single row.
+        // newValue === null means: remove the field entirely (drop onto No Value lane).
         if (req.rowMove) {
-          await updateRowCell(
-            db,
-            req.workspacePath,
-            database,
-            req.rowMove.rowId,
-            req.rowMove.groupColumnName,
-            req.rowMove.newValue
-          )
+          if (req.rowMove.newValue === null) {
+            await removeRowCell(
+              db,
+              req.workspacePath,
+              database,
+              req.rowMove.rowId,
+              req.rowMove.groupColumnName
+            )
+          } else {
+            await updateRowCell(
+              db,
+              req.workspacePath,
+              database,
+              req.rowMove.rowId,
+              req.rowMove.groupColumnName,
+              req.rowMove.newValue
+            )
+          }
         }
 
         // Step 2 — atomic SQLite row-order update.
