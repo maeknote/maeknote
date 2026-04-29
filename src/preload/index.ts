@@ -65,6 +65,8 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
+  GetTabSessionRoleResult,
+  TabSessionRoleChangedPayload,
   RecentFilesData,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
@@ -410,6 +412,18 @@ const api = {
 
   loadTabSession: (workspacePath: string): Promise<LoadTabSessionResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.TABS_LOAD_SESSION, { workspacePath }),
+
+  getTabSessionRole: (workspacePath: string): Promise<GetTabSessionRoleResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TAB_SESSION_GET_ROLE, { workspacePath }),
+
+  onTabSessionRoleChanged: (
+    callback: (payload: TabSessionRoleChangedPayload) => void
+  ): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: TabSessionRoleChangedPayload): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.TAB_SESSION_ROLE_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.TAB_SESSION_ROLE_CHANGED, handler)
+  },
 
   // Recent files (search recency)
   saveRecentFiles: (workspacePath: string, data: RecentFilesData): Promise<SaveRecentFilesResult> =>

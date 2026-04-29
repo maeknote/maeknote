@@ -76,6 +76,8 @@ export const IPC_CHANNELS = {
   // Tab session persistence
   TABS_SAVE_SESSION: 'tabs:session:save',
   TABS_LOAD_SESSION: 'tabs:session:load',
+  TAB_SESSION_GET_ROLE: 'tabs:session:getRole',
+  TAB_SESSION_ROLE_CHANGED: 'tabs:session:roleChanged',
   // Recent files (search recency)
   RECENT_FILES_SAVE: 'search:recentFiles:save',
   RECENT_FILES_LOAD: 'search:recentFiles:load',

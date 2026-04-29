@@ -4,6 +4,7 @@ import { useTabStore } from '../stores/tabStore'
 import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
 import { createDatabaseTabOpenPayload } from '../utils/readFileView'
+import { isTabSessionOwner, setTabSessionRole } from './tabSessionRole'
 import type { DatabaseMeta, PersistedTab } from '@shared/types'
 import type { TabOpenPayload } from '../types'
 
@@ -40,21 +41,23 @@ const DEBOUNCE_MS = 1_000
 /**
  * Persists tab session to .maek/tabs.json and restores on workspace load.
  *
- * Save: subscribes to tab store changes with 1s debounce + beforeunload flush.
- * Restore: subscribes to workspace rootPath; when set, loads tabs.json and reopens tabs.
+ * Restore: subscribes to workspace rootPath; when set, queries the window's
+ * tab-session role for that workspace, then loads tabs.json and reopens tabs
+ * regardless of role. Save: only fires when this window is the owner for the
+ * current workspace. Owner promotion (when a previous owner closes) is
+ * received via `onTabSessionRoleChanged`, which triggers an immediate save.
  */
 export function useTabPersistence(): void {
   const isRestoringRef = useRef(false)
-  const shouldPersistRef = useRef(true)
 
   // --- Save logic ---
   useEffect(() => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
     function saveNow(): void {
-      if (!shouldPersistRef.current) return
       const rootPath = useWorkspaceStore.getState().rootPath
       if (!rootPath || isRestoringRef.current) return
+      if (!isTabSessionOwner(rootPath)) return
 
       const snapshot = useTabStore.getState().getSessionSnapshot()
       // Don't overwrite a valid session with empty tabs (workspace switch triggers closeAllTabs
@@ -77,6 +80,18 @@ export function useTabPersistence(): void {
       { equalityFn: (a, b) => a.tabs === b.tabs && a.activeTabId === b.activeTabId }
     )
 
+    // Listen for ownership promotion. When this window gets promoted from
+    // follower to owner (the previous owner closed), flush its current tabs
+    // immediately so the on-disk session reflects what the user is seeing now.
+    const unsubRoleChange = window.api.onTabSessionRoleChanged((payload) => {
+      const rootPath = useWorkspaceStore.getState().rootPath
+      setTabSessionRole(payload.workspacePath, payload.role)
+      if (payload.role === 'owner' && payload.workspacePath === rootPath) {
+        if (debounceTimer) clearTimeout(debounceTimer)
+        saveNow()
+      }
+    })
+
     // Flush on window close
     const handleBeforeUnload = (): void => {
       if (debounceTimer) clearTimeout(debounceTimer)
@@ -86,6 +101,7 @@ export function useTabPersistence(): void {
 
     return () => {
       unsubTabs()
+      unsubRoleChange()
       window.removeEventListener('beforeunload', handleBeforeUnload)
       if (debounceTimer) clearTimeout(debounceTimer)
     }
@@ -96,7 +112,15 @@ export function useTabPersistence(): void {
     let cancelled = false
 
     async function restoreSession(rootPath: string): Promise<void> {
-      if (!shouldPersistRef.current || !rootPath || cancelled) return
+      if (!rootPath || cancelled) return
+
+      // Query and cache the role for this workspace before any save can fire.
+      // Restore runs regardless of role so followers also see prior tabs.
+      const roleResult = await window.api.getTabSessionRole(rootPath)
+      if (cancelled) return
+      if (roleResult.success) {
+        setTabSessionRole(rootPath, roleResult.role)
+      }
 
       const result = await window.api.loadTabSession(rootPath)
       if (!result.success || cancelled) return
@@ -159,11 +183,6 @@ export function useTabPersistence(): void {
     }
 
     async function initializeRestoreFlow(): Promise<() => void> {
-      const launchContextResult = await window.api.getWindowLaunchContext()
-      if (launchContextResult.success && launchContextResult.context) {
-        shouldPersistRef.current = launchContextResult.context.persistTabSession
-      }
-
       const currentRootPath = useWorkspaceStore.getState().rootPath
       if (currentRootPath) {
         await restoreSession(currentRootPath)

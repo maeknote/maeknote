@@ -127,7 +127,6 @@ export interface WindowLaunchContext {
   workspacePath: string
   targetPath: string | null
   targetKind: WindowLaunchTargetKind
-  persistTabSession: boolean
 }
 
 export type GetWindowLaunchContextResult =
@@ -136,6 +135,26 @@ export type GetWindowLaunchContextResult =
 
 export interface SetWindowWorkspaceContextRequest {
   workspacePath: string | null
+}
+
+/**
+ * Tab session role for a window relative to a workspace.
+ * - 'owner': may write tabs.json. Exactly one owner per workspace at any time.
+ * - 'follower': restores tabs.json on start but does not save.
+ */
+export type TabSessionRole = 'owner' | 'follower'
+
+export interface GetTabSessionRoleRequest {
+  workspacePath: string
+}
+
+export type GetTabSessionRoleResult =
+  | { success: true; role: TabSessionRole }
+  | { success: false; error: string }
+
+export interface TabSessionRoleChangedPayload {
+  workspacePath: string
+  role: TabSessionRole
 }
 
 export interface SetPinchZoomEnabledRequest {
