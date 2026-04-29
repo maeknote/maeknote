@@ -120,10 +120,13 @@ export function KanbanLane({
           }}
         >
           {(dropProvided) => (
+            // min-h-full ensures an empty lane (especially No Value) still
+            // covers the lane's full vertical area so drops can't slip past
+            // the small placeholder when there are zero cards.
             <div
               ref={dropProvided.innerRef}
               {...dropProvided.droppableProps}
-              className="space-y-1.5 min-h-[40px]"
+              className="space-y-1.5 min-h-full"
             >
               {rows.map((row, idx) => (
                 <Draggable

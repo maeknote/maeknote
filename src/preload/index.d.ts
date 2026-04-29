@@ -63,6 +63,8 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
+  GetTabSessionRoleResult,
+  TabSessionRoleChangedPayload,
   RecentFilesData,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
@@ -284,6 +286,8 @@ export interface MaekAPI {
   // Tab session persistence
   saveTabSession: (workspacePath: string, session: TabSession) => Promise<SaveTabSessionResult>
   loadTabSession: (workspacePath: string) => Promise<LoadTabSessionResult>
+  getTabSessionRole: (workspacePath: string) => Promise<GetTabSessionRoleResult>
+  onTabSessionRoleChanged: (callback: (payload: TabSessionRoleChangedPayload) => void) => () => void
 
   // Recent files (search recency)
   saveRecentFiles: (workspacePath: string, data: RecentFilesData) => Promise<SaveRecentFilesResult>

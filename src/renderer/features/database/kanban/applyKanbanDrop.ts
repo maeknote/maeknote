@@ -56,15 +56,7 @@ function handleCardMove(
 
   const [removed] = srcLaneRows.splice(srcCardIdx, 1)
   const crossLane = srcLane !== dstLane
-  const moved = crossLane
-    ? {
-        ...removed,
-        yamlData: {
-          ...removed.yamlData,
-          [snapshot.groupColumn.name]: dstLane === UNCATEGORIZED ? '' : dstLane
-        }
-      }
-    : removed
+  const moved = crossLane ? buildMovedRow(removed, snapshot.groupColumn.name, dstLane) : removed
 
   const clamped = Math.max(0, Math.min(dstIdx, dstLaneRows.length))
   dstLaneRows.splice(clamped, 0, moved)
@@ -87,12 +79,24 @@ function handleCardMove(
         ? {
             rowId: cardId,
             groupColumnName: snapshot.groupColumn.name,
-            newValue: dstLane === UNCATEGORIZED ? '' : dstLane
+            // null = remove the field from yaml (drop onto No Value lane).
+            newValue: dstLane === UNCATEGORIZED ? null : dstLane
           }
         : null,
       orderedRowIds: nextRows.map((r) => r.id)
     }
   }
+}
+
+/** Apply the optimistic local-state mutation for a cross-lane move:
+ *  drop into No Value removes the field; drop into a real lane sets it. */
+function buildMovedRow(row: DatabaseRow, columnName: string, dstLane: string): DatabaseRow {
+  if (dstLane === UNCATEGORIZED) {
+    const nextYaml = { ...row.yamlData }
+    delete nextYaml[columnName]
+    return { ...row, yamlData: nextYaml }
+  }
+  return { ...row, yamlData: { ...row.yamlData, [columnName]: dstLane } }
 }
 
 /** Partition rows into lanes keyed by option value (with UNCATEGORIZED bucket),

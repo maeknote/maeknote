@@ -39,6 +39,17 @@ interface TabState {
   setFrontmatterViewMode: (id: string, mode: FrontmatterViewMode) => void
   markSaved: (id: string) => void
   reloadContent: (id: string, payload: TabOpenPayload) => void
+  /**
+   * Re-align the dirty baseline to a normalized snapshot (typically captured from
+   * Tiptap immediately after mount). Sets bodyContent, savedBodyContent, and
+   * diskNormalizedBody all to the same value so the tab is considered clean.
+   */
+  rebaseSaved: (id: string, normalizedBody: string) => void
+  /**
+   * Update the cached on-disk file content (raw, including frontmatter). Called after
+   * we successfully write to disk and when an external change is detected.
+   */
+  setDiskFileContent: (id: string, raw: string) => void
   renameTab: (oldId: string, newId: string, newName: string) => void
   rebasePaths: (oldPrefix: string, newPrefix: string) => void
   updateScrollPosition: (id: string, scrollTop: number) => void
@@ -100,7 +111,9 @@ export const useTabStore = create<TabState>()(
         viewKind: payload.viewKind,
         previewFormat: payload.previewFormat,
         previewNonce: 0,
-        isEphemeral
+        isEphemeral,
+        diskFileContent: payload.diskFileContent,
+        diskNormalizedBody: ''
       }
 
       // If opening as ephemeral and an ephemeral tab already exists → replace it in-place
@@ -291,6 +304,7 @@ export const useTabStore = create<TabState>()(
             ? {
                 ...t,
                 savedBodyContent: t.bodyContent,
+                diskNormalizedBody: t.bodyContent,
                 frontmatter: {
                   ...t.frontmatter,
                   savedRaw: t.frontmatter.raw
@@ -309,6 +323,9 @@ export const useTabStore = create<TabState>()(
                 ...t,
                 bodyContent: payload.bodyContent,
                 savedBodyContent: payload.bodyContent,
+                diskFileContent: payload.diskFileContent,
+                // Invalidated; EditorPane's setContent effect will repopulate via rebaseSaved.
+                diskNormalizedBody: '',
                 frontmatter: {
                   ...payload.frontmatter,
                   expanded: t.frontmatter.expanded,
@@ -316,6 +333,29 @@ export const useTabStore = create<TabState>()(
                 }
               }
             : t
+        )
+      }))
+    },
+
+    rebaseSaved: (id, normalizedBody) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === id && t.viewKind === 'editor'
+            ? {
+                ...t,
+                bodyContent: normalizedBody,
+                savedBodyContent: normalizedBody,
+                diskNormalizedBody: normalizedBody
+              }
+            : t
+        )
+      }))
+    },
+
+    setDiskFileContent: (id, raw) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === id && t.viewKind === 'editor' ? { ...t, diskFileContent: raw } : t
         )
       }))
     },
@@ -459,7 +499,8 @@ export const useTabStore = create<TabState>()(
         bodyContent: tab.bodyContent,
         frontmatter: { ...tab.frontmatter },
         viewKind: tab.viewKind,
-        previewFormat: tab.previewFormat
+        previewFormat: tab.previewFormat,
+        diskFileContent: tab.diskFileContent
       }
 
       get().openTab(tab.id, tab.name, tab.parentName, payload, false)

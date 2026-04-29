@@ -15,7 +15,7 @@ import {
   type MouseEvent,
   type ReactElement
 } from 'react'
-import { Check, ExternalLink, Maximize2, Minus } from 'lucide-react'
+import { Check, ExternalLink, GripHorizontal, Maximize2, Minus } from 'lucide-react'
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
 import { cn } from '@renderer/lib/utils'
@@ -140,7 +140,6 @@ export function KanbanCard({
     <div
       ref={provided.innerRef}
       {...provided.draggableProps}
-      {...provided.dragHandleProps}
       onContextMenu={onContextMenu}
       className={cn(
         'group/card relative rounded-lg border border-[var(--glass-border)] bg-surface p-3',
@@ -149,6 +148,23 @@ export function KanbanCard({
         snapshot.isDragging && 'shadow-lg ring-1 ring-[var(--color-input-border-focus)]'
       )}
     >
+      {/* Top-center drag handle. The card body is no longer the drag source —
+          the inline title/property editors used to swallow drag attempts on
+          most of the card. The handle is shown on hover and exposes the
+          `dragHandleProps` so the user has an unambiguous spot to grab. */}
+      <div
+        {...provided.dragHandleProps}
+        aria-label="Drag card"
+        className={cn(
+          'absolute top-0.5 left-1/2 -translate-x-1/2 flex h-4 w-7 items-center justify-center',
+          'rounded-md text-muted-text/70 hover:bg-surface-overlay hover:text-neutral-ink',
+          'cursor-grab active:cursor-grabbing transition-opacity',
+          'opacity-0 group-hover/card:opacity-100',
+          snapshot.isDragging && 'opacity-100'
+        )}
+      >
+        <GripHorizontal className="h-3 w-3" />
+      </div>
       <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto transition-opacity">
         <div className="group/btn relative">
           <button

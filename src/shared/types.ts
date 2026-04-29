@@ -127,7 +127,6 @@ export interface WindowLaunchContext {
   workspacePath: string
   targetPath: string | null
   targetKind: WindowLaunchTargetKind
-  persistTabSession: boolean
 }
 
 export type GetWindowLaunchContextResult =
@@ -136,6 +135,26 @@ export type GetWindowLaunchContextResult =
 
 export interface SetWindowWorkspaceContextRequest {
   workspacePath: string | null
+}
+
+/**
+ * Tab session role for a window relative to a workspace.
+ * - 'owner': may write tabs.json. Exactly one owner per workspace at any time.
+ * - 'follower': restores tabs.json on start but does not save.
+ */
+export type TabSessionRole = 'owner' | 'follower'
+
+export interface GetTabSessionRoleRequest {
+  workspacePath: string
+}
+
+export type GetTabSessionRoleResult =
+  | { success: true; role: TabSessionRole }
+  | { success: false; error: string }
+
+export interface TabSessionRoleChangedPayload {
+  workspacePath: string
+  role: TabSessionRole
 }
 
 export interface SetPinchZoomEnabledRequest {
@@ -1268,12 +1287,13 @@ export type DatabaseReorderRowsResult = { success: true } | { success: false; er
 export interface DatabaseApplyKanbanDropRequest {
   workspacePath: string
   databaseId: string
-  /** Set when a card crossed to a different lane. Writes the new select value to the row's yaml. */
+  /** Set when a card crossed to a different lane. Writes the new select value to the row's yaml,
+   *  or removes the field entirely when newValue is null (drop onto the No Value lane). */
   rowMove: {
     rowId: string
     groupColumnName: string
-    /** New option value, or empty string for "No Value". */
-    newValue: string
+    /** New option value, or null when the property should be removed (No Value lane). */
+    newValue: string | null
   } | null
   /** All visible rows in their final sort order. */
   orderedRowIds: string[]

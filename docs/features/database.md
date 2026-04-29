@@ -80,12 +80,17 @@ onDragEnd   ─► applyKanbanDrop()    (pure reducer: snapshot → nextRows + I
               │
               window.api.databaseApplyKanbanDrop(payload)
               │
-              ├─► success: updateRowCell (if cross-lane) + reorderRows in SQLite,
-              │            return { rows, database }; renderer reconciles.
+              ├─► success: updateRowCell or removeRowCell (if cross-lane) +
+              │            reorderRows in SQLite, return { rows, database };
+              │            renderer reconciles.
               └─► failure: reload() + resumeWatcher()
 ```
 
 The reducer (`applyKanbanDrop.ts`) is pure: given a snapshot `{ rows, groupColumn, laneOptions }` plus a `DropResult`, it returns either `null` (no-op) or `{ nextRows, payload }`. All drag state lives in `@hello-pangea/dnd`; React state changes only at drag end.
+
+**No Value lane semantics.** Dropping onto the No Value (UNCATEGORIZED) lane sends `rowMove.newValue = null`, which routes to `removeRowCell` and deletes the yaml field from the row's frontmatter entirely (rather than writing an empty string). The optimistic local mutation in `applyKanbanDrop.ts` mirrors this by deleting the key from `yamlData`.
+
+**Card drag handle.** `KanbanCard` exposes `dragHandleProps` only on a top-center grip icon (visible on hover), not on the entire card body. Inline title and property editors inside the card would otherwise swallow drag attempts; a dedicated handle gives the user an unambiguous grab target.
 
 `useDatabaseView` exposes `applyAuthoritativeRows`, `suspendWatcher`, and `resumeWatcher` for this flow. Watcher suspension is scoped to the drop round-trip so unrelated external file edits are still picked up afterward.
 
@@ -109,12 +114,18 @@ Both flows call `suspendWatcher()` at drag start and `resumeWatcher()` at drop/c
 
 ---
 
+## Note Popup
+
+All four views render rows via `components/NotePopupModal.tsx`, which injects a temporary editor tab into `tabStore` and reuses the standard `TitleBar` / `Breadcrumb` / `FrontmatterPanel` / `EditorPane` chrome inside a portal. Each view supplies an `onRename` callback that calls `database:renameRow` and updates its own `popupFilePath` to the renamed path so the modal re-mounts against the new file. Edits are autosaved through a popup-local debounce (the global `useAutoSave` hook only watches the active tab) and the cleanup effect flushes any unsaved edits before discarding the temp tab.
+
+---
+
 ## File Structure
 
 ```
 src/main/maek/
 ├── databaseDb.ts          # SQLite connection + row/schema queries
-├── databaseSync.ts        # Disk ↔ SQLite reconciliation (mtime-based)
+├── databaseSync.ts        # Disk ↔ SQLite reconciliation (mtime-based) + updateRowCell / removeRowCell
 ├── databaseHandlers.ts    # IPC handlers (all database:* channels)
 └── maekManager.ts         # .maek folder init + workspace config
 
@@ -130,7 +141,7 @@ src/renderer/features/database/
 ├── kanban/
 │   ├── KanbanBoard.tsx            # Single DragDropContext, lane layout
 │   ├── KanbanLane.tsx             # Droppable per lane + header + color menu
-│   ├── KanbanCard.tsx             # Draggable card
+│   ├── KanbanCard.tsx             # Draggable card with top-center grip handle (drag source isolated from inline editors)
 │   ├── LaneColorMenu.tsx          # Per-lane color preset picker
 │   ├── useKanbanBoard.ts          # Glue: DnD events ↔ IPC + optimistic state
 │   ├── applyKanbanDrop.ts         # Pure reducer: snapshot + DropResult → next state

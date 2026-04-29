@@ -105,6 +105,10 @@ import type {
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
+  TabSessionRole,
+  GetTabSessionRoleRequest,
+  GetTabSessionRoleResult,
+  TabSessionRoleChangedPayload,
   RecentFilesData,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
@@ -172,6 +176,66 @@ const windowWatchers = new Map<number, FileWatcher>()
 const windowLaunchContexts = new Map<number, WindowLaunchContext | null>()
 const windowWorkspaceContexts = new Map<number, string | null>()
 let lastFocusedWindowId: number | null = null
+
+// Tab session ownership: at most one window per workspace may write tabs.json.
+// Followers (other windows on the same workspace) restore tabs but do not save.
+const tabSessionOwners = new Map<string, number>()
+
+function claimTabSessionRole(windowId: number, workspacePath: string): TabSessionRole {
+  const existing = tabSessionOwners.get(workspacePath)
+  if (existing === windowId) return 'owner'
+  if (existing !== undefined) {
+    const ownerWindow = BrowserWindow.fromId(existing)
+    if (ownerWindow && !ownerWindow.isDestroyed()) {
+      return 'follower'
+    }
+    // Stale entry — owner window was destroyed without releasing.
+    tabSessionOwners.delete(workspacePath)
+  }
+  tabSessionOwners.set(workspacePath, windowId)
+  return 'owner'
+}
+
+function findFollowerForWorkspace(workspacePath: string, excludeWindowId: number): number | null {
+  // Prefer the most recently focused window if it matches.
+  if (
+    lastFocusedWindowId !== null &&
+    lastFocusedWindowId !== excludeWindowId &&
+    windowWorkspaceContexts.get(lastFocusedWindowId) === workspacePath
+  ) {
+    const w = BrowserWindow.fromId(lastFocusedWindowId)
+    if (w && !w.isDestroyed()) return lastFocusedWindowId
+  }
+  for (const [windowId, ws] of windowWorkspaceContexts.entries()) {
+    if (windowId === excludeWindowId) continue
+    if (ws !== workspacePath) continue
+    const w = BrowserWindow.fromId(windowId)
+    if (w && !w.isDestroyed()) return windowId
+  }
+  return null
+}
+
+function sendTabSessionRoleChanged(windowId: number, payload: TabSessionRoleChangedPayload): void {
+  const w = BrowserWindow.fromId(windowId)
+  if (!w || w.isDestroyed()) return
+  w.webContents.send(IPC_CHANNELS.TAB_SESSION_ROLE_CHANGED, payload)
+}
+
+/**
+ * Release a window's ownership of `workspacePath`. If it was the owner and
+ * another window on the same workspace exists, promote that window and notify
+ * its renderer so it can flip to "saving" mode.
+ */
+function releaseTabSessionRole(windowId: number, workspacePath: string | null): void {
+  if (!workspacePath) return
+  if (tabSessionOwners.get(workspacePath) !== windowId) return
+  tabSessionOwners.delete(workspacePath)
+  const successor = findFollowerForWorkspace(workspacePath, windowId)
+  if (successor !== null) {
+    tabSessionOwners.set(workspacePath, successor)
+    sendTabSessionRoleChanged(successor, { workspacePath, role: 'owner' })
+  }
+}
 
 // Self-write tracking: paths recently written by this app (to ignore chokidar change events)
 const recentSelfWrites = new Set<string>()
@@ -488,8 +552,7 @@ function rebuildDockMenu(): void {
               launchContext: {
                 workspacePath: entry.path,
                 targetPath: entry.path,
-                targetKind: 'workspace',
-                persistTabSession: false
+                targetKind: 'workspace'
               }
             })
           }
@@ -506,8 +569,7 @@ function rebuildDockMenu(): void {
                 launchContext: {
                   workspacePath,
                   targetPath: workspacePath,
-                  targetKind: 'workspace',
-                  persistTabSession: false
+                  targetKind: 'workspace'
                 }
               }
             : undefined
@@ -559,7 +621,11 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
 
   const windowId = mainWindow.webContents.id
   windowLaunchContexts.set(windowId, options?.launchContext ?? null)
-  windowWorkspaceContexts.set(windowId, options?.launchContext?.workspacePath ?? null)
+  const initialWorkspace = options?.launchContext?.workspacePath ?? null
+  windowWorkspaceContexts.set(windowId, initialWorkspace)
+  if (initialWorkspace) {
+    claimTabSessionRole(windowId, initialWorkspace)
+  }
 
   mainWindow.on('focus', () => {
     lastFocusedWindowId = windowId
@@ -567,6 +633,8 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
   })
 
   mainWindow.on('closed', () => {
+    const workspaceAtClose = windowWorkspaceContexts.get(windowId) ?? null
+    releaseTabSessionRole(windowId, workspaceAtClose)
     stopWatcherForWindow(windowId)
     cleanupTerminalsForWindow(windowId)
     windowLaunchContexts.delete(windowId)
@@ -813,13 +881,53 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     IPC_CHANNELS.WINDOW_SET_WORKSPACE_CONTEXT,
     (event, req: SetWindowWorkspaceContextRequest): void => {
+      const windowId = event.sender.id
       const workspacePath =
         req.workspacePath && existsSync(req.workspacePath) ? req.workspacePath : null
-      windowWorkspaceContexts.set(event.sender.id, workspacePath)
+      const previousWorkspace = windowWorkspaceContexts.get(windowId) ?? null
+      if (previousWorkspace && previousWorkspace !== workspacePath) {
+        releaseTabSessionRole(windowId, previousWorkspace)
+      }
+      windowWorkspaceContexts.set(windowId, workspacePath)
+      if (workspacePath && workspacePath !== previousWorkspace) {
+        const role = claimTabSessionRole(windowId, workspacePath)
+        sendTabSessionRoleChanged(windowId, { workspacePath, role })
+      }
       if (workspacePath) {
         store.set('lastWorkspacePath', workspacePath)
       }
       rebuildDockMenu()
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.TAB_SESSION_GET_ROLE,
+    (event, req: GetTabSessionRoleRequest): GetTabSessionRoleResult => {
+      try {
+        if (!req.workspacePath) {
+          return { success: false, error: 'workspacePath is required' }
+        }
+        const windowId = event.sender.id
+        const owner = tabSessionOwners.get(req.workspacePath)
+        if (owner === windowId) {
+          return { success: true, role: 'owner' }
+        }
+        // If no owner is recorded for this workspace and this window claims it,
+        // promote it to owner. This covers the case where the window's current
+        // workspace isn't tracked yet (e.g. workspace opened via UI before any
+        // role query), and the case where the previous owner crashed.
+        if (owner === undefined && windowWorkspaceContexts.get(windowId) === req.workspacePath) {
+          const role = claimTabSessionRole(windowId, req.workspacePath)
+          return { success: true, role }
+        }
+        return { success: true, role: 'follower' }
+      } catch (error) {
+        console.error('[IPC] get tab session role error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to get tab session role'
+        }
+      }
     }
   )
 
@@ -847,8 +955,7 @@ app.whenReady().then(async () => {
           launchContext: {
             workspacePath: req.workspacePath,
             targetPath: req.workspacePath,
-            targetKind: 'workspace',
-            persistTabSession: false
+            targetKind: 'workspace'
           }
         })
         return { success: true }
@@ -882,8 +989,7 @@ app.whenReady().then(async () => {
           launchContext: {
             workspacePath: req.workspacePath,
             targetPath: req.targetPath,
-            targetKind: req.targetKind,
-            persistTabSession: false
+            targetKind: req.targetKind
           }
         })
         return { success: true }
@@ -1815,10 +1921,16 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     IPC_CHANNELS.TABS_SAVE_SESSION,
     async (
-      _,
+      event,
       req: { workspacePath: string; session: TabSession }
     ): Promise<SaveTabSessionResult> => {
       try {
+        // Ownership check: only the owner window for this workspace may write.
+        // Followers may attempt a save during workspace switch; reject silently.
+        const owner = tabSessionOwners.get(req.workspacePath)
+        if (owner !== event.sender.id) {
+          return { success: false, error: 'not tab session owner' }
+        }
         await saveTabSession(req.workspacePath, req.session)
         return { success: true }
       } catch (err) {

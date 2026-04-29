@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { create } from 'zustand'
 import { useTabStore } from '../stores/tabStore'
-import { getTabFileContent, isTabDirty } from '../utils/frontmatter'
+import { getTabFileContent, hasSemanticChangeFromDisk, isTabDirty } from '../utils/frontmatter'
 
 type SaveStatus = 'idle' | 'saving' | 'saved'
 
@@ -23,10 +23,19 @@ async function saveTabIfDirty(tabId: string): Promise<boolean> {
   const tab = useTabStore.getState().tabs.find((t) => t.id === tabId)
   if (!tab || tab.viewKind !== 'editor' || !isTabDirty(tab)) return false
 
+  // Skip writing to disk when the dirty state is purely a Tiptap normalization artifact
+  // (no real user edit relative to the on-disk file). Re-aligning the baseline keeps the
+  // store consistent without rewriting the file.
+  if (!hasSemanticChangeFromDisk(tab)) {
+    useTabStore.getState().markSaved(tab.id)
+    return true
+  }
+
   const contentToSave = getTabFileContent(tab)
   const result = await window.api.writeFile(tab.id, contentToSave)
   if (result.success) {
     useTabStore.getState().markSaved(tab.id)
+    useTabStore.getState().setDiskFileContent(tab.id, contentToSave)
     return true
   }
   return false
@@ -36,14 +45,18 @@ async function saveTabIfDirty(tabId: string): Promise<boolean> {
 function saveAllDirtyTabs(): void {
   const { tabs } = useTabStore.getState()
   for (const tab of tabs) {
-    if (tab.viewKind === 'editor' && isTabDirty(tab)) {
-      const contentToSave = getTabFileContent(tab)
-      window.api.writeFile(tab.id, contentToSave).then((result) => {
-        if (result.success) {
-          useTabStore.getState().markSaved(tab.id)
-        }
-      })
+    if (tab.viewKind !== 'editor' || !isTabDirty(tab)) continue
+    if (!hasSemanticChangeFromDisk(tab)) {
+      useTabStore.getState().markSaved(tab.id)
+      continue
     }
+    const contentToSave = getTabFileContent(tab)
+    window.api.writeFile(tab.id, contentToSave).then((result) => {
+      if (result.success) {
+        useTabStore.getState().markSaved(tab.id)
+        useTabStore.getState().setDiskFileContent(tab.id, contentToSave)
+      }
+    })
   }
 }
 

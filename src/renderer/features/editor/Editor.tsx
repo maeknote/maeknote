@@ -18,7 +18,7 @@ import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useActiveTab, useTabStore } from './stores/tabStore'
-import { composeMarkdownFile } from './utils/frontmatter'
+import { composeMarkdownFile, hasSemanticChangeFromDisk } from './utils/frontmatter'
 
 export function Editor(): ReactElement {
   const { isLeftCollapsed, isRightCollapsed, toggleLeft, toggleRight } = useLayout()
@@ -59,10 +59,21 @@ export function Editor(): ReactElement {
         useTabStore.getState().updateBodyContent(activeTab.id, content)
       }
 
+      // Re-read the tab after the potential body update so the semantic-change check sees
+      // the most recent state.
+      const tabForSave =
+        useTabStore.getState().tabs.find((tab) => tab.id === activeTab.id) ?? currentTab
+
+      // No semantic change vs disk → only re-align baseline, don't touch the file.
+      if (!hasSemanticChangeFromDisk(tabForSave)) {
+        useTabStore.getState().markSaved(activeTab.id)
+        return
+      }
+
       const nextContent = composeMarkdownFile(
-        currentTab.frontmatter.raw,
+        tabForSave.frontmatter.raw,
         content,
-        currentTab.frontmatter.lineEnding
+        tabForSave.frontmatter.lineEnding
       )
 
       const { setStatus } = useAutoSaveStore.getState()
@@ -70,6 +81,7 @@ export function Editor(): ReactElement {
       const result = await window.api.writeFile(activeTab.id, nextContent)
       if (result.success) {
         useTabStore.getState().markSaved(activeTab.id)
+        useTabStore.getState().setDiskFileContent(activeTab.id, nextContent)
         setStatus('saved')
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
         savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_DURATION)

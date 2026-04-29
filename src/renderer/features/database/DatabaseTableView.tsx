@@ -487,6 +487,21 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     setPopupFilePath(null)
   }, [])
 
+  const handlePopupRename = useCallback(
+    async (newFileName: string): Promise<void> => {
+      if (!rootPath || !meta || !popupFilePath) throw new Error('Workspace not ready')
+      const currentFileName = popupFilePath.slice(databaseFolderPath.length + 1)
+      const currentRow = rows.find((r) => r.fileName === currentFileName)
+      if (!currentRow) throw new Error('Row not found for popup')
+      const newTitle = newFileName.replace(/\.md$/i, '')
+      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      if (!result.success) throw new Error(result.error)
+      setPopupFilePath(`${databaseFolderPath}/${result.row.fileName}`)
+      await reload()
+    },
+    [rootPath, meta, rows, popupFilePath, databaseFolderPath, reload]
+  )
+
   if (!meta) {
     return (
       <div className="h-full flex items-center justify-center text-muted-text text-sm">
@@ -1078,6 +1093,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           filePath={popupFilePath}
           onClose={closePopup}
           onSaved={() => void reload()}
+          onRename={handlePopupRename}
         />
       )}
     </div>
