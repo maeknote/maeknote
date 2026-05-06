@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { FilePlus, FolderOpen, FolderPlus, Loader2, RefreshCw, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
@@ -22,6 +22,7 @@ import {
   useRootName,
   useWorkspaceRestoring
 } from './stores/workspaceStore'
+import { useFolderAppearanceStore } from './stores/folderAppearanceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
@@ -89,6 +90,14 @@ export function Explorer(): ReactElement {
   useFileWatcher()
   // Load database registry for the current workspace
   useDatabaseRegistry()
+
+  useEffect(() => {
+    if (!rootPath) {
+      useFolderAppearanceStore.getState().clear()
+      return
+    }
+    void useFolderAppearanceStore.getState().load(rootPath)
+  }, [rootPath])
 
   const handleOpenFolder = async (): Promise<void> => {
     const result = await openDirectory()

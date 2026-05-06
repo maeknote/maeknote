@@ -12,6 +12,7 @@ import { useToast } from '@renderer/shared/components'
 import { FileNode } from './FileNode'
 import { FolderHighlight } from './FolderHighlight'
 import { ExplorerContextMenu, type ContextMenuActionId } from './context-menu'
+import type { FolderAppearance } from '@shared/types'
 import type { DatabaseViewType } from '@shared/types'
 import { useMoveFile } from '../hooks/useMoveFile'
 import { useExternalDrop } from '../hooks/useExternalDrop'
@@ -22,6 +23,7 @@ import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useClipboardStore } from '../stores/clipboardStore'
 import { useBrowseAsFolderStore } from '../stores/browseAsFolderStore'
+import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 
@@ -247,6 +249,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const closeContextMenu = useContextMenuStore((s) => s.closeMenu)
   const copiedPath = useClipboardStore((s) => s.copiedPath)
   const browsingIds = useBrowseAsFolderStore((s) => s.browsingIds)
+  const contextMenuTargetAppearance = useFolderAppearanceStore((s) =>
+    contextMenuTarget?.isDir && !contextMenuTarget.isDatabase
+      ? s.getAppearance(contextMenuTarget.id)
+      : null
+  )
 
   // Context menu action dispatcher
   const handleContextMenuAction = useCallback(
@@ -286,6 +293,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           }
           break
         }
+        case 'customizeFolder':
+          break
         case 'copy':
           copyToClipboard(targetNode.id, targetNode.isDir)
           break
@@ -374,6 +383,25 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     },
     [createDatabase, rootPath]
   )
+
+  const handleSaveFolderAppearance = useCallback(
+    async (appearance: FolderAppearance): Promise<boolean> => {
+      const targetNode = useContextMenuStore.getState().targetNode
+      if (!targetNode?.isDir || targetNode.isDatabase) return false
+      const ok = await useFolderAppearanceStore.getState().setAppearance(targetNode.id, appearance)
+      if (!ok) showToast('Failed to save folder customization', 'error')
+      return ok
+    },
+    [showToast]
+  )
+
+  const handleResetFolderAppearance = useCallback(async (): Promise<boolean> => {
+    const targetNode = useContextMenuStore.getState().targetNode
+    if (!targetNode?.isDir || targetNode.isDatabase) return false
+    const ok = await useFolderAppearanceStore.getState().resetAppearance(targetNode.id)
+    if (!ok) showToast('Failed to reset folder customization', 'error')
+    return ok
+  }, [showToast])
 
   // Root area context menu handler (empty space right-click)
   const openMenu = useContextMenuStore((s) => s.openMenu)
@@ -490,8 +518,16 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             contextMenuTarget.isDatabase === true && browsingIds.has(contextMenuTarget.id)
           }
           hasCopied={copiedPath !== null}
+          folderName={
+            contextMenuTarget.isDir && !contextMenuTarget.isDatabase
+              ? contextMenuTarget.name
+              : undefined
+          }
+          folderAppearance={contextMenuTargetAppearance}
           onAction={handleContextMenuAction}
           onCreateDatabase={handleCreateDatabase}
+          onSaveFolderAppearance={handleSaveFolderAppearance}
+          onResetFolderAppearance={handleResetFolderAppearance}
           onClose={closeContextMenu}
         />
       )}

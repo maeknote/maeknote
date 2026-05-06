@@ -9,12 +9,14 @@ import {
   FilePlus,
   FolderPlus,
   ExternalLink,
+  Palette,
   Table,
   FolderOpen
 } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { DatabaseContextMenuItem } from '../DatabaseTypeSubmenu'
-import type { DatabaseViewType } from '@shared/types'
+import { FolderCustomizeSubmenu } from '../FolderCustomizeSubmenu'
+import type { DatabaseViewType, FolderAppearance } from '@shared/types'
 
 export type ContextMenuActionId =
   | 'copy'
@@ -27,6 +29,7 @@ export type ContextMenuActionId =
   | 'deleteDatabase'
   | 'browseAsFolder'
   | 'openInNewWindow'
+  | 'customizeFolder'
 
 interface MenuAction {
   id: ContextMenuActionId
@@ -49,6 +52,10 @@ interface ExplorerContextMenuProps {
   hasCopied: boolean
   onAction: (actionId: ContextMenuActionId) => void
   onCreateDatabase?: (viewType: DatabaseViewType) => void
+  folderName?: string
+  folderAppearance?: FolderAppearance | null
+  onSaveFolderAppearance?: (appearance: FolderAppearance) => Promise<boolean>
+  onResetFolderAppearance?: () => Promise<boolean>
   onClose: () => void
 }
 
@@ -61,6 +68,10 @@ export function ExplorerContextMenu({
   hasCopied,
   onAction,
   onCreateDatabase,
+  folderName,
+  folderAppearance = null,
+  onSaveFolderAppearance,
+  onResetFolderAppearance,
   onClose
 }: ExplorerContextMenuProps): ReactElement {
   let actions: MenuAction[]
@@ -166,6 +177,16 @@ export function ExplorerContextMenu({
         icon: <ExternalLink className="w-3.5 h-3.5" />,
         shortcut: ''
       },
+      ...(isDir
+        ? [
+            {
+              id: 'customizeFolder' as const,
+              label: 'Customize Folder...',
+              icon: <Palette className="w-3.5 h-3.5" />,
+              shortcut: ''
+            }
+          ]
+        : []),
       {
         id: 'rename',
         label: 'Rename',
@@ -202,6 +223,17 @@ export function ExplorerContextMenu({
               icon={action.icon}
               label={action.label}
               onSelect={handleDatabaseTypeSelect}
+            />
+          ) : action.id === 'customizeFolder' &&
+            folderName &&
+            onSaveFolderAppearance &&
+            onResetFolderAppearance ? (
+            <FolderCustomizeSubmenu
+              folderName={folderName}
+              appearance={folderAppearance}
+              onSave={onSaveFolderAppearance}
+              onReset={onResetFolderAppearance}
+              onClose={onClose}
             />
           ) : (
             <MenuItem
