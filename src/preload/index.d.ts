@@ -68,6 +68,9 @@ import type {
   RecentFilesData,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
+  FolderAppearanceData,
+  SaveFolderAppearanceResult,
+  LoadFolderAppearanceResult,
   OpenImageDialogResult,
   ChatReadAttachmentResult,
   UpdateEventPayload,
@@ -292,6 +295,13 @@ export interface MaekAPI {
   // Recent files (search recency)
   saveRecentFiles: (workspacePath: string, data: RecentFilesData) => Promise<SaveRecentFilesResult>
   loadRecentFiles: (workspacePath: string) => Promise<LoadRecentFilesResult>
+
+  // Folder appearance (.maek/folder-appearance.json)
+  saveFolderAppearance: (
+    workspacePath: string,
+    data: FolderAppearanceData
+  ) => Promise<SaveFolderAppearanceResult>
+  loadFolderAppearance: (workspacePath: string) => Promise<LoadFolderAppearanceResult>
 
   // App version
   getAppVersion: () => Promise<string>

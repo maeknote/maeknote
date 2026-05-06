@@ -70,6 +70,9 @@ import type {
   RecentFilesData,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
+  FolderAppearanceData,
+  SaveFolderAppearanceResult,
+  LoadFolderAppearanceResult,
   OpenImageDialogResult,
   ChatReadAttachmentResult,
   UpdateEventPayload,
@@ -431,6 +434,16 @@ const api = {
 
   loadRecentFiles: (workspacePath: string): Promise<LoadRecentFilesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_LOAD, { workspacePath }),
+
+  // Folder appearance (.maek/folder-appearance.json)
+  saveFolderAppearance: (
+    workspacePath: string,
+    data: FolderAppearanceData
+  ): Promise<SaveFolderAppearanceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FOLDER_APPEARANCE_SAVE, { workspacePath, data }),
+
+  loadFolderAppearance: (workspacePath: string): Promise<LoadFolderAppearanceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FOLDER_APPEARANCE_LOAD, { workspacePath }),
 
   // App version
   getAppVersion: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),

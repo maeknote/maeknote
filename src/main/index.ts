@@ -112,6 +112,9 @@ import type {
   RecentFilesData,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
+  FolderAppearanceData,
+  SaveFolderAppearanceResult,
+  LoadFolderAppearanceResult,
   OpenImageDialogResult,
   ChatReadAttachmentRequest,
   ChatReadAttachmentResult,
@@ -130,7 +133,9 @@ import {
   saveTabSession,
   loadTabSession,
   saveRecentFiles,
-  loadRecentFiles
+  loadRecentFiles,
+  saveFolderAppearance,
+  loadFolderAppearance
 } from './maek/maekManager'
 import { registerDatabaseHandlers } from './maek/databaseHandlers'
 import { closeAllDatabaseDbs, getDatabaseDb, updateDatabaseFolderPrefix } from './maek/databaseDb'
@@ -1998,6 +2003,46 @@ app.whenReady().then(async () => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to load recent files'
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Save folder appearance to .maek/folder-appearance.json
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDER_APPEARANCE_SAVE,
+    async (
+      _,
+      req: { workspacePath: string; data: FolderAppearanceData }
+    ): Promise<SaveFolderAppearanceResult> => {
+      try {
+        await saveFolderAppearance(req.workspacePath, req.data)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] save folder appearance error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to save folder appearance'
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Load folder appearance from .maek/folder-appearance.json
+  ipcMain.handle(
+    IPC_CHANNELS.FOLDER_APPEARANCE_LOAD,
+    async (_, req: { workspacePath: string }): Promise<LoadFolderAppearanceResult> => {
+      try {
+        const data = await loadFolderAppearance(req.workspacePath)
+        if (!data) {
+          return { success: false, error: 'No folder appearance found' }
+        }
+        return { success: true, data }
+      } catch (err) {
+        console.error('[IPC] load folder appearance error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to load folder appearance'
         }
       }
     }

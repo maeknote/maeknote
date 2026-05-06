@@ -6,6 +6,7 @@ import { useTabStore } from '@renderer/features/editor/stores/tabStore'
 import { isTabDirty } from '@renderer/features/editor/utils/frontmatter'
 import { useClipboardStore } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
+import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { dirname, join } from '../../../lib/pathUtils'
 import { resolveCreateTargetDir } from '../utils/createTargetDir'
 
@@ -49,6 +50,7 @@ export function useFileOperations(): UseFileOperationsReturn {
           return false
         }
 
+        await useFolderAppearanceStore.getState().removePath(filePath)
         if (hadOpenTabs) {
           showToast('Moved to Trash', 'info')
         }
@@ -61,12 +63,9 @@ export function useFileOperations(): UseFileOperationsReturn {
     [showToast]
   )
 
-  const copyToClipboard = useCallback(
-    (filePath: string, isDir: boolean) => {
-      useClipboardStore.getState().setCopied(filePath, isDir)
-    },
-    []
-  )
+  const copyToClipboard = useCallback((filePath: string, isDir: boolean) => {
+    useClipboardStore.getState().setCopied(filePath, isDir)
+  }, [])
 
   const pasteFile = useCallback(
     async (targetDir: string): Promise<boolean> => {
@@ -102,6 +101,7 @@ export function useFileOperations(): UseFileOperationsReturn {
           return false
         }
         useTabStore.getState().rebasePaths(oldPath, newPath)
+        await useFolderAppearanceStore.getState().rebasePath(oldPath, newPath)
         return true
       } catch {
         showToast('An error occurred while renaming', 'error')
@@ -189,6 +189,6 @@ export function useFileOperations(): UseFileOperationsReturn {
     createNewFile,
     createNewFolder,
     createNewFileInContext,
-    createNewFolderInContext,
+    createNewFolderInContext
   }
 }

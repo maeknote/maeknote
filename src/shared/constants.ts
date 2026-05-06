@@ -81,6 +81,9 @@ export const IPC_CHANNELS = {
   // Recent files (search recency)
   RECENT_FILES_SAVE: 'search:recentFiles:save',
   RECENT_FILES_LOAD: 'search:recentFiles:load',
+  // Folder appearance (.maek/folder-appearance.json)
+  FOLDER_APPEARANCE_SAVE: 'explorer:folderAppearance:save',
+  FOLDER_APPEARANCE_LOAD: 'explorer:folderAppearance:load',
   // App version
   GET_APP_VERSION: 'app:getVersion',
   // Auto-update events (main → renderer)

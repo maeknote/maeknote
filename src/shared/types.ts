@@ -666,6 +666,129 @@ export type LoadRecentFilesResult =
   | { success: false; error: string }
 
 // ========================================
+// Folder Appearance Types
+// ========================================
+
+export type FolderIconId =
+  | 'star'
+  | 'bookmark'
+  | 'flag'
+  | 'tag'
+  | 'archive'
+  | 'inbox'
+  | 'home'
+  | 'heart'
+  | 'calendar'
+  | 'clock'
+  | 'map'
+  | 'plane'
+  | 'school'
+  | 'book'
+  | 'library'
+  | 'notes'
+  | 'writing'
+  | 'idea'
+  | 'work'
+  | 'team'
+  | 'meeting'
+  | 'tasks'
+  | 'goals'
+  | 'finance'
+  | 'code'
+  | 'terminal'
+  | 'database'
+  | 'tools'
+  | 'design'
+  | 'media'
+  | 'pin'
+  | 'bell'
+  | 'alert'
+  | 'checkCircle'
+  | 'trophy'
+  | 'award'
+  | 'rocket'
+  | 'sparkles'
+  | 'search'
+  | 'settings'
+  | 'folder'
+  | 'fileText'
+  | 'fileCode'
+  | 'files'
+  | 'copy'
+  | 'link'
+  | 'globe'
+  | 'building'
+  | 'factory'
+  | 'landmark'
+  | 'chartBar'
+  | 'chartPie'
+  | 'trendingUp'
+  | 'listChecks'
+  | 'clipboardCheck'
+  | 'kanban'
+  | 'timeline'
+  | 'calendarDays'
+  | 'timer'
+  | 'hourglass'
+  | 'mail'
+  | 'message'
+  | 'send'
+  | 'phone'
+  | 'video'
+  | 'mic'
+  | 'camera'
+  | 'music'
+  | 'headphones'
+  | 'brush'
+  | 'paintbrush'
+  | 'shapes'
+  | 'layers'
+  | 'wand'
+  | 'brain'
+  | 'microscope'
+  | 'flask'
+  | 'calculator'
+  | 'sigma'
+  | 'atom'
+  | 'cpu'
+  | 'server'
+  | 'hardDrive'
+  | 'cloud'
+  | 'wifi'
+  | 'bug'
+  | 'gitBranch'
+  | 'gitPullRequest'
+  | 'shield'
+  | 'lock'
+  | 'key'
+  | 'fingerprint'
+  | 'hammer'
+  | 'package'
+  | 'box'
+  | 'truck'
+  | 'shopping'
+  | 'gift'
+  | 'coffee'
+  | 'utensils'
+
+export type FolderIconColor = 'accent' | 'red' | 'blue' | 'green' | 'purple' | 'orange' | 'pink'
+
+export interface FolderAppearance {
+  icon: FolderIconId
+  iconColor: FolderIconColor
+}
+
+export interface FolderAppearanceData {
+  version: number
+  folders: Record<string, FolderAppearance>
+}
+
+export type SaveFolderAppearanceResult = { success: true } | { success: false; error: string }
+export type LoadFolderAppearanceResult =
+  | { success: true; data: FolderAppearanceData }
+  | { success: false; error: string }
+
+// ========================================
 // Chat Types
 // ========================================
 
