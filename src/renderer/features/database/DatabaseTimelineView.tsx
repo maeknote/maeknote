@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   useEffect,
+  type DragEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement
 } from 'react'
@@ -75,6 +76,7 @@ const HEADER_HEIGHT = 48
 const TIMELINE_PADDING_DAYS = 7
 const EDGE_HANDLE_WIDTH = 6
 const DRAG_THRESHOLD_PX = 3
+const ROW_DRAG_MIME = 'application/x-maek-row-id'
 
 interface DragState {
   rowId: string
@@ -147,6 +149,8 @@ export function DatabaseTimelineView({
 
   const [popupFilePath, setPopupFilePath] = useState<string | null>(null)
   const [drag, setDrag] = useState<DragState | null>(null)
+  const [unscheduledDragRowId, setUnscheduledDragRowId] = useState<string | null>(null)
+  const [isTimelineDropActive, setIsTimelineDropActive] = useState(false)
   const timelineRef = useRef<HTMLDivElement>(null)
   // Tracks whether the most recently completed pointer interaction was a drag,
   // so the synthetic click that follows pointerup can be ignored without
@@ -587,6 +591,73 @@ export function DatabaseTimelineView({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [drag, resumeWatcher])
 
+  const handleUnscheduledDragStart = useCallback(
+    (row: DatabaseRow) => (e: DragEvent<HTMLElement>) => {
+      e.stopPropagation()
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData(ROW_DRAG_MIME, row.id)
+      e.dataTransfer.setData('text/plain', row.id)
+      setUnscheduledDragRowId(row.id)
+      suspendWatcher()
+    },
+    [suspendWatcher]
+  )
+
+  const handleUnscheduledDragEnd = useCallback(() => {
+    setUnscheduledDragRowId(null)
+    setIsTimelineDropActive(false)
+    resumeWatcher()
+  }, [resumeWatcher])
+
+  const handleTimelineDragOver = useCallback(
+    (e: DragEvent<HTMLDivElement>) => {
+      if (unscheduledDragRowId === null) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      setIsTimelineDropActive(true)
+    },
+    [unscheduledDragRowId]
+  )
+
+  const handleTimelineDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+    setIsTimelineDropActive(false)
+  }, [])
+
+  const handleTimelineDrop = useCallback(
+    async (e: DragEvent<HTMLDivElement>) => {
+      e.preventDefault()
+      setIsTimelineDropActive(false)
+      if (!dateColumn) return
+
+      const rowId = unscheduledDragRowId ?? e.dataTransfer.getData(ROW_DRAG_MIME)
+      if (!rowId) return
+      const row = rows.find((r) => r.id === rowId)
+      if (!row) return
+
+      const el = timelineRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const x = e.clientX - rect.left + el.scrollLeft
+      const dayIndex = Math.floor(x / zoomConfig.dayWidth)
+      if (dayIndex < 0 || dayIndex >= totalDays) return
+
+      const droppedDay = format(addDays(timelineStart, dayIndex), 'yyyy-MM-dd')
+      const next =
+        dateColumn.type === 'date-range' ? { start: droppedDay, end: droppedDay } : droppedDay
+      await updateCell(rowId, dateColumn.name, next)
+    },
+    [
+      dateColumn,
+      rows,
+      timelineStart,
+      totalDays,
+      unscheduledDragRowId,
+      updateCell,
+      zoomConfig.dayWidth
+    ]
+  )
+
   // No date column — show setup prompt with CTA to add a Period column.
   if (!dateColumn) {
     return (
@@ -673,7 +744,16 @@ export function DatabaseTimelineView({
       />
 
       {/* Scrollable timeline (full-width, no sidebar) */}
-      <div ref={timelineRef} className="flex-1 overflow-auto">
+      <div
+        ref={timelineRef}
+        className={cn(
+          'flex-1 overflow-auto',
+          isTimelineDropActive && 'bg-maek-red/[0.03]'
+        )}
+        onDragOver={handleTimelineDragOver}
+        onDragLeave={handleTimelineDragLeave}
+        onDrop={(e) => void handleTimelineDrop(e)}
+      >
         <div style={{ width: totalWidth, position: 'relative' }}>
           {/* Time header */}
           <div
@@ -845,15 +925,30 @@ export function DatabaseTimelineView({
           <div className="flex flex-wrap gap-1">
             {unscheduled.map((row) => {
               const title = row.fileName.replace(/\.md$/, '')
+              const isDragging = unscheduledDragRowId === row.id
               return (
-                <button
+                <div
                   key={row.id}
+                  role="button"
+                  tabIndex={0}
+                  draggable
+                  onDragStart={handleUnscheduledDragStart(row)}
+                  onDragEnd={handleUnscheduledDragEnd}
                   onClick={() => handleRowClick(row)}
                   onContextMenu={openRowContextMenu(row.id)}
-                  className="px-2 py-1 text-xs rounded-md bg-surface-overlay text-muted-text hover:text-neutral-ink transition-colors"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      handleRowClick(row)
+                    }
+                  }}
+                  className={cn(
+                    'px-2 py-1 text-xs rounded-md bg-surface-overlay text-muted-text hover:text-neutral-ink hover:bg-surface-overlay/80 transition-colors cursor-grab active:cursor-grabbing select-none',
+                    isDragging && 'opacity-40'
+                  )}
                 >
                   {title}
-                </button>
+                </div>
               )
             })}
           </div>
