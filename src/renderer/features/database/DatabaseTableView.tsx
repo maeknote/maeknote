@@ -33,8 +33,7 @@ import type {
   DatabaseViewState,
   NumberFormat,
   SortDirection,
-  TableViewConfig,
-  ViewTypeConfig
+  TableViewConfig
 } from '@shared/types'
 import type { FloatingMenuPosition } from '@renderer/shared/components'
 import { useDatabaseView } from './hooks/useDatabaseView'
@@ -167,23 +166,23 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   // each persist triggers setDatabases → new meta ref → new persistTableConfig
   // identity → effect re-fires → infinite write loop.
   const databaseIdRef = useRef<string | null>(null)
-  databaseIdRef.current = meta?.id ?? null
+  useEffect(() => {
+    databaseIdRef.current = meta?.id ?? null
+  }, [meta?.id])
 
   const persistTableConfig = useCallback(
     async (patch: Partial<TableViewConfig>): Promise<void> => {
       const databaseId = databaseIdRef.current
       if (!rootPath || !databaseId) return
       const live = useWorkspaceStore.getState().databases.find((d) => d.id === databaseId)
+      const activeViewId = live?.activeViewId
+      if (!activeViewId) return
       const liveConfig: TableViewConfig | undefined =
         live?.viewConfig?.type === 'table' ? live.viewConfig.config : undefined
       const nextConfig = mergeTableViewConfig(liveConfig, patch)
-      const viewConfig: ViewTypeConfig = { type: 'table', config: nextConfig }
-      const result = await window.api.databaseUpdateViewType(
-        rootPath,
-        databaseId,
-        'table',
-        viewConfig
-      )
+      const result = await window.api.databaseUpdateView(rootPath, databaseId, activeViewId, {
+        config: nextConfig
+      })
       if (result.success) {
         useWorkspaceStore
           .getState()

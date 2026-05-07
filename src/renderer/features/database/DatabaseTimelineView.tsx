@@ -36,8 +36,7 @@ import type {
   DatabaseSortRule,
   DatabaseViewState,
   SortDirection,
-  TimelineViewConfig,
-  ViewTypeConfig
+  TimelineViewConfig
 } from '@shared/types'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
@@ -205,25 +204,25 @@ export function DatabaseTimelineView({
   }, [meta, timelineConfig, hydratedForId])
 
   const databaseIdRef = useRef<string | null>(null)
-  databaseIdRef.current = meta?.id ?? null
+  useEffect(() => {
+    databaseIdRef.current = meta?.id ?? null
+  }, [meta?.id])
 
   const persistTimelineConfig = useCallback(
     async (patch: Partial<TimelineViewConfig>): Promise<void> => {
       const databaseId = databaseIdRef.current
       if (!rootPath || !databaseId) return
       const live = useWorkspaceStore.getState().databases.find((d) => d.id === databaseId)
+      const activeViewId = live?.activeViewId
+      if (!activeViewId) return
       const liveConfig: TimelineViewConfig =
         live?.viewConfig?.type === 'timeline'
           ? live.viewConfig.config
           : { dateColumnId: null, zoom: 'week' }
       const nextConfig = mergeViewConfig<TimelineViewConfig>(liveConfig, patch)
-      const viewConfig: ViewTypeConfig = { type: 'timeline', config: nextConfig }
-      const result = await window.api.databaseUpdateViewType(
-        rootPath,
-        databaseId,
-        'timeline',
-        viewConfig
-      )
+      const result = await window.api.databaseUpdateView(rootPath, databaseId, activeViewId, {
+        config: nextConfig
+      })
       if (result.success) {
         useWorkspaceStore
           .getState()

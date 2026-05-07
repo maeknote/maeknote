@@ -2,7 +2,7 @@
 //
 // `TableViewConfig` lives inside `DatabaseMeta.viewConfig` on the `'table'`
 // variant and carries column order, sort rules, and filter state — all
-// persisted through the existing `DB_UPDATE_VIEW_TYPE` IPC.
+// persisted on the active named view through the `DB_UPDATE_VIEW` IPC.
 
 import type { DatabaseColumnSchema, TableViewConfig } from '@shared/types'
 

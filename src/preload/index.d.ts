@@ -101,6 +101,12 @@ import type {
   DatabaseRenameResult,
   DatabaseSyncResult,
   DatabaseUpdateViewTypeResult,
+  DatabaseSetActiveViewResult,
+  DatabaseCreateViewResult,
+  DatabaseUpdateViewResult,
+  DatabaseDeleteViewResult,
+  DatabaseCustomViewType,
+  DatabaseViewConfigByType,
   DatabaseViewType,
   ViewTypeConfig,
   GetOnboardingSeenResult,
@@ -391,6 +397,27 @@ export interface MaekAPI {
     viewType: DatabaseViewType,
     viewConfig?: ViewTypeConfig
   ) => Promise<DatabaseUpdateViewTypeResult>
+  databaseSetActiveView: (
+    workspacePath: string,
+    databaseId: string,
+    viewId: string
+  ) => Promise<DatabaseSetActiveViewResult>
+  databaseCreateView: (
+    workspacePath: string,
+    databaseId: string,
+    type: DatabaseCustomViewType
+  ) => Promise<DatabaseCreateViewResult>
+  databaseUpdateView: (
+    workspacePath: string,
+    databaseId: string,
+    viewId: string,
+    patch: { name?: string; config?: DatabaseViewConfigByType[DatabaseCustomViewType] }
+  ) => Promise<DatabaseUpdateViewResult>
+  databaseDeleteView: (
+    workspacePath: string,
+    databaseId: string,
+    viewId: string
+  ) => Promise<DatabaseDeleteViewResult>
   onDatabaseRowsChanged: (
     callback: (payload: { workspacePath: string; databaseId: string }) => void
   ) => () => void

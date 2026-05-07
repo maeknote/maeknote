@@ -8,9 +8,13 @@ import type {
   DatabaseAddRowResult,
   DatabaseApplyKanbanDropRequest,
   DatabaseApplyKanbanDropResult,
+  DatabaseCreateViewRequest,
+  DatabaseCreateViewResult,
   DatabaseColumnSchema,
   DatabaseCreateRequest,
   DatabaseCreateResult,
+  DatabaseDeleteViewRequest,
+  DatabaseDeleteViewResult,
   DatabaseDeleteRequest,
   DatabaseDeleteResult,
   DatabaseDeleteRowRequest,
@@ -27,19 +31,25 @@ import type {
   DatabaseRenameRowResult,
   DatabaseReorderRowsRequest,
   DatabaseReorderRowsResult,
+  DatabaseSetActiveViewRequest,
+  DatabaseSetActiveViewResult,
   DatabaseSyncRequest,
   DatabaseSyncResult,
   DatabaseUpdateCellRequest,
   DatabaseUpdateCellResult,
   DatabaseUpdateSchemaRequest,
   DatabaseUpdateSchemaResult,
+  DatabaseUpdateViewRequest,
+  DatabaseUpdateViewResult,
   DatabaseUpdateViewTypeRequest,
   DatabaseUpdateViewTypeResult,
   DatabaseViewType
 } from '../../shared/types'
 import {
   createDatabaseRecord,
+  createDatabaseView,
   deleteDatabaseRecord,
+  deleteDatabaseView,
   getAllDatabases,
   getDatabaseByFolderPath,
   getDatabaseById,
@@ -47,7 +57,9 @@ import {
   getRowsByDatabase,
   renameDatabase,
   reorderRows,
+  setActiveDatabaseView,
   updateDatabaseSchema,
+  updateDatabaseView,
   updateDatabaseViewType
 } from './databaseDb'
 import {
@@ -270,6 +282,77 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
       } catch (err) {
         console.error('[IPC] database:updateViewType error:', err)
         return { success: false, error: errorMessage(err, 'Failed to update view type') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_SET_ACTIVE_VIEW,
+    async (_, req: DatabaseSetActiveViewRequest): Promise<DatabaseSetActiveViewResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const updated = setActiveDatabaseView(db, req.databaseId, req.viewId)
+        if (!updated) {
+          return { success: false, error: 'Database view not found' }
+        }
+        return { success: true, database: updated }
+      } catch (err) {
+        console.error('[IPC] database:setActiveView error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to set active view') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_CREATE_VIEW,
+    async (_, req: DatabaseCreateViewRequest): Promise<DatabaseCreateViewResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const updated = createDatabaseView(db, req.databaseId, req.type)
+        if (!updated) {
+          return { success: false, error: 'Database not found' }
+        }
+        return { success: true, database: updated }
+      } catch (err) {
+        console.error('[IPC] database:createView error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to create view') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_UPDATE_VIEW,
+    async (_, req: DatabaseUpdateViewRequest): Promise<DatabaseUpdateViewResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const updated = updateDatabaseView(db, req.databaseId, req.viewId, {
+          name: req.name,
+          config: req.config
+        })
+        if (!updated) {
+          return { success: false, error: 'Database view not found' }
+        }
+        return { success: true, database: updated }
+      } catch (err) {
+        console.error('[IPC] database:updateView error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to update view') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_DELETE_VIEW,
+    async (_, req: DatabaseDeleteViewRequest): Promise<DatabaseDeleteViewResult> => {
+      try {
+        const db = await getDatabaseDb(req.workspacePath)
+        const updated = deleteDatabaseView(db, req.databaseId, req.viewId)
+        if (!updated) {
+          return { success: false, error: 'Database view not found' }
+        }
+        return { success: true, database: updated }
+      } catch (err) {
+        console.error('[IPC] database:deleteView error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to delete view') }
       }
     }
   )

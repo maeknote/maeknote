@@ -103,6 +103,12 @@ import type {
   DatabaseRenameResult,
   DatabaseSyncResult,
   DatabaseUpdateViewTypeResult,
+  DatabaseSetActiveViewResult,
+  DatabaseCreateViewResult,
+  DatabaseUpdateViewResult,
+  DatabaseDeleteViewResult,
+  DatabaseCustomViewType,
+  DatabaseViewConfigByType,
   DatabaseViewType,
   ViewTypeConfig,
   GetOnboardingSeenResult,
@@ -632,6 +638,40 @@ const api = {
       viewType,
       viewConfig
     }),
+
+  databaseSetActiveView: (
+    workspacePath: string,
+    databaseId: string,
+    viewId: string
+  ): Promise<DatabaseSetActiveViewResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_SET_ACTIVE_VIEW, { workspacePath, databaseId, viewId }),
+
+  databaseCreateView: (
+    workspacePath: string,
+    databaseId: string,
+    type: DatabaseCustomViewType
+  ): Promise<DatabaseCreateViewResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_CREATE_VIEW, { workspacePath, databaseId, type }),
+
+  databaseUpdateView: (
+    workspacePath: string,
+    databaseId: string,
+    viewId: string,
+    patch: { name?: string; config?: DatabaseViewConfigByType[DatabaseCustomViewType] }
+  ): Promise<DatabaseUpdateViewResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_VIEW, {
+      workspacePath,
+      databaseId,
+      viewId,
+      ...patch
+    }),
+
+  databaseDeleteView: (
+    workspacePath: string,
+    databaseId: string,
+    viewId: string
+  ): Promise<DatabaseDeleteViewResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_VIEW, { workspacePath, databaseId, viewId }),
 
   onDatabaseRowsChanged: (
     callback: (payload: { workspacePath: string; databaseId: string }) => void

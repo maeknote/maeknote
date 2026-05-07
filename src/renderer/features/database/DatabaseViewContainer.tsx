@@ -3,12 +3,12 @@
  * and provides a view switcher in the header.
  *
  * Each child view manages its own data loading via useDatabaseView. The container
- * only owns the view type state and persists it to SQLite via the updateViewType IPC.
+ * only owns the active view id state and persists it to SQLite via view IPC.
  */
 
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { DatabaseViewType } from '@shared/types'
+import type { DatabaseCustomViewType } from '@shared/types'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { ViewSwitcher } from './components/ViewSwitcher'
 import { DatabaseTableView } from './DatabaseTableView'
@@ -41,55 +41,120 @@ export function DatabaseViewContainer({
     return databases.find((d) => d.folderPath === relative) ?? null
   }, [rootPath, databaseFolderPath, databases])
 
-  // `switchingTo` gates mounting of the target view until the IPC round trip
-  // completes. Without this gate, the new view would mount while `meta.viewConfig`
-  // is still projected from the OLD view type — hydration would seed empty state
-  // and the persist effect would overwrite the target view's own saved config on
-  // disk. Tradeoff: a short loader during the switch, but no data loss.
-  const [switchingTo, setSwitchingTo] = useState<DatabaseViewType | null>(null)
-  const activeView = switchingTo ?? meta?.viewType ?? 'table'
+  const [switchingToViewId, setSwitchingToViewId] = useState<string | null>(null)
+  const activeViewDefinition =
+    meta?.views.find((view) => view.id === (switchingToViewId ?? meta.activeViewId)) ??
+    meta?.views[0]
+  const activeView = activeViewDefinition?.type ?? 'table'
+
+  const replaceDatabaseInStore = useCallback(
+    (databaseId: string, database: NonNullable<typeof meta>) => {
+      useWorkspaceStore
+        .getState()
+        .setDatabases(
+          useWorkspaceStore.getState().databases.map((d) => (d.id === databaseId ? database : d))
+        )
+    },
+    []
+  )
 
   const handleViewChange = useCallback(
-    async (viewType: DatabaseViewType) => {
-      if (!rootPath || !meta || meta.viewType === viewType) return
-      setSwitchingTo(viewType)
+    async (viewId: string) => {
+      if (!rootPath || !meta || meta.activeViewId === viewId) return
+      setSwitchingToViewId(viewId)
       try {
-        // Pass undefined so the stored per-view record is preserved — only the
-        // active view_type flips. Each view's own slot is untouched and will
-        // be rehydrated when its view mounts.
-        await window.api.databaseUpdateViewType(rootPath, meta.id, viewType, undefined)
-        const result = await window.api.databaseGetAll(rootPath)
+        const result = await window.api.databaseSetActiveView(rootPath, meta.id, viewId)
         if (result.success) {
-          useWorkspaceStore.getState().setDatabases(result.databases)
+          replaceDatabaseInStore(meta.id, result.database)
         }
       } finally {
-        setSwitchingTo(null)
+        setSwitchingToViewId(null)
       }
     },
-    [rootPath, meta]
+    [rootPath, meta, replaceDatabaseInStore]
   )
+
+  const handleCreateView = useCallback(
+    async (type: DatabaseCustomViewType) => {
+      if (!rootPath || !meta) return
+      const result = await window.api.databaseCreateView(rootPath, meta.id, type)
+      if (result.success) {
+        replaceDatabaseInStore(meta.id, result.database)
+      }
+    },
+    [rootPath, meta, replaceDatabaseInStore]
+  )
+
+  const handleRenameView = useCallback(
+    async (viewId: string, name: string) => {
+      if (!rootPath || !meta) return
+      const result = await window.api.databaseUpdateView(rootPath, meta.id, viewId, { name })
+      if (result.success) {
+        replaceDatabaseInStore(meta.id, result.database)
+      }
+    },
+    [rootPath, meta, replaceDatabaseInStore]
+  )
+
+  const handleDeleteView = useCallback(
+    async (viewId: string) => {
+      if (!rootPath || !meta) return
+      const result = await window.api.databaseDeleteView(rootPath, meta.id, viewId)
+      if (result.success) {
+        replaceDatabaseInStore(meta.id, result.database)
+      }
+    },
+    [rootPath, meta, replaceDatabaseInStore]
+  )
+
+  if (!meta) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Loader2 className="h-5 w-5 animate-spin text-muted-text" />
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <ViewSwitcher activeView={activeView} onViewChange={handleViewChange} />
+      <ViewSwitcher
+        views={meta.views}
+        activeViewId={switchingToViewId ?? meta.activeViewId}
+        onViewChange={handleViewChange}
+        onCreateView={handleCreateView}
+        onRenameView={handleRenameView}
+        onDeleteView={handleDeleteView}
+      />
       <div className="flex-1 overflow-hidden">
-        {switchingTo ? (
+        {switchingToViewId ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="h-5 w-5 animate-spin text-muted-text" />
           </div>
         ) : (
           <>
             {activeView === 'table' && (
-              <DatabaseTableView databaseFolderPath={databaseFolderPath} />
+              <DatabaseTableView
+                key={activeViewDefinition?.id}
+                databaseFolderPath={databaseFolderPath}
+              />
             )}
             {activeView === 'kanban' && (
-              <DatabaseKanbanView databaseFolderPath={databaseFolderPath} />
+              <DatabaseKanbanView
+                key={activeViewDefinition?.id}
+                databaseFolderPath={databaseFolderPath}
+              />
             )}
             {activeView === 'calendar' && (
-              <DatabaseCalendarView databaseFolderPath={databaseFolderPath} />
+              <DatabaseCalendarView
+                key={activeViewDefinition?.id}
+                databaseFolderPath={databaseFolderPath}
+              />
             )}
             {activeView === 'timeline' && (
-              <DatabaseTimelineView databaseFolderPath={databaseFolderPath} />
+              <DatabaseTimelineView
+                key={activeViewDefinition?.id}
+                databaseFolderPath={databaseFolderPath}
+              />
             )}
           </>
         )}

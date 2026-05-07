@@ -20,7 +20,7 @@ Workspace folder (source of truth: markdown + yaml frontmatter)
 Renderer views: Table · Kanban · Calendar · Timeline
 ```
 
-View type and view-specific config (e.g. kanban group column, lane colors) are persisted on the `DatabaseMeta` entry itself.
+Each database owns one shared schema and row set, plus a list of named display views. View config (for example kanban group column, lane colors, table column order, sort, and filter) is persisted per `DatabaseViewDefinition`; views never duplicate column definitions or row values.
 
 ---
 
@@ -33,7 +33,7 @@ View type and view-specific config (e.g. kanban group column, lane colors) are p
 | Calendar | `DatabaseCalendarView.tsx` | `CalendarViewConfig` (dateColumnId) |
 | Timeline | `DatabaseTimelineView.tsx` | `TimelineViewConfig` (dateColumnId, zoom) |
 
-The active view is selected via `DatabaseViewContainer.tsx` based on `DatabaseMeta.viewType`. `ViewTypeConfig` in `src/shared/types.ts` is the discriminated union that couples `viewType` to its config shape.
+New databases are seeded with four default views: `Table`, `Kanban`, `Timeline`, and `Calendar`. Users can add multiple views of any supported type, rename them, delete them, and switch the active view through `DatabaseViewContainer.tsx` based on `DatabaseMeta.activeViewId`. `DatabaseMeta.viewType` and `DatabaseMeta.viewConfig` remain compatibility projections of the active named view.
 
 Calendar and Timeline both accept `date` or `date-range` columns:
 - **Calendar** renders multi-day `date-range` events as horizontal bars that span their full range across day cells (Google Calendar style). Bars are absolute-positioned in a per-week overlay so they cross cell boundaries; `layoutCalendarWeeks` greedily assigns lanes so overlapping events stack vertically.
@@ -52,7 +52,11 @@ All channels live under the `database:` namespace in `src/shared/constants.ts`.
 | `database:rename` | R → M | Rename the backing folder + DB entry |
 | `database:getAll` | R → M | List databases in the current workspace |
 | `database:updateSchema` | R → M | Replace column schema |
-| `database:updateViewType` | R → M | Switch view type + persist view config |
+| `database:updateViewType` | R → M | Legacy compatibility shim for switching by type |
+| `database:setActiveView` | R → M | Switch the active named view |
+| `database:createView` | R → M | Add a named view and make it active |
+| `database:updateView` | R → M | Rename a view or persist its display config |
+| `database:deleteView` | R → M | Delete a view without touching rows, columns, or files |
 | `database:getRows` | R → M | Return cached rows (reconciled with disk) |
 | `database:addRow` | R → M | Create a new markdown file + row |
 | `database:insertRow` | R → M | Create a row above/below a reference |

@@ -20,8 +20,7 @@ import type {
   DatabaseSortRule,
   DatabaseViewState,
   KanbanViewConfig,
-  SortDirection,
-  ViewTypeConfig
+  SortDirection
 } from '@shared/types'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
@@ -227,27 +226,29 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   // would otherwise invalidate the callback's identity and spin an infinite
   // write loop.
   const databaseIdRef = useRef<string | null>(null)
-  databaseIdRef.current = meta?.id ?? null
   const fallbackGroupColumnIdRef = useRef<string | null>(null)
-  fallbackGroupColumnIdRef.current = groupColumn?.id ?? null
+  useEffect(() => {
+    databaseIdRef.current = meta?.id ?? null
+  }, [meta?.id])
+  useEffect(() => {
+    fallbackGroupColumnIdRef.current = groupColumn?.id ?? null
+  }, [groupColumn?.id])
 
   const persistKanbanConfig = useCallback(
     async (patch: Partial<KanbanViewConfig>) => {
       const databaseId = databaseIdRef.current
       if (!rootPath || !databaseId) return
       const liveDbEntry = useWorkspaceStore.getState().databases.find((d) => d.id === databaseId)
+      const activeViewId = liveDbEntry?.activeViewId
+      if (!activeViewId) return
       const liveConfig: KanbanViewConfig =
         liveDbEntry?.viewConfig?.type === 'kanban'
           ? liveDbEntry.viewConfig.config
           : { groupColumnId: fallbackGroupColumnIdRef.current }
       const next = mergeViewConfig<KanbanViewConfig>(liveConfig, patch)
-      const viewConfig: ViewTypeConfig = { type: 'kanban', config: next }
-      const result = await window.api.databaseUpdateViewType(
-        rootPath,
-        databaseId,
-        'kanban',
-        viewConfig
-      )
+      const result = await window.api.databaseUpdateView(rootPath, databaseId, activeViewId, {
+        config: next
+      })
       if (result.success) {
         useWorkspaceStore
           .getState()
