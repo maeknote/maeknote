@@ -11,6 +11,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactElement
@@ -53,30 +54,94 @@ interface PreviewField {
   display?: string
   items?: string[]
   checked?: boolean
+  isEmpty?: boolean
+}
+
+function placeholderPreviewValue(col: DatabaseColumnSchema): { display?: string; items?: string[] } {
+  switch (col.type) {
+    case 'number': {
+      const sample =
+        col.numberFormat === 'percent'
+          ? 0.42
+          : col.numberFormat === 'currency-krw'
+            ? 120000
+            : 1200
+      return { display: formatDisplay(col, sample) || '1,200' }
+    }
+    case 'boolean':
+      return { display: 'False' }
+    case 'date':
+      return { display: '2026-05-07' }
+    case 'date-range':
+      return { display: '2026-05-07 → 2026-05-14' }
+    case 'select':
+      return { display: col.options?.[0] ?? 'Option' }
+    case 'multi-select': {
+      const options = col.options?.slice(0, 2) ?? []
+      return { items: options.length > 0 ? options : ['Tag'] }
+    }
+    case 'list':
+      return { display: 'Item, Next' }
+    case 'text':
+    default:
+      return { display: 'Text' }
+  }
+}
+
+function buildPreviewField(
+  row: DatabaseRow,
+  col: DatabaseColumnSchema,
+  includeEmpty: boolean
+): PreviewField | null {
+  const raw = row.yamlData[col.name]
+  const empty = isEmpty(raw, col.type)
+  if (empty && !includeEmpty) return null
+
+  if (col.type === 'select') {
+    const text = formatDisplay(col, raw)
+    if (!text && !includeEmpty) return null
+    const placeholder = empty ? placeholderPreviewValue(col) : {}
+    return {
+      column: col,
+      kind: 'chip',
+      display: text || placeholder.display,
+      isEmpty: empty
+    }
+  }
+
+  if (col.type === 'multi-select') {
+    const items = coerceList(raw)
+    if (items.length === 0 && !includeEmpty) return null
+    const placeholder = empty ? placeholderPreviewValue(col) : {}
+    return {
+      column: col,
+      kind: 'chip-list',
+      items: items.length > 0 ? items : placeholder.items,
+      isEmpty: empty
+    }
+  }
+
+  if (col.type === 'boolean') {
+    const placeholder = empty ? placeholderPreviewValue(col) : {}
+    return {
+      column: col,
+      kind: 'boolean',
+      checked: coerceBoolean(raw),
+      display: placeholder.display,
+      isEmpty: empty
+    }
+  }
+
+  const text = formatDisplay(col, raw)
+  if (!text && !includeEmpty) return null
+  const placeholder = empty ? placeholderPreviewValue(col) : {}
+  return { column: col, kind: 'text', display: text || placeholder.display, isEmpty: empty }
 }
 
 function buildPreviews(row: DatabaseRow, previewColumns: DatabaseColumnSchema[]): PreviewField[] {
-  const fields: PreviewField[] = []
-  for (const col of previewColumns) {
-    const raw = row.yamlData[col.name]
-    if (isEmpty(raw, col.type)) continue
-
-    if (col.type === 'select') {
-      const text = formatDisplay(col, raw)
-      if (text) fields.push({ column: col, kind: 'chip', display: text })
-    } else if (col.type === 'multi-select') {
-      const items = coerceList(raw)
-      if (items.length > 0) {
-        fields.push({ column: col, kind: 'chip-list', items })
-      }
-    } else if (col.type === 'boolean') {
-      fields.push({ column: col, kind: 'boolean', checked: coerceBoolean(raw) })
-    } else {
-      const text = formatDisplay(col, raw)
-      if (text) fields.push({ column: col, kind: 'text', display: text })
-    }
-  }
-  return fields
+  return previewColumns
+    .map((col) => buildPreviewField(row, col, false))
+    .filter((field): field is PreviewField => field !== null)
 }
 
 export function KanbanCard({
@@ -93,9 +158,14 @@ export function KanbanCard({
   onEditingChange
 }: KanbanCardProps): ReactElement {
   const previews = buildPreviews(row, previewColumns)
+  const emptyPreviewColumns = previewColumns.filter((col) =>
+    isEmpty(row.yamlData[col.name], col.type)
+  )
 
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null)
+  const [showAddControls, setShowAddControls] = useState(false)
   const fieldAnchorRefs = useRef(new Map<string, HTMLButtonElement | null>())
+  const cardRef = useRef<HTMLDivElement | null>(null)
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
@@ -112,15 +182,21 @@ export function KanbanCard({
 
   const startTitleEdit = (): void => {
     setTitleDraft(rowTitle(row.fileName))
+    setEditingFieldId(null)
+    setShowAddControls(true)
     setEditingTitle(true)
   }
   const commitTitle = (): void => {
     const next = titleDraft.trim() || 'Untitled'
     if (next !== rowTitle(row.fileName)) onRenameRow?.(row.id, next)
     setEditingTitle(false)
+    window.setTimeout(() => {
+      if (!cardRef.current?.contains(document.activeElement)) setShowAddControls(false)
+    }, 0)
   }
   const cancelTitle = (): void => {
     setEditingTitle(false)
+    setShowAddControls(false)
   }
   const onTitleKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
@@ -135,12 +211,40 @@ export function KanbanCard({
   const editingField = editingFieldId
     ? (previewColumns.find((c) => c.id === editingFieldId) ?? null)
     : null
+  const shouldShowAddControls = showAddControls || editingTitle || editingFieldId !== null
+  const emptyPreviews = shouldShowAddControls
+    ? emptyPreviewColumns
+        .map((col) => buildPreviewField(row, col, true))
+        .filter((field): field is PreviewField => field !== null)
+    : []
+
+  const openFieldEditor = (columnId: string): void => {
+    setShowAddControls(true)
+    setEditingFieldId(columnId)
+  }
+
+  const showOnlyAddControls = (): void => {
+    setEditingFieldId(null)
+    setShowAddControls(true)
+  }
+
+  const handleCardBlur = (e: FocusEvent<HTMLDivElement>): void => {
+    const nextFocused = e.relatedTarget as Node | null
+    if (nextFocused && e.currentTarget.contains(nextFocused)) return
+    if (editingFieldId === null && !editingTitle) setShowAddControls(false)
+  }
+
+  const setCardNode = (node: HTMLDivElement | null): void => {
+    cardRef.current = node
+    provided.innerRef(node)
+  }
 
   return (
     <div
-      ref={provided.innerRef}
+      ref={setCardNode}
       {...provided.draggableProps}
       onContextMenu={onContextMenu}
+      onBlur={handleCardBlur}
       className={cn(
         'group/card relative rounded-lg border border-[var(--glass-border)] bg-surface p-3',
         'hover:border-[var(--color-input-border-focus)] hover:shadow-sm',
@@ -232,27 +336,125 @@ export function KanbanCard({
         <div className="mt-1.5 flex flex-col gap-1">
           {previews.map((p) => {
             const col = p.column
+            const canShowAddArea = onUpdateCell && emptyPreviewColumns.length > 0
 
             if (p.kind === 'boolean') {
               const checked = p.checked ?? false
               return (
+                <div key={col.id} className="flex items-start gap-1">
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      fieldAnchorRefs.current.set(col.id, el)
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (onUpdateCell) openFieldEditor(col.id)
+                    }}
+                    className={cn(
+                      'inline-flex max-w-full items-center gap-1 rounded-sm px-1 py-0.5 text-xs text-muted-text text-left',
+                      onUpdateCell && 'hover:bg-surface-overlay/60 transition-colors'
+                    )}
+                    aria-pressed={checked}
+                  >
+                    <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-default bg-surface-overlay text-neutral-ink">
+                      {checked ? <Check className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                    </span>
+                    <span className="truncate">{col.name}</span>
+                  </button>
+                  {canShowAddArea && (
+                    <button
+                      type="button"
+                      aria-label="Show empty properties"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        showOnlyAddControls()
+                      }}
+                      className="min-h-6 flex-1 rounded-sm hover:bg-surface-overlay/40 transition-colors"
+                    />
+                  )}
+                </div>
+              )
+            }
+
+            return (
+              <div key={col.id} className="flex items-start gap-1">
+                <button
+                  type="button"
+                  ref={(el) => {
+                    fieldAnchorRefs.current.set(col.id, el)
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (onUpdateCell) openFieldEditor(col.id)
+                  }}
+                  className={cn(
+                    'min-w-0 w-fit max-w-full text-left rounded-sm px-1 py-0.5',
+                    onUpdateCell && 'hover:bg-surface-overlay/60 transition-colors'
+                  )}
+                >
+                  {p.kind === 'chip' && (
+                    <span className="inline-flex max-w-full items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate">
+                      {p.display}
+                    </span>
+                  )}
+                  {p.kind === 'chip-list' && (
+                    <div className="flex max-w-full flex-wrap gap-1 min-w-0">
+                      {p.items!.map((item, idx) => (
+                        <span
+                          key={`${col.id}-${idx}`}
+                          className="inline-flex max-w-full items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate"
+                        >
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {p.kind === 'text' && (
+                    <p className="max-w-full text-xs text-muted-text truncate">{p.display}</p>
+                  )}
+                </button>
+                {canShowAddArea && (
+                  <button
+                    type="button"
+                    aria-label="Show empty properties"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      showOnlyAddControls()
+                    }}
+                    className="min-h-6 flex-1 rounded-sm hover:bg-surface-overlay/40 transition-colors"
+                  />
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {onUpdateCell && emptyPreviews.length > 0 && (
+        <div className="mt-1.5 flex flex-col gap-1">
+          {emptyPreviews.map((p) => {
+            const col = p.column
+
+            if (p.kind === 'boolean') {
+              return (
                 <button
                   key={col.id}
                   type="button"
+                  ref={(el) => {
+                    fieldAnchorRefs.current.set(col.id, el)
+                  }}
                   onClick={(e) => {
                     e.stopPropagation()
-                    onUpdateCell?.(row.id, col.name, !checked)
+                    openFieldEditor(col.id)
                   }}
-                  className={cn(
-                    'flex items-center gap-1 rounded-sm px-1 py-0.5 text-xs text-muted-text text-left',
-                    onUpdateCell && 'hover:bg-surface-overlay/60 transition-colors'
-                  )}
-                  aria-pressed={checked}
+                  className="inline-flex max-w-full items-center gap-1 rounded-sm px-1 py-0.5 text-xs text-muted-text text-left hover:bg-surface-overlay/60 transition-colors"
+                  aria-pressed={false}
                 >
                   <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-default bg-surface-overlay text-neutral-ink">
-                    {checked ? <Check className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                    <Minus className="h-3 w-3" />
                   </span>
-                  <span className="truncate">{col.name}</span>
+                  <span className="truncate italic text-muted-text/80">{p.display ?? col.name}</span>
                 </button>
               )
             }
@@ -266,24 +468,22 @@ export function KanbanCard({
                 }}
                 onClick={(e) => {
                   e.stopPropagation()
-                  if (onUpdateCell) setEditingFieldId(col.id)
+                  openFieldEditor(col.id)
                 }}
-                className={cn(
-                  'min-w-0 w-full text-left rounded-sm px-1 py-0.5',
-                  onUpdateCell && 'hover:bg-surface-overlay/60 transition-colors'
-                )}
+                className="min-w-0 w-fit max-w-full text-left rounded-sm px-1 py-0.5 hover:bg-surface-overlay/60 transition-colors"
+                aria-label={`Edit ${col.name}`}
               >
                 {p.kind === 'chip' && (
-                  <span className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate max-w-full">
+                  <span className="inline-flex max-w-full items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] italic text-muted-text/80 truncate">
                     {p.display}
                   </span>
                 )}
                 {p.kind === 'chip-list' && (
-                  <div className="flex flex-wrap gap-1 min-w-0">
+                  <div className="flex max-w-full flex-wrap gap-1 min-w-0">
                     {p.items!.map((item, idx) => (
                       <span
-                        key={`${col.id}-${idx}`}
-                        className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] text-neutral-ink truncate max-w-full"
+                        key={`${col.id}-placeholder-${idx}`}
+                        className="inline-flex max-w-full items-center rounded-full bg-surface-overlay px-2 py-0.5 text-[11px] italic text-muted-text/80 truncate"
                       >
                         {item}
                       </span>
@@ -291,7 +491,9 @@ export function KanbanCard({
                   </div>
                 )}
                 {p.kind === 'text' && (
-                  <p className="text-xs text-muted-text truncate">{p.display}</p>
+                  <p className="max-w-full text-xs italic text-muted-text/80 truncate">
+                    {p.display}
+                  </p>
                 )}
               </button>
             )
@@ -309,7 +511,10 @@ export function KanbanCard({
             }
           }}
           onCommit={(next) => onUpdateCell(row.id, editingField.name, next)}
-          onClose={() => setEditingFieldId(null)}
+          onClose={() => {
+            setEditingFieldId(null)
+            setShowAddControls(false)
+          }}
           onAddOption={
             onAddColumnOption
               ? (newOption) => onAddColumnOption(editingField.id, newOption)

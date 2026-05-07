@@ -666,6 +666,129 @@ export type LoadRecentFilesResult =
   | { success: false; error: string }
 
 // ========================================
+// Folder Appearance Types
+// ========================================
+
+export type FolderIconId =
+  | 'star'
+  | 'bookmark'
+  | 'flag'
+  | 'tag'
+  | 'archive'
+  | 'inbox'
+  | 'home'
+  | 'heart'
+  | 'calendar'
+  | 'clock'
+  | 'map'
+  | 'plane'
+  | 'school'
+  | 'book'
+  | 'library'
+  | 'notes'
+  | 'writing'
+  | 'idea'
+  | 'work'
+  | 'team'
+  | 'meeting'
+  | 'tasks'
+  | 'goals'
+  | 'finance'
+  | 'code'
+  | 'terminal'
+  | 'database'
+  | 'tools'
+  | 'design'
+  | 'media'
+  | 'pin'
+  | 'bell'
+  | 'alert'
+  | 'checkCircle'
+  | 'trophy'
+  | 'award'
+  | 'rocket'
+  | 'sparkles'
+  | 'search'
+  | 'settings'
+  | 'folder'
+  | 'fileText'
+  | 'fileCode'
+  | 'files'
+  | 'copy'
+  | 'link'
+  | 'globe'
+  | 'building'
+  | 'factory'
+  | 'landmark'
+  | 'chartBar'
+  | 'chartPie'
+  | 'trendingUp'
+  | 'listChecks'
+  | 'clipboardCheck'
+  | 'kanban'
+  | 'timeline'
+  | 'calendarDays'
+  | 'timer'
+  | 'hourglass'
+  | 'mail'
+  | 'message'
+  | 'send'
+  | 'phone'
+  | 'video'
+  | 'mic'
+  | 'camera'
+  | 'music'
+  | 'headphones'
+  | 'brush'
+  | 'paintbrush'
+  | 'shapes'
+  | 'layers'
+  | 'wand'
+  | 'brain'
+  | 'microscope'
+  | 'flask'
+  | 'calculator'
+  | 'sigma'
+  | 'atom'
+  | 'cpu'
+  | 'server'
+  | 'hardDrive'
+  | 'cloud'
+  | 'wifi'
+  | 'bug'
+  | 'gitBranch'
+  | 'gitPullRequest'
+  | 'shield'
+  | 'lock'
+  | 'key'
+  | 'fingerprint'
+  | 'hammer'
+  | 'package'
+  | 'box'
+  | 'truck'
+  | 'shopping'
+  | 'gift'
+  | 'coffee'
+  | 'utensils'
+
+export type FolderIconColor = 'accent' | 'red' | 'blue' | 'green' | 'purple' | 'orange' | 'pink'
+
+export interface FolderAppearance {
+  icon: FolderIconId
+  iconColor: FolderIconColor
+}
+
+export interface FolderAppearanceData {
+  version: number
+  folders: Record<string, FolderAppearance>
+}
+
+export type SaveFolderAppearanceResult = { success: true } | { success: false; error: string }
+export type LoadFolderAppearanceResult =
+  | { success: true; data: FolderAppearanceData }
+  | { success: false; error: string }
+
+// ========================================
 // Chat Types
 // ========================================
 
@@ -906,6 +1029,9 @@ export interface TerminalExitPayload {
 /** Supported database view types */
 export type DatabaseViewType = 'table' | 'kanban' | 'timeline' | 'calendar' | 'chart'
 
+/** View types that can be created as database display tabs. */
+export type DatabaseCustomViewType = Exclude<DatabaseViewType, 'chart'>
+
 /** View-specific configuration for timeline view */
 export interface TimelineViewConfig {
   /** date or date-range column ID used for positioning */
@@ -974,6 +1100,23 @@ export type ViewTypeConfig =
   | { type: 'timeline'; config: TimelineViewConfig }
   | { type: 'calendar'; config: CalendarViewConfig }
   | { type: 'chart' }
+
+export type DatabaseViewConfigByType = {
+  table: TableViewConfig
+  kanban: KanbanViewConfig
+  timeline: TimelineViewConfig
+  calendar: CalendarViewConfig
+}
+
+/** A named display view over a database's shared schema and rows. */
+export interface DatabaseViewDefinition {
+  id: string
+  name: string
+  type: DatabaseCustomViewType
+  config: DatabaseViewConfigByType[DatabaseCustomViewType]
+  createdAt: number
+  updatedAt: number
+}
 
 /** Supported column data types for database feature */
 export type DatabaseColumnType =
@@ -1047,9 +1190,13 @@ export interface DatabaseMeta {
   name: string
   /** Column schema definitions */
   schema: DatabaseColumnSchema[]
-  /** Active view type for this database (defaults to 'table') */
+  /** Named display views over the same schema and rows. */
+  views: DatabaseViewDefinition[]
+  /** Active view id for this database. */
+  activeViewId: string
+  /** Active view type for this database (defaults to 'table'). Compatibility projection. */
   viewType: DatabaseViewType
-  /** View-specific configuration (column bindings, zoom, etc.) */
+  /** Active view-specific configuration. Compatibility projection. */
   viewConfig?: ViewTypeConfig
   /**
    * @deprecated Superseded by `TableViewConfig` (sort / filter now persist
@@ -1322,6 +1469,48 @@ export interface DatabaseUpdateViewTypeRequest {
 }
 
 export type DatabaseUpdateViewTypeResult =
+  | { success: true; database: DatabaseMeta }
+  | { success: false; error: string }
+
+export interface DatabaseSetActiveViewRequest {
+  workspacePath: string
+  databaseId: string
+  viewId: string
+}
+
+export type DatabaseSetActiveViewResult =
+  | { success: true; database: DatabaseMeta }
+  | { success: false; error: string }
+
+export interface DatabaseCreateViewRequest {
+  workspacePath: string
+  databaseId: string
+  type: DatabaseCustomViewType
+}
+
+export type DatabaseCreateViewResult =
+  | { success: true; database: DatabaseMeta }
+  | { success: false; error: string }
+
+export interface DatabaseUpdateViewRequest {
+  workspacePath: string
+  databaseId: string
+  viewId: string
+  name?: string
+  config?: DatabaseViewConfigByType[DatabaseCustomViewType]
+}
+
+export type DatabaseUpdateViewResult =
+  | { success: true; database: DatabaseMeta }
+  | { success: false; error: string }
+
+export interface DatabaseDeleteViewRequest {
+  workspacePath: string
+  databaseId: string
+  viewId: string
+}
+
+export type DatabaseDeleteViewResult =
   | { success: true; database: DatabaseMeta }
   | { success: false; error: string }
 

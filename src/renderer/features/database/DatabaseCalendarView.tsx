@@ -39,8 +39,7 @@ import type {
   DatabaseRow,
   DatabaseSortRule,
   DatabaseViewState,
-  SortDirection,
-  ViewTypeConfig
+  SortDirection
 } from '@shared/types'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
@@ -174,23 +173,23 @@ export function DatabaseCalendarView({
   }, [meta, calendarConfig, hydratedForId])
 
   const databaseIdRef = useRef<string | null>(null)
-  databaseIdRef.current = meta?.id ?? null
+  useEffect(() => {
+    databaseIdRef.current = meta?.id ?? null
+  }, [meta?.id])
 
   const persistCalendarConfig = useCallback(
     async (patch: Partial<CalendarViewConfig>): Promise<void> => {
       const databaseId = databaseIdRef.current
       if (!rootPath || !databaseId) return
       const live = useWorkspaceStore.getState().databases.find((d) => d.id === databaseId)
+      const activeViewId = live?.activeViewId
+      if (!activeViewId) return
       const liveConfig: CalendarViewConfig =
         live?.viewConfig?.type === 'calendar' ? live.viewConfig.config : { dateColumnId: null }
       const nextConfig = mergeViewConfig<CalendarViewConfig>(liveConfig, patch)
-      const viewConfig: ViewTypeConfig = { type: 'calendar', config: nextConfig }
-      const result = await window.api.databaseUpdateViewType(
-        rootPath,
-        databaseId,
-        'calendar',
-        viewConfig
-      )
+      const result = await window.api.databaseUpdateView(rootPath, databaseId, activeViewId, {
+        config: nextConfig
+      })
       if (result.success) {
         useWorkspaceStore
           .getState()

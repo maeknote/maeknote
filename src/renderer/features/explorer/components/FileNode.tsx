@@ -6,6 +6,8 @@ import type { FileNode as FileNodeType } from '../types'
 import { useDragStore } from '../stores/dragStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
+import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
+import { FOLDER_ICON_MAP, getFolderIconColorValue } from '../utils/folderAppearance'
 import { getDisplayName } from '../../editor/utils/displayName'
 
 /**
@@ -192,8 +194,29 @@ export function FileNode({
 
   // Icon policy: only database folders and non-markdown files show an icon.
   // Regular folders and .md notes render text-only for a lighter tree.
+  const folderAppearance = useFolderAppearanceStore((s) => s.getAppearance(data.id))
+  const showCustomFolderIcon = isDir && !isDatabase && folderAppearance !== null
+  const CustomFolderIcon = folderAppearance ? FOLDER_ICON_MAP[folderAppearance.icon] : null
+  const customFolderIconColor = folderAppearance
+    ? getFolderIconColorValue(folderAppearance.iconColor)
+    : undefined
   const showIcon = isDatabase || (!isDir && !name.toLowerCase().endsWith('.md'))
   const Icon = isDatabase ? Table : File
+  const hasLeadingIcon = showCustomFolderIcon || showIcon
+  const selectedFolder = node.tree.selectedNodes.find(
+    (selectedNode) => selectedNode.data.isDir && !selectedNode.data.isDatabase
+  )
+  const highlightedDepthIndex =
+    selectedFolder && data.id.startsWith(`${selectedFolder.id}/`) ? selectedFolder.level : null
+  const getDepthGuideStyle = (index: number): React.CSSProperties => {
+    if (highlightedDepthIndex === index) {
+      return {
+        width: 12,
+        borderLeftColor: 'color-mix(in srgb, var(--color-maek-red) 34%, transparent)'
+      }
+    }
+    return { width: 12 }
+  }
 
   // Compute inline styles for special states
   // Note: Drop target highlighting is now handled by FolderHighlight overlay.
@@ -231,7 +254,7 @@ export function FileNode({
             key={i}
             aria-hidden
             className="shrink-0 self-stretch border-l border-[var(--color-border-subtle)]"
-            style={{ width: 12 }}
+            style={getDepthGuideStyle(i)}
           />
         ))}
         <span className="w-4 h-4 flex items-center justify-center shrink-0">
@@ -241,6 +264,12 @@ export function FileNode({
             />
           )}
         </span>
+        {showCustomFolderIcon && CustomFolderIcon && (
+          <CustomFolderIcon
+            className="w-4 h-4 mr-2 shrink-0"
+            style={{ color: customFolderIconColor }}
+          />
+        )}
         {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
         <input
           autoFocus
@@ -302,7 +331,7 @@ export function FileNode({
           key={i}
           aria-hidden
           className="shrink-0 self-stretch border-l border-[var(--color-border-subtle)]"
-          style={{ width: 12 }}
+          style={getDepthGuideStyle(i)}
         />
       ))}
 
@@ -316,10 +345,16 @@ export function FileNode({
       </span>
 
       {/* Icon only for databases and non-markdown files */}
+      {showCustomFolderIcon && CustomFolderIcon && (
+        <CustomFolderIcon
+          className="w-4 h-4 mr-2 shrink-0"
+          style={{ color: customFolderIconColor }}
+        />
+      )}
       {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
 
       {/* File name */}
-      <span className={cn('truncate', !showIcon && 'ml-1')}>
+      <span className={cn('truncate', !hasLeadingIcon && 'ml-1')}>
         {isDir || isDatabase ? name : getDisplayName(name)}
       </span>
     </div>

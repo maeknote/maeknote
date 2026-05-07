@@ -81,6 +81,9 @@ export const IPC_CHANNELS = {
   // Recent files (search recency)
   RECENT_FILES_SAVE: 'search:recentFiles:save',
   RECENT_FILES_LOAD: 'search:recentFiles:load',
+  // Folder appearance (.maek/folder-appearance.json)
+  FOLDER_APPEARANCE_SAVE: 'explorer:folderAppearance:save',
+  FOLDER_APPEARANCE_LOAD: 'explorer:folderAppearance:load',
   // App version
   GET_APP_VERSION: 'app:getVersion',
   // Auto-update events (main → renderer)
@@ -115,6 +118,10 @@ export const IPC_CHANNELS = {
   DB_REORDER_ROWS: 'database:reorderRows',
   DB_RENAME_ROW: 'database:renameRow',
   DB_UPDATE_VIEW_TYPE: 'database:updateViewType',
+  DB_SET_ACTIVE_VIEW: 'database:setActiveView',
+  DB_CREATE_VIEW: 'database:createView',
+  DB_UPDATE_VIEW: 'database:updateView',
+  DB_DELETE_VIEW: 'database:deleteView',
   DB_APPLY_KANBAN_DROP: 'database:applyKanbanDrop',
   DB_ROWS_CHANGED: 'database:rowsChanged',
   DB_REGISTRY_CHANGED: 'database:registryChanged',

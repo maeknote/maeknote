@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
+import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 
 interface MoveItem {
   sourcePath: string
@@ -41,8 +42,9 @@ export function useMoveFile(): UseMoveFileReturn {
         }
 
         useTabStore.getState().rebasePaths(sourcePath, destPath)
+        await useFolderAppearanceStore.getState().rebasePath(sourcePath, destPath)
         return true
-      } catch (err) {
+      } catch {
         showToast('An error occurred while moving file', 'error')
         return false
       } finally {
@@ -65,6 +67,7 @@ export function useMoveFile(): UseMoveFileReturn {
 
           if (result.success) {
             useTabStore.getState().rebasePaths(item.sourcePath, item.destPath)
+            await useFolderAppearanceStore.getState().rebasePath(item.sourcePath, item.destPath)
             success++
           } else {
             failed++
@@ -83,7 +86,7 @@ export function useMoveFile(): UseMoveFileReturn {
         }
 
         return { success, failed }
-      } catch (err) {
+      } catch {
         showToast('An error occurred while moving files', 'error')
         return { success, failed: items.length - success }
       } finally {

@@ -5,8 +5,11 @@ import { mkdir } from 'fs/promises'
 import path from 'path'
 import type {
   DatabaseColumnSchema,
+  DatabaseCustomViewType,
   DatabaseMeta,
   DatabaseRow,
+  DatabaseViewConfigByType,
+  DatabaseViewDefinition,
   DatabaseViewType,
   ViewTypeConfig
 } from '../../shared/types'
@@ -97,14 +100,20 @@ export async function getDatabaseDb(workspacePath: string): Promise<Database.Dat
     backfill()
   }
 
-  // --- Migration: add view_type and view_config_json columns if missing ---
-  const hasViewType = (db.pragma('table_info(databases)') as Array<{ name: string }>).some(
-    (col) => col.name === 'view_type'
-  )
+  const databaseColumns = db.pragma('table_info(databases)') as Array<{ name: string }>
+  const hasViewType = databaseColumns.some((col) => col.name === 'view_type')
   if (!hasViewType) {
     db.exec(`ALTER TABLE databases ADD COLUMN view_type TEXT NOT NULL DEFAULT 'table'`)
     db.exec(`ALTER TABLE databases ADD COLUMN view_config_json TEXT`)
   }
+  const refreshedDatabaseColumns = db.pragma('table_info(databases)') as Array<{ name: string }>
+  if (!refreshedDatabaseColumns.some((col) => col.name === 'views_json')) {
+    db.exec(`ALTER TABLE databases ADD COLUMN views_json TEXT`)
+  }
+  if (!refreshedDatabaseColumns.some((col) => col.name === 'active_view_id')) {
+    db.exec(`ALTER TABLE databases ADD COLUMN active_view_id TEXT`)
+  }
+  backfillDatabaseViews(db)
 
   dbCache.set(workspacePath, db)
   return db
@@ -142,6 +151,8 @@ interface DatabaseRawRow {
   schema_json: string
   view_type: string | null
   view_config_json: string | null
+  views_json: string | null
+  active_view_id: string | null
   created_at: number
   updated_at: number
 }
@@ -192,6 +203,43 @@ type StoredViewConfigs = {
   timeline?: unknown
 }
 
+const DEFAULT_VIEW_ORDER: DatabaseCustomViewType[] = ['table', 'kanban', 'timeline', 'calendar']
+
+const DEFAULT_VIEW_NAME: Record<DatabaseCustomViewType, string> = {
+  table: 'Table',
+  kanban: 'Kanban',
+  timeline: 'Timeline',
+  calendar: 'Calendar'
+}
+
+function isCustomViewType(value: unknown): value is DatabaseCustomViewType {
+  return value === 'table' || value === 'kanban' || value === 'timeline' || value === 'calendar'
+}
+
+function defaultViewConfig<T extends DatabaseCustomViewType>(type: T): DatabaseViewConfigByType[T] {
+  switch (type) {
+    case 'kanban':
+      return { groupColumnId: null } as DatabaseViewConfigByType[T]
+    case 'timeline':
+      return { dateColumnId: null, zoom: 'week' } as DatabaseViewConfigByType[T]
+    case 'calendar':
+      return { dateColumnId: null } as DatabaseViewConfigByType[T]
+    case 'table':
+    default:
+      return {} as DatabaseViewConfigByType[T]
+  }
+}
+
+function mergeLegacyConfig<T extends DatabaseCustomViewType>(
+  type: T,
+  config: unknown
+): DatabaseViewConfigByType[T] {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    return defaultViewConfig(type)
+  }
+  return { ...defaultViewConfig(type), ...config } as DatabaseViewConfigByType[T]
+}
+
 function parseStoredViewConfigs(raw: string | null): StoredViewConfigs {
   if (!raw) return {}
   try {
@@ -219,26 +267,142 @@ function parseStoredViewConfigs(raw: string | null): StoredViewConfigs {
   }
 }
 
-function projectActiveViewConfig(
-  record: StoredViewConfigs,
-  viewType: DatabaseViewType
-): ViewTypeConfig | undefined {
-  if (viewType === 'chart') return { type: 'chart' }
-  const cfg = record[viewType] as object | undefined
-  if (!cfg) return undefined
-  return { type: viewType, config: cfg } as ViewTypeConfig
+function createDefaultViews(
+  legacyRecord: StoredViewConfigs,
+  createdAt: number,
+  activeType: DatabaseViewType,
+  initialConfig?: ViewTypeConfig
+): { views: DatabaseViewDefinition[]; activeViewId: string } {
+  const now = Date.now()
+  const timestamp = createdAt || now
+  const activeCustomType: DatabaseCustomViewType = isCustomViewType(activeType)
+    ? activeType
+    : 'table'
+  const views = DEFAULT_VIEW_ORDER.map((type) => {
+    const configFromInitial =
+      initialConfig && initialConfig.type === type ? initialConfig.config : undefined
+    return {
+      id: crypto.randomUUID(),
+      name: DEFAULT_VIEW_NAME[type],
+      type,
+      config: mergeLegacyConfig(type, configFromInitial ?? legacyRecord[type]),
+      createdAt: timestamp,
+      updatedAt: timestamp
+    }
+  })
+  return {
+    views,
+    activeViewId: views.find((view) => view.type === activeCustomType)?.id ?? views[0].id
+  }
+}
+
+function parseStoredViews(raw: string | null): DatabaseViewDefinition[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const views: DatabaseViewDefinition[] = []
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+      const candidate = item as Partial<DatabaseViewDefinition>
+      if (
+        typeof candidate.id !== 'string' ||
+        typeof candidate.name !== 'string' ||
+        !isCustomViewType(candidate.type)
+      ) {
+        continue
+      }
+      views.push({
+        id: candidate.id,
+        name: candidate.name.trim() || DEFAULT_VIEW_NAME[candidate.type],
+        type: candidate.type,
+        config: mergeLegacyConfig(candidate.type, candidate.config),
+        createdAt: typeof candidate.createdAt === 'number' ? candidate.createdAt : Date.now(),
+        updatedAt: typeof candidate.updatedAt === 'number' ? candidate.updatedAt : Date.now()
+      })
+    }
+    return views
+  } catch {
+    return []
+  }
+}
+
+function toViewTypeConfig(view: DatabaseViewDefinition | undefined): ViewTypeConfig | undefined {
+  if (!view) return undefined
+  return { type: view.type, config: view.config } as ViewTypeConfig
+}
+
+function serializeViews(views: DatabaseViewDefinition[]): string {
+  return JSON.stringify(views)
+}
+
+function backfillDatabaseViews(db: Database.Database): void {
+  const rows = db
+    .prepare(
+      `SELECT id, view_type, view_config_json, views_json, active_view_id, created_at
+       FROM databases`
+    )
+    .all() as Array<{
+    id: string
+    view_type: string | null
+    view_config_json: string | null
+    views_json: string | null
+    active_view_id: string | null
+    created_at: number
+  }>
+
+  const update = db.prepare(
+    `UPDATE databases
+     SET views_json = ?, active_view_id = ?
+     WHERE id = ?`
+  )
+  const tx = db.transaction(() => {
+    for (const row of rows) {
+      const parsedViews = parseStoredViews(row.views_json)
+      const activeStillExists =
+        row.active_view_id && parsedViews.some((view) => view.id === row.active_view_id)
+      if (parsedViews.length > 0) {
+        if (activeStillExists) continue
+        update.run(serializeViews(parsedViews), parsedViews[0].id, row.id)
+        continue
+      }
+
+      const legacyRecord = parseStoredViewConfigs(row.view_config_json)
+      const { views, activeViewId } = createDefaultViews(
+        legacyRecord,
+        row.created_at,
+        (row.view_type as DatabaseViewType) ?? 'table'
+      )
+      update.run(serializeViews(views), activeViewId, row.id)
+    }
+  })
+  tx()
 }
 
 function mapDatabaseRow(raw: DatabaseRawRow): DatabaseMeta {
-  const viewType = (raw.view_type as DatabaseViewType) ?? 'table'
-  const record = parseStoredViewConfigs(raw.view_config_json)
+  let views = parseStoredViews(raw.views_json)
+  let activeViewId = raw.active_view_id ?? ''
+  if (views.length === 0) {
+    const generated = createDefaultViews(
+      parseStoredViewConfigs(raw.view_config_json),
+      raw.created_at,
+      (raw.view_type as DatabaseViewType) ?? 'table'
+    )
+    views = generated.views
+    activeViewId = generated.activeViewId
+  } else if (!views.some((view) => view.id === activeViewId)) {
+    activeViewId = views[0].id
+  }
+  const activeView = views.find((view) => view.id === activeViewId) ?? views[0]
   return {
     id: raw.id,
     folderPath: raw.folder_path,
     name: raw.name,
     schema: parseSchemaJson(raw.schema_json),
-    viewType,
-    viewConfig: projectActiveViewConfig(record, viewType),
+    views,
+    activeViewId: activeView?.id ?? activeViewId,
+    viewType: activeView?.type ?? 'table',
+    viewConfig: toViewTypeConfig(activeView),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at
   }
@@ -274,22 +438,32 @@ export function createDatabaseRecord(
   const id = crypto.randomUUID()
   const now = Date.now()
   const schema = params.schema ?? []
-  const viewType = params.viewType ?? 'table'
+  const viewType = isCustomViewType(params.viewType) ? params.viewType : 'table'
   const initialRecord: StoredViewConfigs = {}
-  if (params.viewConfig && params.viewConfig.type !== 'chart') {
-    initialRecord[params.viewConfig.type] = params.viewConfig.config
-  }
-  const viewConfigJson = params.viewConfig ? JSON.stringify(initialRecord) : null
+  const { views, activeViewId } = createDefaultViews(
+    initialRecord,
+    now,
+    viewType,
+    params.viewConfig
+  )
+  const activeView = views.find((view) => view.id === activeViewId) ?? views[0]
   db.prepare(
-    `INSERT INTO databases (id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO databases (
+       id, folder_path, name, schema_json, view_type, view_config_json,
+       views_json, active_view_id, created_at, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     params.folderPath,
     params.name,
     JSON.stringify(schema),
     viewType,
-    viewConfigJson,
+    params.viewConfig && params.viewConfig.type !== 'chart'
+      ? JSON.stringify({ [params.viewConfig.type]: params.viewConfig.config })
+      : null,
+    serializeViews(views),
+    activeViewId,
     now,
     now
   )
@@ -298,8 +472,10 @@ export function createDatabaseRecord(
     folderPath: params.folderPath,
     name: params.name,
     schema,
-    viewType,
-    viewConfig: params.viewConfig,
+    views,
+    activeViewId,
+    viewType: activeView.type,
+    viewConfig: toViewTypeConfig(activeView),
     createdAt: now,
     updatedAt: now
   }
@@ -308,7 +484,8 @@ export function createDatabaseRecord(
 export function getAllDatabases(db: Database.Database): DatabaseMeta[] {
   const rows = db
     .prepare(
-      `SELECT id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at
+      `SELECT id, folder_path, name, schema_json, view_type, view_config_json,
+              views_json, active_view_id, created_at, updated_at
        FROM databases
        ORDER BY folder_path ASC`
     )
@@ -319,7 +496,8 @@ export function getAllDatabases(db: Database.Database): DatabaseMeta[] {
 export function getDatabaseById(db: Database.Database, databaseId: string): DatabaseMeta | null {
   const row = db
     .prepare(
-      `SELECT id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at
+      `SELECT id, folder_path, name, schema_json, view_type, view_config_json,
+              views_json, active_view_id, created_at, updated_at
        FROM databases
        WHERE id = ?`
     )
@@ -333,7 +511,8 @@ export function getDatabaseByFolderPath(
 ): DatabaseMeta | null {
   const row = db
     .prepare(
-      `SELECT id, folder_path, name, schema_json, view_type, view_config_json, created_at, updated_at
+      `SELECT id, folder_path, name, schema_json, view_type, view_config_json,
+              views_json, active_view_id, created_at, updated_at
        FROM databases
        WHERE folder_path = ?`
     )
@@ -365,24 +544,179 @@ export function updateDatabaseViewType(
   viewConfig?: ViewTypeConfig
 ): DatabaseMeta | null {
   const existing = db
-    .prepare(`SELECT view_config_json FROM databases WHERE id = ?`)
-    .get(databaseId) as { view_config_json: string | null } | undefined
+    .prepare(
+      `SELECT views_json, active_view_id, view_config_json, created_at FROM databases WHERE id = ?`
+    )
+    .get(databaseId) as
+    | {
+        views_json: string | null
+        active_view_id: string | null
+        view_config_json: string | null
+        created_at: number
+      }
+    | undefined
   if (!existing) return null
-  // Merge the caller's patch into the stored per-view record. Passing an
-  // undefined viewConfig means "type switch only" and preserves every slot.
-  const record = parseStoredViewConfigs(existing.view_config_json)
-  if (viewConfig && viewConfig.type !== 'chart') {
-    record[viewConfig.type] = viewConfig.config
+  const targetType: DatabaseCustomViewType = isCustomViewType(viewType) ? viewType : 'table'
+  let views = parseStoredViews(existing.views_json)
+  if (views.length === 0) {
+    views = createDefaultViews(
+      parseStoredViewConfigs(existing.view_config_json),
+      existing.created_at,
+      targetType
+    ).views
   }
+  const targetIndex = views.findIndex((view) => view.type === targetType)
+  const activeIndex =
+    viewConfig && viewConfig.type === targetType
+      ? views.findIndex((view) => view.id === existing.active_view_id && view.type === targetType)
+      : -1
+  const nextActiveIndex = activeIndex >= 0 ? activeIndex : targetIndex >= 0 ? targetIndex : 0
   const now = Date.now()
-  const viewConfigJson = JSON.stringify(record)
+  if (viewConfig && viewConfig.type !== 'chart' && views[nextActiveIndex]) {
+    views[nextActiveIndex] = {
+      ...views[nextActiveIndex],
+      config: mergeLegacyConfig(views[nextActiveIndex].type, viewConfig.config),
+      updatedAt: now
+    }
+  }
+  const activeViewId = views[nextActiveIndex]?.id
+  if (!activeViewId) return null
   const result = db
     .prepare(
       `UPDATE databases
-       SET view_type = ?, view_config_json = ?, updated_at = ?
+       SET view_type = ?, views_json = ?, active_view_id = ?, updated_at = ?
        WHERE id = ?`
     )
-    .run(viewType, viewConfigJson, now, databaseId)
+    .run(targetType, serializeViews(views), activeViewId, now, databaseId)
+  if (result.changes === 0) return null
+  return getDatabaseById(db, databaseId)
+}
+
+export function setActiveDatabaseView(
+  db: Database.Database,
+  databaseId: string,
+  viewId: string
+): DatabaseMeta | null {
+  const existing = getDatabaseById(db, databaseId)
+  if (!existing) return null
+  const activeView = existing.views.find((view) => view.id === viewId)
+  if (!activeView) return null
+  const now = Date.now()
+  const result = db
+    .prepare(
+      `UPDATE databases
+       SET view_type = ?, active_view_id = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(activeView.type, viewId, now, databaseId)
+  if (result.changes === 0) return null
+  return getDatabaseById(db, databaseId)
+}
+
+function nextViewName(views: DatabaseViewDefinition[], type: DatabaseCustomViewType): string {
+  const base = DEFAULT_VIEW_NAME[type]
+  const used = new Set(views.map((view) => view.name))
+  if (!used.has(base)) return base
+  for (let i = 2; i < 1000; i++) {
+    const candidate = `${base} ${i}`
+    if (!used.has(candidate)) return candidate
+  }
+  return `${base} ${Date.now()}`
+}
+
+export function createDatabaseView(
+  db: Database.Database,
+  databaseId: string,
+  type: DatabaseCustomViewType
+): DatabaseMeta | null {
+  const existing = getDatabaseById(db, databaseId)
+  if (!existing) return null
+  const now = Date.now()
+  const view: DatabaseViewDefinition = {
+    id: crypto.randomUUID(),
+    name: nextViewName(existing.views, type),
+    type,
+    config: defaultViewConfig(type),
+    createdAt: now,
+    updatedAt: now
+  }
+  const views = [...existing.views, view]
+  const result = db
+    .prepare(
+      `UPDATE databases
+       SET view_type = ?, views_json = ?, active_view_id = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(type, serializeViews(views), view.id, now, databaseId)
+  if (result.changes === 0) return null
+  return getDatabaseById(db, databaseId)
+}
+
+export function updateDatabaseView(
+  db: Database.Database,
+  databaseId: string,
+  viewId: string,
+  patch: {
+    name?: string
+    config?: DatabaseViewConfigByType[DatabaseCustomViewType]
+  }
+): DatabaseMeta | null {
+  const existing = getDatabaseById(db, databaseId)
+  if (!existing) return null
+  const viewIndex = existing.views.findIndex((view) => view.id === viewId)
+  if (viewIndex === -1) return null
+  const current = existing.views[viewIndex]
+  const nextName = patch.name === undefined ? current.name : patch.name.trim()
+  if (nextName.length === 0) {
+    throw new Error('View name cannot be empty')
+  }
+  const now = Date.now()
+  const nextViews = existing.views.slice()
+  nextViews[viewIndex] = {
+    ...current,
+    name: nextName,
+    config:
+      patch.config === undefined ? current.config : mergeLegacyConfig(current.type, patch.config),
+    updatedAt: now
+  }
+  const activeView = nextViews.find((view) => view.id === existing.activeViewId) ?? nextViews[0]
+  const result = db
+    .prepare(
+      `UPDATE databases
+       SET view_type = ?, views_json = ?, active_view_id = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(activeView.type, serializeViews(nextViews), activeView.id, now, databaseId)
+  if (result.changes === 0) return null
+  return getDatabaseById(db, databaseId)
+}
+
+export function deleteDatabaseView(
+  db: Database.Database,
+  databaseId: string,
+  viewId: string
+): DatabaseMeta | null {
+  const existing = getDatabaseById(db, databaseId)
+  if (!existing) return null
+  if (existing.views.length <= 1) {
+    throw new Error('Cannot delete the last view')
+  }
+  const viewIndex = existing.views.findIndex((view) => view.id === viewId)
+  if (viewIndex === -1) return null
+  const nextViews = existing.views.filter((view) => view.id !== viewId)
+  const fallbackIndex = Math.min(viewIndex, nextViews.length - 1)
+  const activeView =
+    existing.activeViewId === viewId
+      ? nextViews[fallbackIndex]
+      : (nextViews.find((view) => view.id === existing.activeViewId) ?? nextViews[0])
+  const now = Date.now()
+  const result = db
+    .prepare(
+      `UPDATE databases
+       SET view_type = ?, views_json = ?, active_view_id = ?, updated_at = ?
+       WHERE id = ?`
+    )
+    .run(activeView.type, serializeViews(nextViews), activeView.id, now, databaseId)
   if (result.changes === 0) return null
   return getDatabaseById(db, databaseId)
 }

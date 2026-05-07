@@ -1,14 +1,21 @@
 import { existsSync } from 'fs'
 import { mkdir, readFile, writeFile } from 'fs/promises'
 import { join, basename } from 'path'
-import type { MaekWorkspaceConfig, RecentFilesData, TabSession } from '../../shared/types'
+import type {
+  FolderAppearanceData,
+  MaekWorkspaceConfig,
+  RecentFilesData,
+  TabSession
+} from '../../shared/types'
 import { MAEK_CONFIG_VERSION } from '../../shared/types'
 
 export const MAEK_FOLDER = '.maek'
 export const CONFIG_FILE = 'config.json'
 export const TABS_FILE = 'tabs.json'
 export const RECENT_FILES_FILE = 'recentFiles.json'
+export const FOLDER_APPEARANCE_FILE = 'folder-appearance.json'
 export const RECENT_FILES_VERSION = 1
+export const FOLDER_APPEARANCE_VERSION = 1
 
 /** Get .maek folder path for a workspace */
 export function getMaekPath(workspacePath: string): string {
@@ -139,6 +146,46 @@ export async function loadRecentFiles(workspacePath: string): Promise<RecentFile
       return null
     }
     return parsed as RecentFilesData
+  } catch {
+    return null
+  }
+}
+
+/** Save folder appearance metadata to .maek/folder-appearance.json */
+export async function saveFolderAppearance(
+  workspacePath: string,
+  data: FolderAppearanceData
+): Promise<void> {
+  const maekPath = getMaekPath(workspacePath)
+  if (!existsSync(maekPath)) {
+    await mkdir(maekPath, { recursive: true })
+  }
+  const filePath = join(workspacePath, MAEK_FOLDER, FOLDER_APPEARANCE_FILE)
+  await writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8')
+}
+
+/** Load folder appearance metadata from .maek/folder-appearance.json */
+export async function loadFolderAppearance(
+  workspacePath: string
+): Promise<FolderAppearanceData | null> {
+  const filePath = join(workspacePath, MAEK_FOLDER, FOLDER_APPEARANCE_FILE)
+  if (!existsSync(filePath)) {
+    return null
+  }
+  try {
+    const content = await readFile(filePath, 'utf-8')
+    const parsed = JSON.parse(content)
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      typeof parsed.version !== 'number' ||
+      parsed.version !== FOLDER_APPEARANCE_VERSION ||
+      typeof parsed.folders !== 'object' ||
+      parsed.folders === null
+    ) {
+      return null
+    }
+    return parsed as FolderAppearanceData
   } catch {
     return null
   }

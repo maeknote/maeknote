@@ -1,11 +1,12 @@
 import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react'
-import { useEffect, useCallback, useRef } from 'react'
+import { useEffect, useCallback, useRef, type ReactElement } from 'react'
 import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
 import { BubbleToolbar } from './bubble-toolbar'
 import { getEditorSelectionContext } from '../utils/editorSelection'
 import { LinkHoverMenu } from './link-hover-menu'
 import { NotePicker } from './note-picker'
+import { HeadingRail } from './HeadingRail'
 import { useTabStore } from '../stores/tabStore'
 import { useNotePickerStore } from '../stores/notePickerStore'
 import { useEditorRuntimeStore } from '../stores/editorRuntimeStore'
@@ -67,7 +68,12 @@ function extractDropImageSources(
   return { nativePathSources, imageFiles, uriSources }
 }
 
-export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPaneProps) {
+export function EditorPane({
+  tabId,
+  initialContent,
+  onUpdate,
+  onSave
+}: EditorPaneProps): ReactElement {
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingScrollTopRef = useRef<number | null>(null)
@@ -404,7 +410,7 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
   }, [editor, tabId])
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault()
         handleSave()
@@ -501,7 +507,7 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
       pendingScrollTopRef.current = null
     }
 
-    const handleScroll = () => {
+    const handleScroll = (): void => {
       pendingScrollTopRef.current = el.scrollTop
       if (scrollSaveTimerRef.current !== null) return
 
@@ -555,12 +561,15 @@ export function EditorPane({ tabId, initialContent, onUpdate, onSave }: EditorPa
   }
 
   return (
-    <div ref={scrollRef} className="h-full overflow-y-auto">
-      <EditorContent editor={editor} className="h-full" />
-      <BubbleToolbar editor={editor} notePath={tabId} />
-      <LinkHoverMenu editor={editor} notePath={tabId} />
-      <TableOverlay editor={editor} />
-      <NotePicker />
+    <div className="maek-editor-pane">
+      <div ref={scrollRef} className="maek-editor-scroll">
+        <EditorContent editor={editor} className="h-full" />
+        <BubbleToolbar editor={editor} notePath={tabId} />
+        <LinkHoverMenu editor={editor} notePath={tabId} />
+        <TableOverlay editor={editor} />
+        <NotePicker />
+      </div>
+      <HeadingRail editor={editor} scrollContainerRef={scrollRef} />
     </div>
   )
 }
