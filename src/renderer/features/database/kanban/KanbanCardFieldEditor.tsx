@@ -19,6 +19,7 @@ import { cn } from '@renderer/lib/utils'
 import { FloatingMenu, type FloatingMenuPosition } from '@renderer/shared/components/FloatingMenu'
 import type { DatabaseColumnSchema, DatabaseDateRangeValue } from '@shared/types'
 import {
+  coerceBoolean,
   coerceDateString,
   coerceList,
   coerceNumber,
@@ -121,6 +122,8 @@ function EditorBody({
       )
     case 'number':
       return <NumberBody value={value} onCommit={onCommit} onClose={onClose} />
+    case 'boolean':
+      return <BooleanBody value={value} onCommit={onCommit} onClose={onClose} />
     case 'date':
       return <DateBody value={value} onCommit={onCommit} onClose={onClose} />
     case 'date-range':
@@ -299,6 +302,49 @@ function NumberBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElement
         }}
       />
     </BodyWrapper>
+  )
+}
+
+function BooleanBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElement {
+  const current = coerceBoolean(value)
+
+  const pick = (next: boolean | null): void => {
+    onCommit(next)
+    onClose()
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        onClick={() => pick(true)}
+        className={cn(
+          'w-full rounded-md px-2 py-1 text-left text-sm hover:bg-surface-overlay',
+          current ? 'bg-surface-overlay/70 text-maek-red' : 'text-neutral-ink'
+        )}
+      >
+        Checked
+      </button>
+      <button
+        type="button"
+        onClick={() => pick(false)}
+        className={cn(
+          'w-full rounded-md px-2 py-1 text-left text-sm hover:bg-surface-overlay',
+          !current && value !== null && value !== undefined
+            ? 'bg-surface-overlay/70 text-maek-red'
+            : 'text-neutral-ink'
+        )}
+      >
+        Unchecked
+      </button>
+      <button
+        type="button"
+        onClick={() => pick(null)}
+        className="w-full rounded-md px-2 py-1 text-left text-sm text-muted-text hover:bg-surface-overlay"
+      >
+        Clear
+      </button>
+    </div>
   )
 }
 
