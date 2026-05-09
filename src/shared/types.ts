@@ -173,6 +173,12 @@ export interface OpenPathInNewWindowRequest {
 
 export type OpenInNewWindowResult = { success: true } | { success: false; error: string }
 
+export interface OpenExternalUrlRequest {
+  url: string
+}
+
+export type OpenExternalUrlResult = { success: true } | { success: false; error: string }
+
 // ========================================
 // File Watcher Types
 // ========================================
@@ -306,8 +312,24 @@ export interface ReadFileRequest {
   filePath: string
 }
 
-export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | 'text' | 'code'
-export type PreviewRendererKind = 'pdf' | 'docx-html' | 'pptx-flat' | 'sheet' | 'image' | 'text'
+export type PreviewFormat =
+  | 'pdf'
+  | 'docx'
+  | 'csv'
+  | 'xlsx'
+  | 'pptx'
+  | 'image'
+  | 'text'
+  | 'code'
+  | 'html'
+export type PreviewRendererKind =
+  | 'pdf'
+  | 'docx-html'
+  | 'pptx-flat'
+  | 'sheet'
+  | 'image'
+  | 'text'
+  | 'html'
 export type PreviewSourceOrigin = 'original' | 'derived'
 
 export interface GetFileViewKindRequest {
@@ -322,6 +344,7 @@ export type GetFileViewKindResult =
 
 export interface ReadPreviewSourceRequest {
   filePath: string
+  preferredFormat?: PreviewFormat
 }
 
 export type ReadPreviewSourceResult =
@@ -336,8 +359,15 @@ export type ReadPreviewSourceResult =
       size: number
       mime: string | null
       bytes: ArrayBuffer
+      htmlPreviewUrl?: string
     }
   | { success: false; error: string }
+
+export interface OpenFileInDefaultAppRequest {
+  filePath: string
+}
+
+export type OpenFileInDefaultAppResult = { success: true } | { success: false; error: string }
 
 /**
  * Result of reading a file

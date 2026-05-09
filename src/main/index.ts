@@ -1,5 +1,17 @@
-import { app, shell, BrowserWindow, ipcMain, dialog, clipboard, nativeTheme, Menu } from 'electron'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  clipboard,
+  nativeTheme,
+  Menu,
+  protocol,
+  session
+} from 'electron'
 import type { MenuItemConstructorOptions, OpenDialogOptions } from 'electron'
+import { randomUUID } from 'crypto'
 import { join, basename, dirname, extname, relative, resolve, sep } from 'path'
 import { existsSync, statSync } from 'fs'
 import {
@@ -9,7 +21,9 @@ import {
   mkdir,
   copyFile as copyFileAsync,
   cp,
-  stat
+  stat,
+  realpath,
+  open
 } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
@@ -44,6 +58,8 @@ import type {
   OpenWorkspaceInNewWindowRequest,
   OpenPathInNewWindowRequest,
   OpenInNewWindowResult,
+  OpenExternalUrlRequest,
+  OpenExternalUrlResult,
   OpenWorkspacePathRequest,
   OpenWorkspacePathResult,
   GetWorkspaceBootstrapStateResult,
@@ -61,6 +77,8 @@ import type {
   GetFileViewKindResult,
   ReadPreviewSourceRequest,
   ReadPreviewSourceResult,
+  OpenFileInDefaultAppRequest,
+  OpenFileInDefaultAppResult,
   WriteFileRequest,
   WriteFileResult,
   DeleteFileRequest,
@@ -144,6 +162,21 @@ import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
 
+const HTML_PREVIEW_PROTOCOL = 'maek-preview'
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: HTML_PREVIEW_PROTOCOL,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true
+    }
+  }
+])
+
 // Default app settings
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
   theme: 'system',
@@ -180,6 +213,8 @@ let store: InstanceType<typeof ElectronStore<StoreSchema>>
 const windowWatchers = new Map<number, FileWatcher>()
 const windowLaunchContexts = new Map<number, WindowLaunchContext | null>()
 const windowWorkspaceContexts = new Map<number, string | null>()
+const htmlPreviewWorkspaceTokens = new Map<string, string>()
+const htmlPreviewTokenWorkspaces = new Map<string, string>()
 let lastFocusedWindowId: number | null = null
 
 // Tab session ownership: at most one window per workspace may write tabs.json.
@@ -269,6 +304,15 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   '.tsx': 'text/plain',
   '.css': 'text/css',
   '.html': 'text/html',
+  '.htm': 'text/html',
+  '.mjs': 'text/javascript',
+  '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
+  '.map': 'application/json',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
   '.py': 'text/x-python',
   '.sh': 'application/x-sh',
   '.sql': 'application/sql',
@@ -505,6 +549,430 @@ function isPathWithinWorkspace(workspacePath: string, targetPath: string): boole
   )
 }
 
+async function isRealPathWithinWorkspace(
+  workspacePath: string,
+  targetPath: string
+): Promise<boolean> {
+  const [workspaceRealPath, targetRealPath] = await Promise.all([
+    realpath(workspacePath),
+    realpath(targetPath)
+  ])
+  return isPathWithinWorkspace(workspaceRealPath, targetRealPath)
+}
+
+function getHtmlPreviewTokenForWorkspace(workspacePath: string): string {
+  const normalizedWorkspacePath = resolve(workspacePath)
+  const existing = htmlPreviewWorkspaceTokens.get(normalizedWorkspacePath)
+  if (existing) return existing
+
+  const token = randomUUID()
+  htmlPreviewWorkspaceTokens.set(normalizedWorkspacePath, token)
+  htmlPreviewTokenWorkspaces.set(token, normalizedWorkspacePath)
+  return token
+}
+
+function encodePreviewRelativePath(relativePath: string): string {
+  return relativePath.split(sep).filter(Boolean).map(encodeURIComponent).join('/')
+}
+
+async function createHtmlPreviewUrl(workspacePath: string, filePath: string): Promise<string> {
+  const normalizedWorkspacePath = resolve(workspacePath)
+  const normalizedFilePath = resolve(filePath)
+  if (!isPathWithinWorkspace(normalizedWorkspacePath, normalizedFilePath)) {
+    throw new Error('HTML preview can only open files inside the current workspace')
+  }
+
+  const isInsideWorkspace = await isRealPathWithinWorkspace(
+    normalizedWorkspacePath,
+    normalizedFilePath
+  )
+  if (!isInsideWorkspace) {
+    throw new Error('HTML preview can only open files inside the current workspace')
+  }
+
+  const token = getHtmlPreviewTokenForWorkspace(normalizedWorkspacePath)
+  const relativePath = relative(normalizedWorkspacePath, normalizedFilePath)
+  return `${HTML_PREVIEW_PROTOCOL}://${token}/${encodePreviewRelativePath(relativePath)}`
+}
+
+function htmlPreviewCspHeader(): string {
+  return [
+    "default-src 'self' data: blob:",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:",
+    "style-src 'self' 'unsafe-inline' data: blob:",
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "worker-src 'self' blob:",
+    "child-src 'self' blob:",
+    "frame-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'"
+  ].join('; ')
+}
+
+function isHtmlPreviewUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === `${HTML_PREVIEW_PROTOCOL}:`
+  } catch {
+    return false
+  }
+}
+
+function isExternalAppUrl(value: string): boolean {
+  try {
+    const protocol = new URL(value).protocol
+    return (
+      protocol === 'http:' || protocol === 'https:' || protocol === 'mailto:' || protocol === 'tel:'
+    )
+  } catch {
+    return false
+  }
+}
+
+function openExternalUrl(value: string): void {
+  if (!isExternalAppUrl(value)) return
+  void shell.openExternal(value)
+}
+
+function htmlPreviewResponse(status: number, body: string): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'no-store'
+    }
+  })
+}
+
+interface ByteRange {
+  start: number
+  end: number
+}
+
+function parseSingleByteRange(rangeHeader: string | null, size: number): ByteRange | null {
+  if (!rangeHeader) return null
+
+  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
+  if (!match) return null
+
+  const [, startRaw, endRaw] = match
+  if (!startRaw && !endRaw) return null
+
+  if (!startRaw) {
+    const suffixLength = Number(endRaw)
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) return null
+    return {
+      start: Math.max(size - suffixLength, 0),
+      end: size - 1
+    }
+  }
+
+  const start = Number(startRaw)
+  const end = endRaw ? Number(endRaw) : size - 1
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 0 ||
+    end < start ||
+    start >= size
+  ) {
+    return null
+  }
+
+  return { start, end: Math.min(end, size - 1) }
+}
+
+async function readFileRange(filePath: string, range: ByteRange): Promise<Uint8Array> {
+  const length = range.end - range.start + 1
+  const file = await open(filePath, 'r')
+  try {
+    const buffer = Buffer.alloc(length)
+    await file.read(buffer, 0, length, range.start)
+    return new Uint8Array(buffer)
+  } finally {
+    await file.close()
+  }
+}
+
+function bytesToResponseBody(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+}
+
+function htmlPreviewHeaders(mimeType: string): HeadersInit {
+  return {
+    'content-type': mimeType,
+    'cache-control': 'no-store',
+    'content-security-policy': htmlPreviewCspHeader(),
+    'access-control-allow-origin': '*',
+    'accept-ranges': 'bytes',
+    'x-content-type-options': 'nosniff'
+  }
+}
+
+function htmlPreviewNavigationBridge(): string {
+  return String.raw`
+<script>
+(() => {
+  const messageType = 'maek-html-preview-nav-state'
+  const commandType = 'maek-html-preview-nav'
+  const storageKey = '__maek_html_preview_navigation__'
+
+  function readState() {
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(storageKey) || 'null')
+      if (parsed && Array.isArray(parsed.entries) && Number.isInteger(parsed.index)) {
+        return parsed
+      }
+    } catch {
+      return null
+    }
+    return null
+  }
+
+  function writeState(state) {
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(state))
+    } catch {
+      return undefined
+    }
+  }
+
+  function normalizeState() {
+    const href = window.location.href
+    const previous = readState()
+    if (!previous) {
+      const state = { entries: [href], index: 0 }
+      writeState(state)
+      return state
+    }
+
+    const entries = previous.entries.filter((entry) => typeof entry === 'string')
+    let index = Math.min(Math.max(previous.index, 0), Math.max(entries.length - 1, 0))
+
+    if (entries[index] === href) {
+      const state = { entries, index }
+      writeState(state)
+      return state
+    }
+
+    if (entries[index + 1] === href) {
+      index += 1
+      const state = { entries, index }
+      writeState(state)
+      return state
+    }
+
+    const existingIndex = entries.lastIndexOf(href)
+    if (existingIndex !== -1) {
+      const state = { entries, index: existingIndex }
+      writeState(state)
+      return state
+    }
+
+    const nextEntries = entries.slice(0, index + 1)
+    nextEntries.push(href)
+    const state = { entries: nextEntries, index: nextEntries.length - 1 }
+    writeState(state)
+    return state
+  }
+
+  function postState() {
+    const state = normalizeState()
+    window.parent.postMessage(
+      {
+        type: messageType,
+        href: window.location.href,
+        canGoBack: state.index > 0,
+        canGoForward: state.index < state.entries.length - 1
+      },
+      '*'
+    )
+  }
+
+  window.addEventListener('message', (event) => {
+    if (!event.data || event.data.type !== commandType) return
+    const state = normalizeState()
+    if (event.data.direction === 'back' && state.index > 0) {
+      history.back()
+    } else if (event.data.direction === 'forward' && state.index < state.entries.length - 1) {
+      history.forward()
+    }
+  })
+
+  function isExternalUrl(value) {
+    try {
+      const protocol = new URL(value, window.location.href).protocol
+      return protocol === 'http:' || protocol === 'https:' || protocol === 'mailto:' || protocol === 'tel:'
+    } catch {
+      return false
+    }
+  }
+
+  function openExternal(value) {
+    const url = new URL(value, window.location.href).href
+    window.parent.postMessage({ type: 'maek-html-preview-open-external', url }, '*')
+  }
+
+  document.addEventListener(
+    'click',
+    (event) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+      if (!link) return
+      const href = link.getAttribute('href')
+      if (!href || !isExternalUrl(href)) return
+      event.preventDefault()
+      openExternal(href)
+    },
+    true
+  )
+
+  const originalOpen = window.open.bind(window)
+  window.open = (url, target, features) => {
+    if (url && isExternalUrl(url)) {
+      openExternal(url)
+      return null
+    }
+    return originalOpen(url, target, features)
+  }
+
+  window.addEventListener('popstate', () => window.setTimeout(postState, 0))
+  window.addEventListener('pageshow', postState)
+  document.addEventListener('click', () => window.setTimeout(postState, 0), true)
+  postState()
+})()
+</script>`
+}
+
+function injectHtmlPreviewNavigationBridge(html: string): string {
+  const bridge = htmlPreviewNavigationBridge()
+  if (/<\/body\s*>/i.test(html)) {
+    return html.replace(/<\/body\s*>/i, `${bridge}</body>`)
+  }
+  return `${html}${bridge}`
+}
+
+async function resolveHtmlPreviewRequest(request: Request): Promise<Response> {
+  let url: URL
+  try {
+    url = new URL(request.url)
+  } catch {
+    return htmlPreviewResponse(400, 'Invalid preview URL')
+  }
+
+  const workspacePath = htmlPreviewTokenWorkspaces.get(url.host)
+  if (!workspacePath) {
+    return htmlPreviewResponse(404, 'Preview workspace not found')
+  }
+
+  let relativePath: string
+  try {
+    relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+  } catch {
+    return htmlPreviewResponse(400, 'Invalid preview path')
+  }
+
+  if (!relativePath || relativePath.includes('\0')) {
+    return htmlPreviewResponse(400, 'Invalid preview path')
+  }
+
+  let filePath = resolve(workspacePath, relativePath)
+  try {
+    if (!isPathWithinWorkspace(workspacePath, filePath)) {
+      return htmlPreviewResponse(403, 'Preview path is outside the workspace')
+    }
+
+    let fileStat = await stat(filePath)
+    if (fileStat.isDirectory()) {
+      filePath = join(filePath, 'index.html')
+      fileStat = await stat(filePath)
+    }
+
+    if (!fileStat.isFile()) {
+      return htmlPreviewResponse(404, 'Preview resource not found')
+    }
+
+    const isInsideWorkspace = await isRealPathWithinWorkspace(workspacePath, filePath)
+    if (!isInsideWorkspace) {
+      return htmlPreviewResponse(403, 'Preview path is outside the workspace')
+    }
+
+    const mimeType = getMimeTypeFromPath(filePath) ?? 'application/octet-stream'
+    const headers = htmlPreviewHeaders(mimeType)
+    if (request.method === 'HEAD') {
+      return new Response(null, {
+        status: 200,
+        headers: {
+          ...headers,
+          'content-length': String(fileStat.size)
+        }
+      })
+    }
+
+    const requestedRange = parseSingleByteRange(request.headers.get('range'), fileStat.size)
+
+    if (requestedRange) {
+      const bytes = await readFileRange(filePath, requestedRange)
+      return new Response(bytesToResponseBody(bytes), {
+        status: 206,
+        headers: {
+          ...headers,
+          'content-length': String(bytes.byteLength),
+          'content-range': `bytes ${requestedRange.start}-${requestedRange.end}/${fileStat.size}`
+        }
+      })
+    }
+
+    const bytes = await readFile(filePath)
+    const body =
+      mimeType === 'text/html'
+        ? injectHtmlPreviewNavigationBridge(bytes.toString('utf-8'))
+        : bytesToResponseBody(bytes)
+    const contentLength =
+      typeof body === 'string' ? Buffer.byteLength(body, 'utf-8') : bytes.byteLength
+    return new Response(body, {
+      status: 200,
+      headers: {
+        ...headers,
+        'content-length': String(contentLength)
+      }
+    })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return htmlPreviewResponse(404, 'Preview resource not found')
+    }
+    console.error('[HTML Preview] resource error:', error)
+    return htmlPreviewResponse(500, 'Failed to load preview resource')
+  }
+}
+
+function registerHtmlPreviewProtocol(): void {
+  protocol.handle(HTML_PREVIEW_PROTOCOL, (request) => resolveHtmlPreviewRequest(request))
+
+  session.defaultSession.webRequest.onBeforeRequest(
+    { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] },
+    (details, callback) => {
+      const requestDetails = details as { initiator?: string; referrer?: string }
+      const initiator = requestDetails.initiator ?? ''
+      const referrer = requestDetails.referrer ?? ''
+      const isFromHtmlPreview =
+        isHtmlPreviewUrl(initiator) || isHtmlPreviewUrl(referrer) || isHtmlPreviewUrl(details.url)
+      const isNavigation =
+        details.resourceType === 'mainFrame' || details.resourceType === 'subFrame'
+
+      if (isFromHtmlPreview && isNavigation) {
+        openExternalUrl(details.url)
+      }
+
+      callback({
+        cancel: isFromHtmlPreview
+      })
+    }
+  )
+}
+
 function stopWatcherForWindow(windowId: number): void {
   const watcher = windowWatchers.get(windowId)
   if (!watcher) return
@@ -655,7 +1123,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    openExternalUrl(details.url)
     return { action: 'deny' }
   })
 
@@ -781,6 +1249,7 @@ app.whenReady().then(async () => {
 
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.maeknote.app')
+  registerHtmlPreviewProtocol()
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
@@ -1003,6 +1472,25 @@ app.whenReady().then(async () => {
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Failed to open path in new window'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.WINDOW_OPEN_EXTERNAL_URL,
+    async (_, req: OpenExternalUrlRequest): Promise<OpenExternalUrlResult> => {
+      try {
+        if (!isExternalAppUrl(req.url)) {
+          return { success: false, error: 'Unsupported external URL' }
+        }
+        await shell.openExternal(req.url)
+        return { success: true }
+      } catch (error) {
+        console.error('[IPC] open external URL error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to open external URL'
         }
       }
     }
@@ -1404,7 +1892,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE,
-    async (_, req: ReadPreviewSourceRequest): Promise<ReadPreviewSourceResult> => {
+    async (event, req: ReadPreviewSourceRequest): Promise<ReadPreviewSourceResult> => {
       try {
         const { filePath } = req
         if (!existsSync(filePath)) {
@@ -1416,12 +1904,65 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Not a file' }
         }
 
-        return await resolvePreviewSource(filePath, getMimeTypeFromPath)
+        const previewFormat = getPreviewFormatFromPath(filePath)
+        const preferredFormat =
+          previewFormat === 'html' && req.preferredFormat === 'code'
+            ? req.preferredFormat
+            : undefined
+        let htmlPreviewUrl: string | undefined
+        if (previewFormat === 'html' && preferredFormat !== 'code') {
+          const workspacePath = windowWorkspaceContexts.get(event.sender.id)
+          if (!workspacePath) {
+            return { success: false, error: 'HTML preview requires an active workspace' }
+          }
+          htmlPreviewUrl = await createHtmlPreviewUrl(workspacePath, filePath)
+        }
+
+        return await resolvePreviewSource(filePath, getMimeTypeFromPath, {
+          htmlPreviewUrl,
+          preferredFormat
+        })
       } catch (err) {
         console.error('[IPC] file read preview source error:', err)
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to read preview source'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.FILE_OPEN_IN_DEFAULT_APP,
+    async (event, req: OpenFileInDefaultAppRequest): Promise<OpenFileInDefaultAppResult> => {
+      try {
+        const { filePath } = req
+        const workspacePath = windowWorkspaceContexts.get(event.sender.id)
+        if (!workspacePath) {
+          return { success: false, error: 'An active workspace is required' }
+        }
+
+        if (!existsSync(filePath)) {
+          return { success: false, error: 'File not found' }
+        }
+
+        const fileStat = await stat(filePath)
+        if (!fileStat.isFile()) {
+          return { success: false, error: 'Not a file' }
+        }
+
+        const isInsideWorkspace = await isRealPathWithinWorkspace(workspacePath, filePath)
+        if (!isInsideWorkspace) {
+          return { success: false, error: 'File must be inside the current workspace' }
+        }
+
+        const error = await shell.openPath(filePath)
+        return error ? { success: false, error } : { success: true }
+      } catch (err) {
+        console.error('[IPC] open file in default app error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to open file'
         }
       }
     }

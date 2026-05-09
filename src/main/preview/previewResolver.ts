@@ -18,10 +18,13 @@ export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
   '.ini': 'code',
   '.js': 'code',
   '.jsx': 'code',
+  '.mjs': 'code',
+  '.cjs': 'code',
   '.ts': 'code',
   '.tsx': 'code',
   '.css': 'code',
-  '.html': 'code',
+  '.html': 'html',
+  '.htm': 'html',
   '.py': 'code',
   '.sh': 'code',
   '.sql': 'code',
@@ -46,6 +49,7 @@ export const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
   xlsx: 40 * 1024 * 1024,
   pptx: 40 * 1024 * 1024,
   image: 40 * 1024 * 1024,
+  html: 10 * 1024 * 1024,
   text: 5 * 1024 * 1024,
   code: 2 * 1024 * 1024
 }
@@ -72,15 +76,17 @@ function getRendererKind(
   if (format === 'docx') return 'docx-html'
   if (format === 'pptx') return 'pptx-flat'
   if (format === 'csv' || format === 'xlsx') return 'sheet'
+  if (format === 'html') return 'html'
   if (format === 'text' || format === 'code') return 'text'
   return 'image'
 }
 
 export async function resolvePreviewSource(
   filePath: string,
-  getMimeTypeFromPath: (filePath: string) => string | null
+  getMimeTypeFromPath: (filePath: string) => string | null,
+  options?: { htmlPreviewUrl?: string; preferredFormat?: PreviewFormat }
 ): Promise<ReadPreviewSourceResult> {
-  const format = getPreviewFormatFromPath(filePath)
+  const format = options?.preferredFormat ?? getPreviewFormatFromPath(filePath)
   if (!format) {
     return { success: false, error: 'Unsupported preview format' }
   }
@@ -105,6 +111,9 @@ export async function resolvePreviewSource(
     fallbackReason: null,
     size: bytes.length,
     mime: getMimeTypeFromPath(filePath),
-    bytes: bufferToArrayBuffer(bytes)
+    bytes: bufferToArrayBuffer(bytes),
+    ...(format === 'html' && options?.htmlPreviewUrl
+      ? { htmlPreviewUrl: options.htmlPreviewUrl }
+      : {})
   }
 }

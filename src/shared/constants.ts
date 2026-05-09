@@ -12,6 +12,7 @@ export const IPC_CHANNELS = {
   WINDOW_SET_PINCH_ZOOM_ENABLED: 'window:setPinchZoomEnabled',
   WINDOW_OPEN_WORKSPACE_IN_NEW_WINDOW: 'window:openWorkspaceInNewWindow',
   WINDOW_OPEN_PATH_IN_NEW_WINDOW: 'window:openPathInNewWindow',
+  WINDOW_OPEN_EXTERNAL_URL: 'window:openExternalUrl',
   // Direct workspace operations (no dialog)
   WORKSPACE_OPEN_PATH: 'workspace:openPath',
   WORKSPACE_GET_BOOTSTRAP_STATE: 'workspace:getBootstrapState',
@@ -30,6 +31,7 @@ export const IPC_CHANNELS = {
   FILE_READ: 'fs:file:read',
   FILE_GET_VIEW_KIND: 'fs:file:getViewKind',
   FILE_READ_PREVIEW_SOURCE: 'fs:file:readPreviewSource',
+  FILE_OPEN_IN_DEFAULT_APP: 'fs:file:openInDefaultApp',
   FILE_WRITE: 'fs:file:write',
   FILE_DELETE: 'fs:file:delete',
   FILE_COPY: 'fs:file:copy',

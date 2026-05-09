@@ -54,6 +54,7 @@ interface TabState {
   rebasePaths: (oldPrefix: string, newPrefix: string) => void
   updateScrollPosition: (id: string, scrollTop: number) => void
   invalidatePreview: (id: string) => void
+  setPreviewFormat: (id: string, previewFormat: TabItem['previewFormat']) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
   closeAllTabs: (options?: CloseTabOptions) => void
   reopenLastClosedTab: () => boolean
@@ -445,6 +446,16 @@ export const useTabStore = create<TabState>()(
       set((state) => ({
         tabs: state.tabs.map((t) =>
           t.id === id && t.viewKind === 'preview' ? { ...t, previewNonce: t.previewNonce + 1 } : t
+        )
+      }))
+    },
+
+    setPreviewFormat: (id, previewFormat) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === id && t.viewKind === 'preview'
+            ? { ...t, previewFormat, previewNonce: t.previewNonce + 1 }
+            : t
         )
       }))
     },

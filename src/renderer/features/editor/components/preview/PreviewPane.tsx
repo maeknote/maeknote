@@ -9,9 +9,10 @@ import { SheetPreviewPane } from './SheetPreviewPane'
 import { PptxFlatPreviewPane } from './PptxFlatPreviewPane'
 import { ImagePreviewPane } from './ImagePreviewPane'
 import { TextPreviewPane } from './TextPreviewPane'
+import { HtmlPreviewPane } from './HtmlPreviewPane'
 
 export function PreviewPane({ tab }: PreviewPaneProps): ReactElement {
-  const { source, loading, error } = usePreviewSource(tab.id, tab.previewNonce)
+  const { source, loading, error } = usePreviewSource(tab.id, tab.previewNonce, tab.previewFormat)
 
   if (!tab.previewFormat) {
     return <PreviewErrorView message="Missing preview format metadata." />
@@ -47,6 +48,10 @@ export function PreviewPane({ tab }: PreviewPaneProps): ReactElement {
 
   if (source.rendererKind === 'text') {
     return <TextPreviewPane tab={tab} source={source} />
+  }
+
+  if (source.rendererKind === 'html') {
+    return <HtmlPreviewPane tab={tab} source={source} />
   }
 
   return <PreviewErrorView message="This file format is not currently supported for preview." />

@@ -10,6 +10,7 @@ import type {
   OpenWorkspaceInNewWindowRequest,
   OpenPathInNewWindowRequest,
   OpenInNewWindowResult,
+  OpenExternalUrlResult,
   OpenWorkspacePathResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
@@ -20,7 +21,9 @@ import type {
   MoveFileResult,
   ReadFileResult,
   GetFileViewKindResult,
+  PreviewFormat,
   ReadPreviewSourceResult,
+  OpenFileInDefaultAppResult,
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
@@ -163,6 +166,11 @@ export interface MaekAPI {
   openPathInNewWindow: (req: OpenPathInNewWindowRequest) => Promise<OpenInNewWindowResult>
 
   /**
+   * Opens an external URL with the operating system's default app.
+   */
+  openExternalUrl: (url: string) => Promise<OpenExternalUrlResult>
+
+  /**
    * Opens a workspace by path directly (no dialog)
    */
   openWorkspacePath: (path: string) => Promise<OpenWorkspacePathResult>
@@ -229,7 +237,15 @@ export interface MaekAPI {
   /**
    * Reads the raw source bytes for a supported preview file.
    */
-  readPreviewSource: (filePath: string) => Promise<ReadPreviewSourceResult>
+  readPreviewSource: (
+    filePath: string,
+    preferredFormat?: PreviewFormat
+  ) => Promise<ReadPreviewSourceResult>
+
+  /**
+   * Opens a file with the operating system's default application.
+   */
+  openFileInDefaultApp: (filePath: string) => Promise<OpenFileInDefaultAppResult>
 
   /**
    * Write content to a file (UTF-8)

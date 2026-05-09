@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
-import { Check, Copy, WrapText } from 'lucide-react'
+import { Check, Copy, Eye, WrapText } from 'lucide-react'
 import { common, createLowlight } from 'lowlight'
 import { cn } from '@renderer/lib/utils'
 import type { PreviewFormatProps } from './types'
 import { DocumentViewer } from './DocumentViewer'
 import { PreviewSurface } from './PreviewSurface'
+import { useTabStore } from '../../stores/tabStore'
 
 const lowlight = createLowlight(common)
 
@@ -44,6 +45,7 @@ type HighlightNode =
 export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactElement {
   const [isWrapped, setIsWrapped] = useState(false)
   const [copied, setCopied] = useState(false)
+  const setPreviewFormat = useTabStore((state) => state.setPreviewFormat)
 
   const content = useMemo(() => {
     const decoder = new TextDecoder('utf-8')
@@ -71,6 +73,8 @@ export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
     setTimeout(() => setCopied(false), 2000)
   }
 
+  const canOpenAsHtml = /\.(html|htm)$/i.test(source.filePath)
+
   return (
     <DocumentViewer
       tabId={tab.id}
@@ -86,6 +90,17 @@ export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
           >
             <WrapText className="w-4 h-4" />
           </button>
+          {canOpenAsHtml && (
+            <button
+              type="button"
+              onClick={() => setPreviewFormat(tab.id, 'html')}
+              className="preview-frame-icon-button"
+              aria-label="Open HTML preview"
+              data-tooltip="Open Preview"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopy}

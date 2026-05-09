@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { PreviewFormat } from '../../types'
 import type { PreviewSource } from './types'
 
 interface PreviewSourceState {
@@ -9,9 +10,18 @@ interface PreviewSourceState {
 
 const sourceCache = new Map<string, { nonce: number; source: PreviewSource }>()
 
-export function usePreviewSource(filePath: string, previewNonce: number): PreviewSourceState {
+function getSourceCacheKey(filePath: string, preferredFormat: PreviewFormat | null): string {
+  return `${filePath}::${preferredFormat ?? 'auto'}`
+}
+
+export function usePreviewSource(
+  filePath: string,
+  previewNonce: number,
+  preferredFormat: PreviewFormat | null
+): PreviewSourceState {
+  const cacheKey = getSourceCacheKey(filePath, preferredFormat)
   const [state, setState] = useState<PreviewSourceState>(() => {
-    const cached = sourceCache.get(filePath)
+    const cached = sourceCache.get(cacheKey)
     if (cached && cached.nonce === previewNonce) {
       return { source: cached.source, loading: false, error: null }
     }
@@ -20,17 +30,25 @@ export function usePreviewSource(filePath: string, previewNonce: number): Previe
 
   useEffect(() => {
     let cancelled = false
-    const cached = sourceCache.get(filePath)
+    const cached = sourceCache.get(cacheKey)
     if (cached && cached.nonce === previewNonce) {
-      setState({ source: cached.source, loading: false, error: null })
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setState({ source: cached.source, loading: false, error: null })
+        }
+      })
       return () => {
         cancelled = true
       }
     }
 
-    setState({ source: null, loading: true, error: null })
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setState({ source: null, loading: true, error: null })
+      }
+    })
 
-    void window.api.readPreviewSource(filePath).then((result) => {
+    void window.api.readPreviewSource(filePath, preferredFormat ?? undefined).then((result) => {
       if (cancelled) return
 
       if (!result.success) {
@@ -38,14 +56,14 @@ export function usePreviewSource(filePath: string, previewNonce: number): Previe
         return
       }
 
-      sourceCache.set(filePath, { nonce: previewNonce, source: result })
+      sourceCache.set(cacheKey, { nonce: previewNonce, source: result })
       setState({ source: result, loading: false, error: null })
     })
 
     return () => {
       cancelled = true
     }
-  }, [filePath, previewNonce])
+  }, [cacheKey, filePath, preferredFormat, previewNonce])
 
   return state
 }

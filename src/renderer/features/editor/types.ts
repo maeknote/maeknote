@@ -18,7 +18,16 @@ export interface EditorPaneProps {
   onSave?: (content: string) => void
 }
 
-export type PreviewFormat = 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | 'text' | 'code'
+export type PreviewFormat =
+  | 'pdf'
+  | 'docx'
+  | 'csv'
+  | 'xlsx'
+  | 'pptx'
+  | 'image'
+  | 'text'
+  | 'code'
+  | 'html'
 export type TabViewKind = 'editor' | 'preview' | 'database' | 'unsupported'
 export type LineEnding = '\n' | '\r\n'
 

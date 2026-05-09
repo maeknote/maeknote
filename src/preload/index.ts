@@ -12,6 +12,7 @@ import type {
   OpenWorkspaceInNewWindowRequest,
   OpenPathInNewWindowRequest,
   OpenInNewWindowResult,
+  OpenExternalUrlResult,
   OpenWorkspacePathResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
@@ -22,7 +23,9 @@ import type {
   MoveFileResult,
   ReadFileResult,
   GetFileViewKindResult,
+  PreviewFormat,
   ReadPreviewSourceResult,
+  OpenFileInDefaultAppResult,
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
@@ -177,6 +180,12 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_PATH_IN_NEW_WINDOW, req),
 
   /**
+   * Opens an external URL with the operating system's default app.
+   */
+  openExternalUrl: (url: string): Promise<OpenExternalUrlResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_EXTERNAL_URL, { url }),
+
+  /**
    * Opens a workspace by path directly (no dialog)
    * @param path - Absolute path to the workspace folder
    * @returns Promise with scan result or error info
@@ -281,8 +290,17 @@ const api = {
   /**
    * Reads the raw source bytes for a supported preview file.
    */
-  readPreviewSource: (filePath: string): Promise<ReadPreviewSourceResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE, { filePath }),
+  readPreviewSource: (
+    filePath: string,
+    preferredFormat?: PreviewFormat
+  ): Promise<ReadPreviewSourceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE, { filePath, preferredFormat }),
+
+  /**
+   * Opens a file with the operating system's default application.
+   */
+  openFileInDefaultApp: (filePath: string): Promise<OpenFileInDefaultAppResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_OPEN_IN_DEFAULT_APP, { filePath }),
 
   /**
    * Write content to a file (UTF-8)
