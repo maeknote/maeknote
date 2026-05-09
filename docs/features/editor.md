@@ -44,6 +44,7 @@
 │  │  │  - CSV/XLSX table preview                                  ││    │
 │  │  │  - PPTX flat slide preview                                 ││    │
 │  │  │  - Text / code preview                                     ││    │
+│  │  │  - HTML preview with workspace-scoped local assets          ││    │
 │  │  │  - PNG/JPG/JPEG/GIF/WEBP image preview                     ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  └─────────────────────────────────────────────────────────────────┘    │
@@ -433,6 +434,7 @@ Editor.tsx (Orchestrator)
 | `components/preview/SheetPreviewPane.tsx` | CSV/XLSX read-only table preview rendered inside the shared preview shell with zoom controls |
 | `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview built from OOXML parts and rendered inside the shared preview shell |
 | `components/preview/TextPreviewPane.tsx` | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action |
+| `components/preview/HtmlPreviewPane.tsx` | Sandboxed iframe preview for HTML files served through the workspace-scoped `maek-preview://` protocol |
 | `components/preview/useAnchoredPreviewZoom.ts` | Trackpad pinch / Ctrl+wheel anchored zoom for preview surfaces that opt into shared zoom state |
 | `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (opens right panel on "Add to Chat") |
 | `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |

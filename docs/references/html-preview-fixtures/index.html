@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HTML Preview Fixture</title>
+    <link rel="stylesheet" href="./assets/style.css" />
+    <script type="module" src="./assets/module.mjs"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <p class="eyebrow">Maek HTML Preview Fixture</p>
+        <h1>Interactive HTML runs from the workspace origin.</h1>
+        <p class="lede">
+          This fixture checks local CSS, classic scripts, module scripts, fetch, workers,
+          root-relative paths, navigation, and blocked external resources.
+        </p>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <h2>Interactions</h2>
+          <button id="increment" type="button">Increment</button>
+          <p>Counter: <strong id="counter">0</strong></p>
+        </article>
+
+        <article class="card">
+          <h2>Local Fetch</h2>
+          <button id="load-json" type="button">Load JSON</button>
+          <pre id="json-output">Waiting...</pre>
+        </article>
+
+        <article class="card">
+          <h2>Worker</h2>
+          <button id="run-worker" type="button">Run Worker</button>
+          <p id="worker-output">Waiting...</p>
+        </article>
+
+        <article class="card">
+          <h2>Navigation</h2>
+          <a href="./pages/second.html">Open workspace page</a>
+          <a href="https://example.com/">Open external page</a>
+        </article>
+
+        <article class="card">
+          <h2>Blocked Remote Subresource</h2>
+          <img
+            id="remote-image"
+            src="https://example.com/blocked.png"
+            alt="Remote image should be blocked"
+          />
+          <p id="remote-status">Checking...</p>
+        </article>
+      </section>
+
+      <script src="./assets/app.js"></script>
+    </main>
+  </body>
+</html>
