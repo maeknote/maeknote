@@ -155,6 +155,7 @@ import {
   saveFolderAppearance,
   loadFolderAppearance
 } from './maek/maekManager'
+import { seedOnboardingGuide } from './onboarding/guideSeeder'
 import { registerDatabaseHandlers } from './maek/databaseHandlers'
 import { closeAllDatabaseDbs, getDatabaseDb, updateDatabaseFolderPrefix } from './maek/databaseDb'
 import { handleDatabaseFileEvent } from './maek/databaseSync'
@@ -1591,6 +1592,7 @@ app.whenReady().then(async () => {
 
         await mkdir(workspacePath, { recursive: false })
         await initMaek(workspacePath)
+        await seedOnboardingGuide(workspacePath)
 
         const workspace: MaekWorkspace = {
           path: workspacePath,
