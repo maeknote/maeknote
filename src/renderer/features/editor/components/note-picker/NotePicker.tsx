@@ -1,13 +1,6 @@
-import React, {
-  useState,
-  useMemo,
-  useEffect,
-  useRef,
-  useCallback,
-  useDeferredValue
-} from 'react'
+import React, { useState, useMemo, useEffect, useRef, useCallback, useDeferredValue } from 'react'
 import { createPortal } from 'react-dom'
-import { FileText, Search } from 'lucide-react'
+import { FileText, Search, Table } from 'lucide-react'
 import { computePosition, offset, flip, shift } from '@floating-ui/dom'
 import { useWorkspaceStore } from '../../../explorer/stores/workspaceStore'
 import { useNotePickerStore } from '../../stores/notePickerStore'
@@ -52,23 +45,25 @@ export function NotePicker(): React.ReactNode {
     [rootPath]
   )
 
-  // Filter to .md files only, exclude current note
-  const mdFiles = useMemo(() => {
+  // Filter to linkable notes and databases, excluding the active tab target.
+  const linkableFiles = useMemo(() => {
     const activeTabId = useTabStore.getState().activeTabId
-    return files.filter((f) => !f.isDir && f.name.endsWith('.md') && f.id !== activeTabId)
+    return files.filter(
+      (f) => (f.isDatabase === true || (!f.isDir && f.name.endsWith('.md'))) && f.id !== activeTabId
+    )
   }, [files])
 
   const fuse = useMemo(() => {
-    const indexed = indexFiles(mdFiles, getRelativePath)
+    const indexed = indexFiles(linkableFiles, getRelativePath)
     return createFuse(indexed)
-  }, [mdFiles, getRelativePath])
+  }, [linkableFiles, getRelativePath])
 
   const recentEntries = useRecentFilesStore((s) => s.entries)
 
   const results = useMemo((): RankedResult[] => {
     if (!deferredQuery.trim()) {
       const topRecents = topRecentsFrom(recentEntries, SEARCH_TUNING.emptyStateRecentsLimit)
-      const byId = new Map(mdFiles.map((f) => [f.id, f]))
+      const byId = new Map(linkableFiles.map((f) => [f.id, f]))
       const recentResults: RankedResult[] = []
       const seen = new Set<string>()
       for (const r of topRecents) {
@@ -77,11 +72,11 @@ export function NotePicker(): React.ReactNode {
         recentResults.push({ file, score: 0, matches: [] })
         seen.add(file.id)
       }
-      const remainder = mdFiles.filter((f) => !seen.has(f.id))
+      const remainder = linkableFiles.filter((f) => !seen.has(f.id))
       return [...recentResults, ...remainder.map((file) => ({ file, score: 0, matches: [] as [] }))]
     }
     return scoreFiles(fuse, deferredQuery, (fileId) => recencyScoreFor(recentEntries[fileId]))
-  }, [fuse, mdFiles, deferredQuery, recentEntries])
+  }, [fuse, linkableFiles, deferredQuery, recentEntries])
 
   // Reset state when opening
   useEffect(() => {
@@ -194,7 +189,7 @@ export function NotePicker(): React.ReactNode {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search notes..."
+          placeholder="Search notes and databases..."
           className="maek-note-picker-input"
           spellCheck={false}
         />
@@ -204,7 +199,7 @@ export function NotePicker(): React.ReactNode {
       <div ref={listRef} className="maek-note-picker-list">
         {results.length === 0 ? (
           <div className="maek-note-picker-empty">
-            {query ? 'No notes found' : 'No notes in workspace'}
+            {query ? 'No notes or databases found' : 'No notes or databases in workspace'}
           </div>
         ) : (
           results.map((result, index) => {
@@ -213,6 +208,8 @@ export function NotePicker(): React.ReactNode {
             const isFocused = index === focusedIndex
             const nameIndices = getNameMatchIndices(matches)
             const pathIndices = getPathMatchIndices(matches, relativePath)
+            const Icon = file.isDatabase ? Table : FileText
+            const displayName = file.isDatabase ? file.name : getDisplayName(file.name)
             return (
               <button
                 key={file.id}
@@ -220,10 +217,10 @@ export function NotePicker(): React.ReactNode {
                 onClick={() => handleSelect(file)}
                 className={`maek-note-picker-item ${isFocused ? 'focused' : ''}`}
               >
-                <FileText className="maek-note-picker-item-icon" />
+                <Icon className="maek-note-picker-item-icon" />
                 <div className="maek-note-picker-item-text">
                   <span className="maek-note-picker-item-name">
-                    <HighlightMatch text={getDisplayName(file.name)} indices={nameIndices} />
+                    <HighlightMatch text={displayName} indices={nameIndices} />
                   </span>
                   {relativePath && (
                     <span className="maek-note-picker-item-path">

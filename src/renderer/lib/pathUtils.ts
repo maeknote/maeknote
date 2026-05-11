@@ -84,12 +84,22 @@ export function relativePath(fromFile: string, toFile: string): string {
 }
 
 /**
- * Check if an href points to an internal note link (relative .md path).
+ * Check if an href points to an internal workspace link.
  */
-export function isNoteLinkHref(href: string): boolean {
+export function isWorkspaceLinkHref(href: string): boolean {
   if (!href) return false
   if (/^(https?:\/\/|mailto:|tel:|#|data:|file:)/.test(href)) return false
-  return href.endsWith('.md')
+  return true
+}
+
+/**
+ * Check if an href points to an internal note/workspace link.
+ *
+ * The historical name is kept for call-site compatibility. Workspace links now
+ * include database folders as well as markdown files.
+ */
+export function isNoteLinkHref(href: string): boolean {
+  return isWorkspaceLinkHref(href)
 }
 
 /**

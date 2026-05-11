@@ -24,9 +24,9 @@ import {
   readImageFilesAsImportSources
 } from '../services/noteImageImport'
 import { useHeadingCollapseSync } from '../hooks/useHeadingCollapseSync'
-import { resolvePath, dirname, relativePath } from '@renderer/lib/pathUtils'
-import { resolveTabOpenPayload } from '../utils/openFileTab'
+import { relativePath } from '@renderer/lib/pathUtils'
 import { getDisplayName } from '../utils/displayName'
+import { openWorkspaceTargetHref } from '../utils/openWorkspaceTarget'
 import type { FileNode } from '@shared/types'
 import '../styles/editor.css'
 
@@ -298,7 +298,7 @@ export function EditorPane({
       const coords = ed.view.coordsAtPos(ed.state.selection.from)
       useNotePickerStore.getState().open({ x: coords.left, y: coords.bottom }, (file: FileNode) => {
         const href = relativePath(tabId, file.id)
-        const linkText = getDisplayName(file.name)
+        const linkText = file.isDatabase ? file.name : getDisplayName(file.name)
         ed.chain()
           .focus()
           .insertContent({
@@ -333,15 +333,8 @@ export function EditorPane({
         const href = linkEl.getAttribute('href')
         if (!href) return false
 
-        const absPath = resolvePath(dirname(tabId), href)
-
         void (async () => {
-          const tabPayload = await resolveTabOpenPayload(absPath)
-          if (!tabPayload) return
-
-          const fileName = absPath.split('/').pop() ?? ''
-          const parentDir = absPath.split('/').slice(0, -1).pop() ?? ''
-          useTabStore.getState().openTab(absPath, fileName, parentDir, tabPayload, false)
+          await openWorkspaceTargetHref(tabId, href)
         })()
 
         return true // ProseMirror calls event.preventDefault()

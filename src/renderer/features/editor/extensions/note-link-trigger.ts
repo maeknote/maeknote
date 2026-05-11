@@ -13,7 +13,7 @@ interface NoteLinkTriggerOptions {
 }
 
 function insertNoteLink(view: EditorView, targetFile: FileNode, notePath: string): void {
-  const linkText = getDisplayName(targetFile.name)
+  const linkText = targetFile.isDatabase ? targetFile.name : getDisplayName(targetFile.name)
   const href = relativePath(notePath, targetFile.id)
   const { state } = view
   const { from } = state.selection

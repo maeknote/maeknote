@@ -1,15 +1,17 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { Pencil, Unlink, Check, X, Copy, ExternalLink, FileText } from 'lucide-react'
+import { Pencil, Unlink, Check, X, Copy, ExternalLink, FileText, Table } from 'lucide-react'
 import { computePosition, offset, flip, shift } from '@floating-ui/dom'
 import type { Editor } from '@tiptap/react'
 import { normalizeUrl } from '../bubble-toolbar/LinkInput'
-import { resolvePath, dirname } from '@renderer/lib/pathUtils'
-import { resolveTabOpenPayload } from '../../utils/openFileTab'
-import { useTabStore } from '../../stores/tabStore'
+import { dirname, relativePath, resolvePath } from '@renderer/lib/pathUtils'
 import { useNotePickerStore } from '../../stores/notePickerStore'
 import { getDisplayName } from '../../utils/displayName'
-import { relativePath } from '@renderer/lib/pathUtils'
+import {
+  getWorkspaceTargetDisplayName,
+  getWorkspaceTargetIsDatabase,
+  openWorkspaceTargetHref
+} from '../../utils/openWorkspaceTarget'
 import type { FileNode } from '@shared/types'
 
 interface LinkHoverMenuProps {
@@ -24,7 +26,7 @@ interface LinkData {
   isNoteLink: boolean
 }
 
-export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps) {
+export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactElement | null {
   const [linkData, setLinkData] = useState<LinkData | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -100,7 +102,7 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps) {
   useEffect(() => {
     const editorDom = editor.view.dom
 
-    const handleMouseOver = (e: MouseEvent) => {
+    const handleMouseOver = (e: MouseEvent): void => {
       const target = e.target as HTMLElement
       const linkEl = target.closest('a.maek-link') as HTMLAnchorElement | null
       if (!linkEl) return
@@ -122,7 +124,7 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps) {
       }, 300)
     }
 
-    const handleMouseOut = (e: MouseEvent) => {
+    const handleMouseOut = (e: MouseEvent): void => {
       const target = e.target as HTMLElement
       const relatedTarget = e.relatedTarget as HTMLElement | null
       const linkEl = target.closest('a.maek-link')
@@ -184,16 +186,10 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps) {
     setIsEditing(true)
   }, [linkData])
 
-  const handleOpenNote = useCallback(async () => {
+  const handleOpenWorkspaceTarget = useCallback(async () => {
     if (!linkData) return
-    const absPath = resolvePath(dirname(notePath), linkData.href)
-    const tabPayload = await resolveTabOpenPayload(absPath)
-    if (!tabPayload) return
-
-    const fileName = absPath.split('/').pop() ?? ''
-    const parentDir = absPath.split('/').slice(0, -1).pop() ?? ''
-    useTabStore.getState().openTab(absPath, fileName, parentDir, tabPayload, false)
-    hide()
+    const opened = await openWorkspaceTargetHref(notePath, linkData.href)
+    if (opened) hide()
   }, [linkData, notePath, hide])
 
   const handleEditNote = useCallback(() => {
@@ -271,6 +267,13 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps) {
 
   if (!linkData) return null
 
+  const linkedAbsPath = linkData.isNoteLink ? resolvePath(dirname(notePath), linkData.href) : ''
+  const workspaceTargetName = linkData.isNoteLink
+    ? getWorkspaceTargetDisplayName(linkedAbsPath)
+    : ''
+  const WorkspaceTargetIcon =
+    linkData.isNoteLink && getWorkspaceTargetIsDatabase(linkedAbsPath) ? Table : FileText
+
   return createPortal(
     <div
       ref={containerRef}
@@ -289,15 +292,15 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps) {
         <div className="maek-link-hover-edit">
           {linkData.isNoteLink ? (
             <div className="maek-link-hover-edit-row">
-              <label className="maek-link-hover-label">Note</label>
+              <label className="maek-link-hover-label">Target</label>
               <button
                 className="maek-link-hover-note-picker-btn"
                 onClick={handleChangeNote}
                 title={editUrl}
               >
-                <FileText className="maek-link-hover-note-icon" />
+                <WorkspaceTargetIcon className="maek-link-hover-note-icon" />
                 <span className="maek-link-hover-note-name">
-                  {getDisplayName(editUrl.split('/').pop() ?? '')}
+                  {workspaceTargetName || getDisplayName(editUrl.split('/').pop() ?? '')}
                 </span>
               </button>
             </div>
@@ -352,8 +355,8 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps) {
               <>
                 <button
                   className="maek-link-hover-btn"
-                  onClick={handleOpenNote}
-                  aria-label="Open Note"
+                  onClick={handleOpenWorkspaceTarget}
+                  aria-label="Open"
                 >
                   <ExternalLink />
                 </button>

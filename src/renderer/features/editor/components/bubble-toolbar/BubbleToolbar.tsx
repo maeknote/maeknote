@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, type ReactElement } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import { Bold, Italic, Strikethrough, Code, Link, FileText, MessageSquarePlus } from 'lucide-react'
@@ -17,7 +17,7 @@ interface BubbleToolbarProps {
   notePath: string
 }
 
-export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps) {
+export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactElement | null {
   const [showLinkInput, setShowLinkInput] = useState(false)
   const { openRight } = useLayout()
 
@@ -71,7 +71,7 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps) {
       .getState()
       .open({ x: coords.left, y: coords.bottom + 8 }, (file: FileNode) => {
         const href = relativePath(notePath, file.id)
-        const linkText = selectedText || getDisplayName(file.name)
+        const linkText = selectedText || (file.isDatabase ? file.name : getDisplayName(file.name))
         editor
           .chain()
           .focus()
