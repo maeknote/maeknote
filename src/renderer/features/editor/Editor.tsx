@@ -1,12 +1,12 @@
-import { useCallback, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
-import { FileText, FilePlus, FolderOpen } from 'lucide-react'
+import { FilePlus, FileText, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { EditorPane } from './components/EditorPane'
 import { Breadcrumb } from './components/Breadcrumb'
 import { FrontmatterPanel } from './components/FrontmatterPanel'
 import { TitleBar } from './components/TitleBar'
-import { TabBar, createNewNote } from './components/TabBar'
+import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
 import { PreviewPane } from './components/preview'
@@ -17,12 +17,24 @@ import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
-import { useActiveTab, useTabStore } from './stores/tabStore'
+import {
+  useActivePaneId,
+  useSplitLayout,
+  useSplitPanes,
+  useTabStore,
+  useTabs
+} from './stores/tabStore'
 import { composeMarkdownFile, hasSemanticChangeFromDisk } from './utils/frontmatter'
+import { cn } from '@renderer/lib/utils'
+import type { EditorSplitLayout, TabItem } from './types'
+import { createNewNote } from './utils/createNewNote'
 
 export function Editor(): ReactElement {
   const { isLeftCollapsed, isRightCollapsed, toggleLeft, toggleRight } = useLayout()
-  const activeTab = useActiveTab()
+  const tabs = useTabs()
+  const splitLayout = useSplitLayout()
+  const splitPanes = useSplitPanes()
+  const activePaneId = useActivePaneId()
   const [showFilePicker, setShowFilePicker] = useState(false)
 
   // Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9)
@@ -39,74 +51,63 @@ export function Editor(): ReactElement {
   // Detect external file modifications and sync open tabs
   useExternalFileSync()
 
-  // Editor content handlers wired to tabStore
-  const handleUpdate = useCallback(
-    (content: string) => {
-      if (activeTab?.viewKind === 'editor') {
-        useTabStore.getState().updateBodyContent(activeTab.id, content)
-      }
-    },
-    [activeTab]
-  )
+  const visibleTabs = useMemo(() => tabs.filter((tab) => !tab.isPopup), [tabs])
+
+  const handleUpdate = useCallback((tabId: string, content: string) => {
+    useTabStore.getState().updateBodyContent(tabId, content)
+  }, [])
 
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const handleSave = useCallback(
-    async (content: string) => {
-      if (!activeTab || activeTab.viewKind !== 'editor') return
-      const currentTab =
-        useTabStore.getState().tabs.find((tab) => tab.id === activeTab.id) ?? activeTab
-      if (currentTab.bodyContent !== content) {
-        useTabStore.getState().updateBodyContent(activeTab.id, content)
-      }
+  const handleSave = useCallback(async (tabId: string, content: string) => {
+    const currentTab = useTabStore.getState().tabs.find((tab) => tab.id === tabId)
+    if (!currentTab || currentTab.viewKind !== 'editor') return
+    if (currentTab.bodyContent !== content) {
+      useTabStore.getState().updateBodyContent(tabId, content)
+    }
 
-      // Re-read the tab after the potential body update so the semantic-change check sees
-      // the most recent state.
-      const tabForSave =
-        useTabStore.getState().tabs.find((tab) => tab.id === activeTab.id) ?? currentTab
+    // Re-read the tab after the potential body update so the semantic-change check sees
+    // the most recent state.
+    const tabForSave = useTabStore.getState().tabs.find((tab) => tab.id === tabId) ?? currentTab
 
-      // No semantic change vs disk → only re-align baseline, don't touch the file.
-      if (!hasSemanticChangeFromDisk(tabForSave)) {
-        useTabStore.getState().markSaved(activeTab.id)
-        return
-      }
+    // No semantic change vs disk → only re-align baseline, don't touch the file.
+    if (!hasSemanticChangeFromDisk(tabForSave)) {
+      useTabStore.getState().markSaved(tabId)
+      return
+    }
 
-      const nextContent = composeMarkdownFile(
-        tabForSave.frontmatter.raw,
-        content,
-        tabForSave.frontmatter.lineEnding
-      )
+    const nextContent = composeMarkdownFile(
+      tabForSave.frontmatter.raw,
+      content,
+      tabForSave.frontmatter.lineEnding
+    )
 
-      const { setStatus } = useAutoSaveStore.getState()
-      setStatus('saving')
-      const result = await window.api.writeFile(activeTab.id, nextContent)
-      if (result.success) {
-        useTabStore.getState().markSaved(activeTab.id)
-        useTabStore.getState().setDiskFileContent(activeTab.id, nextContent)
-        setStatus('saved')
-        if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
-        savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_DURATION)
-      } else {
-        setStatus('idle')
-      }
-    },
-    [activeTab]
-  )
+    const { setStatus } = useAutoSaveStore.getState()
+    setStatus('saving')
+    const result = await window.api.writeFile(tabId, nextContent)
+    if (result.success) {
+      useTabStore.getState().markSaved(tabId)
+      useTabStore.getState().setDiskFileContent(tabId, nextContent)
+      setStatus('saved')
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
+      savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_DURATION)
+    } else {
+      setStatus('idle')
+    }
+  }, [])
 
   const { renameDatabase } = useDatabaseOperations()
 
   const handleRename = useCallback(
-    async (newFileName: string) => {
-      if (!activeTab) return
-
+    async (tab: TabItem, newFileName: string) => {
       // Database tabs go through the dedicated rename flow that keeps the SQLite
       // registry, the file tree, and any open tabs in sync with the disk rename.
-      if (activeTab.viewKind === 'database') {
+      if (tab.viewKind === 'database') {
         const { rootPath, databases } = useWorkspaceStore.getState()
         if (!rootPath) throw new Error('No workspace open')
         const target = databases.find((d) => {
           const rel = d.folderPath.split('/').filter(Boolean).join('/')
           const abs = rel ? `${rootPath}/${rel}` : rootPath
-          return abs === activeTab.id
+          return abs === tab.id
         })
         if (!target) throw new Error('Database not found in registry')
         const result = await renameDatabase(target.id, newFileName)
@@ -114,7 +115,7 @@ export function Editor(): ReactElement {
         return
       }
 
-      const oldPath = activeTab.id
+      const oldPath = tab.id
       const dir = oldPath.substring(0, oldPath.lastIndexOf('/'))
       const newPath = dir + '/' + newFileName
 
@@ -127,7 +128,16 @@ export function Editor(): ReactElement {
         throw new Error(result.error)
       }
     },
-    [activeTab, renameDatabase]
+    [renameDatabase]
+  )
+
+  const paneTabs = useMemo(
+    () =>
+      splitPanes.map((pane) => ({
+        pane,
+        tab: tabs.find((candidate) => candidate.id === pane.activeTabId) ?? null
+      })),
+    [splitPanes, tabs]
   )
 
   return (
@@ -142,42 +152,21 @@ export function Editor(): ReactElement {
 
       {/* Editor content */}
       <div id="editor-content-area" className="relative flex-1 overflow-hidden flex flex-col">
-        {activeTab ? (
-          <>
-            <TitleBar tab={activeTab} onRename={handleRename} />
-            <Breadcrumb tab={activeTab} />
-            <div className="flex-1 overflow-hidden">
-              {activeTab.viewKind === 'editor' ? (
-                <div className="flex h-full flex-col overflow-hidden">
-                  {activeTab.frontmatter.hasFrontmatter && (
-                    <FrontmatterPanel
-                      tab={activeTab}
-                      onSave={() => void handleSave(activeTab.bodyContent)}
-                    />
-                  )}
-                  <div className="flex-1 overflow-hidden">
-                    <EditorPane
-                      key={activeTab.id}
-                      tabId={activeTab.id}
-                      initialContent={activeTab.bodyContent}
-                      onUpdate={handleUpdate}
-                      onSave={handleSave}
-                    />
-                  </div>
-                </div>
-              ) : activeTab.viewKind === 'preview' ? (
-                <div className="flex h-full flex-col overflow-hidden px-3 pb-3 pt-2">
-                  <div className="glass-surface h-full overflow-hidden">
-                    <PreviewPane tab={activeTab} />
-                  </div>
-                </div>
-              ) : activeTab.viewKind === 'database' ? (
-                <DatabaseViewContainer databaseFolderPath={activeTab.id} />
-              ) : (
-                <UnsupportedFileView />
-              )}
-            </div>
-          </>
+        {visibleTabs.length > 0 ? (
+          <div className={cn('flex-1 overflow-hidden', splitLayoutClass(splitLayout))}>
+            {paneTabs.map(({ pane, tab }) => (
+              <EditorPaneHost
+                key={pane.id}
+                paneId={pane.id}
+                tab={tab}
+                isActivePane={pane.id === activePaneId}
+                onUpdate={handleUpdate}
+                onSave={handleSave}
+                onRename={handleRename}
+                onOpenExisting={() => setShowFilePicker(true)}
+              />
+            ))}
+          </div>
         ) : (
           <EmptyState onCreateNote={createNewNote} onOpenExisting={() => setShowFilePicker(true)} />
         )}
@@ -185,6 +174,102 @@ export function Editor(): ReactElement {
 
       {/* File picker modal (for EmptyState) */}
       {showFilePicker && <FilePicker onClose={() => setShowFilePicker(false)} />}
+    </div>
+  )
+}
+
+function splitLayoutClass(layout: EditorSplitLayout): string {
+  switch (layout) {
+    case 'columns-2':
+      return 'grid grid-cols-2 gap-1'
+    case 'columns-3':
+      return 'grid grid-cols-3 gap-1'
+    case 'rows-2':
+      return 'grid grid-rows-2 gap-1'
+    case 'rows-3':
+      return 'grid grid-rows-3 gap-1'
+    case 'grid-2x2':
+      return 'grid grid-cols-2 grid-rows-2 gap-1'
+    case 'single':
+      return 'flex flex-col'
+  }
+}
+
+interface EditorPaneHostProps {
+  paneId: string
+  tab: TabItem | null
+  isActivePane: boolean
+  onUpdate: (tabId: string, content: string) => void
+  onSave: (tabId: string, content: string) => void
+  onRename: (tab: TabItem, newFileName: string) => Promise<void>
+  onOpenExisting: () => void
+}
+
+function EditorPaneHost({
+  paneId,
+  tab,
+  isActivePane,
+  onUpdate,
+  onSave,
+  onRename,
+  onOpenExisting
+}: EditorPaneHostProps): ReactElement {
+  const handleActivatePane = useCallback(() => {
+    useTabStore.getState().setActivePane(paneId)
+  }, [paneId])
+
+  if (!tab) {
+    return (
+      <div
+        className={cn(
+          'min-h-0 overflow-hidden border border-transparent',
+          isActivePane && 'border-border-gray'
+        )}
+        onMouseDown={handleActivatePane}
+      >
+        <EmptyState onCreateNote={createNewNote} onOpenExisting={onOpenExisting} />
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={cn(
+        'flex min-h-0 flex-col overflow-hidden border border-transparent bg-surface',
+        isActivePane && 'border-border-gray'
+      )}
+      onMouseDown={handleActivatePane}
+    >
+      <TitleBar tab={tab} onRename={(newName) => onRename(tab, newName)} />
+      <Breadcrumb tab={tab} />
+      <div className="flex-1 overflow-hidden">
+        {tab.viewKind === 'editor' ? (
+          <div className="flex h-full flex-col overflow-hidden">
+            {tab.frontmatter.hasFrontmatter && (
+              <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
+            )}
+            <div className="flex-1 overflow-hidden">
+              <EditorPane
+                key={tab.id}
+                tabId={tab.id}
+                initialContent={tab.bodyContent}
+                onUpdate={(content) => onUpdate(tab.id, content)}
+                onSave={(content) => onSave(tab.id, content)}
+              />
+            </div>
+          </div>
+        ) : tab.viewKind === 'preview' ? (
+          <div className="flex h-full flex-col overflow-hidden px-3 pb-3 pt-2">
+            <div className="glass-surface h-full overflow-hidden">
+              <PreviewPane tab={tab} />
+            </div>
+          </div>
+        ) : tab.viewKind === 'database' ? (
+          <DatabaseViewContainer databaseFolderPath={tab.id} />
+        ) : (
+          <UnsupportedFileView />
+        )}
+      </div>
     </div>
   )
 }

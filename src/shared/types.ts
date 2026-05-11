@@ -669,10 +669,40 @@ export interface PersistedTab {
   viewKind?: 'editor' | 'preview' | 'database' | 'unsupported'
 }
 
+export interface PersistedTabGroup {
+  id: string
+  title: string
+  color: string
+  tabIds: string[]
+  collapsed: boolean
+}
+
+export type PersistedEditorSplitLayout =
+  | 'single'
+  | 'columns-2'
+  | 'columns-3'
+  | 'rows-2'
+  | 'rows-3'
+  | 'grid-2x2'
+
+export interface PersistedEditorSplitPane {
+  id: string
+  tabIds: string[]
+  activeTabId: string | null
+}
+
+export interface PersistedEditorSplitState {
+  layout: PersistedEditorSplitLayout
+  activePaneId: string
+  panes: PersistedEditorSplitPane[]
+}
+
 export interface TabSession {
   version: number
   activeTabId: string | null
   tabs: PersistedTab[]
+  tabGroups?: PersistedTabGroup[]
+  editorSplit?: PersistedEditorSplitState
 }
 
 export type SaveTabSessionResult = { success: true } | { success: false; error: string }

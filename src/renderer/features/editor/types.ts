@@ -88,6 +88,28 @@ export interface TabItem {
   diskNormalizedBody: string
 }
 
+export interface TabGroup {
+  id: string
+  title: string
+  color: string
+  tabIds: string[]
+  collapsed: boolean
+}
+
+export type EditorSplitLayout =
+  | 'single'
+  | 'columns-2'
+  | 'columns-3'
+  | 'rows-2'
+  | 'rows-3'
+  | 'grid-2x2'
+
+export interface EditorSplitPane {
+  id: string
+  tabIds: string[]
+  activeTabId: string | null
+}
+
 // Table types
 export interface TableInfo {
   pos: number

@@ -1,7 +1,7 @@
 import { useEffect, useCallback } from 'react'
 import { useLayout } from '@renderer/context'
 import { useTabStore } from '../stores/tabStore'
-import { createNewNote } from '../components/TabBar'
+import { createNewNote } from '../utils/createNewNote'
 
 interface GlobalShortcutCallbacks {
   onOpenFilePicker: () => void

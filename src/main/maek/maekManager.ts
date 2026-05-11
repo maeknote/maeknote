@@ -105,7 +105,7 @@ export async function loadTabSession(workspacePath: string): Promise<TabSession 
       typeof parsed !== 'object' ||
       parsed === null ||
       typeof parsed.version !== 'number' ||
-      (parsed.version !== 1 && parsed.version !== 2) ||
+      ![1, 2, 3, 4].includes(parsed.version) ||
       !Array.isArray(parsed.tabs)
     ) {
       return null

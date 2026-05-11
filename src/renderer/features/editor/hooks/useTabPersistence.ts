@@ -63,7 +63,7 @@ export function useTabPersistence(): void {
       // Don't overwrite a valid session with empty tabs (workspace switch triggers closeAllTabs
       // which would fire before the new workspace's restore; useTabBridge saves explicitly first)
       if (snapshot.tabs.length === 0) return
-      window.api.saveTabSession(rootPath, { version: 2, ...snapshot })
+      window.api.saveTabSession(rootPath, { version: 4, ...snapshot })
     }
 
     function debouncedSave(): void {
@@ -71,13 +71,28 @@ export function useTabPersistence(): void {
       debounceTimer = setTimeout(saveNow, DEBOUNCE_MS)
     }
 
-    // Subscribe to tab changes (tabs array + activeTabId)
+    // Subscribe to tab changes (tabs array + activeTabId + tabGroups + split layout)
     const unsubTabs = useTabStore.subscribe(
-      (s) => ({ tabs: s.tabs, activeTabId: s.activeTabId }),
+      (s) => ({
+        tabs: s.tabs,
+        activeTabId: s.activeTabId,
+        tabGroups: s.tabGroups,
+        splitLayout: s.splitLayout,
+        splitPanes: s.splitPanes,
+        activePaneId: s.activePaneId
+      }),
       () => {
         if (!isRestoringRef.current) debouncedSave()
       },
-      { equalityFn: (a, b) => a.tabs === b.tabs && a.activeTabId === b.activeTabId }
+      {
+        equalityFn: (a, b) =>
+          a.tabs === b.tabs &&
+          a.activeTabId === b.activeTabId &&
+          a.tabGroups === b.tabGroups &&
+          a.splitLayout === b.splitLayout &&
+          a.splitPanes === b.splitPanes &&
+          a.activePaneId === b.activePaneId
+      }
     )
 
     // Listen for ownership promotion. When this window gets promoted from
@@ -177,6 +192,12 @@ export function useTabPersistence(): void {
             useTabStore.getState().setActiveTab(session.activeTabId)
           }
         }
+
+        if (session.tabGroups && session.tabGroups.length > 0) {
+          useTabStore.getState().setTabGroups(session.tabGroups)
+        }
+
+        useTabStore.getState().setEditorSplitState(session.editorSplit)
       } finally {
         isRestoringRef.current = false
       }

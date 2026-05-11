@@ -68,7 +68,7 @@ export function useTabBridge(): void {
           // owned the previous workspace's tab session. Followers don't write.
           if (isTabSessionOwner(prevRootPath)) {
             const snapshot = useTabStore.getState().getSessionSnapshot()
-            void window.api.saveTabSession(prevRootPath, { version: 2, ...snapshot }).then((r) => {
+            void window.api.saveTabSession(prevRootPath, { version: 4, ...snapshot }).then((r) => {
               if (!r.success) console.error('[useTabBridge] Failed to save tab session:', r.error)
             })
           }

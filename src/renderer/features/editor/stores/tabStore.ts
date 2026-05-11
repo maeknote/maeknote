@@ -1,7 +1,14 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import type { FrontmatterViewMode, TabItem, TabOpenPayload } from '../types'
-import type { PersistedTab } from '@shared/types'
+import type {
+  EditorSplitLayout,
+  EditorSplitPane,
+  FrontmatterViewMode,
+  TabGroup,
+  TabItem,
+  TabOpenPayload
+} from '../types'
+import type { PersistedEditorSplitState, PersistedTab, PersistedTabGroup } from '@shared/types'
 import { useHeadingCollapseStore } from './headingCollapseStore'
 import { validateFrontmatterYaml } from '../utils/frontmatter'
 import { useRecentFilesStore } from '../../search/stores/recentFilesStore'
@@ -17,6 +24,10 @@ interface CloseTabOptions {
 
 interface TabState {
   tabs: TabItem[]
+  tabGroups: TabGroup[]
+  splitLayout: EditorSplitLayout
+  splitPanes: EditorSplitPane[]
+  activePaneId: string
   activeTabId: string | null
   scrollPositionsByTabId: Record<string, number>
   recentlyClosedTabs: ClosedTabSnapshot[]
@@ -56,13 +67,48 @@ interface TabState {
   invalidatePreview: (id: string) => void
   setPreviewFormat: (id: string, previewFormat: TabItem['previewFormat']) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
+  createTabGroup: (tabIds: string[]) => string | null
+  moveTabToGroup: (tabId: string, groupId: string | null) => void
+  updateTabGroup: (groupId: string, updates: Partial<Pick<TabGroup, 'title' | 'color'>>) => void
+  toggleTabGroupCollapsed: (groupId: string) => void
+  ungroupTabs: (groupId: string) => void
+  setTabGroups: (groups: PersistedTabGroup[]) => void
+  setSplitLayout: (layout: EditorSplitLayout) => void
+  setActivePane: (paneId: string) => void
+  setEditorSplitState: (splitState: PersistedEditorSplitState | undefined) => void
   closeAllTabs: (options?: CloseTabOptions) => void
   reopenLastClosedTab: () => boolean
   getTabsUnderPath: (pathPrefix: string) => TabItem[]
-  getSessionSnapshot: () => { activeTabId: string | null; tabs: PersistedTab[] }
+  getSessionSnapshot: () => {
+    activeTabId: string | null
+    tabs: PersistedTab[]
+    tabGroups: PersistedTabGroup[]
+    editorSplit: PersistedEditorSplitState
+  }
 }
 
 const MAX_RECENTLY_CLOSED_TABS = 20
+const TAB_GROUP_COLORS = ['#C04E3E', '#6B7280', '#2563EB', '#059669', '#D97706', '#7C3AED']
+const MAIN_PANE_ID = 'pane-main'
+
+function paneCountForLayout(layout: EditorSplitLayout): number {
+  switch (layout) {
+    case 'columns-2':
+    case 'rows-2':
+      return 2
+    case 'columns-3':
+    case 'rows-3':
+      return 3
+    case 'grid-2x2':
+      return 4
+    case 'single':
+      return 1
+  }
+}
+
+function createPaneId(index: number): string {
+  return index === 0 ? MAIN_PANE_ID : `pane-${index + 1}`
+}
 
 function buildRecentlyClosedTabs(
   current: ClosedTabSnapshot[],
@@ -75,9 +121,115 @@ function buildRecentlyClosedTabs(
   return [...deduped, ...nextEntries].slice(-MAX_RECENTLY_CLOSED_TABS)
 }
 
+function pruneTabGroups(groups: TabGroup[], validTabIds: Set<string>): TabGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      tabIds: group.tabIds.filter((tabId) => validTabIds.has(tabId))
+    }))
+    .filter((group) => group.tabIds.length > 1)
+}
+
+function removeTabIdsFromGroups(groups: TabGroup[], tabIds: Set<string>): TabGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      tabIds: group.tabIds.filter((tabId) => !tabIds.has(tabId))
+    }))
+    .filter((group) => group.tabIds.length > 1)
+}
+
+function createPanesForLayout(
+  layout: EditorSplitLayout,
+  tabs: TabItem[],
+  activeTabId: string | null
+): { panes: EditorSplitPane[]; activePaneId: string; activeTabId: string | null } {
+  const visibleTabIds = tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id)
+  const count = paneCountForLayout(layout)
+
+  if (count === 1) {
+    return {
+      panes: [{ id: MAIN_PANE_ID, tabIds: visibleTabIds, activeTabId }],
+      activePaneId: MAIN_PANE_ID,
+      activeTabId
+    }
+  }
+
+  const panes = Array.from({ length: count }, (_, index) => ({
+    id: createPaneId(index),
+    tabIds: [] as string[],
+    activeTabId: null as string | null
+  }))
+
+  visibleTabIds.forEach((tabId, index) => {
+    panes[index % count].tabIds.push(tabId)
+  })
+
+  for (const pane of panes) {
+    pane.activeTabId = pane.tabIds[0] ?? null
+  }
+
+  let activePaneId = panes[0].id
+  if (activeTabId) {
+    const activePane = panes.find((pane) => pane.tabIds.includes(activeTabId))
+    if (activePane) {
+      activePane.activeTabId = activeTabId
+      activePaneId = activePane.id
+    }
+  }
+
+  return { panes, activePaneId, activeTabId }
+}
+
+function removeTabIdsFromPanes(
+  panes: EditorSplitPane[],
+  tabIds: Set<string>,
+  fallbackActiveTabId: string | null
+): EditorSplitPane[] {
+  return panes.map((pane) => {
+    const nextTabIds = pane.tabIds.filter((tabId) => !tabIds.has(tabId))
+    const nextActiveTabId =
+      pane.activeTabId && nextTabIds.includes(pane.activeTabId)
+        ? pane.activeTabId
+        : (nextTabIds[0] ?? null)
+    return {
+      ...pane,
+      tabIds: nextTabIds,
+      activeTabId: nextActiveTabId ?? fallbackActiveTabId
+    }
+  })
+}
+
+function placeTabInPane(
+  panes: EditorSplitPane[],
+  paneId: string,
+  tabId: string
+): EditorSplitPane[] {
+  return panes.map((pane) => {
+    const withoutTab = pane.tabIds.filter((id) => id !== tabId)
+    if (pane.id !== paneId) {
+      return {
+        ...pane,
+        tabIds: withoutTab,
+        activeTabId: pane.activeTabId === tabId ? (withoutTab[0] ?? null) : pane.activeTabId
+      }
+    }
+
+    return {
+      ...pane,
+      tabIds: withoutTab.includes(tabId) ? withoutTab : [...withoutTab, tabId],
+      activeTabId: tabId
+    }
+  })
+}
+
 export const useTabStore = create<TabState>()(
   subscribeWithSelector((set, get) => ({
     tabs: [],
+    tabGroups: [],
+    splitLayout: 'single',
+    splitPanes: [{ id: MAIN_PANE_ID, tabIds: [], activeTabId: null }],
+    activePaneId: MAIN_PANE_ID,
     activeTabId: null,
     scrollPositionsByTabId: {},
     recentlyClosedTabs: [],
@@ -90,14 +242,23 @@ export const useTabStore = create<TabState>()(
       // Already open → activate (and pin if requested as non-ephemeral)
       const existingIndex = state.tabs.findIndex((t) => t.id === id)
       if (existingIndex !== -1) {
+        const existingPane = state.splitPanes.find((pane) => pane.tabIds.includes(id))
+        const activePaneId = existingPane?.id ?? state.activePaneId
+        const splitPanes = existingPane
+          ? state.splitPanes.map((pane) =>
+              pane.id === existingPane.id ? { ...pane, activeTabId: id } : pane
+            )
+          : placeTabInPane(state.splitPanes, activePaneId, id)
         if (!isEphemeral && state.tabs[existingIndex].isEphemeral) {
           // Pin the existing ephemeral tab
           set({
             tabs: state.tabs.map((t) => (t.id === id ? { ...t, isEphemeral: false } : t)),
-            activeTabId: id
+            activeTabId: id,
+            activePaneId,
+            splitPanes
           })
         } else {
-          set({ activeTabId: id })
+          set({ activeTabId: id, activePaneId, splitPanes })
         }
         return
       }
@@ -134,6 +295,11 @@ export const useTabStore = create<TabState>()(
           set({
             tabs: newTabs,
             activeTabId: id,
+            splitPanes: state.splitPanes.map((pane) => ({
+              ...pane,
+              tabIds: pane.tabIds.map((tabId) => (tabId === replacedTabId ? id : tabId)),
+              activeTabId: pane.activeTabId === replacedTabId ? id : pane.activeTabId
+            })),
             scrollPositionsByTabId: nextScrollPositions
           })
           return
@@ -143,7 +309,8 @@ export const useTabStore = create<TabState>()(
       // Otherwise, add new tab at the end
       set({
         tabs: [...state.tabs, newTab],
-        activeTabId: id
+        activeTabId: id,
+        splitPanes: placeTabInPane(state.splitPanes, state.activePaneId, id)
       })
     },
 
@@ -173,7 +340,9 @@ export const useTabStore = create<TabState>()(
       set({
         tabs: newTabs,
         activeTabId: nextActiveId,
+        splitPanes: removeTabIdsFromPanes(state.splitPanes, new Set([id]), nextActiveId),
         scrollPositionsByTabId: nextScrollPositions,
+        tabGroups: removeTabIdsFromGroups(state.tabGroups, new Set([id])),
         recentlyClosedTabs: preserveInHistory
           ? buildRecentlyClosedTabs(state.recentlyClosedTabs, [{ tab: closedTab, scrollTop }])
           : state.recentlyClosedTabs
@@ -213,7 +382,9 @@ export const useTabStore = create<TabState>()(
       set({
         tabs: newTabs,
         activeTabId: nextActiveId,
+        splitPanes: removeTabIdsFromPanes(state.splitPanes, idSet, nextActiveId),
         scrollPositionsByTabId: nextScrollPositions,
+        tabGroups: removeTabIdsFromGroups(state.tabGroups, idSet),
         recentlyClosedTabs: preserveInHistory
           ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
           : state.recentlyClosedTabs
@@ -221,7 +392,23 @@ export const useTabStore = create<TabState>()(
     },
 
     setActiveTab: (id) => {
-      set({ activeTabId: id })
+      const state = get()
+      const targetPane = state.splitPanes.find((pane) => pane.tabIds.includes(id))
+      if (targetPane) {
+        set({
+          activeTabId: id,
+          activePaneId: targetPane.id,
+          splitPanes: state.splitPanes.map((pane) =>
+            pane.id === targetPane.id ? { ...pane, activeTabId: id } : pane
+          )
+        })
+        return
+      }
+
+      set({
+        activeTabId: id,
+        splitPanes: placeTabInPane(state.splitPanes, state.activePaneId, id)
+      })
     },
 
     pinTab: (id) => {
@@ -373,6 +560,15 @@ export const useTabStore = create<TabState>()(
       set({
         tabs: state.tabs.map((t) => (t.id === oldId ? { ...t, id: newId, name: newName } : t)),
         activeTabId: state.activeTabId === oldId ? newId : state.activeTabId,
+        splitPanes: state.splitPanes.map((pane) => ({
+          ...pane,
+          tabIds: pane.tabIds.map((tabId) => (tabId === oldId ? newId : tabId)),
+          activeTabId: pane.activeTabId === oldId ? newId : pane.activeTabId
+        })),
+        tabGroups: state.tabGroups.map((group) => ({
+          ...group,
+          tabIds: group.tabIds.map((tabId) => (tabId === oldId ? newId : tabId))
+        })),
         scrollPositionsByTabId: nextScrollPositions
       })
     },
@@ -422,6 +618,27 @@ export const useTabStore = create<TabState>()(
       set({
         tabs: newTabs,
         activeTabId: newActiveTabId,
+        splitPanes: state.splitPanes.map((pane) => ({
+          ...pane,
+          tabIds: pane.tabIds.map((tabId) =>
+            tabId === oldPrefix || tabId.startsWith(oldPrefix + '/')
+              ? newPrefix + tabId.slice(oldPrefix.length)
+              : tabId
+          ),
+          activeTabId:
+            pane.activeTabId &&
+            (pane.activeTabId === oldPrefix || pane.activeTabId.startsWith(oldPrefix + '/'))
+              ? newPrefix + pane.activeTabId.slice(oldPrefix.length)
+              : pane.activeTabId
+        })),
+        tabGroups: state.tabGroups.map((group) => ({
+          ...group,
+          tabIds: group.tabIds.map((tabId) =>
+            tabId === oldPrefix || tabId.startsWith(oldPrefix + '/')
+              ? newPrefix + tabId.slice(oldPrefix.length)
+              : tabId
+          )
+        })),
         scrollPositionsByTabId: nextScrollPositions
       })
     },
@@ -478,6 +695,154 @@ export const useTabStore = create<TabState>()(
       set({ tabs: newTabs })
     },
 
+    createTabGroup: (tabIds) => {
+      const state = get()
+      const validIds = tabIds.filter((tabId) => state.tabs.some((tab) => tab.id === tabId))
+      if (validIds.length < 2) return null
+
+      const groupId = `group-${Date.now().toString(36)}`
+      const color = TAB_GROUP_COLORS[state.tabGroups.length % TAB_GROUP_COLORS.length]
+      const title = `Group ${state.tabGroups.length + 1}`
+      const tabIdSet = new Set(validIds)
+
+      set({
+        tabGroups: [
+          ...removeTabIdsFromGroups(state.tabGroups, tabIdSet),
+          { id: groupId, title, color, tabIds: validIds, collapsed: false }
+        ]
+      })
+
+      return groupId
+    },
+
+    moveTabToGroup: (tabId, groupId) => {
+      const state = get()
+      if (!state.tabs.some((tab) => tab.id === tabId)) return
+
+      const withoutTab = removeTabIdsFromGroups(state.tabGroups, new Set([tabId]))
+      if (!groupId) {
+        set({ tabGroups: withoutTab })
+        return
+      }
+
+      set({
+        tabGroups: withoutTab.map((group) =>
+          group.id === groupId ? { ...group, tabIds: [...group.tabIds, tabId] } : group
+        )
+      })
+    },
+
+    updateTabGroup: (groupId, updates) => {
+      set((state) => ({
+        tabGroups: state.tabGroups.map((group) =>
+          group.id === groupId
+            ? {
+                ...group,
+                ...updates,
+                title: updates.title?.trim() || group.title
+              }
+            : group
+        )
+      }))
+    },
+
+    toggleTabGroupCollapsed: (groupId) => {
+      set((state) => ({
+        tabGroups: state.tabGroups.map((group) =>
+          group.id === groupId ? { ...group, collapsed: !group.collapsed } : group
+        )
+      }))
+    },
+
+    ungroupTabs: (groupId) => {
+      set((state) => ({
+        tabGroups: state.tabGroups.filter((group) => group.id !== groupId)
+      }))
+    },
+
+    setTabGroups: (groups) => {
+      const validTabIds = new Set(get().tabs.map((tab) => tab.id))
+      set({
+        tabGroups: pruneTabGroups(
+          groups.map((group) => ({ ...group })),
+          validTabIds
+        )
+      })
+    },
+
+    setSplitLayout: (layout) => {
+      const state = get()
+      const next = createPanesForLayout(layout, state.tabs, state.activeTabId)
+      set({
+        splitLayout: layout,
+        splitPanes: next.panes,
+        activePaneId: next.activePaneId,
+        activeTabId: next.activeTabId
+      })
+    },
+
+    setActivePane: (paneId) => {
+      const state = get()
+      const pane = state.splitPanes.find((candidate) => candidate.id === paneId)
+      if (!pane) return
+      set({
+        activePaneId: paneId,
+        activeTabId: pane.activeTabId
+      })
+    },
+
+    setEditorSplitState: (splitState) => {
+      const state = get()
+      if (!splitState) {
+        const next = createPanesForLayout('single', state.tabs, state.activeTabId)
+        set({
+          splitLayout: 'single',
+          splitPanes: next.panes,
+          activePaneId: next.activePaneId,
+          activeTabId: next.activeTabId
+        })
+        return
+      }
+
+      const validTabIds = new Set(state.tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id))
+      const paneCount = paneCountForLayout(splitState.layout)
+      const panes: EditorSplitPane[] = splitState.panes.slice(0, paneCount).map((pane, index) => {
+        const tabIds = pane.tabIds.filter((tabId) => validTabIds.has(tabId))
+        return {
+          id: pane.id || createPaneId(index),
+          tabIds,
+          activeTabId:
+            pane.activeTabId && tabIds.includes(pane.activeTabId)
+              ? pane.activeTabId
+              : (tabIds[0] ?? null)
+        }
+      })
+
+      while (panes.length < paneCount) {
+        panes.push({ id: createPaneId(panes.length), tabIds: [], activeTabId: null })
+      }
+
+      const usedTabIds = new Set(panes.flatMap((pane) => pane.tabIds))
+      const unusedTabIds = [...validTabIds].filter((tabId) => !usedTabIds.has(tabId))
+      for (const [index, tabId] of unusedTabIds.entries()) {
+        panes[index % panes.length].tabIds.push(tabId)
+      }
+      for (const pane of panes) {
+        if (!pane.activeTabId) pane.activeTabId = pane.tabIds[0] ?? null
+      }
+
+      const activePaneExists = panes.some((pane) => pane.id === splitState.activePaneId)
+      const activePaneId = activePaneExists ? splitState.activePaneId : panes[0].id
+      const activeTabId = panes.find((pane) => pane.id === activePaneId)?.activeTabId ?? null
+
+      set({
+        splitLayout: splitState.layout,
+        splitPanes: panes,
+        activePaneId,
+        activeTabId
+      })
+    },
+
     closeAllTabs: (options) => {
       const state = get()
       const preserveInHistory = options?.preserveInHistory ?? false
@@ -492,6 +857,10 @@ export const useTabStore = create<TabState>()(
 
       set({
         tabs: [],
+        tabGroups: [],
+        splitLayout: 'single',
+        splitPanes: [{ id: MAIN_PANE_ID, tabIds: [], activeTabId: null }],
+        activePaneId: MAIN_PANE_ID,
         activeTabId: null,
         scrollPositionsByTabId: {},
         recentlyClosedTabs: preserveInHistory
@@ -536,6 +905,15 @@ export const useTabStore = create<TabState>()(
       const headingCollapseState = useHeadingCollapseStore.getState()
       return {
         activeTabId: state.activeTabId,
+        tabGroups: pruneTabGroups(
+          state.tabGroups,
+          new Set(state.tabs.filter((t) => !t.isPopup).map((t) => t.id))
+        ),
+        editorSplit: {
+          layout: state.splitLayout,
+          activePaneId: state.activePaneId,
+          panes: state.splitPanes
+        },
         tabs: state.tabs
           .filter((t) => !t.isPopup)
           .map((t) => {
@@ -556,6 +934,10 @@ export const useTabStore = create<TabState>()(
 
 // Selector hooks for optimized re-renders
 export const useTabs = (): TabItem[] => useTabStore((s) => s.tabs)
+export const useTabGroups = (): TabGroup[] => useTabStore((s) => s.tabGroups)
+export const useSplitLayout = (): EditorSplitLayout => useTabStore((s) => s.splitLayout)
+export const useSplitPanes = (): EditorSplitPane[] => useTabStore((s) => s.splitPanes)
+export const useActivePaneId = (): string => useTabStore((s) => s.activePaneId)
 export const useActiveTabId = (): string | null => useTabStore((s) => s.activeTabId)
 export const useActiveTab = (): TabItem | null => {
   const tabs = useTabStore((s) => s.tabs)

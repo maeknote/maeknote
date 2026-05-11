@@ -1,4 +1,4 @@
-import { useCallback, type MouseEvent, type DragEvent } from 'react'
+import { useCallback, type DragEvent, type MouseEvent, type ReactElement } from 'react'
 import { X, Circle, Table } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useTabStore } from '../stores/tabStore'
@@ -13,6 +13,7 @@ interface TabProps {
   showParentName: boolean
   onDragStart: (e: DragEvent, tabId: string) => void
   onDragEnd: () => void
+  onContextMenu?: (e: MouseEvent, tabId: string) => void
 }
 
 const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
@@ -23,7 +24,8 @@ export function Tab({
   showParentName,
   onDragStart,
   onDragEnd,
-}: TabProps) {
+  onContextMenu
+}: TabProps): ReactElement {
   const { setActiveTab, closeTab, pinTab } = useTabStore()
   const isDirty = isTabDirty(tab)
   const isDatabase = tab.viewKind === 'database'
@@ -63,6 +65,7 @@ export function Tab({
 
   return (
     <div
+      data-tab-id={tab.id}
       className={cn(
         'group relative flex items-center gap-1.5 px-3 h-[34px] cursor-default select-none shrink-0',
         'transition-colors duration-150',
@@ -70,17 +73,18 @@ export function Tab({
           'bg-surface',
           'rounded-t-md border-t border-x border-border-gray',
           'text-text-main',
-          'z-10',
+          'z-10'
         ],
         !isActive && [
           'text-muted-text hover:text-text-main',
           'hover:bg-surface-overlay',
-          'rounded-t-sm',
+          'rounded-t-sm'
         ]
       )}
       style={noDragStyle}
       onClick={handleClick}
       onAuxClick={handleAuxClick}
+      onContextMenu={(e) => onContextMenu?.(e, tab.id)}
       onDoubleClick={handleDoubleClick}
       draggable
       onDragStart={(e) => onDragStart(e, tab.id)}
@@ -93,20 +97,13 @@ export function Tab({
       />
 
       {/* File name */}
-        <span
-        className={cn(
-          'text-xs font-medium whitespace-nowrap',
-          tab.isEphemeral && 'italic'
-        )}
-      >
+      <span className={cn('text-xs font-medium whitespace-nowrap', tab.isEphemeral && 'italic')}>
         {getDisplayName(tab.name)}
       </span>
 
       {/* Parent folder name (disambiguation) */}
       {showParentName && (
-        <span className="text-[10px] text-muted-text whitespace-nowrap">
-          {tab.parentName}
-        </span>
+        <span className="text-[10px] text-muted-text whitespace-nowrap">{tab.parentName}</span>
       )}
 
       {/* Dirty dot or Close button */}
@@ -131,7 +128,6 @@ export function Tab({
           </button>
         )}
       </div>
-
     </div>
   )
 }

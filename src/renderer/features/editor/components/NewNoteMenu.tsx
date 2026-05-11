@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useState, type ReactElement, type RefObject } from 'react'
 import { FilePlus, FolderOpen } from 'lucide-react'
 import { FloatingMenu, MenuItem } from '@renderer/shared/components'
 
@@ -9,7 +9,12 @@ interface NewNoteMenuProps {
   anchorRef: RefObject<HTMLButtonElement | null>
 }
 
-export function NewNoteMenu({ onClose, onCreateNote, onOpenFilePicker, anchorRef }: NewNoteMenuProps) {
+export function NewNoteMenu({
+  onClose,
+  onCreateNote,
+  onOpenFilePicker,
+  anchorRef
+}: NewNoteMenuProps): ReactElement {
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
 
   // Calculate position from anchor element
@@ -26,6 +31,7 @@ export function NewNoteMenu({ onClose, onCreateNote, onOpenFilePicker, anchorRef
       position={position}
       onClose={onClose}
       anchorRef={anchorRef}
+      className="opaque-menu-surface"
     >
       <MenuItem
         icon={<FilePlus className="w-4 h-4" />}
