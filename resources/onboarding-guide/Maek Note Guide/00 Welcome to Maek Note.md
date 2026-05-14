@@ -8,12 +8,14 @@ This guide is a starting folder you can edit, move, or delete. It is made of reg
 
 Open these notes in order:
 
-1. [[01 Markdown Editor Basics]]
-2. [[02 Linking Notes and Databases]]
-3. [[03 Database Basics]]
-4. [[04 AI Chat and File Context]]
-5. [[05 Settings and AI Providers]]
-6. [[06 Files Workspaces and Terminal]]
+1. [Markdown Editor Basics](./01%20Markdown%20Editor%20Basics.md)
+2. [Linking Notes and Databases](./02%20Linking%20Notes%20and%20Databases.md)
+3. [Database Basics](./03%20Database%20Basics.md)
+4. [AI Chat and File Context](./04%20AI%20Chat%20and%20File%20Context.md)
+5. [Settings and AI Providers](./05%20Settings%20and%20AI%20Providers.md)
+6. [Files, Workspaces, and Terminal](./06%20Files%20Workspaces%20and%20Terminal.md)
+
+You can also open the sample database: [Example Projects](./Example%20Projects).
 
 ## Core Ideas
 
@@ -27,5 +29,5 @@ Open these notes in order:
 
 - Create a note for something you are working on today.
 - Link that note to another note with `[[`.
-- Create a database for projects, tasks, research, or reading.
+- Open [Example Projects](./Example%20Projects), then create your own database for projects, tasks, research, or reading.
 - Open Settings and add the AI provider you want to use.

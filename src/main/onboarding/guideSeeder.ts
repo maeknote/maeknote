@@ -1,9 +1,32 @@
 import { app } from 'electron'
 import { cp, stat } from 'fs/promises'
 import { existsSync } from 'fs'
-import { join } from 'path'
+import { join, relative, sep } from 'path'
+import { createDatabaseRecord, getDatabaseByFolderPath, getDatabaseDb } from '../maek/databaseDb'
+import { syncDatabaseFromDisk } from '../maek/databaseSync'
+import type { DatabaseColumnSchema } from '../../shared/types'
 
 const GUIDE_FOLDER_NAME = 'Maek Note Guide'
+const EXAMPLE_DATABASE_FOLDER_NAME = 'Example Projects'
+const EXAMPLE_DATABASE_SCHEMA: DatabaseColumnSchema[] = [
+  {
+    id: 'status',
+    name: 'Status',
+    type: 'select',
+    order: 0,
+    options: ['To Do', 'In Progress', 'Done']
+  },
+  { id: 'owner', name: 'Owner', type: 'text', order: 1 },
+  { id: 'due', name: 'Due', type: 'date', order: 2 },
+  {
+    id: 'priority',
+    name: 'Priority',
+    type: 'select',
+    order: 3,
+    options: ['High', 'Medium', 'Low']
+  },
+  { id: 'tags', name: 'Tags', type: 'multi-select', order: 4 }
+]
 
 function getGuideSourceCandidates(): string[] {
   return [
@@ -35,6 +58,34 @@ async function resolveAvailableTargetPath(workspacePath: string): Promise<string
   return join(workspacePath, `${GUIDE_FOLDER_NAME} ${Date.now()}`)
 }
 
+async function registerExampleDatabase(
+  workspacePath: string,
+  guideTargetPath: string
+): Promise<void> {
+  const databasePath = join(guideTargetPath, EXAMPLE_DATABASE_FOLDER_NAME)
+  if (!existsSync(databasePath)) return
+
+  const db = await getDatabaseDb(workspacePath)
+  const folderPath = relative(workspacePath, databasePath).split(sep).join('/')
+  if (!folderPath || folderPath.startsWith('..')) return
+  if (getDatabaseByFolderPath(db, folderPath)) return
+
+  const database = createDatabaseRecord(db, {
+    folderPath,
+    name: EXAMPLE_DATABASE_FOLDER_NAME,
+    schema: EXAMPLE_DATABASE_SCHEMA,
+    viewType: 'kanban',
+    viewConfig: {
+      type: 'kanban',
+      config: {
+        groupColumnId: 'status',
+        cardFieldIds: ['owner', 'due', 'priority']
+      }
+    }
+  })
+  await syncDatabaseFromDisk(db, workspacePath, database)
+}
+
 export async function seedOnboardingGuide(workspacePath: string): Promise<void> {
   try {
     const sourcePath = resolveGuideSourcePath()
@@ -51,6 +102,7 @@ export async function seedOnboardingGuide(workspacePath: string): Promise<void> 
 
     const targetPath = await resolveAvailableTargetPath(workspacePath)
     await cp(sourcePath, targetPath, { recursive: true, errorOnExist: true })
+    await registerExampleDatabase(workspacePath, targetPath)
   } catch (error) {
     console.warn('[OnboardingGuide] Failed to seed guide:', error)
   }

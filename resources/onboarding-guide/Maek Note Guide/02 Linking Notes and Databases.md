@@ -6,11 +6,15 @@ Links make your workspace navigable. Use them to connect notes, projects, resear
 
 Type `[[` in the editor. Search for a note, press Enter, and Maek Note inserts a link.
 
-Example:
+Example source:
 
 ```md
-See [[01 Markdown Editor Basics]] for writing shortcuts.
+See [Markdown Editor Basics](./01%20Markdown%20Editor%20Basics.md) for writing shortcuts.
 ```
+
+Rendered link:
+
+See [Markdown Editor Basics](./01%20Markdown%20Editor%20Basics.md) for writing shortcuts.
 
 ## Link from Selected Text
 
@@ -19,6 +23,16 @@ Select text in the editor, open the floating toolbar, and choose the note-link a
 ## Link to a Database
 
 Databases are folder-backed workspace objects. When database search is enabled in note-link pickers, you can link a note directly to a database and open it like any other workspace target.
+
+Example source:
+
+```md
+Track sample work in [Example Projects](./Example%20Projects).
+```
+
+Rendered database link:
+
+Track sample work in [Example Projects](./Example%20Projects).
 
 Recommended uses:
 
@@ -29,3 +43,5 @@ Recommended uses:
 ## Keep Links Stable
 
 Prefer links created through Maek Note instead of typing paths by hand. The app can compute relative paths for you and route workspace targets correctly.
+
+Try this next: open [Database Basics](./03%20Database%20Basics.md), then jump back here with the tab bar.
