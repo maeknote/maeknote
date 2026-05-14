@@ -55,12 +55,16 @@ This is blocked as a remote subresource:
 
 HTML previews provide:
 
+- Back / forward navigation for same-preview history
 - Reload preview
 - Open as Code
 - Open in Default Browser
 
 When opened as code, the same file is rendered by the text/code preview. The toolbar in that mode
 allows switching back to the rendered HTML preview.
+
+Rendered HTML sources are not cached by the preview-source hook, so reloads and preview nonce
+invalidations always request a fresh `maek-preview://` URL from main.
 
 ## Fixture
 

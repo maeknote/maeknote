@@ -38,13 +38,17 @@
 ┌──────────────▼───────────────────────────────────────────────────────────┐
 │                              Main Process                                  │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────────────┐   │
-│  │  IPC Handlers   │  │  fileWatcher.ts │  │  moveValidation.ts      │   │
+│  │  IPC Handlers   │  │ watchService/   │  │  moveValidation.ts      │   │
 │  │  (index.ts)     │  │  (chokidar)     │  │  (fs.rename)            │   │
 │  └────────┬────────┘  └────────┬────────┘  └─────────────────────────┘   │
 │           │                    │                                          │
 │           │           ┌────────▼────────┐                                 │
-│           │           │   eventDam.ts   │  <- Batching & deduplication   │
+│           │           │ utilityProcess  │  <- src/main/workers/          │
+│           │           │ watcher worker  │     fileWatcherWorker.ts       │
 │           │           │  (debounce)     │                                 │
+│           │           └────────┬────────┘                                 │
+│           │           ┌────────▼────────┐                                 │
+│           │           │   eventDam.ts   │  <- Batching & deduplication   │
 │           │           └─────────────────┘                                 │
 │           │                                                               │
 │  ┌────────▼────────────────────────────────────────────────────────────┐ │
@@ -106,15 +110,16 @@ Flow when the app starts, restores a previous workspace, or opens a launch targe
 Flow when external file changes are detected and UI updates
 
 ```
-┌──────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│  File System │     │ Main Process │     │  eventDam    │     │   Renderer   │
-└──────┬───────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
+┌──────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+│  File System │     │ Watch Worker │     │ Main Process │     │  eventDam    │     │   Renderer   │
+└──────┬───────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
        │                    │                    │                    │
        │  File changed      │                    │                    │
        │ ──────────────────>│                    │                    │
        │                    │                    │                    │
-       │                    │  chokidar event    │                    │
-       │                    │ ──────────────────>│                    │
+       │                    │ chokidar event     │                    │
+       │                    │───────────────────>│ raw-event          │
+       │                    │                    │───────────────────>│
        │                    │                    │                    │
        │                    │                    │ ┌────────────────┐ │
        │                    │                    │ │ Accumulate     │ │
@@ -142,6 +147,17 @@ Flow when external file changes are detected and UI updates
        │                    │                    │    │ FileTree re-render    │
        │                    │                    │    └───────────────────────┘
 ```
+
+`watchPolicy.ts` selects the watch mode from the last workspace scan metrics. Workspaces above
+the file, directory, or watched-entry thresholds use reduced mode: the root is watched shallowly,
+database folders and expanded folders are watched one level deep, and open files are watched
+directly. `useFileWatcher` updates this scope from the current tabs, registered databases, and
+react-arborist folder toggles.
+
+If an add event references a parent missing from the flat tree, `workspaceStore.applyFileChanges`
+schedules a debounced `fs:rescan:directory` call for that parent and feeds the returned
+`FileChangeList` through the same surgical update path. The Explorer refresh button calls
+`fs:rescan:workspace`, replacing the raw file list with a fresh async scan.
 
 ### 3. Drag and Drop Flow
 
@@ -262,6 +278,7 @@ New Folder / Paste actions.
 │  error: string | null           │  setError(msg)                        │
 │  lastChangeSeq: number          │  setFocusNodeId(id)                   │
 │  focusNodeId: string | null     │                                       │
+│  rawFiles/searchableFiles       │  rescanWorkspace()                    │
 ├─────────────────────────────────┴───────────────────────────────────────┤
 │  Selector Hooks (Optimized re-rendering)                                 │
 │  ──────────────────────────────────────                                  │
@@ -313,6 +330,16 @@ time, so renamed or migrated workspace folders always display the latest on-disk
 │  copiedPath: string | null      │  setCopied(path, isDir)               │
 │  copiedIsDir: boolean           │  clearCopied()                        │
 └─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                           watchScopeStore                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│  State                          │  Actions                              │
+│  ─────                          │  ───────                              │
+│  expandedFolderPaths: string[]  │  onToggle(path)                       │
+│                                 │  setExpandedFolderPaths(paths)        │
+│                                 │  clear()                              │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Data Transformation
@@ -344,7 +371,7 @@ Explorer.tsx (Orchestrator)
 ├── WorkspaceStartupGate.tsx     # Launch-context restore + first-workspace setup gate
 │   └── FirstWorkspaceSetupModal # Review Desktop default or choose a parent folder
 ├── FolderSelector.tsx            # Folder selection dropdown
-├── Action Buttons                # New File/New Folder (context-first target)
+├── Action Buttons                # Refresh/New File/New Database/New Folder
 ├── TreeContainer.tsx             # Tree container + root drop highlight
 │   ├── FolderHighlight.tsx       # Drop target visual feedback overlay
 │   └── FileTree.tsx              # react-arborist tree
@@ -390,11 +417,13 @@ Explorer.tsx (Orchestrator)
 | `hooks/useExplorerShortcuts.ts` | Keyboard shortcuts (Cmd+C, Cmd+V with internal/system clipboard priority, Enter, Cmd+Backspace) |
 | `hooks/useExternalDrop.ts` | Finder-to-tree drag-and-drop import with folder highlight feedback |
 | `stores/workspaceStore.ts` | Zustand - workspace state + create target context |
+| `stores/watchScopeStore.ts` | Zustand - expanded folder paths used for focused large-workspace watching |
 | `stores/dragStore.ts` | Zustand - drag state |
 | `stores/contextMenuStore.ts` | Zustand - context menu state |
 | `stores/clipboardStore.ts` | Zustand - clipboard for copy/paste |
 | `utils/createTargetDir.ts` | Shared resolver for context-first create target directory |
 | `utils/surgicalUpdate.ts` | Efficient array update (O(1) lookup, sort preservation) |
+| `utils/workspaceContext.ts` | Saves current tabs before workspace switches and updates window workspace context |
 | `styles/explorer.css` | Context menu Liquid Glass styling |
 
 ---
@@ -436,8 +465,11 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 | `workspace:getBootstrapState` | R->M | Determine whether first-workspace setup is required |
 | `workspace:createInitial` | R->M | Create and open the initial workspace under a chosen parent directory |
 | `fs:watch:start` | R->M | Start file watcher |
+| `fs:watch:updateScope` | R->M | Update focused watch roots for reduced large-workspace mode |
 | `fs:watch:stop` | R->M | Stop file watcher |
 | `fs:changes` | M->R | File tree structure changes broadcast |
+| `fs:rescan:directory` | R->M | Shallow rescan for orphan parent recovery |
+| `fs:rescan:workspace` | R->M | Full async workspace rescan for manual refresh |
 | `fs:file:contentChanged` | M->R | File content modification (external, filtered for self-writes) |
 | `fs:file:move` | R->M | Move/rename file or folder |
 | `fs:file:delete` | R->M | Delete file (move to trash) |
@@ -468,7 +500,11 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 | File | Purpose |
 |------|---------|
 | `src/main/index.ts` | IPC handlers |
-| `src/main/fs/fileWatcher.ts` | Watcher implementation |
+| `src/main/fs/watchPolicy.ts` | Watch policy builder for full vs reduced mode |
+| `src/main/fs/watchService/index.ts` | Utility-process watcher session manager |
+| `src/main/workers/fileWatcherWorker.ts` | Chokidar worker entry point |
+| `src/main/fs/fileWatcher.ts` | Legacy in-process watcher implementation |
+| `src/main/fs/fileSystem.ts` | Async workspace scan and shallow rescan helpers |
 | `src/main/fs/eventDam.ts` | Event batching |
 | `src/main/fs/moveValidation.ts` | Move validation |
 | `src/preload/index.ts` | IPC bridge |

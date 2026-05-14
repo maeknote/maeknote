@@ -16,6 +16,9 @@ MAEK adopts a **local-first** architecture. All data and logic run on the user's
 │  │  ┌─────────┐  ┌────────────┐  ┌─────────────┐  ┌──────────────┐  │  │
 │  │  │ FS I/O  │  │ File Watch │  │ Local Index │  │  LLM Client  │  │  │
 │  │  └─────────┘  └────────────┘  └─────────────┘  └──────────────┘  │  │
+│  │                    │                                                │  │
+│  │                    ▼ utilityProcess                                 │  │
+│  │             Chokidar Watch Worker                                   │  │
 │  │  ┌─────────────────┐                                              │  │
 │  │  │  PTY Manager    │  (node-pty: shell spawn, I/O batching)       │  │
 │  │  └─────────────────┘                                              │  │
@@ -40,7 +43,8 @@ MAEK adopts a **local-first** architecture. All data and logic run on the user's
 
 | Layer | Component | Role |
 |-------|-----------|------|
-| **Shell** | Electron Main | FS I/O, local indexing, direct LLM API communication, PTY management |
+| **Shell** | Electron Main | FS I/O, watch session orchestration, local indexing, direct LLM API communication, PTY management |
+| **Shell Worker** | File Watcher utility process | Chokidar event capture outside the main event loop |
 | **Face** | Renderer | React + Tiptap, pure presentation, xterm.js terminal |
 
 ---
@@ -103,8 +107,20 @@ last_modified: 2024-05-20
 **Actions:**
 1. Normalize persisted workspace state in `electron-store`
 2. Decide whether first-workspace setup is required
-3. Either restore `lastWorkspacePath` or show the first-workspace setup modal
-4. Initialize `.maek` and register the workspace before the renderer starts normal file watching
+3. Either restore `lastWorkspacePath`, open a window launch target, or show the first-workspace setup modal
+4. Initialize `.maek`, seed the bundled guide on first workspace creation, and register the workspace
+5. Scan the workspace asynchronously before the renderer starts file watching
+
+### A2. File Watch Loop
+
+**Trigger:** Workspace opened or tree watch scope changes
+
+**Actions:**
+1. Main records workspace scan metrics and builds a watch policy
+2. `UtilityProcessWatchService` starts `src/main/workers/fileWatcherWorker.ts` through Electron `utilityProcess`
+3. Small workspaces watch the full workspace; large workspaces watch the root shallowly plus focused paths for open files, database folders, and expanded folders
+4. Worker emits raw add/delete events to main, where `eventDam.ts` batches and deduplicates them before `fs:changes`
+5. Renderer applies surgical updates; missing parent branches trigger a shallow directory rescan, while the Explorer refresh button can request a full async workspace rescan
 
 ### B. "Sync" Loop (Indexing)
 
@@ -157,9 +173,11 @@ maeknote-app/
 ├── src/
 │   ├── main/            # Electron main process
 │   │   ├── ai/          # LLM integration (chat handler, SQLite DB, provider registry)
-│   │   ├── fs/          # File system operations
+│   │   ├── fs/          # File system scanning, watcher policy, watcher service
+│   │   ├── workers/     # Electron utility-process entry points
 │   │   ├── preview/     # Preview source resolution and renderer strategy selection
 │   │   ├── maek/        # .maek folder management
+│   │   ├── onboarding/  # Bundled guide seeding for first workspace creation
 │   │   └── terminal/    # PTY manager (node-pty)
 │   ├── preload/         # IPC bridge (security layer)
 │   ├── shared/          # IPC contracts + shared AI catalog

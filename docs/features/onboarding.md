@@ -8,7 +8,7 @@
 
 The onboarding feature shows a 5-step modal walkthrough on first launch. Step state is held in a Zustand store; the "seen" flag is persisted by the main process so the modal does not reappear on subsequent launches.
 
-First workspace creation also seeds a guide folder from `resources/onboarding-guide/Maek Note Guide` into the new workspace. The seed files are regular Markdown notes and double as reusable product/blog source content.
+First workspace creation also seeds a guide folder from `resources/onboarding-guide/Maek Note Guide` into the new workspace. The seed files are regular Markdown notes and double as reusable product/blog source content. The bundled `Example Projects` folder is registered as a sample database after the guide is copied.
 
 ```
 useInitializeOnboarding (mounted in MainLayout)
@@ -36,10 +36,15 @@ main creates workspace folder
         │
         ├─ initMaek(workspacePath)
         ├─ seedOnboardingGuide(workspacePath)
-        └─ scanDirectory(workspacePath)
+        └─ scanDirectoryAsync(workspacePath)
 ```
 
-Guide seeding is best-effort. If the bundled guide source cannot be found or copied, workspace creation continues and logs a warning.
+Guide seeding is best-effort. If the bundled guide source cannot be found, copied, or registered as a sample database, workspace creation continues and logs a warning.
+
+`guideSeeder.ts` resolves the guide source from packaged `process.resourcesPath`, the Electron app
+path, or the development working directory. It copies the guide to the first available folder name
+(`Maek Note Guide`, then numbered fallbacks) and registers `Example Projects` as a kanban database
+with Status, Owner, Due, Priority, and Tags fields before syncing its rows from disk.
 
 A development-only flag (`DEV_ALWAYS_SHOW_ONBOARDING` in `useInitializeOnboarding.ts`) forces the modal on every launch when set to `true`.
 
@@ -69,10 +74,13 @@ src/renderer/features/onboarding/
     └── onboardingStore.ts            # Zustand: isOpen, currentStep (0..4), nav actions
 
 resources/onboarding-guide/
+├── .maek/                            # Fixture metadata for the bundled guide workspace
 └── Maek Note Guide/                  # Markdown files copied into the first workspace
+    ├── Example Projects/             # Sample markdown rows registered as a database
+    └── assets/                       # Guide images and supporting media
 
 src/main/onboarding/
-└── guideSeeder.ts                    # Resolves packaged/dev guide path and copies it
+└── guideSeeder.ts                    # Resolves packaged/dev guide path, copies it, and registers the sample database
 ```
 
 ---

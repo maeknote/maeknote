@@ -122,6 +122,12 @@ Both flows call `suspendWatcher()` at drag start and `resumeWatcher()` at drop/c
 
 All four views render rows via `components/NotePopupModal.tsx`, which injects a temporary editor tab into `tabStore` and reuses the standard `TitleBar` / `Breadcrumb` / `FrontmatterPanel` / `EditorPane` chrome inside a portal. Each view supplies an `onRename` callback that calls `database:renameRow` and updates its own `popupFilePath` to the renamed path so the modal re-mounts against the new file. Edits are autosaved through a popup-local debounce (the global `useAutoSave` hook only watches the active tab) and the cleanup effect flushes any unsaved edits before discarding the temp tab.
 
+## Cell Editing
+
+Table cells and kanban card fields share option-list UI from `components/cellEditors.tsx` so select and multi-select behavior stays aligned across views. Select editors can add a new option inline and immediately pick it; multi-select editors can add a new option and include it in the current draft selection before the user clicks Done.
+
+Text cells use auto-growing textareas, preserve line breaks in read mode, and commit with Cmd/Ctrl+Enter or the Done action. Number, date, date-range, list, and boolean fields use compact type-specific editors; boolean table cells render as direct checkboxes.
+
 ---
 
 ## File Structure
@@ -152,6 +158,8 @@ src/renderer/features/database/
 │   ├── constants.ts               # UNCATEGORIZED, DRAG_TYPE_CARD, LANE_COLOR_PRESETS
 │   └── types.ts                   # KanbanSnapshot, KanbanLane, KanbanDropOutcome
 ├── components/                    # Shared cells, popovers, note popup, etc.
+│   ├── Cell.tsx                   # Table cell display/edit switch by column type
+│   └── cellEditors.tsx            # Shared select/multi-select option list popovers
 └── utils/
     ├── cellFormat.ts              # Value coercion + date-range parsing
     ├── calendarDrag.ts            # Pure: day-drop → next YAML value (date / date-range)

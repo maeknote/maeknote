@@ -60,6 +60,7 @@ npm run build        # Build for current platform
 npm run typecheck    # TypeScript type checking
 npm run lint         # ESLint
 npm run format       # Prettier formatting
+npm run test:watch-plan  # File watcher policy regression test
 npm run ai:catalog:validate  # Validate shared AI catalog invariants
 npm run release:build:mac  # Local mac release build (no publish)
 npm run release:publish    # Upload release assets to maeknote-release
@@ -139,11 +140,15 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/shared/ai-models.ts` | Stable AI catalog compatibility exports |
 | `src/shared/ai/catalog.ts` | Shared provider/model catalog source of truth |
 | `src/main/fs/fileSystem.ts` | Directory scanning |
+| `src/main/fs/watchPolicy.ts` | Large-workspace watch mode and focused root selection |
+| `src/main/fs/watchService/index.ts` | Utility-process file watcher session orchestration |
+| `src/main/workers/fileWatcherWorker.ts` | Chokidar worker process for file change events |
 | `src/main/preview/previewResolver.ts` | Preview source resolution (format -> renderer strategy + byte payload) |
 | `src/main/maek/maekManager.ts` | .maek folder initialization, config management, and tab session persistence |
 | `src/main/maek/databaseDb.ts` | SQLite operations for database feature (`.maek/database.sqlite`) |
 | `src/main/maek/databaseHandlers.ts` | IPC handlers for `database:*` channels |
 | `src/main/maek/databaseSync.ts` | Disk ↔ SQLite reconciliation for database rows (mtime-based) |
+| `src/main/onboarding/guideSeeder.ts` | Bundled first-workspace guide copy and sample database registration |
 | `src/main/fs/eventDam.ts` | File watcher event batching, debouncing, and deduplication |
 | `src/main/terminal/ptyManager.ts` | PTY lifecycle management via node-pty (spawn, I/O batching, cleanup) |
 | `src/renderer/features/explorer/WorkspaceStartupGate.tsx` | First-launch workspace bootstrap and restore gate |
