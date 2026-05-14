@@ -29,8 +29,10 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
     }
 
     window.addEventListener('message', handleMessage)
-    return () => window.removeEventListener('message', handleMessage)
-  }, [])
+    return () => {
+      window.removeEventListener('message', handleMessage)
+    }
+  }, [source.filePath, source.htmlPreviewUrl, tab.id, tab.name, tab.previewNonce])
 
   if (!source.htmlPreviewUrl) {
     return <PreviewErrorView message="Missing HTML preview URL." />
@@ -52,7 +54,7 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
 
   const handleOpenInDefaultApp = async (): Promise<void> => {
     setOpenError(null)
-    const result = await window.api.openFileInDefaultApp(tab.id)
+    const result = await window.api.openFileInDefaultApp(source.filePath)
     if (!result.success) {
       setOpenError(result.error)
     }
@@ -124,6 +126,13 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
         className="min-h-0 flex-1 border-0 bg-white"
         sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
+        onError={() => {
+          console.error('[HTML Preview] iframe error:', {
+            tabId: tab.id,
+            filePath: source.filePath,
+            htmlPreviewUrl: source.htmlPreviewUrl
+          })
+        }}
       />
     </div>
   )

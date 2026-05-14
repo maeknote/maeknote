@@ -50,14 +50,25 @@ export function basename(path: string): string {
   return parts[parts.length - 1] || ''
 }
 
+function decodeInternalHrefPath(path: string): string {
+  const [pathWithoutHash] = path.split('#')
+  const [pathWithoutQuery] = pathWithoutHash.split('?')
+  try {
+    return decodeURI(pathWithoutQuery)
+  } catch {
+    return pathWithoutQuery
+  }
+}
+
 /**
  * Resolve a target path relative to a base directory.
  */
 export function resolvePath(baseDir: string, targetPath: string): string {
-  if (targetPath.startsWith('/')) {
-    return normalizePath(targetPath)
+  const decodedTargetPath = decodeInternalHrefPath(targetPath)
+  if (decodedTargetPath.startsWith('/')) {
+    return normalizePath(decodedTargetPath)
   }
-  return normalizePath(join(baseDir, targetPath))
+  return normalizePath(join(baseDir, decodedTargetPath))
 }
 
 /**

@@ -14,14 +14,19 @@ function getSourceCacheKey(filePath: string, preferredFormat: PreviewFormat | nu
   return `${filePath}::${preferredFormat ?? 'auto'}`
 }
 
+function shouldCachePreviewSource(preferredFormat: PreviewFormat | null): boolean {
+  return preferredFormat !== 'html'
+}
+
 export function usePreviewSource(
   filePath: string,
   previewNonce: number,
   preferredFormat: PreviewFormat | null
 ): PreviewSourceState {
   const cacheKey = getSourceCacheKey(filePath, preferredFormat)
+  const canUseCache = shouldCachePreviewSource(preferredFormat)
   const [state, setState] = useState<PreviewSourceState>(() => {
-    const cached = sourceCache.get(cacheKey)
+    const cached = canUseCache ? sourceCache.get(cacheKey) : undefined
     if (cached && cached.nonce === previewNonce) {
       return { source: cached.source, loading: false, error: null }
     }
@@ -30,7 +35,7 @@ export function usePreviewSource(
 
   useEffect(() => {
     let cancelled = false
-    const cached = sourceCache.get(cacheKey)
+    const cached = canUseCache ? sourceCache.get(cacheKey) : undefined
     if (cached && cached.nonce === previewNonce) {
       queueMicrotask(() => {
         if (!cancelled) {
@@ -48,22 +53,40 @@ export function usePreviewSource(
       }
     })
 
-    void window.api.readPreviewSource(filePath, preferredFormat ?? undefined).then((result) => {
-      if (cancelled) return
+    void window.api
+      .readPreviewSource(filePath, preferredFormat ?? undefined)
+      .then((result) => {
+        if (cancelled) return
 
-      if (!result.success) {
-        setState({ source: null, loading: false, error: result.error })
-        return
-      }
+        if (!result.success) {
+          setState({ source: null, loading: false, error: result.error })
+          return
+        }
 
-      sourceCache.set(cacheKey, { nonce: previewNonce, source: result })
-      setState({ source: result, loading: false, error: null })
-    })
+        if (canUseCache) {
+          sourceCache.set(cacheKey, { nonce: previewNonce, source: result })
+        }
+        setState({ source: result, loading: false, error: null })
+      })
+      .catch((error) => {
+        console.error('[Preview] source read failed:', {
+          filePath,
+          preferredFormat,
+          previewNonce,
+          error
+        })
+        if (cancelled) return
+        setState({
+          source: null,
+          loading: false,
+          error: error instanceof Error ? error.message : 'Failed to read preview source.'
+        })
+      })
 
     return () => {
       cancelled = true
     }
-  }, [cacheKey, filePath, preferredFormat, previewNonce])
+  }, [cacheKey, canUseCache, filePath, preferredFormat, previewNonce])
 
   return state
 }
