@@ -35,8 +35,8 @@ import {
   getChatAttachmentValidationMessage,
   isChatAttachmentExtensionAllowed
 } from '../shared/chat-attachment-policy'
-import { rescanDirectoryShallow, scanDirectory } from './fs/fileSystem'
-import { FileWatcher } from './fs/fileWatcher'
+import { rescanDirectoryShallow, scanDirectoryAsync } from './fs/fileSystem'
+import { UtilityProcessWatchService } from './fs/watchService'
 import { validateMove } from './fs/moveValidation'
 import { initDatabase } from './ai/db'
 import { registerChatHandlers, cleanupChatStreams } from './ai/chatHandler'
@@ -48,6 +48,7 @@ import {
 import { runAISmokeTest } from './ai/smokeTest'
 import type {
   OpenDirectoryResult,
+  FileNode,
   PickDirectoryRequest,
   PickDirectoryResult,
   LastWorkspaceResult,
@@ -62,10 +63,13 @@ import type {
   OpenExternalUrlResult,
   OpenWorkspacePathRequest,
   OpenWorkspacePathResult,
+  StopWatchingRequest,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
   FileChangeList,
+  FileChange,
+  WatchScope,
   RescanDirectoryRequest,
   RescanDirectoryResult,
   RescanWorkspaceResult,
@@ -211,7 +215,11 @@ interface StoreSchema {
 let store: InstanceType<typeof ElectronStore<StoreSchema>>
 
 // Window-scoped runtime state for multi-window behavior.
-const windowWatchers = new Map<number, FileWatcher>()
+const workspaceScanMetrics = new Map<string, { fileCount: number; directoryCount: number }>()
+const watchService = new UtilityProcessWatchService((rootPath) => ({
+  fileCount: workspaceScanMetrics.get(rootPath)?.fileCount ?? 0,
+  directoryCount: workspaceScanMetrics.get(rootPath)?.directoryCount ?? 0
+}))
 const windowLaunchContexts = new Map<number, WindowLaunchContext | null>()
 const windowWorkspaceContexts = new Map<number, string | null>()
 const htmlPreviewWorkspaceTokens = new Map<string, string>()
@@ -479,6 +487,31 @@ function getWorkspaceDisplayName(workspacePath: string): string {
   return basename(workspacePath)
 }
 
+async function scanWorkspaceWithTiming(rootPath: string, _reason: string): Promise<FileNode[]> {
+  const files = await scanDirectoryAsync(rootPath)
+  workspaceScanMetrics.set(rootPath, {
+    fileCount: files.length,
+    directoryCount: files.filter((file) => file.isDir).length
+  })
+  return files
+}
+
+function emitFileOperationChange(windowId: number, rootPath: string | null, changes: FileChange[]): void {
+  if (!rootPath) return
+  watchService.emitFileOperationChange(windowId, changes)
+}
+
+function emitAddedFileOperationChange(windowId: number, rootPath: string | null, filePath: string): void {
+  if (!rootPath) return
+  const node = watchService.createFileNode(rootPath, filePath)
+  if (!node) return
+  emitFileOperationChange(windowId, rootPath, [{ op: 'add', node, isDir: node.isDir }])
+}
+
+function emitDeletedFileOperationChange(windowId: number, rootPath: string | null, filePath: string, isDir: boolean): void {
+  emitFileOperationChange(windowId, rootPath, [{ op: 'delete', path: filePath, isDir }])
+}
+
 function getValidRegisteredWorkspaces(): MaekWorkspace[] {
   const workspaces = store.get('maekWorkspaces', [])
   const validWorkspaces = workspaces
@@ -576,24 +609,42 @@ function encodePreviewRelativePath(relativePath: string): string {
   return relativePath.split(sep).filter(Boolean).map(encodeURIComponent).join('/')
 }
 
-async function createHtmlPreviewUrl(workspacePath: string, filePath: string): Promise<string> {
-  const normalizedWorkspacePath = resolve(workspacePath)
+async function createHtmlPreviewUrl(previewRootPath: string, filePath: string): Promise<string> {
+  const normalizedPreviewRootPath = resolve(previewRootPath)
   const normalizedFilePath = resolve(filePath)
-  if (!isPathWithinWorkspace(normalizedWorkspacePath, normalizedFilePath)) {
-    throw new Error('HTML preview can only open files inside the current workspace')
+  if (!isPathWithinWorkspace(normalizedPreviewRootPath, normalizedFilePath)) {
+    throw new Error('HTML preview can only open files inside the preview root')
   }
 
   const isInsideWorkspace = await isRealPathWithinWorkspace(
-    normalizedWorkspacePath,
+    normalizedPreviewRootPath,
     normalizedFilePath
   )
   if (!isInsideWorkspace) {
-    throw new Error('HTML preview can only open files inside the current workspace')
+    throw new Error('HTML preview can only open files inside the preview root')
   }
 
-  const token = getHtmlPreviewTokenForWorkspace(normalizedWorkspacePath)
-  const relativePath = relative(normalizedWorkspacePath, normalizedFilePath)
+  const token = getHtmlPreviewTokenForWorkspace(normalizedPreviewRootPath)
+  const relativePath = relative(normalizedPreviewRootPath, normalizedFilePath)
   return `${HTML_PREVIEW_PROTOCOL}://${token}/${encodePreviewRelativePath(relativePath)}`
+}
+
+async function resolveHtmlPreviewRoot(
+  workspacePath: string | null | undefined,
+  filePath: string
+): Promise<string> {
+  const normalizedFilePath = resolve(filePath)
+  if (workspacePath) {
+    const normalizedWorkspacePath = resolve(workspacePath)
+    if (
+      isPathWithinWorkspace(normalizedWorkspacePath, normalizedFilePath) &&
+      (await isRealPathWithinWorkspace(normalizedWorkspacePath, normalizedFilePath))
+    ) {
+      return normalizedWorkspacePath
+    }
+  }
+
+  return dirname(normalizedFilePath)
 }
 
 function htmlPreviewCspHeader(): string {
@@ -974,19 +1025,15 @@ function registerHtmlPreviewProtocol(): void {
   )
 }
 
-function stopWatcherForWindow(windowId: number): void {
-  const watcher = windowWatchers.get(windowId)
-  if (!watcher) return
-
-  watcher.stop()
-  windowWatchers.delete(windowId)
+function stopWatcherForWindow(
+  windowId: number,
+  meta?: { traceId?: string; reason?: string; expectedRootPath?: string | null }
+): void {
+  watchService.stop(windowId, meta)
 }
 
 function stopAllWindowWatchers(): void {
-  for (const [windowId, watcher] of windowWatchers.entries()) {
-    watcher.stop()
-    windowWatchers.delete(windowId)
-  }
+  watchService.stopAll()
 }
 
 function getPreferredDockWorkspacePath(): string | null {
@@ -1274,7 +1321,7 @@ app.whenReady().then(async () => {
 
       const rootPath = result.filePaths[0]
       const rootName = basename(rootPath)
-      const files = scanDirectory(rootPath)
+      const files = await scanWorkspaceWithTiming(rootPath, 'open-directory')
 
       // Save to session store for restore on next launch
       store.set('lastWorkspacePath', rootPath)
@@ -1516,7 +1563,7 @@ app.whenReady().then(async () => {
         }
 
         const rootName = basename(rootPath)
-        const files = scanDirectory(rootPath)
+        const files = await scanWorkspaceWithTiming(rootPath, 'open-workspace-path')
 
         return { success: true, data: { rootPath, rootName, files } }
       } catch (error) {
@@ -1609,7 +1656,7 @@ app.whenReady().then(async () => {
           data: {
             rootPath: workspacePath,
             rootName: basename(workspacePath),
-            files: scanDirectory(workspacePath)
+            files: await scanWorkspaceWithTiming(workspacePath, 'create-initial-workspace')
           },
           workspace
         }
@@ -1627,10 +1674,7 @@ app.whenReady().then(async () => {
   // IPC Handler: Start watching a directory
   ipcMain.handle(IPC_CHANNELS.WATCH_START, (event, rootPath: string): { success: boolean } => {
     const windowId = event.sender.id
-    stopWatcherForWindow(windowId)
     const webContents = event.sender
-
-    const watcher = new FileWatcher(rootPath)
 
     // Helper: notify renderer that a database's rows have been re-indexed.
     const notifyDatabaseRowsChanged = (databaseId: string): void => {
@@ -1639,9 +1683,13 @@ app.whenReady().then(async () => {
       }
     }
 
-    watcher.start(
+    watchService.start(
+      windowId,
+      webContents,
+      rootPath,
+      {
       // Tree-structure changes (add/delete) via EventDam
-      (changes: FileChangeList) => {
+      onTreeChanges: (changes: FileChangeList) => {
         if (!webContents.isDestroyed()) {
           webContents.send(IPC_CHANNELS.FILE_CHANGES, changes)
         }
@@ -1657,7 +1705,7 @@ app.whenReady().then(async () => {
         }
       },
       // File content changes (bypasses EventDam)
-      (filePath: string) => {
+      onContentChanged: (filePath: string) => {
         // Update SQLite index even for self-writes so aggregates stay fresh,
         // but only broadcast the content change to other subscribers when it
         // wasn't our own write (to avoid reload loops in the open editor tab).
@@ -1671,18 +1719,31 @@ app.whenReady().then(async () => {
           webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
         }
       }
+      }
     )
 
-    windowWatchers.set(windowId, watcher)
-
     return { success: true }
   })
+
+  ipcMain.handle(
+    IPC_CHANNELS.WATCH_UPDATE_SCOPE,
+    (event, scope: WatchScope): { success: boolean } => {
+      return { success: watchService.updateScope(event.sender.id, scope) }
+    }
+  )
 
   // IPC Handler: Stop watching
-  ipcMain.handle(IPC_CHANNELS.WATCH_STOP, (event): { success: boolean } => {
-    stopWatcherForWindow(event.sender.id)
-    return { success: true }
-  })
+  ipcMain.handle(
+    IPC_CHANNELS.WATCH_STOP,
+    (event, req: StopWatchingRequest = {}): { success: boolean } => {
+      stopWatcherForWindow(event.sender.id, {
+        traceId: req.traceId,
+        reason: req.reason ?? 'renderer-stopWatching',
+        expectedRootPath: req.expectedRootPath ?? null
+      })
+      return { success: true }
+    }
+  )
 
   // IPC Handler: Partial rescan of a single directory.
   // Used by the renderer's orphan-recovery flow to rebuild a branch when
@@ -1691,8 +1752,7 @@ app.whenReady().then(async () => {
     IPC_CHANNELS.FS_RESCAN_DIRECTORY,
     async (event, req: RescanDirectoryRequest): Promise<RescanDirectoryResult> => {
       try {
-        const watcher = windowWatchers.get(event.sender.id)
-        const watcherRoot = watcher?.getRootPath()
+        const watcherRoot = watchService.getRootPath(event.sender.id)
         if (!watcherRoot || watcherRoot !== req.rootPath) {
           return { success: false, error: 'Workspace mismatch' }
         }
@@ -1707,9 +1767,6 @@ app.whenReady().then(async () => {
         // Override the `rootPath` so the renderer's workspace-match guard
         // accepts the batch (rescanDirectoryShallow defaults to absPath).
         const payload: FileChangeList = { ...changes, rootPath: req.rootPath }
-        console.log(
-          `[Main] partial rescan: ${normalizedTarget} → ${payload.changes.length} entries`
-        )
         return { success: true, changes: payload }
       } catch (error) {
         console.error('[IPC] rescanDirectory error:', error)
@@ -1722,10 +1779,9 @@ app.whenReady().then(async () => {
   )
 
   // IPC Handler: Full workspace rescan triggered by the manual refresh button.
-  ipcMain.handle(IPC_CHANNELS.FS_RESCAN_WORKSPACE, (event): RescanWorkspaceResult => {
+  ipcMain.handle(IPC_CHANNELS.FS_RESCAN_WORKSPACE, async (event): Promise<RescanWorkspaceResult> => {
     try {
-      const watcher = windowWatchers.get(event.sender.id)
-      const rootPath = watcher?.getRootPath()
+      const rootPath = watchService.getRootPath(event.sender.id)
       if (!rootPath) {
         return { success: false, error: 'No active workspace' }
       }
@@ -1733,7 +1789,7 @@ app.whenReady().then(async () => {
         return { success: false, error: 'Workspace path no longer exists' }
       }
       const rootName = basename(rootPath)
-      const files = scanDirectory(rootPath)
+      const files = await scanWorkspaceWithTiming(rootPath, 'rescan-workspace')
       return { success: true, data: { rootPath, rootName, files } }
     } catch (error) {
       console.error('[IPC] rescanWorkspace error:', error)
@@ -1762,6 +1818,7 @@ app.whenReady().then(async () => {
 
       // Execute the move
       try {
+        const sourceStat = statSync(sourcePath)
         await rename(sourcePath, destPath)
 
         // Keep the database registry in sync when a registered database folder
@@ -1769,8 +1826,7 @@ app.whenReady().then(async () => {
         // Without this, `databases.folder_path` still points at the old
         // location and the folder appears "not registered" until a manual
         // reload.
-        const watcher = windowWatchers.get(event.sender.id)
-        const rootPath = watcher?.getRootPath()
+        const rootPath = watchService.getRootPath(event.sender.id)
         if (rootPath) {
           const toWorkspaceRelative = (absolute: string): string | null => {
             const rel = relative(rootPath, absolute)
@@ -1792,6 +1848,10 @@ app.whenReady().then(async () => {
             }
           }
         }
+        emitFileOperationChange(event.sender.id, rootPath, [
+          { op: 'delete', path: sourcePath, isDir: sourceStat.isDirectory() }
+        ])
+        emitAddedFileOperationChange(event.sender.id, rootPath, destPath)
 
         return { success: true }
       } catch (err) {
@@ -1913,17 +1973,18 @@ app.whenReady().then(async () => {
             : undefined
         let htmlPreviewUrl: string | undefined
         if (previewFormat === 'html' && preferredFormat !== 'code') {
-          const workspacePath = windowWorkspaceContexts.get(event.sender.id)
-          if (!workspacePath) {
-            return { success: false, error: 'HTML preview requires an active workspace' }
-          }
-          htmlPreviewUrl = await createHtmlPreviewUrl(workspacePath, filePath)
+          const previewRootPath = await resolveHtmlPreviewRoot(
+            windowWorkspaceContexts.get(event.sender.id),
+            filePath
+          )
+          htmlPreviewUrl = await createHtmlPreviewUrl(previewRootPath, filePath)
         }
 
-        return await resolvePreviewSource(filePath, getMimeTypeFromPath, {
+        const result = await resolvePreviewSource(filePath, getMimeTypeFromPath, {
           htmlPreviewUrl,
           preferredFormat
         })
+        return result
       } catch (err) {
         console.error('[IPC] file read preview source error:', err)
         return {
@@ -1940,9 +2001,6 @@ app.whenReady().then(async () => {
       try {
         const { filePath } = req
         const workspacePath = windowWorkspaceContexts.get(event.sender.id)
-        if (!workspacePath) {
-          return { success: false, error: 'An active workspace is required' }
-        }
 
         if (!existsSync(filePath)) {
           return { success: false, error: 'File not found' }
@@ -1953,9 +2011,11 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Not a file' }
         }
 
-        const isInsideWorkspace = await isRealPathWithinWorkspace(workspacePath, filePath)
-        if (!isInsideWorkspace) {
-          return { success: false, error: 'File must be inside the current workspace' }
+        if (workspacePath) {
+          const isInsideWorkspace = await isRealPathWithinWorkspace(workspacePath, filePath)
+          if (!isInsideWorkspace) {
+            return { success: false, error: 'File must be inside the current workspace' }
+          }
         }
 
         const error = await shell.openPath(filePath)
@@ -1996,13 +2056,20 @@ app.whenReady().then(async () => {
   // IPC Handler: Delete file or folder (move to trash)
   ipcMain.handle(
     IPC_CHANNELS.FILE_DELETE,
-    async (_, req: DeleteFileRequest): Promise<DeleteFileResult> => {
+    async (event, req: DeleteFileRequest): Promise<DeleteFileResult> => {
       try {
         const { filePath } = req
         if (!existsSync(filePath)) {
           return { success: false, error: 'File not found', code: 'NOT_FOUND' }
         }
+        const targetStat = statSync(filePath)
         await shell.trashItem(filePath)
+        emitDeletedFileOperationChange(
+          event.sender.id,
+          watchService.getRootPath(event.sender.id),
+          filePath,
+          targetStat.isDirectory()
+        )
         return { success: true }
       } catch (err) {
         console.error('[IPC] file delete error:', err)
@@ -2018,7 +2085,7 @@ app.whenReady().then(async () => {
   // IPC Handler: Copy file or folder (duplicate with auto-naming)
   ipcMain.handle(
     IPC_CHANNELS.FILE_COPY,
-    async (_, req: CopyFileRequest): Promise<CopyFileResult> => {
+    async (event, req: CopyFileRequest): Promise<CopyFileResult> => {
       try {
         const { sourcePath, destDir } = req
         if (!existsSync(sourcePath)) {
@@ -2045,6 +2112,11 @@ app.whenReady().then(async () => {
         } else {
           await copyFileAsync(sourcePath, destPath)
         }
+        emitAddedFileOperationChange(
+          event.sender.id,
+          watchService.getRootPath(event.sender.id),
+          destPath
+        )
 
         return { success: true, destPath }
       } catch (err) {
@@ -2098,6 +2170,7 @@ app.whenReady().then(async () => {
         } else {
           await copyFileAsync(sourcePath, destPath)
         }
+        emitAddedFileOperationChange(event.sender.id, workspacePath, destPath)
 
         return { success: true, destPath }
       } catch (err) {
@@ -2113,13 +2186,18 @@ app.whenReady().then(async () => {
   // IPC Handler: Create new file
   ipcMain.handle(
     IPC_CHANNELS.FILE_CREATE,
-    async (_, req: CreateFileRequest): Promise<CreateFileResult> => {
+    async (event, req: CreateFileRequest): Promise<CreateFileResult> => {
       try {
         const { filePath } = req
         if (existsSync(filePath)) {
           return { success: false, error: 'File already exists' }
         }
         await writeFile(filePath, '', 'utf-8')
+        emitAddedFileOperationChange(
+          event.sender.id,
+          watchService.getRootPath(event.sender.id),
+          filePath
+        )
         return { success: true }
       } catch (err) {
         console.error('[IPC] file create error:', err)
@@ -2134,13 +2212,18 @@ app.whenReady().then(async () => {
   // IPC Handler: Create new folder
   ipcMain.handle(
     IPC_CHANNELS.FOLDER_CREATE,
-    async (_, req: CreateFolderRequest): Promise<CreateFolderResult> => {
+    async (event, req: CreateFolderRequest): Promise<CreateFolderResult> => {
       try {
         const { folderPath } = req
         if (existsSync(folderPath)) {
           return { success: false, error: 'Folder already exists' }
         }
         await mkdir(folderPath, { recursive: false })
+        emitAddedFileOperationChange(
+          event.sender.id,
+          watchService.getRootPath(event.sender.id),
+          folderPath
+        )
         return { success: true }
       } catch (err) {
         console.error('[IPC] folder create error:', err)

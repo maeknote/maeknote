@@ -116,6 +116,66 @@ export function scanDirectory(rootPath: string): FileNode[] {
 }
 
 /**
+ * Async recursive scan used by workspace open/rescan IPC paths.
+ *
+ * The synchronous scanner above is simple but can block Electron's main process
+ * long enough for macOS to show a beachball on large workspaces. This version
+ * yields between batches so window input, protocol handling, and IPC can keep
+ * moving while the scan is in progress.
+ */
+export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> {
+  const results: FileNode[] = []
+  const pending: Array<{ currentPath: string; parentId: string | null }> = [
+    { currentPath: rootPath, parentId: null }
+  ]
+  let processed = 0
+
+  while (pending.length > 0) {
+    const { currentPath, parentId } = pending.pop()!
+    let entries: Dirent[]
+
+    try {
+      entries = await readdir(currentPath, { withFileTypes: true })
+    } catch (error) {
+      console.warn(`[FileSystem] Cannot read directory: ${currentPath}`, error)
+      continue
+    }
+
+    for (const entry of entries) {
+      if (shouldIgnore(entry.name)) continue
+      if (!entry.isFile() && !entry.isDirectory()) continue
+
+      const fullPath = join(currentPath, entry.name)
+      const isDirectory = entry.isDirectory()
+      results.push({
+        id: fullPath,
+        name: entry.name,
+        parent: parentId,
+        isDir: isDirectory
+      })
+
+      if (isDirectory) {
+        pending.push({ currentPath: fullPath, parentId: fullPath })
+      }
+
+      processed += 1
+      if (processed % 500 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+    }
+  }
+
+  results.sort((a, b) => {
+    if (a.isDir !== b.isDir) {
+      return a.isDir ? -1 : 1
+    }
+    return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+  })
+
+  return results
+}
+
+/**
  * Get the display name from a path
  */
 export function getDirectoryName(dirPath: string): string {

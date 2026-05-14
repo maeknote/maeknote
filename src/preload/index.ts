@@ -114,6 +114,7 @@ import type {
   DatabaseViewConfigByType,
   DatabaseViewType,
   ViewTypeConfig,
+  WatchScope,
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
@@ -214,10 +215,14 @@ const api = {
   startWatching: (rootPath: string): Promise<{ success: boolean }> =>
     ipcRenderer.invoke(IPC_CHANNELS.WATCH_START, rootPath),
 
+  updateWatchScope: (scope: WatchScope): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WATCH_UPDATE_SCOPE, scope),
+
   /**
    * Stop watching the current directory
    */
-  stopWatching: (): Promise<{ success: boolean }> => ipcRenderer.invoke(IPC_CHANNELS.WATCH_STOP),
+  stopWatching: (req = {}): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WATCH_STOP, req),
 
   /**
    * Rescan a single directory (one level deep) to recover missing tree

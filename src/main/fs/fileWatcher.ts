@@ -1,7 +1,7 @@
 // File Watcher - Monitors file system changes using chokidar
 // Integrates with EventDam for batched updates
 
-import { statSync, type Stats } from 'fs'
+import type { Stats } from 'fs'
 import { sep } from 'path'
 import chokidar, { type FSWatcher } from 'chokidar'
 import { EventDam } from './eventDam'
@@ -76,18 +76,11 @@ export class FileWatcher {
     })
 
     this.watcher = chokidar.watch(this.rootPath, {
-      // Single predicate handles both ignored directories and special files.
-      // Reuses chokidar's stats when available to avoid an extra sync stat
-      // call per path during the initial scan of large workspaces.
+      // Keep this predicate cheap. Chokidar calls it heavily during its initial
+      // crawl, so synchronous stat calls here can block Electron's main process.
       ignored: (path: string, stats?: Stats) => {
         if (pathHasIgnoredSegment(path)) return true
-        const s = stats ?? (() => {
-          try {
-            return statSync(path)
-          } catch {
-            return null
-          }
-        })()
+        const s = stats
         if (!s) return false
         // Skip special files (named pipes, sockets, device files)
         return !s.isFile() && !s.isDirectory()
@@ -112,8 +105,6 @@ export class FileWatcher {
         if (onContentChanged) onContentChanged(path)
       })
       .on('error', (error) => console.error('[FileWatcher] Error:', error))
-
-    console.log(`[FileWatcher] Started watching: ${this.rootPath}`)
   }
 
   /**
@@ -134,11 +125,25 @@ export class FileWatcher {
   /**
    * Stop watching
    */
-  stop(): void {
+  stop(meta?: { traceId?: string; reason?: string; windowId?: number; expectedRootPath?: string | null }): void {
+    const traceId = meta?.traceId ?? `watch-close-${Date.now()}`
+    const reason = meta?.reason ?? 'unknown'
     if (this.watcher) {
-      this.watcher.close()
+      const watcher = this.watcher
       this.watcher = null
-      console.log(`[FileWatcher] Stopped watching: ${this.rootPath}`)
+      const closeStartedAt = Date.now()
+      void watcher
+        .close()
+        .catch((error) =>
+          console.error('[FileWatcher] close error:', {
+            traceId,
+            reason,
+            windowId: meta?.windowId ?? null,
+            rootPath: this.rootPath,
+            closeMs: Date.now() - closeStartedAt,
+            error
+          })
+        )
     }
     if (this.dam) {
       this.dam.destroy()

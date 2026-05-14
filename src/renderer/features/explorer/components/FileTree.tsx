@@ -24,6 +24,7 @@ import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useClipboardStore } from '../stores/clipboardStore'
 import { useBrowseAsFolderStore } from '../stores/browseAsFolderStore'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
+import { useWatchScopeStore } from '../stores/watchScopeStore'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 
@@ -96,6 +97,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   } = useFileOperations()
   const { createDatabase, renameDatabase, deleteDatabase } = useDatabaseOperations()
   const databases = useWorkspaceStore((s) => s.databases)
+  const onToggleWatchScope = useWatchScopeStore((s) => s.onToggle)
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
   const [treeApi, setTreeApi] = useState<TreeApi<TreeNode> | null>(null)
   const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null)
@@ -179,8 +181,6 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   // parentId comes directly from react-arborist (via patched compute-drop.js)
   const handleMove: MoveHandler<TreeNode> = useCallback(
     async ({ dragIds, parentId }) => {
-      console.log('[FileTree] onMove:', { dragIds, parentId, rootPath })
-
       if (dragIds.length === 0) return
 
       // Prepare move items
@@ -201,11 +201,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
         .filter((item): item is { sourcePath: string; destPath: string } => item !== null)
 
       if (moveItems.length === 0) {
-        console.log('[FileTree] No items to move (same location)')
         return
       }
 
-      console.log('[FileTree] Moving:', moveItems)
       await moveFiles(moveItems)
     },
     [data, moveFiles, rootPath]
@@ -493,6 +491,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
                 onMove={handleMove}
                 onRename={handleRename}
                 onDelete={handleDelete}
+                onToggle={onToggleWatchScope}
                 disableDrop={handleDisableDrop}
                 renderCursor={() => null}
                 rowClassName="!outline-none !border-none"

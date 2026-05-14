@@ -291,12 +291,8 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       // Apply surgical updates to the raw (unfiltered) file list.
       const {
         files: nextRawFiles,
-        added,
-        deleted,
         orphanParents
       } = applyChanges(state.rawFiles, changeList)
-
-      console.log(`[WorkspaceStore] Applied changes: +${added} -${deleted}`)
 
       // Re-derive the visible file list after the raw data changes.
       const browsingIds = useBrowseAsFolderStore.getState().browsingIds

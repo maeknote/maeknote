@@ -81,6 +81,12 @@ export interface OpenWorkspacePathRequest {
   path: string
 }
 
+export interface StopWatchingRequest {
+  traceId?: string
+  reason?: string
+  expectedRootPath?: string | null
+}
+
 /**
  * Result of opening a workspace by path (no dialog)
  */
@@ -197,6 +203,12 @@ export interface RawFileEvent {
   timestamp: number
 }
 
+export interface WatchScope {
+  openFilePaths: string[]
+  databaseFolderPaths: string[]
+  expandedFolderPaths: string[]
+}
+
 /**
  * A single file change operation (after batching/deduplication)
  */
@@ -217,6 +229,8 @@ export interface FileChange {
 export interface FileChangeList {
   /** Workspace root this change applies to */
   rootPath: string
+  /** Watch session that produced the batch; used to reject stale workspace events. */
+  sessionId?: string
   /** Sequence number for ordering (monotonically increasing) */
   seq: number
   /** Ordered list of changes to apply */

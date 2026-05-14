@@ -193,9 +193,16 @@ export interface MaekAPI {
   startWatching: (rootPath: string) => Promise<{ success: boolean }>
 
   /**
+   * Update focused watcher paths for reduced large-workspace watching.
+   */
+  updateWatchScope: (
+    scope: import('@shared/types').WatchScope
+  ) => Promise<{ success: boolean }>
+
+  /**
    * Stop watching the current directory
    */
-  stopWatching: () => Promise<{ success: boolean }>
+  stopWatching: (req?: import('@shared/types').StopWatchingRequest) => Promise<{ success: boolean }>
 
   /**
    * Rescan a single directory one level deep (orphan recovery).
