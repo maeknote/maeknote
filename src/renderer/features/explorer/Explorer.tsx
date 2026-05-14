@@ -24,6 +24,7 @@ import {
 } from './stores/workspaceStore'
 import { useFolderAppearanceStore } from './stores/folderAppearanceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
+import { prepareWindowWorkspaceContext } from './utils/workspaceContext'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
 
@@ -109,6 +110,7 @@ export function Explorer(): ReactElement {
         await window.api.registerWorkspace(workspace)
         addMaekWorkspace(workspace)
       }
+      await prepareWindowWorkspaceContext(result.rootPath)
       setWorkspace(result)
     }
   }
@@ -124,6 +126,7 @@ export function Explorer(): ReactElement {
           await window.api.registerWorkspace(ws)
           addMaekWorkspace(ws)
         }
+        await prepareWindowWorkspaceContext(result.data.rootPath)
         setWorkspace(result.data)
         await window.api.setLastWorkspace(workspace.path)
       } else if (result.invalidPath) {

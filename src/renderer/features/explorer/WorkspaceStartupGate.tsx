@@ -6,6 +6,7 @@ import { FirstWorkspaceSetupModal } from './components/FirstWorkspaceSetupModal'
 import { useWorkspaceStore } from './stores/workspaceStore'
 import { useSettingsStore } from '../settings'
 import { useRecentFilesStore } from '../search'
+import { prepareWindowWorkspaceContext } from './utils/workspaceContext'
 
 function findLaunchTargetNode(
   scanResult: ScanResult,
@@ -43,7 +44,6 @@ export function WorkspaceStartupGate(): ReactElement {
   const setSelectedFile = useWorkspaceStore((state) => state.setSelectedFile)
   const setFileOpenIntent = useWorkspaceStore((state) => state.setFileOpenIntent)
   const setFocusNodeId = useWorkspaceStore((state) => state.setFocusNodeId)
-  const rootPath = useWorkspaceStore((state) => state.rootPath)
   const addMaekWorkspace = useSettingsStore((state) => state.addMaekWorkspace)
 
   const [isSetupOpen, setIsSetupOpen] = useState(false)
@@ -52,10 +52,6 @@ export function WorkspaceStartupGate(): ReactElement {
   const [error, setError] = useState<string | null>(null)
   const [isPickingLocation, setIsPickingLocation] = useState(false)
   const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false)
-
-  useEffect(() => {
-    void window.api.setWindowWorkspaceContext({ workspacePath: rootPath })
-  }, [rootPath])
 
   useEffect(() => {
     let cancelled = false
@@ -72,6 +68,7 @@ export function WorkspaceStartupGate(): ReactElement {
       }
 
       await window.api.setLastWorkspace(path)
+      await prepareWindowWorkspaceContext(result.data.rootPath)
 
       const recentResult = await window.api.loadRecentFiles(path)
       if (!cancelled) {
@@ -210,6 +207,7 @@ export function WorkspaceStartupGate(): ReactElement {
       }
 
       addMaekWorkspace(result.workspace)
+      await prepareWindowWorkspaceContext(result.workspace.path)
       setWorkspace(result.data)
       await window.api.setLastWorkspace(result.workspace.path)
       setIsSetupOpen(false)

@@ -3,12 +3,10 @@ import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
 import { createDatabaseTabOpenPayload } from '../utils/readFileView'
-import { isTabSessionOwner } from './tabSessionRole'
 
 /**
  * Bridges file selection in the Explorer to the tab system in the Editor.
  * Subscribes to workspace store's fileOpenIntent and opens/pins tabs accordingly.
- * Also handles workspace changes by closing all tabs.
  */
 export function useTabBridge(): void {
   // Subscribe to fileOpenIntent changes
@@ -50,31 +48,6 @@ export function useTabBridge(): void {
         }
 
         useTabStore.getState().openTab(fileId, fileName, parentName, tabPayload, isEphemeral)
-      }
-    )
-    return unsub
-  }, [])
-
-  // Subscribe to workspace rootPath changes → close all tabs
-  useEffect(() => {
-    let prevRootPath = useWorkspaceStore.getState().rootPath
-
-    const unsub = useWorkspaceStore.subscribe(
-      (s) => s.rootPath,
-      (rootPath) => {
-        // Only close tabs when workspace actually changes (not initial load)
-        if (prevRootPath !== null && rootPath !== prevRootPath) {
-          // Save current workspace tabs before clearing — only if this window
-          // owned the previous workspace's tab session. Followers don't write.
-          if (isTabSessionOwner(prevRootPath)) {
-            const snapshot = useTabStore.getState().getSessionSnapshot()
-            void window.api.saveTabSession(prevRootPath, { version: 4, ...snapshot }).then((r) => {
-              if (!r.success) console.error('[useTabBridge] Failed to save tab session:', r.error)
-            })
-          }
-          useTabStore.getState().closeAllTabs()
-        }
-        prevRootPath = rootPath
       }
     )
     return unsub

@@ -49,6 +49,7 @@ const DEBOUNCE_MS = 1_000
  */
 export function useTabPersistence(): void {
   const isRestoringRef = useRef(false)
+  const restoreSeqRef = useRef(0)
 
   // --- Save logic ---
   useEffect(() => {
@@ -127,18 +128,24 @@ export function useTabPersistence(): void {
     let cancelled = false
 
     async function restoreSession(rootPath: string): Promise<void> {
+      const restoreSeq = ++restoreSeqRef.current
+      const isStaleRestore = (): boolean =>
+        cancelled ||
+        restoreSeq !== restoreSeqRef.current ||
+        useWorkspaceStore.getState().rootPath !== rootPath
+
       if (!rootPath || cancelled) return
 
       // Query and cache the role for this workspace before any save can fire.
       // Restore runs regardless of role so followers also see prior tabs.
       const roleResult = await window.api.getTabSessionRole(rootPath)
-      if (cancelled) return
+      if (isStaleRestore()) return
       if (roleResult.success) {
         setTabSessionRole(rootPath, roleResult.role)
       }
 
       const result = await window.api.loadTabSession(rootPath)
-      if (!result.success || cancelled) return
+      if (!result.success || isStaleRestore()) return
 
       const { session } = result
       if (!session.tabs.length) return
@@ -155,6 +162,7 @@ export function useTabPersistence(): void {
         let databasePaths = new Set<string>()
         if (needsDatabaseFallback) {
           const dbResult = await window.api.databaseGetAll(rootPath)
+          if (isStaleRestore()) return
           if (dbResult.success) {
             databasePaths = databaseAbsolutePaths(rootPath, dbResult.databases)
           }
@@ -166,8 +174,10 @@ export function useTabPersistence(): void {
             payload: await resolvePersistedTabPayload(tab, databasePaths)
           }))
         )
+        if (isStaleRestore()) return
 
         for (const settled of results) {
+          if (isStaleRestore()) return
           if (settled.status === 'rejected') continue
           const { tab, payload } = settled.value
           if (!payload) continue
@@ -186,6 +196,7 @@ export function useTabPersistence(): void {
           }
         }
 
+        if (isStaleRestore()) return
         if (session.activeTabId) {
           const exists = useTabStore.getState().tabs.some((t) => t.id === session.activeTabId)
           if (exists) {
@@ -197,9 +208,12 @@ export function useTabPersistence(): void {
           useTabStore.getState().setTabGroups(session.tabGroups)
         }
 
+        if (isStaleRestore()) return
         useTabStore.getState().setEditorSplitState(session.editorSplit)
       } finally {
-        isRestoringRef.current = false
+        if (restoreSeq === restoreSeqRef.current) {
+          isRestoringRef.current = false
+        }
       }
     }
 
