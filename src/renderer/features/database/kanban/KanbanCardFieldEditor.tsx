@@ -26,7 +26,7 @@ import {
   coerceText,
   parseDateRange
 } from '../utils/cellFormat'
-import { MultiSelectOptionList, SelectOptionList } from '../components/cellEditors'
+import { EditorActionRow, MultiSelectOptionList, SelectOptionList } from '../components/cellEditors'
 
 interface KanbanCardFieldEditorProps {
   column: DatabaseColumnSchema
@@ -170,9 +170,6 @@ function SelectBody({
   )
 }
 
-// MultiSelectBody — outside-click commits the draft (mirrors Cell.tsx).
-// Escape and Cancel discard. We tell the two apart by capturing Escape at
-// the document level and flipping a "discard" ref before unmount commits.
 function MultiSelectBody({
   column,
   value,
@@ -182,26 +179,6 @@ function MultiSelectBody({
 }: ColumnBodyProps): ReactElement {
   const options = column.options ?? []
   const [draft, setDraft] = useState<string[]>(coerceList(value))
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-  const discardRef = useRef(false)
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') discardRef.current = true
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      if (discardRef.current) return
-      const final = draftRef.current
-      const initial = coerceList(value)
-      const same = final.length === initial.length && final.every((v, i) => v === initial[i])
-      if (!same) onCommit(final)
-    }
-    // Intentionally mount/unmount only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   return (
     <MultiSelectOptionList
@@ -213,7 +190,6 @@ function MultiSelectBody({
         onClose()
       }}
       onCancel={() => {
-        discardRef.current = true
         onClose()
       }}
       onAddOption={onAddOption}
@@ -252,10 +228,6 @@ function TextBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElement {
           setDraft(e.target.value)
           resize()
         }}
-        onBlur={() => {
-          onCommit(draft)
-          onClose()
-        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
             e.preventDefault()
@@ -265,6 +237,13 @@ function TextBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElement {
             e.preventDefault()
             onClose()
           }
+        }}
+      />
+      <EditorActionRow
+        onCancel={onClose}
+        onCommit={() => {
+          onCommit(draft)
+          onClose()
         }}
       />
     </BodyWrapper>
@@ -295,12 +274,12 @@ function NumberBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElement
         className={INPUT_CLASS}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
           else if (e.key === 'Escape') onClose()
         }}
       />
+      <EditorActionRow onCancel={onClose} onCommit={commit} />
     </BodyWrapper>
   )
 }
@@ -366,12 +345,12 @@ function DateBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElement {
         className={INPUT_CLASS}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
           else if (e.key === 'Escape') onClose()
         }}
       />
+      <EditorActionRow onCancel={onClose} onCommit={commit} />
     </BodyWrapper>
   )
 }
@@ -401,6 +380,10 @@ function DateRangeBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElem
           className={rangeInputClass}
           value={start}
           onChange={(e) => setStart(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
+            else if (e.key === 'Escape') onClose()
+          }}
         />
         <span className="text-xs text-muted-text">→</span>
         <input
@@ -408,13 +391,13 @@ function DateRangeBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElem
           className={rangeInputClass}
           value={end}
           onChange={(e) => setEnd(e.target.value)}
-          onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
             else if (e.key === 'Escape') onClose()
           }}
         />
       </div>
+      <EditorActionRow onCancel={onClose} onCommit={commit} />
     </BodyWrapper>
   )
 }
@@ -442,12 +425,12 @@ function ListBody({ value, onCommit, onClose }: SimpleBodyProps): ReactElement {
         placeholder="Comma-separated"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
           else if (e.key === 'Escape') onClose()
         }}
       />
+      <EditorActionRow onCancel={onClose} onCommit={commit} />
     </BodyWrapper>
   )
 }

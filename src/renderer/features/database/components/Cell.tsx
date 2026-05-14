@@ -17,7 +17,7 @@ import {
   formatDisplay,
   parseDateRange
 } from '../utils/cellFormat'
-import { MultiSelectOptionList, SelectOptionList } from './cellEditors'
+import { EditorActionRow, MultiSelectOptionList, SelectOptionList } from './cellEditors'
 
 interface CellProps {
   column: DatabaseColumnSchema
@@ -187,32 +187,30 @@ function TextEditor({ value, onCommit, close }: EditorProps): ReactElement {
   }
 
   return (
-    <textarea
-      ref={textareaRef}
-      rows={1}
-      className={cn(
-        INPUT_CLASS,
-        'min-h-9 py-1.5 resize-none whitespace-pre-wrap break-words leading-5 overflow-hidden'
-      )}
-      value={draft}
-      onChange={(e) => {
-        setDraft(e.target.value)
-        resize()
-      }}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        // Cmd/Ctrl+Enter commits; bare Enter inserts a newline so multi-line
-        // text input feels natural. Escape cancels without committing.
-        // Skip the commit shortcut while an IME composition is in progress.
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
-          e.preventDefault()
-          commit()
-        } else if (e.key === 'Escape') {
-          e.preventDefault()
-          close()
-        }
-      }}
-    />
+    <CellEditorPanel onCommit={commit} onCancel={close}>
+      <textarea
+        ref={textareaRef}
+        rows={1}
+        className={cn(
+          INPUT_CLASS,
+          'min-h-9 py-1.5 resize-none whitespace-pre-wrap break-words leading-5 overflow-hidden'
+        )}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          resize()
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            commit()
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            close()
+          }
+        }}
+      />
+    </CellEditorPanel>
   )
 }
 
@@ -233,20 +231,19 @@ function NumberEditor({ value, onCommit, close }: EditorProps): ReactElement {
   }
 
   return (
-    <input
-      ref={inputRef}
-      type="number"
-      className={INPUT_CLASS}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        // Skip Enter while an IME composition is in progress so the final
-        // composed character isn't dropped.
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
-        else if (e.key === 'Escape') close()
-      }}
-    />
+    <CellEditorPanel onCommit={commit} onCancel={close}>
+      <input
+        ref={inputRef}
+        type="number"
+        className={INPUT_CLASS}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
+          else if (e.key === 'Escape') close()
+        }}
+      />
+    </CellEditorPanel>
   )
 }
 
@@ -261,20 +258,19 @@ function DateEditor({ value, onCommit, close }: EditorProps): ReactElement {
   }
 
   return (
-    <input
-      ref={inputRef}
-      type="date"
-      className={INPUT_CLASS}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        // Skip Enter while an IME composition is in progress so the final
-        // composed character isn't dropped.
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
-        else if (e.key === 'Escape') close()
-      }}
-    />
+    <CellEditorPanel onCommit={commit} onCancel={close}>
+      <input
+        ref={inputRef}
+        type="date"
+        className={INPUT_CLASS}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
+          else if (e.key === 'Escape') close()
+        }}
+      />
+    </CellEditorPanel>
   )
 }
 
@@ -296,26 +292,31 @@ function DateRangeEditor({ value, onCommit, close }: EditorProps): ReactElement 
     'flex-1 h-full px-1.5 text-xs text-neutral-ink bg-[var(--color-input-bg)] border border-[var(--color-input-border-focus)] outline-none rounded-sm'
 
   return (
-    <div className="flex h-full items-center gap-1 px-1">
-      <input
-        type="date"
-        className={rangeInputClass}
-        value={start}
-        onChange={(e) => setStart(e.target.value)}
-      />
-      <span className="text-xs text-muted-text">→</span>
-      <input
-        type="date"
-        className={rangeInputClass}
-        value={end}
-        onChange={(e) => setEnd(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
-          else if (e.key === 'Escape') close()
-        }}
-      />
-    </div>
+    <CellEditorPanel onCommit={commit} onCancel={close} minWidth={300}>
+      <div className="flex items-center gap-1">
+        <input
+          type="date"
+          className={rangeInputClass}
+          value={start}
+          onChange={(e) => setStart(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
+            else if (e.key === 'Escape') close()
+          }}
+        />
+        <span className="text-xs text-muted-text">→</span>
+        <input
+          type="date"
+          className={rangeInputClass}
+          value={end}
+          onChange={(e) => setEnd(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
+            else if (e.key === 'Escape') close()
+          }}
+        />
+      </div>
+    </CellEditorPanel>
   )
 }
 
@@ -358,19 +359,16 @@ function MultiSelectEditor({
   const [draft, setDraft] = useState<string[]>(coerceList(value))
   const popoverRef = useRef<HTMLDivElement>(null)
   const dismissRefs = useMemo(() => [popoverRef], [])
-  // Outside click commits the pending draft (like blur on other editors).
-  // Escape discards the draft (matching TextEditor/NumberEditor behavior).
   const commitAndClose = useCallback(() => {
     onCommit(draft)
     close()
   }, [draft, onCommit, close])
   useDismissible({
     isOpen: true,
-    onClose: commitAndClose,
+    onClose: close,
     refs: dismissRefs,
-    escapeKey: false
+    escapeKey: true
   })
-  useDismissible({ isOpen: true, onClose: close, refs: dismissRefs, outsideClick: false })
 
   return (
     <div ref={popoverRef} className="glass-surface absolute z-10 min-w-[200px] p-2">
@@ -378,10 +376,7 @@ function MultiSelectEditor({
         options={options}
         draft={draft}
         setDraft={setDraft}
-        onCommit={() => {
-          onCommit(draft)
-          close()
-        }}
+        onCommit={commitAndClose}
         onCancel={close}
         onAddOption={onAddOption}
       />
@@ -404,20 +399,46 @@ function ListEditor({ value, onCommit, close }: EditorProps): ReactElement {
   }
 
   return (
-    <input
-      ref={inputRef}
-      type="text"
-      className={INPUT_CLASS}
-      placeholder="Comma-separated"
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        // Skip Enter while an IME composition is in progress so the final
-        // composed character isn't dropped.
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
-        else if (e.key === 'Escape') close()
-      }}
-    />
+    <CellEditorPanel onCommit={commit} onCancel={close}>
+      <input
+        ref={inputRef}
+        type="text"
+        className={INPUT_CLASS}
+        placeholder="Comma-separated"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit()
+          else if (e.key === 'Escape') close()
+        }}
+      />
+    </CellEditorPanel>
+  )
+}
+
+function CellEditorPanel({
+  children,
+  onCommit,
+  onCancel,
+  minWidth = 240
+}: {
+  children: ReactElement
+  onCommit: () => void
+  onCancel: () => void
+  minWidth?: number
+}): ReactElement {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const dismissRefs = useMemo(() => [panelRef], [])
+  useDismissible({ isOpen: true, onClose: onCancel, refs: dismissRefs })
+
+  return (
+    <div
+      ref={panelRef}
+      className="glass-surface absolute left-0 top-0 z-20 max-w-[360px] p-2 shadow-lg"
+      style={{ minWidth }}
+    >
+      {children}
+      <EditorActionRow onCancel={onCancel} onCommit={onCommit} />
+    </div>
   )
 }

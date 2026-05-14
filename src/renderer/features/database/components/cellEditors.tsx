@@ -125,6 +125,32 @@ interface MultiSelectOptionListProps {
   onAddOption?: (newOption: string) => void
 }
 
+interface EditorActionRowProps {
+  onCancel: () => void
+  onCommit: () => void
+}
+
+export function EditorActionRow({ onCancel, onCommit }: EditorActionRowProps): ReactElement {
+  return (
+    <div className="mt-2 flex justify-end gap-1 border-t border-[var(--glass-border)] pt-2">
+      <button
+        type="button"
+        className="rounded-md px-2 py-1 text-xs text-muted-text hover:bg-surface-overlay hover:text-neutral-ink"
+        onClick={onCancel}
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        className="rounded-md bg-maek-red/10 px-2 py-1 text-xs font-medium text-maek-red hover:bg-maek-red/20"
+        onClick={onCommit}
+      >
+        Done
+      </button>
+    </div>
+  )
+}
+
 export function MultiSelectOptionList({
   options,
   draft,
@@ -168,22 +194,7 @@ export function MultiSelectOptionList({
         />
       )}
 
-      <div className="mt-1 flex justify-end gap-1 border-t border-[var(--glass-border)] pt-2">
-        <button
-          type="button"
-          className="rounded-md px-2 py-1 text-xs text-muted-text hover:bg-surface-overlay hover:text-neutral-ink"
-          onClick={onCancel}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="rounded-md bg-maek-red/10 px-2 py-1 text-xs font-medium text-maek-red hover:bg-maek-red/20"
-          onClick={onCommit}
-        >
-          Done
-        </button>
-      </div>
+      <EditorActionRow onCancel={onCancel} onCommit={onCommit} />
     </>
   )
 }
