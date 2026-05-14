@@ -61,8 +61,8 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-white">
-      <div className="preview-frame-toolbar flex-wrap gap-y-2">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
+      <div className="preview-frame-toolbar shrink-0 flex-wrap gap-y-2">
         <div className="flex min-w-0 items-center gap-2">
           <div className="preview-frame-chip max-w-[360px] truncate text-xs">
             {openError ?? 'HTML preview'}
@@ -123,7 +123,7 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
         key={`${tab.id}:${tab.previewNonce}`}
         title={tab.name}
         src={source.htmlPreviewUrl}
-        className="min-h-0 flex-1 border-0 bg-white"
+        className="block min-h-0 w-full flex-1 border-0 bg-white"
         sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
         onError={() => {

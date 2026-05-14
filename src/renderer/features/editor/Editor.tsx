@@ -141,7 +141,7 @@ export function Editor(): ReactElement {
   )
 
   return (
-    <div className="h-full flex flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col bg-surface">
       {/* Tab Bar */}
       <TabBar
         isLeftCollapsed={isLeftCollapsed}
@@ -151,9 +151,12 @@ export function Editor(): ReactElement {
       />
 
       {/* Editor content */}
-      <div id="editor-content-area" className="relative flex-1 overflow-hidden flex flex-col">
+      <div
+        id="editor-content-area"
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
         {visibleTabs.length > 0 ? (
-          <div className={cn('flex-1 overflow-hidden', splitLayoutClass(splitLayout))}>
+          <div className={cn('min-h-0 flex-1 overflow-hidden', splitLayoutClass(splitLayout))}>
             {paneTabs.map(({ pane, tab }) => (
               <EditorPaneHost
                 key={pane.id}
@@ -222,7 +225,7 @@ function EditorPaneHost({
     return (
       <div
         className={cn(
-          'min-h-0 overflow-hidden border border-transparent',
+          'flex min-h-0 min-w-0 flex-1 overflow-hidden border border-transparent',
           isActivePane && 'border-border-gray'
         )}
         onMouseDown={handleActivatePane}
@@ -235,20 +238,20 @@ function EditorPaneHost({
   return (
     <div
       className={cn(
-        'flex min-h-0 flex-col overflow-hidden border border-transparent bg-surface',
+        'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-transparent bg-surface',
         isActivePane && 'border-border-gray'
       )}
       onMouseDown={handleActivatePane}
     >
       <TitleBar tab={tab} onRename={(newName) => onRename(tab, newName)} />
       <Breadcrumb tab={tab} />
-      <div className="flex-1 overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-hidden">
         {tab.viewKind === 'editor' ? (
-          <div className="flex h-full flex-col overflow-hidden">
+          <div className="flex h-full min-h-0 flex-col overflow-hidden">
             {tab.frontmatter.hasFrontmatter && (
               <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
             )}
-            <div className="flex-1 overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-hidden">
               <EditorPane
                 key={tab.id}
                 tabId={tab.id}
@@ -259,8 +262,18 @@ function EditorPaneHost({
             </div>
           </div>
         ) : tab.viewKind === 'preview' ? (
-          <div className="flex h-full flex-col overflow-hidden px-3 pb-3 pt-2">
-            <div className="glass-surface h-full overflow-hidden">
+          <div
+            className={cn(
+              'flex h-full min-h-0 flex-col overflow-hidden',
+              tab.previewFormat !== 'html' && 'px-3 pb-3 pt-2'
+            )}
+          >
+            <div
+              className={cn(
+                'h-full min-h-0 overflow-hidden',
+                tab.previewFormat === 'html' ? 'bg-white' : 'glass-surface'
+              )}
+            >
               <PreviewPane tab={tab} />
             </div>
           </div>
