@@ -2,7 +2,7 @@ const { execFileSync } = require('node:child_process')
 const { readdirSync, statSync } = require('node:fs')
 const { join } = require('node:path')
 
-const DEFAULT_IDENTITY = 'Developer ID Application: yoonchul yi (RFB52Y833D)'
+const DEFAULT_IDENTITY_HASH = '8BD0F47C1093D4B3E38156F4C958FE2F5FC2F0C0'
 
 function walkFiles(dir) {
   const files = []
@@ -52,7 +52,7 @@ exports.default = async function signUnpackedMachO(context) {
     return
   }
 
-  const identity = process.env.MAEKNOTE_CODESIGN_IDENTITY || process.env.CSC_NAME || DEFAULT_IDENTITY
+  const identity = process.env.MAEKNOTE_CODESIGN_IDENTITY || DEFAULT_IDENTITY_HASH
   const appName = `${context.packager.appInfo.productFilename}.app`
   const unpackedDir = join(
     context.appOutDir,
