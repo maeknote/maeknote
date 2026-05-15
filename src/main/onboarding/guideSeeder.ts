@@ -30,6 +30,7 @@ const EXAMPLE_DATABASE_SCHEMA: DatabaseColumnSchema[] = [
 
 function getGuideSourceCandidates(): string[] {
   return [
+    join(process.resourcesPath, 'onboarding-guide', GUIDE_FOLDER_NAME),
     join(
       process.resourcesPath,
       'app.asar.unpacked',

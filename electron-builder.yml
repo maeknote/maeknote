@@ -5,13 +5,16 @@ directories:
 files:
   - '!**/.vscode/*'
   - '!src/*'
+  - '!resources/onboarding-guide/**'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
 asarUnpack:
-  - resources/**
   - node_modules/node-pty/**
+extraResources:
+  - from: resources/onboarding-guide/Maek Note Guide
+    to: onboarding-guide/Maek Note Guide
 win:
   executableName: maeknote-app
 nsis:

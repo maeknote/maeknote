@@ -1,11 +1,17 @@
 import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { is } from '@electron-toolkit/utils'
+import { appendFileSync, mkdirSync } from 'fs'
+import { join } from 'path'
 import { IPC_CHANNELS } from '../shared/constants'
 import type { CheckForUpdatesResult, InstallUpdateNowResult } from '../shared/types'
 
 const STARTUP_UPDATE_CHECK_DELAY_MS = 3000
 const MANUAL_UPDATE_CHECK_TIMEOUT_MS = 20_000
+const UPDATE_LOG_FILE_NAME = 'updater.log'
+
+let checkForUpdatesPromise: ReturnType<typeof autoUpdater.checkForUpdates> | null = null
+let updaterLoggerConfigured = false
 
 interface UpdaterStateCallbacks {
   onUpdateDownloading?: () => void
@@ -37,6 +43,40 @@ async function withTimeout<T>(
   }
 }
 
+function appendUpdaterLog(level: string, message: unknown[]): void {
+  try {
+    const logsDir = app.getPath('logs')
+    mkdirSync(logsDir, { recursive: true })
+    const line = `${new Date().toISOString()} [${level}] ${message
+      .map((item) => (typeof item === 'string' ? item : JSON.stringify(item)))
+      .join(' ')}\n`
+    appendFileSync(join(logsDir, UPDATE_LOG_FILE_NAME), line, 'utf8')
+  } catch {
+    // Logging must never break update checks.
+  }
+}
+
+function configureUpdaterLogger(): void {
+  if (updaterLoggerConfigured) return
+  updaterLoggerConfigured = true
+  const logger = {
+    info: (...message: unknown[]) => appendUpdaterLog('info', message),
+    warn: (...message: unknown[]) => appendUpdaterLog('warn', message),
+    error: (...message: unknown[]) => appendUpdaterLog('error', message),
+    debug: (...message: unknown[]) => appendUpdaterLog('debug', message)
+  }
+  autoUpdater.logger = logger
+}
+
+function requestCheckForUpdates(): ReturnType<typeof autoUpdater.checkForUpdates> {
+  if (!checkForUpdatesPromise) {
+    checkForUpdatesPromise = autoUpdater.checkForUpdates().finally(() => {
+      checkForUpdatesPromise = null
+    })
+  }
+  return checkForUpdatesPromise
+}
+
 /**
  * Initialize auto-updater for production builds.
  * Checks for updates on launch and downloads in the background.
@@ -48,6 +88,7 @@ export function initAutoUpdater(mainWindow: BrowserWindow, callbacks: UpdaterSta
     return
   }
 
+  configureUpdaterLogger()
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
 
@@ -106,7 +147,7 @@ export function initAutoUpdater(mainWindow: BrowserWindow, callbacks: UpdaterSta
 
   // Check for updates after a short delay to not block startup
   setTimeout(() => {
-    autoUpdater.checkForUpdates().catch((err) => {
+    requestCheckForUpdates().catch((err) => {
       console.error('[Updater] Check failed:', err.message)
       callbacks.onError?.(err.message)
     })
@@ -123,8 +164,9 @@ export async function checkForUpdates(): Promise<CheckForUpdatesResult> {
   }
 
   try {
+    configureUpdaterLogger()
     const result = await withTimeout(
-      autoUpdater.checkForUpdates(),
+      requestCheckForUpdates(),
       MANUAL_UPDATE_CHECK_TIMEOUT_MS,
       `Update check timed out after ${Math.floor(MANUAL_UPDATE_CHECK_TIMEOUT_MS / 1000)} seconds`
     )
@@ -144,12 +186,14 @@ export async function checkForUpdates(): Promise<CheckForUpdatesResult> {
   }
 }
 
-export function installUpdateNow(): InstallUpdateNowResult {
+export function installUpdateNow(beforeInstall?: () => void): InstallUpdateNowResult {
   if (is.dev) {
     return { success: false, error: 'Install is not available in development mode' }
   }
 
   try {
+    configureUpdaterLogger()
+    beforeInstall?.()
     autoUpdater.quitAndInstall(false, true)
     return { success: true }
   } catch (err) {

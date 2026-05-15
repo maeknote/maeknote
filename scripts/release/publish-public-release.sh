@@ -54,6 +54,8 @@ if [[ ! -f "$DIST_DIR/maeknote.dmg" ]]; then
   exit 1
 fi
 
+node "$ROOT_DIR/scripts/release/refresh-latest-mac-dmg-metadata.mjs"
+
 shopt -s nullglob
 zip_files=("$DIST_DIR"/maeknote-*-mac.zip)
 blockmap_files=("$DIST_DIR"/*.blockmap)

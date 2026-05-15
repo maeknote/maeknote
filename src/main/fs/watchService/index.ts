@@ -109,7 +109,12 @@ export class UtilityProcessWatchService {
 
   stop(
     windowId: number,
-    meta: { traceId?: string; reason?: string; expectedRootPath?: string | null } = {}
+    meta: {
+      traceId?: string
+      reason?: string
+      expectedRootPath?: string | null
+      forceKill?: boolean
+    } = {}
   ): void {
     const session = this.sessions.get(windowId)
     if (!session) {
@@ -124,6 +129,10 @@ export class UtilityProcessWatchService {
       traceId: meta.traceId ?? null,
       reason: meta.reason ?? 'unknown'
     })
+    if (meta.forceKill) {
+      session.child.kill()
+      return
+    }
     session.stopTimer = setTimeout(() => {
       console.warn('[FileWatcher] close timeout, killing worker:', {
         traceId: meta.traceId ?? null,
@@ -140,9 +149,9 @@ export class UtilityProcessWatchService {
     })
   }
 
-  stopAll(): void {
+  stopAll(meta: { traceId?: string; reason?: string; forceKill?: boolean } = {}): void {
     for (const windowId of Array.from(this.sessions.keys())) {
-      this.stop(windowId)
+      this.stop(windowId, meta)
     }
   }
 

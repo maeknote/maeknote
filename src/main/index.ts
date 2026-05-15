@@ -1037,8 +1037,22 @@ function stopWatcherForWindow(
   watchService.stop(windowId, meta)
 }
 
-function stopAllWindowWatchers(): void {
-  watchService.stopAll()
+function stopAllWindowWatchers(options: { forceKill?: boolean; reason?: string } = {}): void {
+  watchService.stopAll({
+    traceId: `stop-all-${Date.now()}`,
+    reason: options.reason ?? 'app-cleanup',
+    forceKill: options.forceKill
+  })
+}
+
+function cleanupRuntimeForQuit(options: { forceKillWatchers?: boolean; reason?: string } = {}): void {
+  stopAllWindowWatchers({
+    forceKill: options.forceKillWatchers,
+    reason: options.reason ?? 'app-quit'
+  })
+  cleanupChatStreams()
+  cleanupAllTerminals()
+  closeAllDatabaseDbs()
 }
 
 function getPreferredDockWorkspacePath(): string | null {
@@ -2722,7 +2736,9 @@ app.whenReady().then(async () => {
 
   // IPC Handler: Install downloaded update immediately
   ipcMain.handle(IPC_CHANNELS.UPDATE_INSTALL_NOW, (): InstallUpdateNowResult => {
-    const result = installUpdateNow()
+    const result = installUpdateNow(() =>
+      cleanupRuntimeForQuit({ forceKillWatchers: true, reason: 'install-update-now' })
+    )
     if (!result.success) {
       patchUpdateState({
         status: 'error',
@@ -2950,6 +2966,10 @@ app.whenReady().then(async () => {
     }
   })
 
+  app.on('before-quit', () => {
+    cleanupRuntimeForQuit({ forceKillWatchers: true, reason: 'before-quit' })
+  })
+
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
@@ -2961,12 +2981,7 @@ app.whenReady().then(async () => {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
-  stopAllWindowWatchers()
-
-  // Abort active chat streams and terminal sessions
-  cleanupChatStreams()
-  cleanupAllTerminals()
-  closeAllDatabaseDbs()
+  cleanupRuntimeForQuit()
 
   if (process.platform !== 'darwin') {
     app.quit()
