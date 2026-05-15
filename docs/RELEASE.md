@@ -188,21 +188,94 @@ npx asar list "$ASAR_PATH" | rg "node_modules/zod"
 - 출력에 `node_modules/zod`가 포함되어야 함
 - 미포함 시 배포 중단 후 의존성/빌드 절차 재확인
 
-## 13. 업로드 드라이런
+## 13. 업데이트 호환성 게이트
+
+자동 업데이트는 새 앱 코드가 아니라 **이미 설치된 구버전 앱의 updater**가 새
+`maeknote-*-mac.zip`을 해석하고 압축 해제한 뒤 교체하는 방식으로 동작한다.
+따라서 릴리즈 전에는 새 ZIP 자체의 무결성뿐 아니라, 기존 updater와 충돌할 수
+있는 패키징 변경 여부를 반드시 확인한다.
+
+### 13a. ZIP payload 구조 검증
+
+```bash
+ZIP_PATH="$(ls dist/maeknote-*-mac.zip)"
+node scripts/release/verify-mac-update-zip.mjs "$ZIP_PATH"
+```
+
+확인 기준:
+- `ditto -x -k` 압축 해제가 성공해야 함
+- `app.asar.unpacked/resources/onboarding-guide`가 없어야 함
+- `onboarding-guide/.maek`와 `database.sqlite`가 없어야 함
+
+### 13b. 패키징/updater 위험 변경 확인
+
+최근 공개 릴리즈 이후 아래 파일/설정이 바뀌었는지 확인한다.
+
+```bash
+git diff --name-only HEAD~20..HEAD | rg '^(electron-builder.yml|electron.vite.config.ts|package-lock.json|package.json|src/main/updater.ts|scripts/release/|resources/)'
+git diff HEAD~20..HEAD -- electron-builder.yml electron.vite.config.ts package.json package-lock.json src/main/updater.ts scripts/release
+```
+
+위험 변경에 해당하는 예:
+- `asarUnpack`, `extraResources`, `files`, `afterSign`, notarization/signing 설정 변경
+- Electron, `electron-builder`, `electron-updater`, Squirrel 관련 의존성 변경
+- native `.node`/binary 추가, 이동, 재서명 방식 변경
+- `app.asar.unpacked`에 들어가는 리소스 추가
+- generated state, cache, SQLite DB, workspace/user-data 성격 파일이 app bundle에 포함
+- `quitAndInstall`, update check/download/install 흐름 변경
+
+확인 기준:
+- 위험 변경이 없으면 다음 단계로 진행
+- 위험 변경이 있으면 릴리즈 노트/최종 보고에 명시하고, 가능한 경우 먼저
+  updater bridge release로 분리
+- 위험 변경이 app bundle 구조를 바꾸는 경우, 최소 직전 공개 버전과 알려진
+  설치 기준 버전에서 실제 업데이트 smoke test를 통과해야 함
+
+### 13c. 실제 구버전 업데이트 smoke test
+
+가능한 경우 아래 기준 앱에서 새 릴리즈로 실제 업데이트를 수행한다.
+
+필수 기준:
+- 직전 공개 릴리즈
+- 현재 사용자가 많이 보유한 알려진 기준 버전이 있으면 포함
+  - 예: `1.0.7`은 `1.0.8+` 구조 변경 전 기준 버전이므로 유지
+
+검증 절차:
+1. 기준 버전을 `/Applications/Maek Note.app`에 설치
+2. 앱에서 업데이트 확인/다운로드/재시작 설치 수행
+3. `/Applications/Maek Note.app/Contents/Info.plist`의
+   `CFBundleShortVersionString`이 새 버전인지 확인
+4. `~/Library/Caches/com.maeknote.app.ShipIt/ShipIt_stdout.log`에 새 설치 성공
+   기록이 있는지 확인
+5. `~/Library/Application Support/Maek Note/maeknote-app-config.json`의
+   `updateState.lastError`가 비어 있는지 확인
+6. `~/Library/Logs/DiagnosticReports`에 해당 시점의 `Maek Note*.ips`가 새로
+   생기지 않았는지 확인
+
+확인 기준:
+- smoke test가 성공해야 “자동 업데이트까지 검증된 릴리즈”로 보고 가능
+- 로컬 환경상 smoke test를 실행하지 못한 경우, 최종 보고에 미실행 사유와
+  남은 리스크를 명시
+- smoke test가 실패하면 새 코드로 해결할 수 있는 문제인지, 구버전 updater가
+  새 코드 실행 전에 실패하는 문제인지 구분해서 배포 중단/수동 설치 fallback을
+  결정
+
+## 14. 업로드 드라이런
 
 ```bash
 RELEASE_DRY_RUN=1 npm run release:publish
 ```
 
-## 14. 실제 업로드
+## 15. 실제 업로드
 
 ```bash
 npm run release:publish
 ```
 
-## 15. 릴리즈 발행 및 최종 검증
+## 16. 릴리즈 발행 및 최종 검증
 
 1. `maeknote/maeknote-release`의 생성된 draft release 확인
 2. 자산 3종(`maeknote.dmg`, `maeknote-*-mac.zip`, `latest-mac.yml`) 확인
 3. Draft를 Publish
-4. 앱에서 업데이트 감지 동작 확인
+4. 앱에서 업데이트 감지/다운로드 동작 확인
+5. 가능한 기준 버전에 대해 13c의 실제 업데이트 smoke test 수행
