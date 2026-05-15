@@ -77,6 +77,7 @@ fi
 asset_dmg="$DIST_DIR/maeknote.dmg"
 asset_zip="${zip_files[0]}"
 asset_latest="$DIST_DIR/latest-mac.yml"
+node "$ROOT_DIR/scripts/release/verify-mac-update-zip.mjs" "$asset_zip"
 assets=("$asset_dmg" "$asset_zip" "$asset_latest")
 
 for blockmap in "${blockmap_files[@]}"; do
