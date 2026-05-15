@@ -54,9 +54,9 @@ exports.default = async function signUnpackedMachO(context) {
 
   const identity = process.env.MAEKNOTE_CODESIGN_IDENTITY || DEFAULT_IDENTITY_HASH
   const appName = `${context.packager.appInfo.productFilename}.app`
+  const appPath = join(context.appOutDir, appName)
   const unpackedDir = join(
-    context.appOutDir,
-    appName,
+    appPath,
     'Contents',
     'Resources',
     'app.asar.unpacked'
@@ -68,5 +68,7 @@ exports.default = async function signUnpackedMachO(context) {
     signFile(file, identity, entitlements)
   }
 
-  console.log(`[release] signed ${machOFiles.length} unpacked Mach-O file(s)`)
+  signFile(appPath, identity, entitlements)
+
+  console.log(`[release] signed ${machOFiles.length} unpacked Mach-O file(s) and resealed ${appName}`)
 }
