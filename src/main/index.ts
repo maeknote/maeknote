@@ -226,6 +226,11 @@ const htmlPreviewWorkspaceTokens = new Map<string, string>()
 const htmlPreviewTokenWorkspaces = new Map<string, string>()
 let lastFocusedWindowId: number | null = null
 
+function resetPageZoom(webContents: Electron.WebContents): void {
+  if (webContents.isDestroyed()) return
+  webContents.setZoomFactor(1)
+}
+
 // Tab session ownership: at most one window per workspace may write tabs.json.
 // Followers (other windows on the same workspace) restore tabs but do not save.
 const tabSessionOwners = new Map<string, number>()
@@ -1170,6 +1175,15 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
     mainWindow.show()
   })
 
+  mainWindow.webContents.on('did-finish-load', () => {
+    resetPageZoom(mainWindow.webContents)
+  })
+
+  mainWindow.webContents.on('zoom-changed', (event) => {
+    event.preventDefault()
+    resetPageZoom(mainWindow.webContents)
+  })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
     openExternalUrl(details.url)
     return { action: 'deny' }
@@ -1456,12 +1470,15 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     IPC_CHANNELS.WINDOW_SET_PINCH_ZOOM_ENABLED,
     async (event, req: SetPinchZoomEnabledRequest): Promise<void> => {
+      resetPageZoom(event.sender)
+
       if (req.enabled) {
         await event.sender.setVisualZoomLevelLimits(1, 3)
         return
       }
 
       await event.sender.setVisualZoomLevelLimits(1, 1)
+      resetPageZoom(event.sender)
     }
   )
 
