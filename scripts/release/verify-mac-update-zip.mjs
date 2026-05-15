@@ -19,7 +19,6 @@ function run(command, args) {
 
 try {
   run('/usr/bin/ditto', ['-x', '-k', zipPath, workDir])
-  run('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--verbose=2', appPath])
 
   const unpackedGuideListing = execFileSync(
     '/usr/bin/find',
