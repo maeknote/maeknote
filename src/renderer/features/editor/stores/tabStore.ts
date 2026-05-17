@@ -69,6 +69,9 @@ interface TabState {
   reorderTabs: (fromIndex: number, toIndex: number) => void
   createTabGroup: (tabIds: string[]) => string | null
   moveTabToGroup: (tabId: string, groupId: string | null) => void
+  moveTabToBarPosition: (tabId: string, position: number) => void
+  moveTabToGroupAtIndex: (tabId: string, groupId: string, index: number) => void
+  moveGroupToBarPosition: (groupId: string, position: number) => void
   updateTabGroup: (groupId: string, updates: Partial<Pick<TabGroup, 'title' | 'color'>>) => void
   toggleTabGroupCollapsed: (groupId: string) => void
   ungroupTabs: (groupId: string) => void
@@ -137,6 +140,91 @@ function removeTabIdsFromGroups(groups: TabGroup[], tabIds: Set<string>): TabGro
       tabIds: group.tabIds.filter((tabId) => !tabIds.has(tabId))
     }))
     .filter((group) => group.tabIds.length > 1)
+}
+
+type TabBarItemSnapshot =
+  | { type: 'tab'; id: string; tabIds: string[] }
+  | { type: 'group'; id: string; tabIds: string[] }
+
+function clampIndex(index: number, min: number, max: number): number {
+  return Math.max(min, Math.min(index, max))
+}
+
+function getVisibleTabIds(tabs: TabItem[]): string[] {
+  return tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id)
+}
+
+function reorderVisibleTabs(tabs: TabItem[], visibleIds: string[]): TabItem[] {
+  const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
+  const nextVisibleTabs = visibleIds
+    .map((tabId) => tabById.get(tabId))
+    .filter((tab): tab is TabItem => Boolean(tab))
+
+  let visibleIndex = 0
+  return tabs.map((tab) => {
+    if (tab.isPopup) return tab
+    return nextVisibleTabs[visibleIndex++] ?? tab
+  })
+}
+
+function buildTabBarItemsFromIds(
+  tabIds: string[],
+  groups: TabGroup[],
+  validTabIds = tabIds
+): TabBarItemSnapshot[] {
+  const validTabIdSet = new Set(validTabIds)
+  const groupByTabId = new Map<string, TabGroup>()
+  for (const group of groups) {
+    for (const tabId of group.tabIds) {
+      groupByTabId.set(tabId, group)
+    }
+  }
+
+  const renderedGroupIds = new Set<string>()
+  const items: TabBarItemSnapshot[] = []
+
+  for (const tabId of tabIds) {
+    const group = groupByTabId.get(tabId)
+    if (!group) {
+      items.push({ type: 'tab', id: tabId, tabIds: [tabId] })
+      continue
+    }
+
+    if (renderedGroupIds.has(group.id)) continue
+    renderedGroupIds.add(group.id)
+    items.push({
+      type: 'group',
+      id: group.id,
+      tabIds: group.tabIds.filter((groupTabId) => validTabIdSet.has(groupTabId))
+    })
+  }
+
+  return items.filter((item) => item.tabIds.length > 0)
+}
+
+function flattenTabBarItems(items: TabBarItemSnapshot[]): string[] {
+  return items.flatMap((item) => item.tabIds)
+}
+
+function flattenVisibleIdsByGroups(
+  tabIds: string[],
+  groups: TabGroup[],
+  validTabIds = tabIds
+): string[] {
+  return flattenTabBarItems(buildTabBarItemsFromIds(tabIds, groups, validTabIds))
+}
+
+function orderGroupsByVisiblePosition(groups: TabGroup[], visibleIds: string[]): TabGroup[] {
+  const positionByGroupId = new Map<string, number>()
+  buildTabBarItemsFromIds(visibleIds, groups).forEach((item, index) => {
+    if (item.type === 'group') positionByGroupId.set(item.id, index)
+  })
+
+  return [...groups].sort(
+    (a, b) =>
+      (positionByGroupId.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+      (positionByGroupId.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+  )
 }
 
 function createPanesForLayout(
@@ -729,6 +817,104 @@ export const useTabStore = create<TabState>()(
         tabGroups: withoutTab.map((group) =>
           group.id === groupId ? { ...group, tabIds: [...group.tabIds, tabId] } : group
         )
+      })
+    },
+
+    moveTabToBarPosition: (tabId, position) => {
+      const state = get()
+      const tab = state.tabs.find((candidate) => candidate.id === tabId)
+      if (!tab || tab.isPopup) return
+
+      const visibleIds = getVisibleTabIds(state.tabs)
+      const currentItems = buildTabBarItemsFromIds(visibleIds, state.tabGroups)
+      const sourceItemIndex = currentItems.findIndex((item) => item.tabIds.includes(tabId))
+      if (sourceItemIndex === -1) return
+
+      const sourceItem = currentItems[sourceItemIndex]
+      const withoutGroups = removeTabIdsFromGroups(state.tabGroups, new Set([tabId]))
+      const withoutVisibleIds = visibleIds.filter((id) => id !== tabId)
+      const itemsWithoutTab = buildTabBarItemsFromIds(withoutVisibleIds, withoutGroups)
+      const adjustedPosition =
+        sourceItem.type === 'tab' && position > sourceItemIndex ? position - 1 : position
+      const insertIndex = clampIndex(adjustedPosition, 0, itemsWithoutTab.length)
+      const nextItems = [...itemsWithoutTab]
+      nextItems.splice(insertIndex, 0, { type: 'tab', id: tabId, tabIds: [tabId] })
+
+      const nextVisibleIds = flattenTabBarItems(nextItems)
+      set({
+        tabs: reorderVisibleTabs(state.tabs, nextVisibleIds),
+        tabGroups: orderGroupsByVisiblePosition(withoutGroups, nextVisibleIds)
+      })
+    },
+
+    moveTabToGroupAtIndex: (tabId, groupId, index) => {
+      const state = get()
+      const tab = state.tabs.find((candidate) => candidate.id === tabId)
+      if (!tab || tab.isPopup) return
+      if (!state.tabGroups.some((group) => group.id === groupId)) return
+
+      const nextGroups = state.tabGroups.map((group) => {
+        const withoutTab = group.tabIds.filter((id) => id !== tabId)
+        if (group.id !== groupId) {
+          return { ...group, tabIds: withoutTab }
+        }
+
+        const insertIndex = clampIndex(index, 0, withoutTab.length)
+        const nextTabIds = [...withoutTab]
+        nextTabIds.splice(insertIndex, 0, tabId)
+        return { ...group, tabIds: nextTabIds, collapsed: false }
+      })
+
+      const prunedGroups = pruneTabGroups(
+        nextGroups,
+        new Set(
+          state.tabs.filter((candidate) => !candidate.isPopup).map((candidate) => candidate.id)
+        )
+      )
+      const visibleIds = getVisibleTabIds(state.tabs)
+      const nextVisibleIds = flattenVisibleIdsByGroups(
+        visibleIds.filter((id) => id !== tabId),
+        prunedGroups,
+        visibleIds
+      )
+
+      set({
+        tabs: reorderVisibleTabs(state.tabs, nextVisibleIds),
+        tabGroups: orderGroupsByVisiblePosition(prunedGroups, nextVisibleIds)
+      })
+    },
+
+    moveGroupToBarPosition: (groupId, position) => {
+      const state = get()
+      const group = state.tabGroups.find((candidate) => candidate.id === groupId)
+      if (!group) return
+
+      const visibleIds = getVisibleTabIds(state.tabs)
+      const currentItems = buildTabBarItemsFromIds(visibleIds, state.tabGroups)
+      const sourceIndex = currentItems.findIndex(
+        (item) => item.type === 'group' && item.id === groupId
+      )
+      if (sourceIndex === -1) return
+
+      const groupItem: TabBarItemSnapshot = {
+        type: 'group',
+        id: group.id,
+        tabIds: group.tabIds.filter((tabId) => visibleIds.includes(tabId))
+      }
+      if (groupItem.tabIds.length === 0) return
+
+      const itemsWithoutGroup = currentItems.filter(
+        (item) => !(item.type === 'group' && item.id === groupId)
+      )
+      const adjustedPosition = position > sourceIndex ? position - 1 : position
+      const insertIndex = clampIndex(adjustedPosition, 0, itemsWithoutGroup.length)
+      const nextItems = [...itemsWithoutGroup]
+      nextItems.splice(insertIndex, 0, groupItem)
+      const nextVisibleIds = flattenTabBarItems(nextItems)
+
+      set({
+        tabs: reorderVisibleTabs(state.tabs, nextVisibleIds),
+        tabGroups: orderGroupsByVisiblePosition(state.tabGroups, nextVisibleIds)
       })
     },
 

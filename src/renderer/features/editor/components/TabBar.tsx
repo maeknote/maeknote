@@ -60,10 +60,23 @@ const TAB_GROUP_COLOR_OPTIONS = [
   { label: 'Purple', value: '#7C3AED' }
 ]
 
+type DragItem = { type: 'tab'; tabId: string } | { type: 'group'; groupId: string }
+
 type TabDropIntent =
-  | { type: 'insert'; position: number }
+  | { type: 'bar-insert'; position: number }
+  | { type: 'group-insert'; groupId: string; index: number }
   | { type: 'group-tab'; tabId: string }
-  | { type: 'group-existing'; groupId: string }
+
+type TabBarItem =
+  | { type: 'tab'; id: string; tab: TabItem; tabIds: string[]; hasActive: boolean }
+  | {
+      type: 'group'
+      id: string
+      group: TabGroup
+      tabs: TabItem[]
+      tabIds: string[]
+      hasActive: boolean
+    }
 
 export function TabBar({
   isLeftCollapsed,
@@ -79,7 +92,7 @@ export function TabBar({
   const tabGroups = useTabGroups()
 
   // Drag & Drop state
-  const [dragTabId, setDragTabId] = useState<string | null>(null)
+  const [dragItem, setDragItem] = useState<DragItem | null>(null)
   const [dropIntent, setDropIntent] = useState<TabDropIntent | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -104,164 +117,262 @@ export function TabBar({
     return map
   }, [tabGroups])
 
-  const dragIndex = useMemo(
-    () => (dragTabId === null ? -1 : tabs.findIndex((t) => t.id === dragTabId)),
-    [dragTabId, tabs]
-  )
-  const dropPosition = dropIntent?.type === 'insert' ? dropIntent.position : null
+  const tabById = useMemo(() => new Map(tabs.map((tab) => [tab.id, tab])), [tabs])
+
+  const tabBarItems = useMemo<TabBarItem[]>(() => {
+    const renderedGroupIds = new Set<string>()
+    const items: TabBarItem[] = []
+
+    for (const tab of tabs) {
+      const group = groupByTabId.get(tab.id)
+      if (!group) {
+        items.push({
+          type: 'tab',
+          id: tab.id,
+          tab,
+          tabIds: [tab.id],
+          hasActive: tab.id === activeTabId
+        })
+        continue
+      }
+
+      if (renderedGroupIds.has(group.id)) continue
+      renderedGroupIds.add(group.id)
+
+      const groupTabs = group.tabIds
+        .map((tabId) => tabById.get(tabId))
+        .filter((candidate): candidate is TabItem => Boolean(candidate))
+
+      if (groupTabs.length === 0) continue
+
+      items.push({
+        type: 'group',
+        id: group.id,
+        group,
+        tabs: groupTabs,
+        tabIds: groupTabs.map((groupTab) => groupTab.id),
+        hasActive: groupTabs.some((groupTab) => groupTab.id === activeTabId)
+      })
+    }
+
+    return items
+  }, [activeTabId, groupByTabId, tabById, tabs])
+
+  const dragTopLevelIndex = useMemo(() => {
+    if (dragItem === null) return -1
+    return tabBarItems.findIndex((item) =>
+      dragItem.type === 'group'
+        ? item.type === 'group' && item.id === dragItem.groupId
+        : item.tabIds.includes(dragItem.tabId)
+    )
+  }, [dragItem, tabBarItems])
+
+  const dropPosition = dropIntent?.type === 'bar-insert' ? dropIntent.position : null
+  const groupInsertIntent = dropIntent?.type === 'group-insert' ? dropIntent : null
   const dropTargetTabId = dropIntent?.type === 'group-tab' ? dropIntent.tabId : null
-  const dropTargetGroupId = dropIntent?.type === 'group-existing' ? dropIntent.groupId : null
+
+  const setDropIntentIfChanged = useCallback((nextIntent: TabDropIntent | null) => {
+    setDropIntent((prev) =>
+      JSON.stringify(prev) === JSON.stringify(nextIntent) ? prev : nextIntent
+    )
+  }, [])
 
   const handleDragStart = useCallback((e: DragEvent, tabId: string) => {
-    setDragTabId(tabId)
+    setDragItem({ type: 'tab', tabId })
+    setDropIntent(null)
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', tabId)
   }, [])
 
+  const handleGroupDragStart = useCallback((e: DragEvent, groupId: string) => {
+    setDragItem({ type: 'group', groupId })
+    setDropIntent(null)
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', groupId)
+  }, [])
+
   const handleDragEnd = useCallback(() => {
-    setDragTabId(null)
+    setDragItem(null)
     setDropIntent(null)
   }, [])
 
-  const computeDropPosition = useCallback((clientX: number): number => {
+  const computeBarDropPosition = useCallback((clientX: number): number => {
     const container = scrollRef.current
     if (!container) return 0
-    const tabEls = container.querySelectorAll<HTMLElement>('[data-tab-id]')
-    if (tabEls.length === 0) return 0
-    for (let i = 0; i < tabEls.length; i++) {
-      const rect = tabEls[i].getBoundingClientRect()
+    const itemEls = container.querySelectorAll<HTMLElement>('[data-tab-bar-item]')
+    if (itemEls.length === 0) return 0
+    for (let i = 0; i < itemEls.length; i++) {
+      const rect = itemEls[i].getBoundingClientRect()
       if (clientX < rect.left + rect.width / 2) return i
     }
-    return tabEls.length
+    return itemEls.length
   }, [])
 
-  const moveTabToVisiblePosition = useCallback(
-    (tabId: string, position: number): void => {
-      const allTabs = useTabStore.getState().tabs
-      const fromStoreIndex = allTabs.findIndex((t) => t.id === tabId)
-      if (fromStoreIndex < 0) return
+  const applyDropIntent = useCallback(
+    (intent: TabDropIntent): void => {
+      if (dragItem === null) return
 
-      let toStoreIndex: number
-      if (position >= tabs.length) {
-        const lastVisibleId = tabs[tabs.length - 1]?.id
-        const lastStoreIdx = lastVisibleId ? allTabs.findIndex((t) => t.id === lastVisibleId) : -1
-        toStoreIndex = lastStoreIdx + 1
-      } else {
-        const targetId = tabs[position].id
-        toStoreIndex = allTabs.findIndex((t) => t.id === targetId)
+      const store = useTabStore.getState()
+      if (dragItem.type === 'group') {
+        if (intent.type === 'bar-insert') {
+          store.moveGroupToBarPosition(dragItem.groupId, intent.position)
+        }
+        return
       }
 
-      // reorderTabs expects an existing index; removing the source shifts later items left.
-      if (fromStoreIndex < toStoreIndex) toStoreIndex -= 1
-      if (toStoreIndex >= 0 && toStoreIndex < allTabs.length && fromStoreIndex !== toStoreIndex) {
-        useTabStore.getState().reorderTabs(fromStoreIndex, toStoreIndex)
+      if (intent.type === 'bar-insert') {
+        store.moveTabToBarPosition(dragItem.tabId, intent.position)
+        return
       }
-      useTabStore.getState().moveTabToGroup(tabId, null)
+
+      if (intent.type === 'group-insert') {
+        store.moveTabToGroupAtIndex(dragItem.tabId, intent.groupId, intent.index)
+        return
+      }
+
+      const groupId = store.createTabGroup([intent.tabId, dragItem.tabId])
+      if (groupId) {
+        store.moveTabToGroupAtIndex(dragItem.tabId, groupId, 1)
+      }
     },
-    [tabs]
+    [dragItem]
   )
 
   const getTabDropIntent = useCallback(
-    (e: DragEvent, tabId: string, tabIndex: number): TabDropIntent | null => {
-      if (dragTabId === null || dragTabId === tabId) return null
+    (e: DragEvent, tabId: string, itemIndex: number): TabDropIntent | null => {
+      if (dragItem?.type !== 'tab' || dragItem.tabId === tabId) return null
       const rect = e.currentTarget.getBoundingClientRect()
       const offset = e.clientX - rect.left
       const edgeWidth = rect.width * GROUP_DROP_CENTER_RATIO
-      if (offset < edgeWidth) return { type: 'insert', position: tabIndex }
-      if (offset > rect.width - edgeWidth) return { type: 'insert', position: tabIndex + 1 }
+      if (offset < edgeWidth) return { type: 'bar-insert', position: itemIndex }
+      if (offset > rect.width - edgeWidth) return { type: 'bar-insert', position: itemIndex + 1 }
       return { type: 'group-tab', tabId }
     },
-    [dragTabId]
+    [dragItem]
+  )
+
+  const getGroupTabDropIntent = useCallback(
+    (e: DragEvent, groupId: string, tabId: string, groupTabIndex: number): TabDropIntent | null => {
+      if (dragItem?.type !== 'tab') return null
+      const rect = e.currentTarget.getBoundingClientRect()
+      const offset = e.clientX - rect.left
+      const index = offset < rect.width / 2 ? groupTabIndex : groupTabIndex + 1
+      const currentGroup = groupByTabId.get(dragItem.tabId)
+      if (currentGroup?.id === groupId) {
+        const currentIndex = currentGroup.tabIds.indexOf(dragItem.tabId)
+        if (currentIndex === index || currentIndex + 1 === index) return null
+      }
+      if (dragItem.tabId === tabId) return null
+      return { type: 'group-insert', groupId, index }
+    },
+    [dragItem, groupByTabId]
   )
 
   const handleContainerDragOver = useCallback(
     (e: DragEvent) => {
-      if (dragTabId === null) return
+      if (dragItem === null) return
       e.preventDefault()
       e.dataTransfer.dropEffect = 'move'
-      const next = computeDropPosition(e.clientX)
-      setDropIntent((prev) =>
-        prev?.type === 'insert' && prev.position === next
-          ? prev
-          : { type: 'insert', position: next }
-      )
+      setDropIntentIfChanged({ type: 'bar-insert', position: computeBarDropPosition(e.clientX) })
     },
-    [dragTabId, computeDropPosition]
+    [dragItem, computeBarDropPosition, setDropIntentIfChanged]
   )
 
   const handleContainerDrop = useCallback(
     (e: DragEvent) => {
-      if (dragTabId === null) return
+      if (dragItem === null) return
       e.preventDefault()
-      const position =
-        dropIntent?.type === 'insert' ? dropIntent.position : computeDropPosition(e.clientX)
-      moveTabToVisiblePosition(dragTabId, position)
-      setDragTabId(null)
+      const intent =
+        dropIntent?.type === 'bar-insert'
+          ? dropIntent
+          : { type: 'bar-insert' as const, position: computeBarDropPosition(e.clientX) }
+      applyDropIntent(intent)
+      setDragItem(null)
       setDropIntent(null)
     },
-    [dragTabId, dropIntent, computeDropPosition, moveTabToVisiblePosition]
+    [dragItem, dropIntent, computeBarDropPosition, applyDropIntent]
   )
 
   const handleGroupDragOver = useCallback(
-    (e: DragEvent, groupId: string) => {
-      if (dragTabId === null) return
+    (e: DragEvent, group: TabGroup) => {
+      if (dragItem?.type !== 'tab') return
       e.preventDefault()
       e.stopPropagation()
       e.dataTransfer.dropEffect = 'move'
-      setDropIntent((prev) =>
-        prev?.type === 'group-existing' && prev.groupId === groupId
-          ? prev
-          : { type: 'group-existing', groupId }
-      )
+      setDropIntentIfChanged({
+        type: 'group-insert',
+        groupId: group.id,
+        index: group.tabIds.length
+      })
     },
-    [dragTabId]
+    [dragItem, setDropIntentIfChanged]
   )
 
   const handleGroupDrop = useCallback(
     (e: DragEvent, group: TabGroup) => {
-      if (dragTabId === null) return
+      if (dragItem?.type !== 'tab') return
       e.preventDefault()
       e.stopPropagation()
 
-      if (!group.tabIds.includes(dragTabId)) {
-        useTabStore.getState().moveTabToGroup(dragTabId, group.id)
-      }
-
-      setDragTabId(null)
+      applyDropIntent(
+        dropIntent?.type === 'group-insert'
+          ? dropIntent
+          : { type: 'group-insert', groupId: group.id, index: group.tabIds.length }
+      )
+      setDragItem(null)
       setDropIntent(null)
     },
-    [dragTabId]
+    [dragItem, dropIntent, applyDropIntent]
   )
 
   const handleStandaloneTabDragOver = useCallback(
-    (e: DragEvent, tabId: string, tabIndex: number) => {
-      const nextIntent = getTabDropIntent(e, tabId, tabIndex)
+    (e: DragEvent, tabId: string, itemIndex: number) => {
+      const nextIntent = getTabDropIntent(e, tabId, itemIndex)
       if (!nextIntent) return
       e.preventDefault()
       e.stopPropagation()
       e.dataTransfer.dropEffect = 'move'
-      setDropIntent((prev) =>
-        JSON.stringify(prev) === JSON.stringify(nextIntent) ? prev : nextIntent
-      )
+      setDropIntentIfChanged(nextIntent)
     },
-    [getTabDropIntent]
+    [getTabDropIntent, setDropIntentIfChanged]
   )
 
   const handleStandaloneTabDrop = useCallback(
-    (e: DragEvent, targetTabId: string, tabIndex: number) => {
-      const nextIntent = getTabDropIntent(e, targetTabId, tabIndex)
-      if (dragTabId === null || !nextIntent) return
+    (e: DragEvent, targetTabId: string, itemIndex: number) => {
+      const nextIntent = getTabDropIntent(e, targetTabId, itemIndex)
+      if (dragItem?.type !== 'tab' || !nextIntent) return
       e.preventDefault()
       e.stopPropagation()
-      if (nextIntent.type === 'group-tab') {
-        useTabStore.getState().createTabGroup([targetTabId, dragTabId])
-      } else if (nextIntent.type === 'insert') {
-        moveTabToVisiblePosition(dragTabId, nextIntent.position)
-      }
-      setDragTabId(null)
+      applyDropIntent(nextIntent)
+      setDragItem(null)
       setDropIntent(null)
     },
-    [dragTabId, getTabDropIntent, moveTabToVisiblePosition]
+    [dragItem, getTabDropIntent, applyDropIntent]
+  )
+
+  const handleGroupTabDragOver = useCallback(
+    (e: DragEvent, groupId: string, tabId: string, groupTabIndex: number) => {
+      const nextIntent = getGroupTabDropIntent(e, groupId, tabId, groupTabIndex)
+      if (!nextIntent) return
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = 'move'
+      setDropIntentIfChanged(nextIntent)
+    },
+    [getGroupTabDropIntent, setDropIntentIfChanged]
+  )
+
+  const handleGroupTabDrop = useCallback(
+    (e: DragEvent, groupId: string, tabId: string, groupTabIndex: number) => {
+      const nextIntent = getGroupTabDropIntent(e, groupId, tabId, groupTabIndex)
+      if (dragItem?.type !== 'tab' || !nextIntent) return
+      e.preventDefault()
+      e.stopPropagation()
+      applyDropIntent(nextIntent)
+      setDragItem(null)
+      setDropIntent(null)
+    },
+    [dragItem, getGroupTabDropIntent, applyDropIntent]
   )
 
   const handleCreateNote = useCallback(() => {
@@ -334,20 +445,17 @@ export function TabBar({
         onDrop={handleContainerDrop}
       >
         {/* Drop indicator before first tab */}
-        {dragTabId !== null && dropPosition === 0 && dragIndex !== 0 && (
+        {dragItem !== null && dropPosition === 0 && dragTopLevelIndex !== 0 && (
           <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
         )}
-        {tabs.map((tab, index) => {
-          const group = groupByTabId.get(tab.id)
-          if (group && group.tabIds[0] !== tab.id) return null
-
-          const showDivider = shouldShowDivider(tabs, index, activeTabId)
-          const isDragging = dragTabId !== null
+        {tabBarItems.map((item, index) => {
+          const showDivider = shouldShowItemDivider(tabBarItems, index, activeTabId)
+          const isDragging = dragItem !== null
           const showDropIndicator =
             isDragging &&
             dropPosition === index &&
-            dropPosition !== dragIndex &&
-            dropPosition !== dragIndex + 1
+            dropPosition !== dragTopLevelIndex &&
+            dropPosition !== dragTopLevelIndex + 1
 
           const leadingDivider = index > 0 && (
             <div
@@ -361,31 +469,37 @@ export function TabBar({
             />
           )
 
-          if (group) {
-            const groupTabs = tabs.filter((candidate) => group.tabIds.includes(candidate.id))
-            const groupHasActive = groupTabs.some((candidate) => candidate.id === activeTabId)
-            const isGroupDropTarget = dropTargetGroupId === group.id
+          if (item.type === 'group') {
+            const { group, tabs: groupTabs } = item
+            const isGroupDropTarget = groupInsertIntent?.groupId === group.id
 
             if (group.collapsed) {
               return (
-                <div key={group.id} className="flex items-end shrink-0">
+                <div
+                  key={group.id}
+                  data-tab-bar-item={group.id}
+                  className="flex items-end shrink-0"
+                >
                   {leadingDivider}
                   <button
                     type="button"
                     className={cn(
                       'mb-[3px] flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors',
-                      groupHasActive
+                      item.hasActive
                         ? 'border-border-gray bg-surface text-neutral-ink'
                         : 'border-transparent text-muted-text hover:bg-surface-overlay hover:text-neutral-ink',
                       isGroupDropTarget && 'bg-surface-overlay-strong text-neutral-ink'
                     )}
                     style={{
                       ...noDragStyle,
-                      borderColor: groupHasActive ? group.color : undefined
+                      borderColor: item.hasActive ? group.color : undefined
                     }}
                     onClick={() => useTabStore.getState().toggleTabGroupCollapsed(group.id)}
                     onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
-                    onDragOver={(e) => handleGroupDragOver(e, group.id)}
+                    draggable
+                    onDragStart={(e) => handleGroupDragStart(e, group.id)}
+                    onDragEnd={handleDragEnd}
+                    onDragOver={(e) => handleGroupDragOver(e, group)}
                     onDrop={(e) => handleGroupDrop(e, group)}
                     title={group.title}
                   >
@@ -402,7 +516,7 @@ export function TabBar({
             }
 
             return (
-              <div key={group.id} className="flex items-end shrink-0">
+              <div key={group.id} data-tab-bar-item={group.id} className="flex items-end shrink-0">
                 {leadingDivider}
                 <div
                   className={cn(
@@ -416,7 +530,10 @@ export function TabBar({
                     className="mb-[5px] flex h-6 items-center gap-1 rounded px-1.5 text-[11px] text-muted-text hover:bg-surface-overlay hover:text-neutral-ink"
                     onClick={() => useTabStore.getState().toggleTabGroupCollapsed(group.id)}
                     onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
-                    onDragOver={(e) => handleGroupDragOver(e, group.id)}
+                    draggable
+                    onDragStart={(e) => handleGroupDragStart(e, group.id)}
+                    onDragEnd={handleDragEnd}
+                    onDragOver={(e) => handleGroupDragOver(e, group)}
                     onDrop={(e) => handleGroupDrop(e, group)}
                     title={`Collapse ${group.title}`}
                   >
@@ -424,7 +541,26 @@ export function TabBar({
                     <FolderKanban className="h-3 w-3" style={{ color: group.color }} />
                     <span className="max-w-[82px] truncate">{group.title}</span>
                   </button>
-                  {groupTabs.map((groupTab) => renderTab(groupTab))}
+                  {groupTabs.map((groupTab, groupTabIndex) => (
+                    <div
+                      key={groupTab.id}
+                      className="flex items-end"
+                      onDragOver={(e) =>
+                        handleGroupTabDragOver(e, group.id, groupTab.id, groupTabIndex)
+                      }
+                      onDrop={(e) => handleGroupTabDrop(e, group.id, groupTab.id, groupTabIndex)}
+                    >
+                      {groupInsertIntent?.groupId === group.id &&
+                        groupInsertIntent.index === groupTabIndex && (
+                          <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+                        )}
+                      {renderTab(groupTab)}
+                    </div>
+                  ))}
+                  {groupInsertIntent?.groupId === group.id &&
+                    groupInsertIntent.index === groupTabs.length && (
+                      <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+                    )}
                 </div>
               </div>
             )
@@ -432,24 +568,27 @@ export function TabBar({
 
           return (
             <div
-              key={tab.id}
+              key={item.tab.id}
+              data-tab-bar-item={item.tab.id}
               className={cn(
                 'flex items-end shrink-0 rounded-t-md transition-colors',
-                dropTargetTabId === tab.id && 'bg-surface-overlay-strong'
+                dropTargetTabId === item.tab.id && 'bg-surface-overlay-strong'
               )}
-              onDragOver={(e) => handleStandaloneTabDragOver(e, tab.id, index)}
-              onDrop={(e) => handleStandaloneTabDrop(e, tab.id, index)}
+              onDragOver={(e) => handleStandaloneTabDragOver(e, item.tab.id, index)}
+              onDrop={(e) => handleStandaloneTabDrop(e, item.tab.id, index)}
             >
               {/* Vertical divider / drop indicator */}
               {leadingDivider}
-              {renderTab(tab)}
+              {renderTab(item.tab)}
             </div>
           )
         })}
         {/* Drop indicator after last tab */}
-        {dragTabId !== null && dropPosition === tabs.length && dropPosition !== dragIndex + 1 && (
-          <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
-        )}
+        {dragItem !== null &&
+          dropPosition === tabBarItems.length &&
+          dropPosition !== dragTopLevelIndex + 1 && (
+            <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+          )}
       </div>
 
       {/* Right fixed tab actions */}
@@ -797,22 +936,20 @@ function SaveStatus(): ReactElement {
   )
 }
 
-/**
- * Determine whether to show a vertical divider before the tab at `index`.
- * Dividers are hidden adjacent to the active tab.
- */
-function shouldShowDivider(
-  tabs: { id: string }[],
+function shouldShowItemDivider(
+  items: Array<{ tabIds: string[] }>,
   index: number,
   activeTabId: string | null
 ): boolean {
   if (index === 0) return false
 
-  const prevTab = tabs[index - 1]
-  const currentTab = tabs[index]
+  const prevItem = items[index - 1]
+  const currentItem = items[index]
 
-  // Hide divider if either adjacent tab is active
-  if (prevTab.id === activeTabId || currentTab.id === activeTabId) {
+  if (
+    activeTabId &&
+    (prevItem.tabIds.includes(activeTabId) || currentItem.tabIds.includes(activeTabId))
+  ) {
     return false
   }
 
