@@ -11,7 +11,8 @@ import {
   ExternalLink,
   Palette,
   Table,
-  FolderOpen
+  FolderOpen,
+  FolderCog
 } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { DatabaseContextMenuItem } from '../DatabaseTypeSubmenu'
@@ -48,6 +49,9 @@ interface ExplorerContextMenuProps {
   isDatabase?: boolean
   /** True if the database is currently in browse-as-folder mode. */
   isBrowsingAsFolder?: boolean
+  /** True for the workspace-scoped .maek settings folder. */
+  isWorkspaceSettings?: boolean
+  workspaceSettingsLabel?: string
   isRoot?: boolean
   hasCopied: boolean
   onAction: (actionId: ContextMenuActionId) => void
@@ -64,6 +68,8 @@ export function ExplorerContextMenu({
   isDir,
   isDatabase = false,
   isBrowsingAsFolder = false,
+  isWorkspaceSettings = false,
+  workspaceSettingsLabel = 'Workspace Settings',
   isRoot = false,
   hasCopied,
   onAction,
@@ -76,7 +82,33 @@ export function ExplorerContextMenu({
 }: ExplorerContextMenuProps): ReactElement {
   let actions: MenuAction[]
 
-  if (isDatabase) {
+  if (isWorkspaceSettings) {
+    actions = [
+      {
+        id: 'browseAsFolder',
+        label: isBrowsingAsFolder ? `View as ${workspaceSettingsLabel}` : 'Browse as Folder',
+        icon: isBrowsingAsFolder ? (
+          <FolderCog className="w-3.5 h-3.5" />
+        ) : (
+          <FolderOpen className="w-3.5 h-3.5" />
+        ),
+        shortcut: ''
+      },
+      {
+        id: 'copy',
+        label: 'Copy',
+        icon: <Copy className="w-3.5 h-3.5" />,
+        shortcut: '⌘C',
+        separator: true
+      },
+      {
+        id: 'openInNewWindow',
+        label: 'Open in New Window',
+        icon: <ExternalLink className="w-3.5 h-3.5" />,
+        shortcut: ''
+      }
+    ]
+  } else if (isDatabase) {
     // Dedicated menu for database folders — they are treated as single notes in the tree.
     actions = [
       {

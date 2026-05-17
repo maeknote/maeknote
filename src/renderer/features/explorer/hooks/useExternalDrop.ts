@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, type DragEvent } from 'react'
 import { type TreeApi } from 'react-arborist'
 import { useToast } from '@renderer/shared/components'
 import { useDragStore, type DropTarget } from '../stores/dragStore'
+import {
+  isWorkspaceSettingsPath,
+  WORKSPACE_SETTINGS_MANAGED_MESSAGE
+} from '../utils/workspaceSettings'
 const ROW_HEIGHT = 28
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -30,7 +34,8 @@ function isExternalFileDrag(e: DragEvent): boolean {
 function computeDropTarget(
   e: DragEvent,
   containerEl: HTMLElement,
-  treeRef: React.RefObject<AnyTreeApi | null>
+  treeRef: React.RefObject<AnyTreeApi | null>,
+  rootPath: string
 ): { dropTarget: DropTarget | null; destDir: string | null } {
   const tree = treeRef.current
   if (!tree) return { dropTarget: null, destDir: null }
@@ -57,6 +62,9 @@ function computeDropTarget(
   const nodeData = hoveredNode.data
 
   if (nodeData.isDir) {
+    if (isWorkspaceSettingsPath(nodeData.id, rootPath)) {
+      return { dropTarget: null, destDir: rootPath }
+    }
     // Hovering over a folder — use it as drop target
     const isOpen = hoveredNode.isOpen
     let descendantCount = 0
@@ -142,21 +150,18 @@ export function useExternalDrop({
     }
   }, [])
 
-  const onDragEnter = useCallback(
-    (e: DragEvent) => {
-      if (!isExternalFileDrag(e)) return
-      e.preventDefault()
-      e.stopPropagation()
+  const onDragEnter = useCallback((e: DragEvent) => {
+    if (!isExternalFileDrag(e)) return
+    e.preventDefault()
+    e.stopPropagation()
 
-      dragEnterCount.current++
-      containerRef.current = e.currentTarget as HTMLElement
+    dragEnterCount.current++
+    containerRef.current = e.currentTarget as HTMLElement
 
-      if (dragEnterCount.current === 1) {
-        useDragStore.getState().setExternalDrag(true)
-      }
-    },
-    []
-  )
+    if (dragEnterCount.current === 1) {
+      useDragStore.getState().setExternalDrag(true)
+    }
+  }, [])
 
   const onDragOver = useCallback(
     (e: DragEvent) => {
@@ -170,28 +175,25 @@ export function useExternalDrop({
       const container = containerRef.current
       if (!container) return
 
-      const { dropTarget } = computeDropTarget(e, container, treeRef)
+      const { dropTarget } = computeDropTarget(e, container, treeRef, rootPath)
       useDragStore.getState().setDropTarget(dropTarget)
     },
-    [treeRef]
+    [treeRef, rootPath]
   )
 
-  const onDragLeave = useCallback(
-    (e: DragEvent) => {
-      if (!isExternalFileDrag(e)) return
-      e.preventDefault()
-      e.stopPropagation()
+  const onDragLeave = useCallback((e: DragEvent) => {
+    if (!isExternalFileDrag(e)) return
+    e.preventDefault()
+    e.stopPropagation()
 
-      dragEnterCount.current--
-      if (dragEnterCount.current <= 0) {
-        dragEnterCount.current = 0
-        const store = useDragStore.getState()
-        store.setExternalDrag(false)
-        store.setDropTarget(null)
-      }
-    },
-    []
-  )
+    dragEnterCount.current--
+    if (dragEnterCount.current <= 0) {
+      dragEnterCount.current = 0
+      const store = useDragStore.getState()
+      store.setExternalDrag(false)
+      store.setDropTarget(null)
+    }
+  }, [])
 
   const onDrop = useCallback(
     async (e: DragEvent) => {
@@ -212,10 +214,15 @@ export function useExternalDrop({
       // Determine destination from drop position
       let destDir = rootPath
       if (container) {
-        const result = computeDropTarget(e, container, treeRef)
+        const result = computeDropTarget(e, container, treeRef, rootPath)
         if (result.destDir) {
           destDir = result.destDir
         }
+      }
+
+      if (isWorkspaceSettingsPath(destDir, rootPath)) {
+        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        return
       }
 
       // Import files sequentially

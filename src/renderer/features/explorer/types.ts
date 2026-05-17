@@ -9,6 +9,8 @@ export interface FileNode {
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder */
   browseAsFolder?: boolean
+  /** True for the workspace-scoped .maek settings folder */
+  isWorkspaceSettings?: boolean
 }
 
 export interface Folder {

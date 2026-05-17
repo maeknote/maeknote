@@ -8,6 +8,10 @@ import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { FOLDER_ICON_MAP, getFolderIconColorValue } from '../utils/folderAppearance'
+import {
+  WORKSPACE_SETTINGS_DISPLAY_NAME,
+  WORKSPACE_SETTINGS_DIR_NAME
+} from '../utils/workspaceSettings'
 import { getDisplayName } from '../../editor/utils/displayName'
 
 /**
@@ -36,6 +40,7 @@ export function FileNode({
   const { name, isDir } = data
   const isDatabase = data.isDatabase === true
   const isBrowsing = data.browseAsFolder === true
+  const isWorkspaceSettings = data.isWorkspaceSettings === true
 
   // Drag state from react-arborist
   const isDragging = node.isDragging
@@ -83,7 +88,7 @@ export function FileNode({
     }
 
     // This node is the drop target (folder, but not a non-browsing database folder)
-    if (willReceiveDrop && isDir && (!isDatabase || isBrowsing)) {
+    if (willReceiveDrop && isDir && !isWorkspaceSettings && (!isDatabase || isBrowsing)) {
       const descendantCount = isOpen
         ? countVisibleDescendants(node.tree.visibleNodes, node.rowIndex ?? 0, node.level)
         : 0
@@ -109,6 +114,7 @@ export function FileNode({
     isDir,
     isDatabase,
     isBrowsing,
+    isWorkspaceSettings,
     isOpen,
     node.id,
     node.rowIndex,
@@ -123,6 +129,20 @@ export function FileNode({
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
 
   const handleClick = useCallback(() => {
+    if (isWorkspaceSettings) {
+      if (isBrowsing) {
+        node.toggle()
+        return
+      }
+      setFileOpenIntent({
+        fileId: data.id,
+        fileName: WORKSPACE_SETTINGS_DISPLAY_NAME,
+        parentName: '',
+        mode: 'preview',
+        kind: 'workspace-settings'
+      })
+      return
+    }
     if (isDatabase && !isBrowsing) {
       // Database folders open as a single note-like tab (table view).
       const parentPath = data.parent
@@ -151,9 +171,19 @@ export function FileNode({
         kind: 'file'
       })
     }
-  }, [isDir, isDatabase, isBrowsing, node, data, setFileOpenIntent])
+  }, [isDir, isDatabase, isBrowsing, isWorkspaceSettings, node, data, setFileOpenIntent])
 
   const handleDoubleClick = useCallback(() => {
+    if (isWorkspaceSettings) {
+      setFileOpenIntent({
+        fileId: data.id,
+        fileName: WORKSPACE_SETTINGS_DISPLAY_NAME,
+        parentName: '',
+        mode: 'pin',
+        kind: 'workspace-settings'
+      })
+      return
+    }
     if (isDatabase) {
       // In both modes, double-click opens/pins the table view.
       const parentPath = data.parent
@@ -178,7 +208,7 @@ export function FileNode({
         kind: 'file'
       })
     }
-  }, [isDir, isDatabase, data, setFileOpenIntent])
+  }, [isDir, isDatabase, isWorkspaceSettings, data, setFileOpenIntent])
 
   // Context menu handler
   const handleContextMenu = useCallback(
@@ -195,7 +225,8 @@ export function FileNode({
   // Icon policy: only database folders and non-markdown files show an icon.
   // Regular folders and .md notes render text-only for a lighter tree.
   const folderAppearance = useFolderAppearanceStore((s) => s.getAppearance(data.id))
-  const showCustomFolderIcon = isDir && !isDatabase && folderAppearance !== null
+  const showCustomFolderIcon =
+    isDir && !isDatabase && !isWorkspaceSettings && folderAppearance !== null
   const CustomFolderIcon = folderAppearance ? FOLDER_ICON_MAP[folderAppearance.icon] : null
   const customFolderIconColor = folderAppearance
     ? getFolderIconColorValue(folderAppearance.iconColor)
@@ -204,7 +235,10 @@ export function FileNode({
   const Icon = isDatabase ? Table : File
   const hasLeadingIcon = showCustomFolderIcon || showIcon
   const selectedFolder = node.tree.selectedNodes.find(
-    (selectedNode) => selectedNode.data.isDir && !selectedNode.data.isDatabase
+    (selectedNode) =>
+      selectedNode.data.isDir &&
+      !selectedNode.data.isDatabase &&
+      !selectedNode.data.isWorkspaceSettings
   )
   const highlightedDepthIndex =
     selectedFolder && data.id.startsWith(`${selectedFolder.id}/`) ? selectedFolder.level : null
@@ -258,7 +292,7 @@ export function FileNode({
           />
         ))}
         <span className="w-4 h-4 flex items-center justify-center shrink-0">
-          {isDir && (!isDatabase || isBrowsing) && (
+          {isDir && (!isWorkspaceSettings || isBrowsing) && (!isDatabase || isBrowsing) && (
             <ChevronRight
               className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
             />
@@ -337,7 +371,7 @@ export function FileNode({
 
       {/* Chevron for folders (database folders render as leaf notes, no chevron) */}
       <span className="w-4 h-4 flex items-center justify-center shrink-0">
-        {isDir && (!isDatabase || isBrowsing) && (
+        {isDir && (!isWorkspaceSettings || isBrowsing) && (!isDatabase || isBrowsing) && (
           <ChevronRight
             className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
           />
@@ -354,9 +388,24 @@ export function FileNode({
       {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
 
       {/* File name */}
-      <span className={cn('truncate', !hasLeadingIcon && 'ml-1')}>
-        {isDir || isDatabase ? name : getDisplayName(name)}
+      <span
+        className={cn(
+          'truncate',
+          !hasLeadingIcon && 'ml-1',
+          isWorkspaceSettings && 'font-medium text-muted-text'
+        )}
+      >
+        {isWorkspaceSettings
+          ? WORKSPACE_SETTINGS_DISPLAY_NAME
+          : isDir || isDatabase
+            ? name
+            : getDisplayName(name)}
       </span>
+      {isWorkspaceSettings && (
+        <span className="ml-1.5 shrink-0 rounded border border-border-subtle px-1 py-0 text-[10px] leading-4 text-muted-text">
+          {WORKSPACE_SETTINGS_DIR_NAME}
+        </span>
+      )}
     </div>
   )
 }

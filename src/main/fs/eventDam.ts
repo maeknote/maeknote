@@ -5,6 +5,8 @@ import { existsSync, statSync } from 'fs'
 import { basename, dirname } from 'path'
 import type { RawFileEvent, FileChange, FileChangeList, FileNode } from '../../shared/types'
 
+const WORKSPACE_SETTINGS_FOLDER = '.maek'
+
 interface EventDamConfig {
   /** Debounce delay in ms (default: 100) */
   debounceMs: number
@@ -178,7 +180,10 @@ export class EventDam {
       id: path,
       name: basename(path),
       parent: parentId,
-      isDir
+      isDir,
+      ...(parentId === null && basename(path) === WORKSPACE_SETTINGS_FOLDER
+        ? { isWorkspaceSettings: true }
+        : {})
     }
   }
 

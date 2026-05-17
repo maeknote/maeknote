@@ -10,6 +10,7 @@ import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
 import { PreviewPane } from './components/preview'
+import { WorkspaceSettingsView } from './components/WorkspaceSettingsView'
 import { DatabaseViewContainer } from '../database'
 import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
@@ -279,6 +280,8 @@ function EditorPaneHost({
           </div>
         ) : tab.viewKind === 'database' ? (
           <DatabaseViewContainer databaseFolderPath={tab.id} />
+        ) : tab.viewKind === 'workspace-settings' ? (
+          <WorkspaceSettingsView />
         ) : (
           <UnsupportedFileView />
         )}

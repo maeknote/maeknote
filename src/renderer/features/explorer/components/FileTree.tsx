@@ -27,6 +27,11 @@ import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { useWatchScopeStore } from '../stores/watchScopeStore'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
+import {
+  isWorkspaceSettingsPath,
+  WORKSPACE_SETTINGS_DISPLAY_NAME,
+  WORKSPACE_SETTINGS_MANAGED_MESSAGE
+} from '../utils/workspaceSettings'
 
 // Extended type for nested tree structure
 interface TreeNode extends FileNodeType {
@@ -71,6 +76,10 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
   // Remove empty children arrays for leaf nodes.
   // Database folders are treated as leaves unless in browse-as-folder mode.
   map.forEach((node) => {
+    if (node.isWorkspaceSettings && !node.browseAsFolder) {
+      delete node.children
+      return
+    }
     if (node.isDatabase && !node.browseAsFolder) {
       delete node.children
       return
@@ -183,14 +192,20 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     async ({ dragIds, parentId }) => {
       if (dragIds.length === 0) return
 
+      const destDir = parentId ?? rootPath
+      if (isWorkspaceSettingsPath(destDir, rootPath)) {
+        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        return
+      }
+
       // Prepare move items
       const moveItems = dragIds
         .map((id) => {
           const node = findNodeById(data, id)
           if (!node) return null
+          if (isWorkspaceSettingsPath(node.id, rootPath)) return null
 
           // parentId: drop target folder ID (null = root)
-          const destDir = parentId ?? rootPath
           const destPath = join(destDir, node.name)
 
           // Skip if already in same location
@@ -201,18 +216,25 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
         .filter((item): item is { sourcePath: string; destPath: string } => item !== null)
 
       if (moveItems.length === 0) {
+        if (dragIds.some((id) => isWorkspaceSettingsPath(id, rootPath))) {
+          showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        }
         return
       }
 
       await moveFiles(moveItems)
     },
-    [data, moveFiles, rootPath]
+    [data, moveFiles, rootPath, showToast]
   )
 
   // Handle inline rename. Database folders go through the dedicated rename flow that
   // keeps the SQLite registry and any open tabs in sync with the disk rename.
   const handleRename: RenameHandler<TreeNode> = useCallback(
     async ({ id, name, node }) => {
+      if (isWorkspaceSettingsPath(id, rootPath)) {
+        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        return
+      }
       if (node.data.isDatabase) {
         const target = databases.find((d) => {
           const rel = d.folderPath.split('/').filter(Boolean).join('/')
@@ -227,17 +249,21 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       }
       await renameFile(id, name)
     },
-    [renameFile, renameDatabase, databases, rootPath]
+    [renameFile, renameDatabase, databases, rootPath, showToast]
   )
 
   // Handle delete via react-arborist
   const handleDelete: DeleteHandler<TreeNode> = useCallback(
     async ({ ids }) => {
       for (const id of ids) {
+        if (isWorkspaceSettingsPath(id, rootPath)) {
+          showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+          continue
+        }
         await deleteFile(id)
       }
     },
-    [deleteFile]
+    [deleteFile, rootPath, showToast]
   )
 
   // Context menu state
@@ -248,7 +274,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const copiedPath = useClipboardStore((s) => s.copiedPath)
   const browsingIds = useBrowseAsFolderStore((s) => s.browsingIds)
   const contextMenuTargetAppearance = useFolderAppearanceStore((s) =>
-    contextMenuTarget?.isDir && !contextMenuTarget.isDatabase
+    contextMenuTarget?.isDir &&
+    !contextMenuTarget.isDatabase &&
+    !contextMenuTarget.isWorkspaceSettings
       ? s.getAppearance(contextMenuTarget.id)
       : null
   )
@@ -276,6 +304,17 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             await pasteFile(rootPath)
             break
         }
+        return
+      }
+
+      const targetIsWorkspaceSettings = isWorkspaceSettingsPath(targetNode.id, rootPath)
+      if (
+        targetIsWorkspaceSettings &&
+        actionId !== 'copy' &&
+        actionId !== 'openInNewWindow' &&
+        actionId !== 'browseAsFolder'
+      ) {
+        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
         return
       }
 
@@ -336,6 +375,17 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
         case 'browseAsFolder': {
           useBrowseAsFolderStore.getState().toggle(targetNode.id)
           useWorkspaceStore.getState().refreshVisibleFiles()
+          if (targetIsWorkspaceSettings) {
+            requestAnimationFrame(() => {
+              const treeNode = treeRef.current?.get(targetNode.id)
+              if (!treeNode) return
+              if (useBrowseAsFolderStore.getState().isBrowsing(targetNode.id)) {
+                treeNode.open()
+              } else {
+                treeNode.close()
+              }
+            })
+          }
           break
         }
         case 'deleteDatabase': {
@@ -385,7 +435,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const handleSaveFolderAppearance = useCallback(
     async (appearance: FolderAppearance): Promise<boolean> => {
       const targetNode = useContextMenuStore.getState().targetNode
-      if (!targetNode?.isDir || targetNode.isDatabase) return false
+      if (!targetNode?.isDir || targetNode.isDatabase || targetNode.isWorkspaceSettings)
+        return false
       const ok = await useFolderAppearanceStore.getState().setAppearance(targetNode.id, appearance)
       if (!ok) showToast('Failed to save folder customization', 'error')
       return ok
@@ -395,7 +446,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
   const handleResetFolderAppearance = useCallback(async (): Promise<boolean> => {
     const targetNode = useContextMenuStore.getState().targetNode
-    if (!targetNode?.isDir || targetNode.isDatabase) return false
+    if (!targetNode?.isDir || targetNode.isDatabase || targetNode.isWorkspaceSettings) return false
     const ok = await useFolderAppearanceStore.getState().resetAppearance(targetNode.id)
     if (!ok) showToast('Failed to reset folder customization', 'error')
     return ok
@@ -435,9 +486,15 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       dragNodes: NodeApi<TreeNode>[]
     }): boolean => {
       // Allow drop to root (parentNode is null or ROOT_ID node)
+      if (dragNodes.some((dragNode) => isWorkspaceSettingsPath(dragNode.id, rootPath))) {
+        return true
+      }
+
       if (!parentNode || parentNode.id === ROOT_ID) {
         return false
       }
+
+      if (isWorkspaceSettingsPath(parentNode.id, rootPath)) return true
 
       // Cannot drop on a file (only folders)
       if (!parentNode.data.isDir) return true
@@ -453,7 +510,17 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
       return false
     },
-    []
+    [rootPath]
+  )
+
+  const handleDisableDrag = useCallback(
+    (node: TreeNode): boolean => isWorkspaceSettingsPath(node.id, rootPath),
+    [rootPath]
+  )
+
+  const handleDisableEdit = useCallback(
+    (node: TreeNode): boolean => isWorkspaceSettingsPath(node.id, rootPath),
+    [rootPath]
   )
 
   return (
@@ -492,6 +559,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
                 onRename={handleRename}
                 onDelete={handleDelete}
                 onToggle={onToggleWatchScope}
+                disableDrag={handleDisableDrag}
+                disableEdit={handleDisableEdit}
                 disableDrop={handleDisableDrop}
                 renderCursor={() => null}
                 rowClassName="!outline-none !border-none"
@@ -514,11 +583,17 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           isDir={contextMenuTarget.isDir}
           isDatabase={contextMenuTarget.isDatabase === true}
           isBrowsingAsFolder={
-            contextMenuTarget.isDatabase === true && browsingIds.has(contextMenuTarget.id)
+            (contextMenuTarget.isDatabase === true ||
+              contextMenuTarget.isWorkspaceSettings === true) &&
+            browsingIds.has(contextMenuTarget.id)
           }
+          isWorkspaceSettings={contextMenuTarget.isWorkspaceSettings === true}
+          workspaceSettingsLabel={WORKSPACE_SETTINGS_DISPLAY_NAME}
           hasCopied={copiedPath !== null}
           folderName={
-            contextMenuTarget.isDir && !contextMenuTarget.isDatabase
+            contextMenuTarget.isDir &&
+            !contextMenuTarget.isDatabase &&
+            !contextMenuTarget.isWorkspaceSettings
               ? contextMenuTarget.name
               : undefined
           }

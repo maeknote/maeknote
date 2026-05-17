@@ -1,5 +1,5 @@
 import { useCallback, type DragEvent, type MouseEvent, type ReactElement } from 'react'
-import { X, Circle, Table } from 'lucide-react'
+import { X, Circle, Table, type LucideIcon } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useTabStore } from '../stores/tabStore'
 import { getFileIcon } from '../utils/fileIcons'
@@ -29,9 +29,13 @@ export function Tab({
   const { setActiveTab, closeTab, pinTab } = useTabStore()
   const isDirty = isTabDirty(tab)
   const isDatabase = tab.viewKind === 'database'
-  const { icon: FileIcon, color: iconColor } = isDatabase
-    ? { icon: Table, color: '#6B7280' }
-    : getFileIcon(tab.name)
+  const isWorkspaceSettings = tab.viewKind === 'workspace-settings'
+  const { icon: FileIcon, color: iconColor }: { icon: LucideIcon | null; color: string } =
+    isWorkspaceSettings
+      ? { icon: null, color: '#6B7280' }
+      : isDatabase
+        ? { icon: Table, color: '#6B7280' }
+        : getFileIcon(tab.name)
 
   const handleClick = useCallback(() => {
     setActiveTab(tab.id)
@@ -90,11 +94,12 @@ export function Tab({
       onDragStart={(e) => onDragStart(e, tab.id)}
       onDragEnd={onDragEnd}
     >
-      {/* File icon */}
-      <FileIcon
-        className="w-3.5 h-3.5 shrink-0"
-        style={{ color: isActive ? iconColor : undefined }}
-      />
+      {FileIcon && (
+        <FileIcon
+          className="w-3.5 h-3.5 shrink-0"
+          style={{ color: isActive ? iconColor : undefined }}
+        />
+      )}
 
       {/* File name */}
       <span className={cn('text-xs font-medium whitespace-nowrap', tab.isEphemeral && 'italic')}>

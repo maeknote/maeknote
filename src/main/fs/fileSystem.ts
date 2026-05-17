@@ -6,6 +6,8 @@ import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
 
+const WORKSPACE_SETTINGS_FOLDER = '.maek'
+
 /**
  * Patterns to ignore during scanning
  * These folders/files are excluded to prevent noise and performance issues
@@ -16,7 +18,6 @@ const IGNORED_PATTERNS = new Set([
   '.DS_Store',
   'dist',
   'build',
-  '.maek',
   '.vscode',
   '.idea',
   '__pycache__',
@@ -30,7 +31,12 @@ const IGNORED_PATTERNS = new Set([
 /**
  * Check if a file/folder name should be ignored
  */
-function shouldIgnore(name: string): boolean {
+function isWorkspaceSettingsEntry(name: string, currentPath: string, rootPath: string): boolean {
+  return name === WORKSPACE_SETTINGS_FOLDER && currentPath === rootPath
+}
+
+function shouldIgnore(name: string, currentPath: string, rootPath: string): boolean {
+  if (isWorkspaceSettingsEntry(name, currentPath, rootPath)) return false
   return IGNORED_PATTERNS.has(name)
 }
 
@@ -62,7 +68,7 @@ export function scanDirectory(rootPath: string): FileNode[] {
 
     for (const entry of entries) {
       // Skip ignored patterns
-      if (shouldIgnore(entry)) {
+      if (shouldIgnore(entry, currentPath, rootPath)) {
         continue
       }
 
@@ -83,15 +89,16 @@ export function scanDirectory(rootPath: string): FileNode[] {
       }
 
       // Add current node to results
+      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry, currentPath, rootPath)
       const node: FileNode = {
         id: fullPath,
         name: entry,
         parent: parentId,
-        isDir: isDirectory
+        isDir: isDirectory,
+        ...(isWorkspaceSettings ? { isWorkspaceSettings: true } : {})
       }
       results.push(node)
 
-      // Recursively scan subdirectories
       if (isDirectory) {
         traverse(fullPath, fullPath)
       }
@@ -142,16 +149,18 @@ export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> 
     }
 
     for (const entry of entries) {
-      if (shouldIgnore(entry.name)) continue
+      if (shouldIgnore(entry.name, currentPath, rootPath)) continue
       if (!entry.isFile() && !entry.isDirectory()) continue
 
       const fullPath = join(currentPath, entry.name)
       const isDirectory = entry.isDirectory()
+      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name, currentPath, rootPath)
       results.push({
         id: fullPath,
         name: entry.name,
         parent: parentId,
-        isDir: isDirectory
+        isDir: isDirectory,
+        ...(isWorkspaceSettings ? { isWorkspaceSettings: true } : {})
       })
 
       if (isDirectory) {
@@ -201,7 +210,10 @@ function nextRescanSeq(): number {
  * Async (uses `fs.promises.readdir` with dirents) so it does not block the
  * main process event loop. Does NOT emit deletions — chokidar owns that.
  */
-export async function rescanDirectoryShallow(absPath: string): Promise<FileChangeList> {
+export async function rescanDirectoryShallow(
+  absPath: string,
+  rootPath = absPath
+): Promise<FileChangeList> {
   let entries: Dirent[]
   try {
     entries = await readdir(absPath, { withFileTypes: true })
@@ -212,16 +224,18 @@ export async function rescanDirectoryShallow(absPath: string): Promise<FileChang
 
   const changes: FileChange[] = []
   for (const entry of entries) {
-    if (shouldIgnore(entry.name)) continue
+    if (shouldIgnore(entry.name, absPath, rootPath)) continue
     if (!entry.isFile() && !entry.isDirectory()) continue
 
     const fullPath = join(absPath, entry.name)
     const isDir = entry.isDirectory()
+    const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name, absPath, rootPath)
     const node: FileNode = {
       id: fullPath,
       name: entry.name,
-      parent: absPath,
-      isDir
+      parent: absPath === rootPath ? null : absPath,
+      isDir,
+      ...(isWorkspaceSettings ? { isWorkspaceSettings: true } : {})
     }
     changes.push({ op: 'add', node, isDir })
   }

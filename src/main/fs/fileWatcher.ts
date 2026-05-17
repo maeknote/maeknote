@@ -22,7 +22,6 @@ const IGNORED_SEGMENTS = new Set([
   '.DS_Store',
   'dist',
   'build',
-  '.maek',
   '.vscode',
   '.idea',
   '__pycache__',
@@ -125,25 +124,28 @@ export class FileWatcher {
   /**
    * Stop watching
    */
-  stop(meta?: { traceId?: string; reason?: string; windowId?: number; expectedRootPath?: string | null }): void {
+  stop(meta?: {
+    traceId?: string
+    reason?: string
+    windowId?: number
+    expectedRootPath?: string | null
+  }): void {
     const traceId = meta?.traceId ?? `watch-close-${Date.now()}`
     const reason = meta?.reason ?? 'unknown'
     if (this.watcher) {
       const watcher = this.watcher
       this.watcher = null
       const closeStartedAt = Date.now()
-      void watcher
-        .close()
-        .catch((error) =>
-          console.error('[FileWatcher] close error:', {
-            traceId,
-            reason,
-            windowId: meta?.windowId ?? null,
-            rootPath: this.rootPath,
-            closeMs: Date.now() - closeStartedAt,
-            error
-          })
-        )
+      void watcher.close().catch((error) =>
+        console.error('[FileWatcher] close error:', {
+          traceId,
+          reason,
+          windowId: meta?.windowId ?? null,
+          rootPath: this.rootPath,
+          closeMs: Date.now() - closeStartedAt,
+          error
+        })
+      )
     }
     if (this.dam) {
       this.dam.destroy()
