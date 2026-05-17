@@ -6,7 +6,11 @@ import { subscribeWithSelector } from 'zustand/middleware'
 import type { DatabaseMeta, FileNode, ScanResult, FileChangeList } from '@shared/types'
 import { applyChanges } from '../utils/surgicalUpdate'
 import { useBrowseAsFolderStore } from './browseAsFolderStore'
-import { isWorkspaceSettingsPath } from '../utils/workspaceSettings'
+import {
+  getWorkspaceSettingsDefinitionByDirName,
+  getWorkspaceSettingsRootPath,
+  isWorkspaceSettingsPath
+} from '../utils/workspaceSettings'
 
 /** Build the set of absolute paths for each registered database folder. */
 function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
@@ -29,6 +33,11 @@ function compareTreeNodes(a: FileNode, b: FileNode): number {
   const ta = nodeTier(a)
   const tb = nodeTier(b)
   if (ta !== tb) return ta - tb
+  if (a.isWorkspaceSettings && b.isWorkspaceSettings) {
+    const aOrder = getWorkspaceSettingsDefinitionByDirName(a.name)?.order ?? Number.MAX_SAFE_INTEGER
+    const bOrder = getWorkspaceSettingsDefinitionByDirName(b.name)?.order ?? Number.MAX_SAFE_INTEGER
+    if (aOrder !== bOrder) return aOrder - bOrder
+  }
   return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
 }
 
@@ -86,8 +95,8 @@ function deriveVisibleFiles(
     const settingsPath = isWorkspaceSettingsPath(node.id, rootPath)
     const isWorkspaceSettingsRoot = node.isWorkspaceSettings === true
     if (settingsPath && !isWorkspaceSettingsRoot) {
-      const settingsRootId = `${rootPath}/.maek`
-      if (!browsingAsFolder.has(settingsRootId)) continue
+      const settingsRootId = getWorkspaceSettingsRootPath(node.id, rootPath)
+      if (!settingsRootId || !browsingAsFolder.has(settingsRootId)) continue
     }
 
     let isInsideDatabase = false

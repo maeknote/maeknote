@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
-import { WORKSPACE_SETTINGS_DIR_NAME } from '../../explorer/utils/workspaceSettings'
+import {
+  getWorkspaceSettingsDefinitionForPath,
+  WORKSPACE_SETTINGS_DIR_NAME,
+  WORKSPACE_SETTINGS_DISPLAY_NAME
+} from '../../explorer/utils/workspaceSettings'
 
 type SettingReadState =
   | { status: 'folder' }
@@ -33,7 +37,11 @@ const KNOWN_SETTINGS: Record<string, string> = {
   'tabs.json': 'Open tab session',
   'recentFiles.json': 'Recent file ranking',
   'folder-appearance.json': 'Folder appearance settings',
-  'database.sqlite': 'Database registry and view state'
+  'database.sqlite': 'Database registry and view state',
+  'settings.json': 'Agent settings',
+  'CLAUDE.md': 'Claude project instructions',
+  'AGENTS.md': 'Agent project instructions',
+  'mcp.json': 'MCP server configuration'
 }
 
 function parseJson(content: string): unknown {
@@ -89,10 +97,25 @@ function previewText(content: string): string {
   return lines.join('\n')
 }
 
-export function WorkspaceSettingsView(): ReactElement {
+interface WorkspaceSettingsViewProps {
+  settingsPath: string
+  settingsName: string
+}
+
+export function WorkspaceSettingsView({
+  settingsPath,
+  settingsName
+}: WorkspaceSettingsViewProps): ReactElement {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const rawFiles = useWorkspaceStore((s) => s.rawFiles)
-  const settingsPath = rootPath ? `${rootPath}/${WORKSPACE_SETTINGS_DIR_NAME}` : null
+  const settingsDefinition = rootPath
+    ? getWorkspaceSettingsDefinitionForPath(settingsPath, rootPath)
+    : null
+  const settingsDirName =
+    settingsDefinition?.dirName ??
+    (settingsName.match(/^\.[^/]+$/) ? settingsName : WORKSPACE_SETTINGS_DIR_NAME)
+  const settingsDisplayName =
+    settingsDefinition?.displayName ?? settingsName ?? WORKSPACE_SETTINGS_DISPLAY_NAME
   const [readStates, setReadStates] = useState<Record<string, SettingReadState>>({})
 
   const settingsItems = useMemo<SettingItem[]>(() => {
@@ -184,10 +207,10 @@ export function WorkspaceSettingsView(): ReactElement {
         <header className="flex flex-col gap-3 border-b border-border-subtle pb-5">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
-              <div className="text-xs font-medium uppercase text-muted-text">
-                {WORKSPACE_SETTINGS_DIR_NAME}
-              </div>
-              <h1 className="mt-1 text-2xl font-semibold text-neutral-ink">Workspace Settings</h1>
+              <div className="text-xs font-medium uppercase text-muted-text">{settingsDirName}</div>
+              <h1 className="mt-1 text-2xl font-semibold text-neutral-ink">
+                {settingsDisplayName}
+              </h1>
             </div>
             <div className="text-right font-mono text-xs text-muted-text">{settingsPath}</div>
           </div>

@@ -28,6 +28,8 @@ import { useWatchScopeStore } from '../stores/watchScopeStore'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 import {
+  getWorkspaceSettingsDefinitionByDirName,
+  getWorkspaceSettingsDefinitionForPath,
   isWorkspaceSettingsPath,
   WORKSPACE_SETTINGS_DISPLAY_NAME,
   WORKSPACE_SETTINGS_MANAGED_MESSAGE
@@ -194,7 +196,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
       const destDir = parentId ?? rootPath
       if (isWorkspaceSettingsPath(destDir, rootPath)) {
-        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        showToast(
+          getWorkspaceSettingsDefinitionForPath(destDir, rootPath)?.managedMessage ??
+            WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+          'info'
+        )
         return
       }
 
@@ -216,8 +222,13 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
         .filter((item): item is { sourcePath: string; destPath: string } => item !== null)
 
       if (moveItems.length === 0) {
-        if (dragIds.some((id) => isWorkspaceSettingsPath(id, rootPath))) {
-          showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        const settingsDragId = dragIds.find((id) => isWorkspaceSettingsPath(id, rootPath))
+        if (settingsDragId) {
+          showToast(
+            getWorkspaceSettingsDefinitionForPath(settingsDragId, rootPath)?.managedMessage ??
+              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+            'info'
+          )
         }
         return
       }
@@ -232,7 +243,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const handleRename: RenameHandler<TreeNode> = useCallback(
     async ({ id, name, node }) => {
       if (isWorkspaceSettingsPath(id, rootPath)) {
-        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        showToast(
+          getWorkspaceSettingsDefinitionForPath(id, rootPath)?.managedMessage ??
+            WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+          'info'
+        )
         return
       }
       if (node.data.isDatabase) {
@@ -257,7 +272,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     async ({ ids }) => {
       for (const id of ids) {
         if (isWorkspaceSettingsPath(id, rootPath)) {
-          showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+          showToast(
+            getWorkspaceSettingsDefinitionForPath(id, rootPath)?.managedMessage ??
+              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+            'info'
+          )
           continue
         }
         await deleteFile(id)
@@ -308,13 +327,20 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       }
 
       const targetIsWorkspaceSettings = isWorkspaceSettingsPath(targetNode.id, rootPath)
+      const targetWorkspaceSettingsDefinition = getWorkspaceSettingsDefinitionForPath(
+        targetNode.id,
+        rootPath
+      )
       if (
         targetIsWorkspaceSettings &&
         actionId !== 'copy' &&
         actionId !== 'openInNewWindow' &&
         actionId !== 'browseAsFolder'
       ) {
-        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        showToast(
+          targetWorkspaceSettingsDefinition?.managedMessage ?? WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+          'info'
+        )
         return
       }
 
@@ -588,7 +614,10 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             browsingIds.has(contextMenuTarget.id)
           }
           isWorkspaceSettings={contextMenuTarget.isWorkspaceSettings === true}
-          workspaceSettingsLabel={WORKSPACE_SETTINGS_DISPLAY_NAME}
+          workspaceSettingsLabel={
+            getWorkspaceSettingsDefinitionByDirName(contextMenuTarget.name)?.displayName ??
+            WORKSPACE_SETTINGS_DISPLAY_NAME
+          }
           hasCopied={copiedPath !== null}
           folderName={
             contextMenuTarget.isDir &&

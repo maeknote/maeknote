@@ -3,6 +3,7 @@ import { type TreeApi } from 'react-arborist'
 import { useToast } from '@renderer/shared/components'
 import { useDragStore, type DropTarget } from '../stores/dragStore'
 import {
+  getWorkspaceSettingsDefinitionForPath,
   isWorkspaceSettingsPath,
   WORKSPACE_SETTINGS_MANAGED_MESSAGE
 } from '../utils/workspaceSettings'
@@ -221,7 +222,11 @@ export function useExternalDrop({
       }
 
       if (isWorkspaceSettingsPath(destDir, rootPath)) {
-        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
+        showToast(
+          getWorkspaceSettingsDefinitionForPath(destDir, rootPath)?.managedMessage ??
+            WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+          'info'
+        )
         return
       }
 

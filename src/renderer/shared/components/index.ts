@@ -9,6 +9,7 @@
 export { Button, buttonVariants, type ButtonProps } from './Button'
 export { Header } from './Header'
 export { PanelIcon } from './PanelIcon'
+export { AiProviderLogo } from './AiProviderLogo'
 
 // Menu Components
 export { FloatingMenu, type FloatingMenuProps, type FloatingMenuPosition } from './FloatingMenu'

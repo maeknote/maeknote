@@ -1,11 +1,13 @@
 import { useCallback, type DragEvent, type MouseEvent, type ReactElement } from 'react'
 import { X, Circle, Table, type LucideIcon } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
+import { AiProviderLogo } from '@renderer/shared/components'
 import { useTabStore } from '../stores/tabStore'
 import { getFileIcon } from '../utils/fileIcons'
 import type { TabItem } from '../types'
 import { getDisplayName } from '../utils/displayName'
 import { isTabDirty } from '../utils/frontmatter'
+import { getWorkspaceSettingsDefinitionByDirName } from '../../explorer/utils/workspaceSettings'
 
 interface TabProps {
   tab: TabItem
@@ -30,6 +32,9 @@ export function Tab({
   const isDirty = isTabDirty(tab)
   const isDatabase = tab.viewKind === 'database'
   const isWorkspaceSettings = tab.viewKind === 'workspace-settings'
+  const workspaceSettingsDirName = tab.id.split('/').pop() ?? tab.name
+  const workspaceSettingsLogoProvider =
+    getWorkspaceSettingsDefinitionByDirName(workspaceSettingsDirName)?.logoProviderId
   const { icon: FileIcon, color: iconColor }: { icon: LucideIcon | null; color: string } =
     isWorkspaceSettings
       ? { icon: null, color: '#6B7280' }
@@ -99,6 +104,9 @@ export function Tab({
           className="w-3.5 h-3.5 shrink-0"
           style={{ color: isActive ? iconColor : undefined }}
         />
+      )}
+      {isWorkspaceSettings && workspaceSettingsLogoProvider && (
+        <AiProviderLogo providerId={workspaceSettingsLogoProvider} size={14} className="shrink-0" />
       )}
 
       {/* File name */}

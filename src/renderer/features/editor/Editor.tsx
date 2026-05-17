@@ -281,7 +281,7 @@ function EditorPaneHost({
         ) : tab.viewKind === 'database' ? (
           <DatabaseViewContainer databaseFolderPath={tab.id} />
         ) : tab.viewKind === 'workspace-settings' ? (
-          <WorkspaceSettingsView />
+          <WorkspaceSettingsView settingsPath={tab.id} settingsName={tab.name} />
         ) : (
           <UnsupportedFileView />
         )}

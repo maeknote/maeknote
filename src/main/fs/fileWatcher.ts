@@ -13,7 +13,7 @@ import type { RawFileEvent, FileChangeList, FileChangeType } from '../../shared/
  *
  * Note: chokidar v5 treats string entries in `ignored` as exact-equality
  * matchers (not globs), so we must do the segment check ourselves inside
- * the predicate below. Without this, .maek / node_modules / .git events
+ * the predicate below. Without this, node_modules / .git events
  * flood the EventDam and delay the `add` for newly created notes.
  */
 const IGNORED_SEGMENTS = new Set([

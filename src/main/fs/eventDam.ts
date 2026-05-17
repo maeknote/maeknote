@@ -5,7 +5,16 @@ import { existsSync, statSync } from 'fs'
 import { basename, dirname } from 'path'
 import type { RawFileEvent, FileChange, FileChangeList, FileNode } from '../../shared/types'
 
-const WORKSPACE_SETTINGS_FOLDER = '.maek'
+const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
+
+function getWorkspaceSettingsKind(
+  name: string
+): NonNullable<FileNode['workspaceSettingsKind']> | null {
+  if (name === '.maek') return 'maek'
+  if (name === '.codex') return 'codex'
+  if (name === '.claude') return 'claude'
+  return null
+}
 
 interface EventDamConfig {
   /** Debounce delay in ms (default: 100) */
@@ -175,14 +184,16 @@ export class EventDam {
     const parent = dirname(path)
     // If parent is the root path, set parent to null (root-level items)
     const parentId = parent === this.rootPath ? null : parent
+    const name = basename(path)
+    const workspaceSettingsKind = getWorkspaceSettingsKind(name)
 
     return {
       id: path,
-      name: basename(path),
+      name,
       parent: parentId,
       isDir,
-      ...(parentId === null && basename(path) === WORKSPACE_SETTINGS_FOLDER
-        ? { isWorkspaceSettings: true }
+      ...(parentId === null && WORKSPACE_SETTINGS_FOLDERS.has(name) && workspaceSettingsKind
+        ? { isWorkspaceSettings: true, workspaceSettingsKind }
         : {})
     }
   }

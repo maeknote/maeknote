@@ -20,8 +20,10 @@ export interface FileNode {
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder in the tree */
   browseAsFolder?: boolean
-  /** True for the workspace-scoped .maek settings folder */
+  /** True for a workspace-scoped managed settings folder */
   isWorkspaceSettings?: boolean
+  /** Specific managed settings folder type when known */
+  workspaceSettingsKind?: 'maek' | 'codex' | 'claude'
 }
 
 /**

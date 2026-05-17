@@ -6,7 +6,16 @@ import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
 
-const WORKSPACE_SETTINGS_FOLDER = '.maek'
+const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
+
+function getWorkspaceSettingsKind(
+  name: string
+): NonNullable<FileNode['workspaceSettingsKind']> | null {
+  if (name === '.maek') return 'maek'
+  if (name === '.codex') return 'codex'
+  if (name === '.claude') return 'claude'
+  return null
+}
 
 /**
  * Patterns to ignore during scanning
@@ -32,7 +41,7 @@ const IGNORED_PATTERNS = new Set([
  * Check if a file/folder name should be ignored
  */
 function isWorkspaceSettingsEntry(name: string, currentPath: string, rootPath: string): boolean {
-  return name === WORKSPACE_SETTINGS_FOLDER && currentPath === rootPath
+  return WORKSPACE_SETTINGS_FOLDERS.has(name) && currentPath === rootPath
 }
 
 function shouldIgnore(name: string, currentPath: string, rootPath: string): boolean {
@@ -90,12 +99,15 @@ export function scanDirectory(rootPath: string): FileNode[] {
 
       // Add current node to results
       const isWorkspaceSettings = isWorkspaceSettingsEntry(entry, currentPath, rootPath)
+      const workspaceSettingsKind = getWorkspaceSettingsKind(entry)
       const node: FileNode = {
         id: fullPath,
         name: entry,
         parent: parentId,
         isDir: isDirectory,
-        ...(isWorkspaceSettings ? { isWorkspaceSettings: true } : {})
+        ...(isWorkspaceSettings && workspaceSettingsKind
+          ? { isWorkspaceSettings: true, workspaceSettingsKind }
+          : {})
       }
       results.push(node)
 
@@ -155,12 +167,15 @@ export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> 
       const fullPath = join(currentPath, entry.name)
       const isDirectory = entry.isDirectory()
       const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name, currentPath, rootPath)
+      const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
       results.push({
         id: fullPath,
         name: entry.name,
         parent: parentId,
         isDir: isDirectory,
-        ...(isWorkspaceSettings ? { isWorkspaceSettings: true } : {})
+        ...(isWorkspaceSettings && workspaceSettingsKind
+          ? { isWorkspaceSettings: true, workspaceSettingsKind }
+          : {})
       })
 
       if (isDirectory) {
@@ -230,12 +245,15 @@ export async function rescanDirectoryShallow(
     const fullPath = join(absPath, entry.name)
     const isDir = entry.isDirectory()
     const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name, absPath, rootPath)
+    const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
     const node: FileNode = {
       id: fullPath,
       name: entry.name,
       parent: absPath === rootPath ? null : absPath,
       isDir,
-      ...(isWorkspaceSettings ? { isWorkspaceSettings: true } : {})
+      ...(isWorkspaceSettings && workspaceSettingsKind
+        ? { isWorkspaceSettings: true, workspaceSettingsKind }
+        : {})
     }
     changes.push({ op: 'add', node, isDir })
   }

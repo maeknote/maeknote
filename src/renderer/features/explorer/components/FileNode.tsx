@@ -2,6 +2,7 @@ import { useLayoutEffect, useCallback, useRef, type ReactElement } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
 import { ChevronRight, File, Table } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
+import { AiProviderLogo } from '@renderer/shared/components'
 import type { FileNode as FileNodeType } from '../types'
 import { useDragStore } from '../stores/dragStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -9,6 +10,8 @@ import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { FOLDER_ICON_MAP, getFolderIconColorValue } from '../utils/folderAppearance'
 import {
+  getWorkspaceSettingsDefinitionByDirName,
+  getWorkspaceSettingsDefinitionByKind,
   WORKSPACE_SETTINGS_DISPLAY_NAME,
   WORKSPACE_SETTINGS_DIR_NAME
 } from '../utils/workspaceSettings'
@@ -41,6 +44,9 @@ export function FileNode({
   const isDatabase = data.isDatabase === true
   const isBrowsing = data.browseAsFolder === true
   const isWorkspaceSettings = data.isWorkspaceSettings === true
+  const workspaceSettingsDefinition =
+    getWorkspaceSettingsDefinitionByKind(data.workspaceSettingsKind) ??
+    getWorkspaceSettingsDefinitionByDirName(data.name)
 
   // Drag state from react-arborist
   const isDragging = node.isDragging
@@ -136,7 +142,7 @@ export function FileNode({
       }
       setFileOpenIntent({
         fileId: data.id,
-        fileName: WORKSPACE_SETTINGS_DISPLAY_NAME,
+        fileName: workspaceSettingsDefinition?.displayName ?? WORKSPACE_SETTINGS_DISPLAY_NAME,
         parentName: '',
         mode: 'preview',
         kind: 'workspace-settings'
@@ -171,13 +177,22 @@ export function FileNode({
         kind: 'file'
       })
     }
-  }, [isDir, isDatabase, isBrowsing, isWorkspaceSettings, node, data, setFileOpenIntent])
+  }, [
+    isDir,
+    isDatabase,
+    isBrowsing,
+    isWorkspaceSettings,
+    workspaceSettingsDefinition,
+    node,
+    data,
+    setFileOpenIntent
+  ])
 
   const handleDoubleClick = useCallback(() => {
     if (isWorkspaceSettings) {
       setFileOpenIntent({
         fileId: data.id,
-        fileName: WORKSPACE_SETTINGS_DISPLAY_NAME,
+        fileName: workspaceSettingsDefinition?.displayName ?? WORKSPACE_SETTINGS_DISPLAY_NAME,
         parentName: '',
         mode: 'pin',
         kind: 'workspace-settings'
@@ -208,7 +223,7 @@ export function FileNode({
         kind: 'file'
       })
     }
-  }, [isDir, isDatabase, isWorkspaceSettings, data, setFileOpenIntent])
+  }, [isDir, isDatabase, isWorkspaceSettings, workspaceSettingsDefinition, data, setFileOpenIntent])
 
   // Context menu handler
   const handleContextMenu = useCallback(
@@ -233,7 +248,10 @@ export function FileNode({
     : undefined
   const showIcon = isDatabase || (!isDir && !name.toLowerCase().endsWith('.md'))
   const Icon = isDatabase ? Table : File
-  const hasLeadingIcon = showCustomFolderIcon || showIcon
+  const workspaceSettingsLogoProvider = workspaceSettingsDefinition?.logoProviderId
+  const hasWorkspaceSettingsLogo =
+    isWorkspaceSettings && workspaceSettingsLogoProvider !== undefined
+  const hasLeadingIcon = showCustomFolderIcon || showIcon || hasWorkspaceSettingsLogo
   const selectedFolder = node.tree.selectedNodes.find(
     (selectedNode) =>
       selectedNode.data.isDir &&
@@ -305,6 +323,13 @@ export function FileNode({
           />
         )}
         {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
+        {workspaceSettingsLogoProvider && (
+          <AiProviderLogo
+            providerId={workspaceSettingsLogoProvider}
+            size={16}
+            className="mr-2 shrink-0"
+          />
+        )}
         <input
           autoFocus
           defaultValue={name}
@@ -386,6 +411,13 @@ export function FileNode({
         />
       )}
       {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
+      {workspaceSettingsLogoProvider && (
+        <AiProviderLogo
+          providerId={workspaceSettingsLogoProvider}
+          size={16}
+          className="mr-2 shrink-0"
+        />
+      )}
 
       {/* File name */}
       <span
@@ -396,14 +428,14 @@ export function FileNode({
         )}
       >
         {isWorkspaceSettings
-          ? WORKSPACE_SETTINGS_DISPLAY_NAME
+          ? (workspaceSettingsDefinition?.displayName ?? WORKSPACE_SETTINGS_DISPLAY_NAME)
           : isDir || isDatabase
             ? name
             : getDisplayName(name)}
       </span>
       {isWorkspaceSettings && (
         <span className="ml-1.5 shrink-0 rounded border border-border-subtle px-1 py-0 text-[10px] leading-4 text-muted-text">
-          {WORKSPACE_SETTINGS_DIR_NAME}
+          {workspaceSettingsDefinition?.dirName ?? WORKSPACE_SETTINGS_DIR_NAME}
         </span>
       )}
     </div>
