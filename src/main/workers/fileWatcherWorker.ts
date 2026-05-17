@@ -36,7 +36,6 @@ const IGNORED_SEGMENTS = new Set([
   '.DS_Store',
   'dist',
   'build',
-  '.maek',
   '.vscode',
   '.idea',
   '__pycache__',
@@ -66,7 +65,12 @@ function pathHasIgnoredSegment(path: string): boolean {
   return false
 }
 
-function createWatcher(sessionId: string, policy: WatchPolicy, path: string, depth?: number): FSWatcher {
+function createWatcher(
+  sessionId: string,
+  policy: WatchPolicy,
+  path: string,
+  depth?: number
+): FSWatcher {
   const watcher = chokidar.watch(path, {
     ignored: (candidate: string, stats?: Stats) => {
       if (pathHasIgnoredSegment(candidate)) return true
@@ -132,7 +136,11 @@ async function closeSession(sessionId: string): Promise<void> {
   post({ type: 'stopped', sessionId, closeMs: Date.now() - startedAt })
 }
 
-async function startSession(sessionId: string, rootPath: string, policy: WatchPolicy): Promise<void> {
+async function startSession(
+  sessionId: string,
+  rootPath: string,
+  policy: WatchPolicy
+): Promise<void> {
   await closeSession(sessionId)
   const watchers = policy.roots.map((root) =>
     createWatcher(sessionId, policy, root.path, root.maxDepth)

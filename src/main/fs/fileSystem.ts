@@ -6,6 +6,17 @@ import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
 
+const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
+
+function getWorkspaceSettingsKind(
+  name: string
+): NonNullable<FileNode['workspaceSettingsKind']> | null {
+  if (name === '.maek') return 'maek'
+  if (name === '.codex') return 'codex'
+  if (name === '.claude') return 'claude'
+  return null
+}
+
 /**
  * Patterns to ignore during scanning
  * These folders/files are excluded to prevent noise and performance issues
@@ -16,7 +27,6 @@ const IGNORED_PATTERNS = new Set([
   '.DS_Store',
   'dist',
   'build',
-  '.maek',
   '.vscode',
   '.idea',
   '__pycache__',
@@ -30,7 +40,12 @@ const IGNORED_PATTERNS = new Set([
 /**
  * Check if a file/folder name should be ignored
  */
-function shouldIgnore(name: string): boolean {
+function isWorkspaceSettingsEntry(name: string, currentPath: string, rootPath: string): boolean {
+  return WORKSPACE_SETTINGS_FOLDERS.has(name) && currentPath === rootPath
+}
+
+function shouldIgnore(name: string, currentPath: string, rootPath: string): boolean {
+  if (isWorkspaceSettingsEntry(name, currentPath, rootPath)) return false
   return IGNORED_PATTERNS.has(name)
 }
 
@@ -62,7 +77,7 @@ export function scanDirectory(rootPath: string): FileNode[] {
 
     for (const entry of entries) {
       // Skip ignored patterns
-      if (shouldIgnore(entry)) {
+      if (shouldIgnore(entry, currentPath, rootPath)) {
         continue
       }
 
@@ -83,15 +98,19 @@ export function scanDirectory(rootPath: string): FileNode[] {
       }
 
       // Add current node to results
+      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry, currentPath, rootPath)
+      const workspaceSettingsKind = getWorkspaceSettingsKind(entry)
       const node: FileNode = {
         id: fullPath,
         name: entry,
         parent: parentId,
-        isDir: isDirectory
+        isDir: isDirectory,
+        ...(isWorkspaceSettings && workspaceSettingsKind
+          ? { isWorkspaceSettings: true, workspaceSettingsKind }
+          : {})
       }
       results.push(node)
 
-      // Recursively scan subdirectories
       if (isDirectory) {
         traverse(fullPath, fullPath)
       }
@@ -142,16 +161,21 @@ export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> 
     }
 
     for (const entry of entries) {
-      if (shouldIgnore(entry.name)) continue
+      if (shouldIgnore(entry.name, currentPath, rootPath)) continue
       if (!entry.isFile() && !entry.isDirectory()) continue
 
       const fullPath = join(currentPath, entry.name)
       const isDirectory = entry.isDirectory()
+      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name, currentPath, rootPath)
+      const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
       results.push({
         id: fullPath,
         name: entry.name,
         parent: parentId,
-        isDir: isDirectory
+        isDir: isDirectory,
+        ...(isWorkspaceSettings && workspaceSettingsKind
+          ? { isWorkspaceSettings: true, workspaceSettingsKind }
+          : {})
       })
 
       if (isDirectory) {
@@ -201,7 +225,10 @@ function nextRescanSeq(): number {
  * Async (uses `fs.promises.readdir` with dirents) so it does not block the
  * main process event loop. Does NOT emit deletions — chokidar owns that.
  */
-export async function rescanDirectoryShallow(absPath: string): Promise<FileChangeList> {
+export async function rescanDirectoryShallow(
+  absPath: string,
+  rootPath = absPath
+): Promise<FileChangeList> {
   let entries: Dirent[]
   try {
     entries = await readdir(absPath, { withFileTypes: true })
@@ -212,16 +239,21 @@ export async function rescanDirectoryShallow(absPath: string): Promise<FileChang
 
   const changes: FileChange[] = []
   for (const entry of entries) {
-    if (shouldIgnore(entry.name)) continue
+    if (shouldIgnore(entry.name, absPath, rootPath)) continue
     if (!entry.isFile() && !entry.isDirectory()) continue
 
     const fullPath = join(absPath, entry.name)
     const isDir = entry.isDirectory()
+    const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name, absPath, rootPath)
+    const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
     const node: FileNode = {
       id: fullPath,
       name: entry.name,
-      parent: absPath,
-      isDir
+      parent: absPath === rootPath ? null : absPath,
+      isDir,
+      ...(isWorkspaceSettings && workspaceSettingsKind
+        ? { isWorkspaceSettings: true, workspaceSettingsKind }
+        : {})
     }
     changes.push({ op: 'add', node, isDir })
   }

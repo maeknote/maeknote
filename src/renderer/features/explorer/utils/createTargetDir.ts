@@ -1,4 +1,5 @@
 import type { FileNode } from '@shared/types'
+import { isWorkspaceSettingsPath } from './workspaceSettings'
 
 interface ResolveCreateTargetDirOptions {
   rootPath: string | null
@@ -9,10 +10,11 @@ interface ResolveCreateTargetDirOptions {
 export function resolveCreateTargetDir({
   rootPath,
   files,
-  createContextDir,
+  createContextDir
 }: ResolveCreateTargetDirOptions): string | null {
   if (!rootPath) return null
   if (!createContextDir || createContextDir === rootPath) return rootPath
+  if (isWorkspaceSettingsPath(createContextDir, rootPath)) return rootPath
 
   const contextNode = files.find((file) => file.id === createContextDir)
   if (contextNode?.isDir) {
@@ -21,4 +23,3 @@ export function resolveCreateTargetDir({
 
   return rootPath
 }
-

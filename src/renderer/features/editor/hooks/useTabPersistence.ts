@@ -3,7 +3,10 @@ import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
 import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
-import { createDatabaseTabOpenPayload } from '../utils/readFileView'
+import {
+  createDatabaseTabOpenPayload,
+  createWorkspaceSettingsTabOpenPayload
+} from '../utils/readFileView'
 import { isTabSessionOwner, setTabSessionRole } from './tabSessionRole'
 import type { DatabaseMeta, PersistedTab } from '@shared/types'
 import type { TabOpenPayload } from '../types'
@@ -33,6 +36,7 @@ async function resolvePersistedTabPayload(
 ): Promise<TabOpenPayload | null> {
   const isDatabase = tab.viewKind === 'database' || databasePaths.has(tab.id)
   if (isDatabase) return createDatabaseTabOpenPayload()
+  if (tab.viewKind === 'workspace-settings') return createWorkspaceSettingsTabOpenPayload()
   return resolveTabOpenPayload(tab.id)
 }
 

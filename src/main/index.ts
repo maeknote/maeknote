@@ -493,6 +493,7 @@ function getWorkspaceDisplayName(workspacePath: string): string {
 }
 
 async function scanWorkspaceWithTiming(rootPath: string, _reason: string): Promise<FileNode[]> {
+  void _reason
   const files = await scanDirectoryAsync(rootPath)
   workspaceScanMetrics.set(rootPath, {
     fileCount: files.length,
@@ -501,19 +502,32 @@ async function scanWorkspaceWithTiming(rootPath: string, _reason: string): Promi
   return files
 }
 
-function emitFileOperationChange(windowId: number, rootPath: string | null, changes: FileChange[]): void {
+function emitFileOperationChange(
+  windowId: number,
+  rootPath: string | null,
+  changes: FileChange[]
+): void {
   if (!rootPath) return
   watchService.emitFileOperationChange(windowId, changes)
 }
 
-function emitAddedFileOperationChange(windowId: number, rootPath: string | null, filePath: string): void {
+function emitAddedFileOperationChange(
+  windowId: number,
+  rootPath: string | null,
+  filePath: string
+): void {
   if (!rootPath) return
   const node = watchService.createFileNode(rootPath, filePath)
   if (!node) return
   emitFileOperationChange(windowId, rootPath, [{ op: 'add', node, isDir: node.isDir }])
 }
 
-function emitDeletedFileOperationChange(windowId: number, rootPath: string | null, filePath: string, isDir: boolean): void {
+function emitDeletedFileOperationChange(
+  windowId: number,
+  rootPath: string | null,
+  filePath: string,
+  isDir: boolean
+): void {
   emitFileOperationChange(windowId, rootPath, [{ op: 'delete', path: filePath, isDir }])
 }
 
@@ -1045,7 +1059,9 @@ function stopAllWindowWatchers(options: { forceKill?: boolean; reason?: string }
   })
 }
 
-function cleanupRuntimeForQuit(options: { forceKillWatchers?: boolean; reason?: string } = {}): void {
+function cleanupRuntimeForQuit(
+  options: { forceKillWatchers?: boolean; reason?: string } = {}
+): void {
   stopAllWindowWatchers({
     forceKill: options.forceKillWatchers,
     reason: options.reason ?? 'app-quit'
@@ -1349,6 +1365,7 @@ app.whenReady().then(async () => {
 
       const rootPath = result.filePaths[0]
       const rootName = basename(rootPath)
+      await initMaek(rootPath)
       const files = await scanWorkspaceWithTiming(rootPath, 'open-directory')
 
       // Save to session store for restore on next launch
@@ -1594,6 +1611,7 @@ app.whenReady().then(async () => {
         }
 
         const rootName = basename(rootPath)
+        await initMaek(rootPath)
         const files = await scanWorkspaceWithTiming(rootPath, 'open-workspace-path')
 
         return { success: true, data: { rootPath, rootName, files } }
@@ -1714,11 +1732,7 @@ app.whenReady().then(async () => {
       }
     }
 
-    watchService.start(
-      windowId,
-      webContents,
-      rootPath,
-      {
+    watchService.start(windowId, webContents, rootPath, {
       // Tree-structure changes (add/delete) via EventDam
       onTreeChanges: (changes: FileChangeList) => {
         if (!webContents.isDestroyed()) {
@@ -1750,8 +1764,7 @@ app.whenReady().then(async () => {
           webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
         }
       }
-      }
-    )
+    })
 
     return { success: true }
   })
@@ -1794,7 +1807,7 @@ app.whenReady().then(async () => {
         if (!isInside) {
           return { success: false, error: 'Path outside workspace' }
         }
-        const changes = await rescanDirectoryShallow(normalizedTarget)
+        const changes = await rescanDirectoryShallow(normalizedTarget, normalizedRoot)
         // Override the `rootPath` so the renderer's workspace-match guard
         // accepts the batch (rescanDirectoryShallow defaults to absPath).
         const payload: FileChangeList = { ...changes, rootPath: req.rootPath }
@@ -1810,26 +1823,29 @@ app.whenReady().then(async () => {
   )
 
   // IPC Handler: Full workspace rescan triggered by the manual refresh button.
-  ipcMain.handle(IPC_CHANNELS.FS_RESCAN_WORKSPACE, async (event): Promise<RescanWorkspaceResult> => {
-    try {
-      const rootPath = watchService.getRootPath(event.sender.id)
-      if (!rootPath) {
-        return { success: false, error: 'No active workspace' }
-      }
-      if (!existsSync(rootPath)) {
-        return { success: false, error: 'Workspace path no longer exists' }
-      }
-      const rootName = basename(rootPath)
-      const files = await scanWorkspaceWithTiming(rootPath, 'rescan-workspace')
-      return { success: true, data: { rootPath, rootName, files } }
-    } catch (error) {
-      console.error('[IPC] rescanWorkspace error:', error)
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
+  ipcMain.handle(
+    IPC_CHANNELS.FS_RESCAN_WORKSPACE,
+    async (event): Promise<RescanWorkspaceResult> => {
+      try {
+        const rootPath = watchService.getRootPath(event.sender.id)
+        if (!rootPath) {
+          return { success: false, error: 'No active workspace' }
+        }
+        if (!existsSync(rootPath)) {
+          return { success: false, error: 'Workspace path no longer exists' }
+        }
+        const rootName = basename(rootPath)
+        const files = await scanWorkspaceWithTiming(rootPath, 'rescan-workspace')
+        return { success: true, data: { rootPath, rootName, files } }
+      } catch (error) {
+        console.error('[IPC] rescanWorkspace error:', error)
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
       }
     }
-  })
+  )
 
   // IPC Handler: Move file or folder
   ipcMain.handle(

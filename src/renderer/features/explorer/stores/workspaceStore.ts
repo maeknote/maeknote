@@ -6,6 +6,11 @@ import { subscribeWithSelector } from 'zustand/middleware'
 import type { DatabaseMeta, FileNode, ScanResult, FileChangeList } from '@shared/types'
 import { applyChanges } from '../utils/surgicalUpdate'
 import { useBrowseAsFolderStore } from './browseAsFolderStore'
+import {
+  getWorkspaceSettingsDefinitionByDirName,
+  getWorkspaceSettingsRootPath,
+  isWorkspaceSettingsPath
+} from '../utils/workspaceSettings'
 
 /** Build the set of absolute paths for each registered database folder. */
 function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
@@ -17,18 +22,22 @@ function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set
   return set
 }
 
-// Tree display order: regular folders → database folders → files.
-// Database folders render as leaf notes in the tree, so grouping them between
-// browsable folders and files keeps the visual cluster stable.
-function nodeTier(n: FileNode): 0 | 1 | 2 {
-  if (!n.isDir) return 2
-  return n.isDatabase ? 1 : 0
+// Tree display order: workspace settings → regular folders → database folders → files.
+function nodeTier(n: FileNode): 0 | 1 | 2 | 3 {
+  if (n.isWorkspaceSettings) return 0
+  if (!n.isDir) return 3
+  return n.isDatabase ? 2 : 1
 }
 
 function compareTreeNodes(a: FileNode, b: FileNode): number {
   const ta = nodeTier(a)
   const tb = nodeTier(b)
   if (ta !== tb) return ta - tb
+  if (a.isWorkspaceSettings && b.isWorkspaceSettings) {
+    const aOrder = getWorkspaceSettingsDefinitionByDirName(a.name)?.order ?? Number.MAX_SAFE_INTEGER
+    const bOrder = getWorkspaceSettingsDefinitionByDirName(b.name)?.order ?? Number.MAX_SAFE_INTEGER
+    if (aOrder !== bOrder) return aOrder - bOrder
+  }
   return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
 }
 
@@ -46,15 +55,19 @@ function deriveSearchableFiles(
 ): FileNode[] {
   let result: FileNode[]
   if (!rootPath || databases.length === 0) {
-    result = rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
+    result = rawFiles
+      .filter((f) => !isWorkspaceSettingsPath(f.id, rootPath))
+      .map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
   } else {
     const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
-    result = rawFiles.map((node) => {
-      if (dbAbsolutePaths.has(node.id)) {
-        return { ...node, isDatabase: true }
-      }
-      return node.isDatabase ? { ...node, isDatabase: false } : node
-    })
+    result = rawFiles
+      .filter((node) => !isWorkspaceSettingsPath(node.id, rootPath))
+      .map((node) => {
+        if (dbAbsolutePaths.has(node.id)) {
+          return { ...node, isDatabase: true }
+        }
+        return node.isDatabase ? { ...node, isDatabase: false } : node
+      })
   }
   result.sort(compareTreeNodes)
   return result
@@ -72,17 +85,20 @@ function deriveVisibleFiles(
   databases: DatabaseMeta[],
   browsingAsFolder: Set<string> = new Set()
 ): FileNode[] {
-  if (!rootPath || databases.length === 0) {
-    const result = rawFiles.map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
-    result.sort(compareTreeNodes)
-    return result
-  }
-
-  const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
+  const dbAbsolutePaths = rootPath ? databaseAbsolutePaths(rootPath, databases) : new Set<string>()
 
   // Determine which nodes should be hidden because an ancestor is a database folder.
   const result: FileNode[] = []
   for (const node of rawFiles) {
+    if (!rootPath) continue
+
+    const settingsPath = isWorkspaceSettingsPath(node.id, rootPath)
+    const isWorkspaceSettingsRoot = node.isWorkspaceSettings === true
+    if (settingsPath && !isWorkspaceSettingsRoot) {
+      const settingsRootId = getWorkspaceSettingsRootPath(node.id, rootPath)
+      if (!settingsRootId || !browsingAsFolder.has(settingsRootId)) continue
+    }
+
     let isInsideDatabase = false
     for (const dbPath of dbAbsolutePaths) {
       if (node.id === dbPath) break // database folder itself stays visible
@@ -93,7 +109,9 @@ function deriveVisibleFiles(
     }
     if (isInsideDatabase) continue
 
-    if (dbAbsolutePaths.has(node.id)) {
+    if (isWorkspaceSettingsRoot) {
+      result.push({ ...node, browseAsFolder: browsingAsFolder.has(node.id) })
+    } else if (dbAbsolutePaths.has(node.id)) {
       result.push({ ...node, isDatabase: true, browseAsFolder: browsingAsFolder.has(node.id) })
     } else if (node.isDatabase) {
       // Node was previously marked but no longer in the database list — clear the flag.
@@ -112,7 +130,7 @@ export interface FileOpenIntent {
   parentName: string
   mode: 'preview' | 'pin'
   /** What kind of content this intent targets. Defaults to 'file'. */
-  kind?: 'file' | 'database'
+  kind?: 'file' | 'database' | 'workspace-settings'
 }
 
 interface WorkspaceState {
@@ -245,7 +263,12 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
       let createContextDir: string | null = null
       if (file) {
-        createContextDir = file.isDir ? file.id : (file.parent ?? rootPath)
+        const candidateDir =
+          file.isDir && !isWorkspaceSettingsPath(file.id, rootPath)
+            ? file.id
+            : (file.parent ?? rootPath)
+        createContextDir =
+          candidateDir && isWorkspaceSettingsPath(candidateDir, rootPath) ? rootPath : candidateDir
       }
 
       set({ selectedFile: file, createContextDir })
@@ -289,10 +312,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       }
 
       // Apply surgical updates to the raw (unfiltered) file list.
-      const {
-        files: nextRawFiles,
-        orphanParents
-      } = applyChanges(state.rawFiles, changeList)
+      const { files: nextRawFiles, orphanParents } = applyChanges(state.rawFiles, changeList)
 
       // Re-derive the visible file list after the raw data changes.
       const browsingIds = useBrowseAsFolderStore.getState().browsingIds

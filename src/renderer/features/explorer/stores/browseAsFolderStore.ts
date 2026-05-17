@@ -1,9 +1,9 @@
-// Browse-as-Folder Store - Tracks which database folders are expanded as regular folders
+// Browse-as-Folder Store - Tracks managed folders that are expanded as regular folders
 
 import { create } from 'zustand'
 
 interface BrowseAsFolderState {
-  /** Set of database node IDs (absolute paths) currently in browse-as-folder mode */
+  /** Set of managed folder IDs (absolute paths) currently in browse-as-folder mode */
   browsingIds: Set<string>
 
   toggle: (nodeId: string) => void

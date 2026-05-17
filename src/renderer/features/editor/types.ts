@@ -28,7 +28,7 @@ export type PreviewFormat =
   | 'text'
   | 'code'
   | 'html'
-export type TabViewKind = 'editor' | 'preview' | 'database' | 'unsupported'
+export type TabViewKind = 'editor' | 'preview' | 'database' | 'workspace-settings' | 'unsupported'
 export type LineEnding = '\n' | '\r\n'
 
 export type { Editor, JSONContent }

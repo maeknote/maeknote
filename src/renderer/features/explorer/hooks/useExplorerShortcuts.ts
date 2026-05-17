@@ -6,8 +6,16 @@ import { useToast } from '@renderer/shared/components'
 import { useFileOperations } from './useFileOperations'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useClipboardStore } from '../stores/clipboardStore'
+import type { FileNode as FileNodeType } from '../types'
+import {
+  getWorkspaceSettingsDefinitionForPath,
+  isWorkspaceSettingsPath,
+  WORKSPACE_SETTINGS_MANAGED_MESSAGE
+} from '../utils/workspaceSettings'
 
-export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): void {
+export function useExplorerShortcuts<T extends FileNodeType>(
+  treeRef: RefObject<TreeApi<T> | null>
+): void {
   const { deleteFile, copyToClipboard, pasteFile } = useFileOperations()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const { showToast } = useToast()
@@ -49,11 +57,7 @@ export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): v
     (e: KeyboardEvent) => {
       // Skip when typing in input/textarea/contenteditable
       const target = e.target as HTMLElement
-      if (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.isContentEditable
-      ) {
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
         return
       }
 
@@ -74,6 +78,14 @@ export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): v
           destDir = node.data.isDir ? node.id : (node.data.parent ?? rootPath)
         }
         if (!destDir) return
+        if (isWorkspaceSettingsPath(destDir, rootPath)) {
+          showToast(
+            getWorkspaceSettingsDefinitionForPath(destDir, rootPath)?.managedMessage ??
+              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+            'info'
+          )
+          return
+        }
 
         // Priority 1: Internal clipboard (app copy-paste)
         const { copiedPath } = useClipboardStore.getState()
@@ -101,6 +113,14 @@ export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): v
       // Enter: Rename (triggers inline edit)
       if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
         e.preventDefault()
+        if (isWorkspaceSettingsPath(node.id, rootPath)) {
+          showToast(
+            getWorkspaceSettingsDefinitionForPath(node.id, rootPath)?.managedMessage ??
+              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+            'info'
+          )
+          return
+        }
         node.edit()
         return
       }
@@ -108,11 +128,27 @@ export function useExplorerShortcuts(treeRef: RefObject<TreeApi<any> | null>): v
       // Cmd+Backspace: Delete (move to trash)
       if (isMeta && e.key === 'Backspace') {
         e.preventDefault()
+        if (isWorkspaceSettingsPath(node.id, rootPath)) {
+          showToast(
+            getWorkspaceSettingsDefinitionForPath(node.id, rootPath)?.managedMessage ??
+              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
+            'info'
+          )
+          return
+        }
         deleteFile(node.id)
         return
       }
     },
-    [treeRef, copyToClipboard, pasteFile, deleteFile, rootPath, importFromSystemClipboard]
+    [
+      treeRef,
+      copyToClipboard,
+      pasteFile,
+      deleteFile,
+      rootPath,
+      importFromSystemClipboard,
+      showToast
+    ]
   )
 
   useEffect(() => {

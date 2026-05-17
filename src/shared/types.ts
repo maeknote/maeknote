@@ -20,6 +20,10 @@ export interface FileNode {
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder in the tree */
   browseAsFolder?: boolean
+  /** True for a workspace-scoped managed settings folder */
+  isWorkspaceSettings?: boolean
+  /** Specific managed settings folder type when known */
+  workspaceSettingsKind?: 'maek' | 'codex' | 'claude'
 }
 
 /**
@@ -680,7 +684,7 @@ export interface PersistedTab {
    * can be restored without re-running `FILE_GET_VIEW_KIND`, which rejects non-files.
    * Optional for backward compatibility with sessions saved before this field existed.
    */
-  viewKind?: 'editor' | 'preview' | 'database' | 'unsupported'
+  viewKind?: 'editor' | 'preview' | 'database' | 'workspace-settings' | 'unsupported'
 }
 
 export interface PersistedTabGroup {

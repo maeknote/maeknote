@@ -2,7 +2,9 @@ import type { ReadFileResult } from '@shared/types'
 import type { PreviewFormat, TabOpenPayload } from '../types'
 import { createEmptyTabOpenPayload, splitFrontmatter } from './frontmatter'
 
-export function toTabOpenPayload(result: Extract<ReadFileResult, { success: true }>): TabOpenPayload {
+export function toTabOpenPayload(
+  result: Extract<ReadFileResult, { success: true }>
+): TabOpenPayload {
   if (result.kind === 'markdown') {
     return splitFrontmatter(result.content)
   }
@@ -28,4 +30,8 @@ export function createPreviewTabOpenPayload(format: PreviewFormat): TabOpenPaylo
  */
 export function createDatabaseTabOpenPayload(): TabOpenPayload {
   return { ...createEmptyTabOpenPayload(), viewKind: 'database' }
+}
+
+export function createWorkspaceSettingsTabOpenPayload(): TabOpenPayload {
+  return { ...createEmptyTabOpenPayload(), viewKind: 'workspace-settings' }
 }
