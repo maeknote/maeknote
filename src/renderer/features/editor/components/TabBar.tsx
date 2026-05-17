@@ -538,7 +538,6 @@ export function TabBar({
                     title={`Collapse ${group.title}`}
                   >
                     <ChevronDown className="h-3 w-3" />
-                    <FolderKanban className="h-3 w-3" style={{ color: group.color }} />
                     <span className="max-w-[82px] truncate">{group.title}</span>
                   </button>
                   {groupTabs.map((groupTab, groupTabIndex) => (
