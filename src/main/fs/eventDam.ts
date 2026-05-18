@@ -192,7 +192,7 @@ export class EventDam {
       name,
       parent: parentId,
       isDir,
-      ...(parentId === null && WORKSPACE_SETTINGS_FOLDERS.has(name) && workspaceSettingsKind
+      ...(WORKSPACE_SETTINGS_FOLDERS.has(name) && workspaceSettingsKind
         ? { isWorkspaceSettings: true, workspaceSettingsKind }
         : {})
     }

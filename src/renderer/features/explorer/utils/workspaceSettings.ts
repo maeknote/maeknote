@@ -71,9 +71,18 @@ export function getWorkspaceSettingsDefinitionForPath(
   if (!rootPath) return null
 
   const normalizedPath = normalizePath(path)
-  for (const definition of WORKSPACE_SETTINGS_DEFINITIONS) {
-    const settingsPath = normalizePath(join(rootPath, definition.dirName))
-    if (normalizedPath === settingsPath || normalizedPath.startsWith(`${settingsPath}/`)) {
+  const normalizedRoot = normalizePath(rootPath)
+  if (normalizedPath !== normalizedRoot && !normalizedPath.startsWith(`${normalizedRoot}/`)) {
+    return null
+  }
+
+  const relativePath =
+    normalizedPath === normalizedRoot ? '' : normalizedPath.slice(normalizedRoot.length + 1)
+  const segments = relativePath.split('/').filter(Boolean)
+
+  for (const segment of segments) {
+    const definition = getWorkspaceSettingsDefinitionByDirName(segment)
+    if (definition) {
       return definition
     }
   }
@@ -82,9 +91,27 @@ export function getWorkspaceSettingsDefinitionForPath(
 }
 
 export function getWorkspaceSettingsRootPath(path: string, rootPath: string | null): string | null {
-  const definition = getWorkspaceSettingsDefinitionForPath(path, rootPath)
-  if (!definition || !rootPath) return null
-  return normalizePath(join(rootPath, definition.dirName))
+  if (!rootPath) return null
+
+  const normalizedPath = normalizePath(path)
+  const normalizedRoot = normalizePath(rootPath)
+  if (normalizedPath !== normalizedRoot && !normalizedPath.startsWith(`${normalizedRoot}/`)) {
+    return null
+  }
+
+  const relativePath =
+    normalizedPath === normalizedRoot ? '' : normalizedPath.slice(normalizedRoot.length + 1)
+  const segments = relativePath.split('/').filter(Boolean)
+  const settingsSegments: string[] = []
+
+  for (const segment of segments) {
+    settingsSegments.push(segment)
+    if (getWorkspaceSettingsDefinitionByDirName(segment)) {
+      return normalizePath(join(normalizedRoot, ...settingsSegments))
+    }
+  }
+
+  return null
 }
 
 export function isWorkspaceSettingsPath(path: string, rootPath: string | null): boolean {

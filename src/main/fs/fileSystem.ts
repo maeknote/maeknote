@@ -40,12 +40,12 @@ const IGNORED_PATTERNS = new Set([
 /**
  * Check if a file/folder name should be ignored
  */
-function isWorkspaceSettingsEntry(name: string, currentPath: string, rootPath: string): boolean {
-  return WORKSPACE_SETTINGS_FOLDERS.has(name) && currentPath === rootPath
+function isWorkspaceSettingsEntry(name: string): boolean {
+  return WORKSPACE_SETTINGS_FOLDERS.has(name)
 }
 
-function shouldIgnore(name: string, currentPath: string, rootPath: string): boolean {
-  if (isWorkspaceSettingsEntry(name, currentPath, rootPath)) return false
+function shouldIgnore(name: string): boolean {
+  if (isWorkspaceSettingsEntry(name)) return false
   return IGNORED_PATTERNS.has(name)
 }
 
@@ -77,7 +77,7 @@ export function scanDirectory(rootPath: string): FileNode[] {
 
     for (const entry of entries) {
       // Skip ignored patterns
-      if (shouldIgnore(entry, currentPath, rootPath)) {
+      if (shouldIgnore(entry)) {
         continue
       }
 
@@ -98,7 +98,7 @@ export function scanDirectory(rootPath: string): FileNode[] {
       }
 
       // Add current node to results
-      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry, currentPath, rootPath)
+      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry)
       const workspaceSettingsKind = getWorkspaceSettingsKind(entry)
       const node: FileNode = {
         id: fullPath,
@@ -161,12 +161,12 @@ export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> 
     }
 
     for (const entry of entries) {
-      if (shouldIgnore(entry.name, currentPath, rootPath)) continue
+      if (shouldIgnore(entry.name)) continue
       if (!entry.isFile() && !entry.isDirectory()) continue
 
       const fullPath = join(currentPath, entry.name)
       const isDirectory = entry.isDirectory()
-      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name, currentPath, rootPath)
+      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name)
       const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
       results.push({
         id: fullPath,
@@ -239,12 +239,12 @@ export async function rescanDirectoryShallow(
 
   const changes: FileChange[] = []
   for (const entry of entries) {
-    if (shouldIgnore(entry.name, absPath, rootPath)) continue
+    if (shouldIgnore(entry.name)) continue
     if (!entry.isFile() && !entry.isDirectory()) continue
 
     const fullPath = join(absPath, entry.name)
     const isDir = entry.isDirectory()
-    const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name, absPath, rootPath)
+    const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name)
     const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
     const node: FileNode = {
       id: fullPath,

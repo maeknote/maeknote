@@ -9,7 +9,7 @@ export interface FileNode {
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder */
   browseAsFolder?: boolean
-  /** True for a workspace-scoped managed settings folder */
+  /** True for a managed settings folder */
   isWorkspaceSettings?: boolean
   /** Specific managed settings folder type when known */
   workspaceSettingsKind?: 'maek' | 'codex' | 'claude'
