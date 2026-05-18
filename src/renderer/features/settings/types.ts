@@ -1,5 +1,11 @@
-// Settings page navigation - reduced from 6 to 4 pages
-export type SettingsPage = 'general' | 'intelligence' | 'data' | 'about'
+// Settings page navigation
+export type SettingsPage =
+  | 'maek-note'
+  | 'general'
+  | 'intelligence'
+  | 'agent-tools'
+  | 'data'
+  | 'about'
 
 // Theme types
 export type ThemeMode = 'light' | 'dark' | 'system'
@@ -96,7 +102,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   enabledModels: [],
   layout: {
     isLeftCollapsed: false,
-    isRightCollapsed: false,
+    isRightCollapsed: false
   }
 }
 

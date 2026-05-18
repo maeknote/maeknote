@@ -61,14 +61,13 @@ export const useSettingsStore = create<SettingsState>()(
     isLoadingWorkspaces: false,
 
     // Modal actions
-    openSettings: (page?: SettingsPage) => set({ isOpen: true, activePage: page ?? 'general' }),
+    openSettings: (page?: SettingsPage) => set({ isOpen: true, activePage: page ?? 'maek-note' }),
     closeSettings: () => set({ isOpen: false }),
     setActivePage: (page) => set({ activePage: page }),
 
     // API key actions
     setApiKeys: (keys) => set({ apiKeys: keys }),
-    setApiKey: (provider, key) =>
-      set((s) => ({ apiKeys: { ...s.apiKeys, [provider]: key } })),
+    setApiKey: (provider, key) => set((s) => ({ apiKeys: { ...s.apiKeys, [provider]: key } })),
     removeApiKey: (provider) =>
       set((s) => {
         const next = { ...s.apiKeys }
@@ -79,16 +78,14 @@ export const useSettingsStore = create<SettingsState>()(
 
     // App settings actions
     setAppSettings: (settings) => set({ appSettings: settings }),
-    updateTheme: (theme) =>
-      set((s) => ({ appSettings: { ...s.appSettings, theme } })),
-    updateKeyColor: (color) =>
-      set((s) => ({ appSettings: { ...s.appSettings, keyColor: color } })),
+    updateTheme: (theme) => set((s) => ({ appSettings: { ...s.appSettings, theme } })),
+    updateKeyColor: (color) => set((s) => ({ appSettings: { ...s.appSettings, keyColor: color } })),
     updateEditorSettings: (partial) =>
       set((s) => ({
         appSettings: {
           ...s.appSettings,
-          editor: { ...s.appSettings.editor, ...partial },
-        },
+          editor: { ...s.appSettings.editor, ...partial }
+        }
       })),
     updateDefaultModel: (modelId) =>
       set((s) => ({ appSettings: { ...s.appSettings, defaultModel: modelId } })),
@@ -108,13 +105,13 @@ export const useSettingsStore = create<SettingsState>()(
       set((s) => ({
         maekWorkspaces: s.maekWorkspaces.some((w) => w.path === workspace.path)
           ? s.maekWorkspaces
-          : [...s.maekWorkspaces, workspace],
+          : [...s.maekWorkspaces, workspace]
       })),
     removeMaekWorkspace: (path) =>
       set((s) => ({
-        maekWorkspaces: s.maekWorkspaces.filter((w) => w.path !== path),
+        maekWorkspaces: s.maekWorkspaces.filter((w) => w.path !== path)
       })),
-    setLoadingWorkspaces: (loading) => set({ isLoadingWorkspaces: loading }),
+    setLoadingWorkspaces: (loading) => set({ isLoadingWorkspaces: loading })
   }))
 )
 
