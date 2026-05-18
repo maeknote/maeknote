@@ -18,6 +18,7 @@ import {
   rename,
   readFile,
   writeFile,
+  readdir,
   mkdir,
   copyFile as copyFileAsync,
   cp,
@@ -111,6 +112,11 @@ import type {
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
+  AgentSkill,
+  AgentSkillFile,
+  AgentSkillProvider,
+  AgentSkillScope,
+  GetAgentSkillsResult,
   GetWorkspaceFoldersResult,
   AddWorkspaceFolderRequest,
   AddWorkspaceFolderResult,
@@ -197,6 +203,129 @@ const DEFAULT_APP_SETTINGS: AppSettingsData = {
     isLeftCollapsed: false,
     isRightCollapsed: false
   }
+}
+
+interface SkillSearchRoot {
+  provider: AgentSkillProvider
+  scope: AgentSkillScope
+  path: string
+}
+
+function parseSkillFrontmatter(content: string): { name: string | null; description: string } {
+  const frontmatterMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/)
+  if (!frontmatterMatch) return { name: null, description: '' }
+
+  const frontmatter = frontmatterMatch[1]
+  const nameMatch = frontmatter.match(/^name:\s*(?:"([^"]+)"|'([^']+)'|(.+))$/m)
+  const descriptionMatch = frontmatter.match(/^description:\s*(?:"([^"]+)"|'([^']+)'|(.+))$/m)
+
+  const clean = (value: string | undefined): string =>
+    (value ?? '').trim().replace(/^['"]|['"]$/g, '')
+
+  return {
+    name: clean(nameMatch?.[1] ?? nameMatch?.[2] ?? nameMatch?.[3]) || null,
+    description: clean(descriptionMatch?.[1] ?? descriptionMatch?.[2] ?? descriptionMatch?.[3])
+  }
+}
+
+async function listSkillSupportFiles(
+  skillDir: string,
+  baseDir = skillDir
+): Promise<AgentSkillFile[]> {
+  const entries = await readdir(skillDir, { withFileTypes: true })
+  const files: AgentSkillFile[] = []
+
+  for (const entry of entries) {
+    if (entry.name === 'SKILL.md') continue
+    const absolutePath = join(skillDir, entry.name)
+    const relativePath = relative(baseDir, absolutePath)
+
+    if (entry.isDirectory()) {
+      files.push({ path: absolutePath, relativePath, kind: 'directory' })
+      files.push(...(await listSkillSupportFiles(absolutePath, baseDir)))
+      continue
+    }
+
+    if (entry.isFile() || entry.isSymbolicLink()) {
+      files.push({ path: absolutePath, relativePath, kind: 'file' })
+    }
+  }
+
+  return files.sort((a, b) => a.relativePath.localeCompare(b.relativePath))
+}
+
+async function scanSkillRoot(root: SkillSearchRoot): Promise<AgentSkill[]> {
+  try {
+    const rootStat = await stat(root.path)
+    if (!rootStat.isDirectory()) return []
+  } catch {
+    return []
+  }
+
+  const entries = await readdir(root.path, { withFileTypes: true })
+  const skills: AgentSkill[] = []
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue
+
+    const directoryPath = join(root.path, entry.name)
+    const skillPath = join(directoryPath, 'SKILL.md')
+
+    try {
+      const content = await readFile(skillPath, 'utf-8')
+      const metadata = parseSkillFrontmatter(content)
+      skills.push({
+        provider: root.provider,
+        scope: root.scope,
+        name: metadata.name ?? entry.name,
+        description: metadata.description,
+        directoryPath,
+        skillPath,
+        supportFiles: await listSkillSupportFiles(directoryPath)
+      })
+    } catch {
+      // A directory without SKILL.md is not an Agent Skill.
+    }
+  }
+
+  return skills.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+async function scanAgentSkills(): Promise<AgentSkill[]> {
+  const homeDir = app.getPath('home')
+  const workspaceRoots = [
+    store.get('lastWorkspacePath', null),
+    ...store.get('maekWorkspaces', []).map((workspace) => workspace.path)
+  ].filter((path): path is string => Boolean(path))
+
+  const uniqueWorkspaceRoots = [...new Set(workspaceRoots)]
+  const roots: SkillSearchRoot[] = [
+    { provider: 'codex', scope: 'user', path: join(homeDir, '.agents', 'skills') },
+    { provider: 'codex', scope: 'user', path: join(homeDir, '.codex', 'skills') },
+    { provider: 'codex', scope: 'admin', path: join('/etc', 'codex', 'skills') },
+    { provider: 'claude', scope: 'user', path: join(homeDir, '.claude', 'skills') }
+  ]
+
+  for (const workspacePath of uniqueWorkspaceRoots) {
+    roots.push({
+      provider: 'codex',
+      scope: 'repo',
+      path: join(workspacePath, '.agents', 'skills')
+    })
+    roots.push({
+      provider: 'codex',
+      scope: 'repo',
+      path: join(workspacePath, '.codex', 'skills')
+    })
+    roots.push({
+      provider: 'claude',
+      scope: 'project',
+      path: join(workspacePath, '.claude', 'skills')
+    })
+  }
+
+  const skillGroups = await Promise.all(roots.map(scanSkillRoot))
+  return skillGroups.flat()
 }
 
 // Store schema for session persistence
@@ -2465,6 +2594,19 @@ app.whenReady().then(async () => {
       } catch (err) {
         console.error('[IPC] set app settings error:', err)
         return { success: false, error: 'Failed to save app settings' }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.SETTINGS_GET_AGENT_SKILLS,
+    async (): Promise<GetAgentSkillsResult> => {
+      try {
+        const skills = await scanAgentSkills()
+        return { success: true, skills }
+      } catch (err) {
+        console.error('[IPC] get agent skills error:', err)
+        return { success: false, error: 'Failed to load agent skills' }
       }
     }
   )

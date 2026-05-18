@@ -61,7 +61,7 @@ export const useSettingsStore = create<SettingsState>()(
     isLoadingWorkspaces: false,
 
     // Modal actions
-    openSettings: (page?: SettingsPage) => set({ isOpen: true, activePage: page ?? 'maek-note' }),
+    openSettings: (page?: SettingsPage) => set({ isOpen: true, activePage: page ?? 'general' }),
     closeSettings: () => set({ isOpen: false }),
     setActivePage: (page) => set({ activePage: page }),
 

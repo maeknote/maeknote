@@ -51,6 +51,7 @@ export const IPC_CHANNELS = {
   // Settings - App Settings
   SETTINGS_GET_APP_SETTINGS: 'settings:getAppSettings',
   SETTINGS_SET_APP_SETTINGS: 'settings:setAppSettings',
+  SETTINGS_GET_AGENT_SKILLS: 'settings:getAgentSkills',
   // Settings - Workspace Folders (legacy)
   SETTINGS_GET_WORKSPACE_FOLDERS: 'settings:getWorkspaceFolders',
   SETTINGS_ADD_WORKSPACE_FOLDER: 'settings:addWorkspaceFolder',

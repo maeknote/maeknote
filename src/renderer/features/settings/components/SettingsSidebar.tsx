@@ -1,14 +1,12 @@
 import type { ReactElement } from 'react'
-import { Notebook, Palette, Brain, Bot, HardDrive, CircleHelp } from 'lucide-react'
+import { Palette, Brain, HardDrive, CircleHelp } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useSettingsStore, useActivePage } from '../stores/settingsStore'
 import type { SettingsPage } from '../types'
 
 const MENU_ITEMS: { id: SettingsPage; label: string; icon: typeof Palette }[] = [
-  { id: 'maek-note', label: 'Maek Note', icon: Notebook },
   { id: 'general', label: 'General', icon: Palette },
   { id: 'intelligence', label: 'Intelligence', icon: Brain },
-  { id: 'agent-tools', label: 'Agent Tools', icon: Bot },
   { id: 'data', label: 'Data', icon: HardDrive },
   { id: 'about', label: 'About', icon: CircleHelp }
 ]

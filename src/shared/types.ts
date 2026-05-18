@@ -592,6 +592,29 @@ export type GetAppSettingsResult =
 
 export type SetAppSettingsResult = { success: true } | { success: false; error: string }
 
+export type AgentSkillProvider = 'codex' | 'claude'
+export type AgentSkillScope = 'repo' | 'user' | 'admin' | 'system' | 'project' | 'plugin'
+
+export interface AgentSkillFile {
+  path: string
+  relativePath: string
+  kind: 'file' | 'directory'
+}
+
+export interface AgentSkill {
+  provider: AgentSkillProvider
+  scope: AgentSkillScope
+  name: string
+  description: string
+  directoryPath: string
+  skillPath: string
+  supportFiles: AgentSkillFile[]
+}
+
+export type GetAgentSkillsResult =
+  | { success: true; skills: AgentSkill[] }
+  | { success: false; error: string }
+
 export interface AISmokeTestRequest {
   providerId: AIProviderId
   modelId: string

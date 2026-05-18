@@ -1,11 +1,5 @@
 // Settings page navigation
-export type SettingsPage =
-  | 'maek-note'
-  | 'general'
-  | 'intelligence'
-  | 'agent-tools'
-  | 'data'
-  | 'about'
+export type SettingsPage = 'general' | 'intelligence' | 'data' | 'about'
 
 // Theme types
 export type ThemeMode = 'light' | 'dark' | 'system'

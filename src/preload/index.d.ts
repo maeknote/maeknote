@@ -44,6 +44,7 @@ import type {
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
+  GetAgentSkillsResult,
   GetWorkspaceFoldersResult,
   AddWorkspaceFolderResult,
   RemoveWorkspaceFolderResult,
@@ -195,9 +196,7 @@ export interface MaekAPI {
   /**
    * Update focused watcher paths for reduced large-workspace watching.
    */
-  updateWatchScope: (
-    scope: import('@shared/types').WatchScope
-  ) => Promise<{ success: boolean }>
+  updateWatchScope: (scope: import('@shared/types').WatchScope) => Promise<{ success: boolean }>
 
   /**
    * Stop watching the current directory
@@ -286,6 +285,7 @@ export interface MaekAPI {
   // Settings - App Settings
   getAppSettings: () => Promise<GetAppSettingsResult>
   setAppSettings: (settings: Partial<AppSettingsData>) => Promise<SetAppSettingsResult>
+  getAgentSkills: () => Promise<GetAgentSkillsResult>
 
   // Settings - Workspace Folders (legacy)
   getWorkspaceFolders: () => Promise<GetWorkspaceFoldersResult>

@@ -46,6 +46,7 @@ import type {
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
+  GetAgentSkillsResult,
   GetWorkspaceFoldersResult,
   AddWorkspaceFolderResult,
   RemoveWorkspaceFolderResult,
@@ -364,6 +365,9 @@ const api = {
 
   setAppSettings: (settings: Partial<AppSettingsData>): Promise<SetAppSettingsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SET_APP_SETTINGS, settings),
+
+  getAgentSkills: (): Promise<GetAgentSkillsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_AGENT_SKILLS),
 
   // Settings - Workspace Folders (legacy)
   getWorkspaceFolders: (): Promise<GetWorkspaceFoldersResult> =>
