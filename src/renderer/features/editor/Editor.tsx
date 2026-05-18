@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { FilePlus, FileText, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
@@ -12,6 +12,7 @@ import { UnsupportedFileView } from './components/UnsupportedFileView'
 import { PreviewPane } from './components/preview'
 import { WorkspaceSettingsView } from './components/WorkspaceSettingsView'
 import { DatabaseViewContainer } from '../database'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renderer/shared/components'
 import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { useTabBridge } from './hooks/useTabBridge'
@@ -27,7 +28,7 @@ import {
 } from './stores/tabStore'
 import { composeMarkdownFile, hasSemanticChangeFromDisk } from './utils/frontmatter'
 import { cn } from '@renderer/lib/utils'
-import type { EditorSplitLayout, TabItem } from './types'
+import type { EditorSplitLayout, EditorSplitPane, TabItem } from './types'
 import { createNewNote } from './utils/createNewNote'
 
 export function Editor(): ReactElement {
@@ -157,20 +158,15 @@ export function Editor(): ReactElement {
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         {visibleTabs.length > 0 ? (
-          <div className={cn('min-h-0 flex-1 overflow-hidden', splitLayoutClass(splitLayout))}>
-            {paneTabs.map(({ pane, tab }) => (
-              <EditorPaneHost
-                key={pane.id}
-                paneId={pane.id}
-                tab={tab}
-                isActivePane={pane.id === activePaneId}
-                onUpdate={handleUpdate}
-                onSave={handleSave}
-                onRename={handleRename}
-                onOpenExisting={() => setShowFilePicker(true)}
-              />
-            ))}
-          </div>
+          <SplitPaneLayout
+            layout={splitLayout}
+            panes={paneTabs}
+            activePaneId={activePaneId}
+            onUpdate={handleUpdate}
+            onSave={handleSave}
+            onRename={handleRename}
+            onOpenExisting={() => setShowFilePicker(true)}
+          />
         ) : (
           <EmptyState onCreateNote={createNewNote} onOpenExisting={() => setShowFilePicker(true)} />
         )}
@@ -182,21 +178,115 @@ export function Editor(): ReactElement {
   )
 }
 
-function splitLayoutClass(layout: EditorSplitLayout): string {
-  switch (layout) {
-    case 'columns-2':
-      return 'grid grid-cols-2 gap-1'
-    case 'columns-3':
-      return 'grid grid-cols-3 gap-1'
-    case 'rows-2':
-      return 'grid grid-rows-2 gap-1'
-    case 'rows-3':
-      return 'grid grid-rows-3 gap-1'
-    case 'grid-2x2':
-      return 'grid grid-cols-2 grid-rows-2 gap-1'
-    case 'single':
-      return 'flex flex-col'
+interface SplitPaneLayoutProps {
+  layout: EditorSplitLayout
+  panes: Array<{ pane: EditorSplitPane; tab: TabItem | null }>
+  activePaneId: string
+  onUpdate: (tabId: string, content: string) => void
+  onSave: (tabId: string, content: string) => void
+  onRename: (tab: TabItem, newFileName: string) => Promise<void>
+  onOpenExisting: () => void
+}
+
+function SplitPaneLayout({
+  layout,
+  panes,
+  activePaneId,
+  onUpdate,
+  onSave,
+  onRename,
+  onOpenExisting
+}: SplitPaneLayoutProps): ReactElement {
+  const renderPane = ({
+    pane,
+    tab
+  }: {
+    pane: EditorSplitPane
+    tab: TabItem | null
+  }): ReactElement => (
+    <EditorPaneHost
+      key={pane.id}
+      paneId={pane.id}
+      tab={tab}
+      isActivePane={pane.id === activePaneId}
+      onUpdate={onUpdate}
+      onSave={onSave}
+      onRename={onRename}
+      onOpenExisting={onOpenExisting}
+    />
+  )
+
+  if (layout === 'single') {
+    return (
+      <div className="min-h-0 flex-1 overflow-hidden">{panes[0] ? renderPane(panes[0]) : null}</div>
+    )
   }
+
+  if (layout === 'grid-2x2') {
+    return (
+      <ResizablePanelGroup
+        key={layout}
+        orientation="vertical"
+        className="min-h-0 flex-1 overflow-hidden"
+      >
+        {[0, 2].map((startIndex, rowIndex) => (
+          <ResizablePaneSlot key={startIndex} showHandle={rowIndex > 0} defaultSize={50}>
+            <ResizablePanelGroup orientation="horizontal" className="min-h-0">
+              {[startIndex, startIndex + 1].map((paneIndex, columnIndex) => (
+                <ResizablePaneSlot
+                  key={panes[paneIndex]?.pane.id ?? paneIndex}
+                  showHandle={columnIndex > 0}
+                  defaultSize={50}
+                >
+                  {panes[paneIndex] ? renderPane(panes[paneIndex]) : null}
+                </ResizablePaneSlot>
+              ))}
+            </ResizablePanelGroup>
+          </ResizablePaneSlot>
+        ))}
+      </ResizablePanelGroup>
+    )
+  }
+
+  const orientation =
+    layout === 'rows-2' || layout === 'rows-3' ? ('vertical' as const) : ('horizontal' as const)
+  const paneCount = layout.endsWith('-3') ? 3 : 2
+  const defaultSize = 100 / paneCount
+
+  return (
+    <ResizablePanelGroup
+      key={layout}
+      orientation={orientation}
+      className="min-h-0 flex-1 overflow-hidden"
+    >
+      {panes.slice(0, paneCount).map((pane, index) => (
+        <ResizablePaneSlot key={pane.pane.id} showHandle={index > 0} defaultSize={defaultSize}>
+          {renderPane(pane)}
+        </ResizablePaneSlot>
+      ))}
+    </ResizablePanelGroup>
+  )
+}
+
+interface ResizablePaneSlotProps {
+  showHandle: boolean
+  defaultSize: number
+  children: ReactNode
+}
+
+function ResizablePaneSlot({
+  showHandle,
+  defaultSize,
+  children
+}: ResizablePaneSlotProps): ReactElement {
+  return (
+    <>
+      {showHandle && <ResizableHandle className="hover:bg-surface-overlay" />}
+      <ResizablePanel defaultSize={defaultSize} minSize="120px" className="h-full min-h-0 min-w-0">
+        {children}
+      </ResizablePanel>
+    </>
+  )
 }
 
 interface EditorPaneHostProps {
@@ -226,9 +316,11 @@ function EditorPaneHost({
     return (
       <div
         className={cn(
-          'flex min-h-0 min-w-0 flex-1 overflow-hidden border border-transparent',
+          'flex h-full min-h-0 w-full min-w-0 overflow-hidden border border-transparent',
           isActivePane && 'border-border-gray'
         )}
+        onPointerDownCapture={handleActivatePane}
+        onFocusCapture={handleActivatePane}
         onMouseDown={handleActivatePane}
       >
         <EmptyState onCreateNote={createNewNote} onOpenExisting={onOpenExisting} />
@@ -239,9 +331,11 @@ function EditorPaneHost({
   return (
     <div
       className={cn(
-        'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-transparent bg-surface',
+        'flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border border-transparent bg-surface',
         isActivePane && 'border-border-gray'
       )}
+      onPointerDownCapture={handleActivatePane}
+      onFocusCapture={handleActivatePane}
       onMouseDown={handleActivatePane}
     >
       <TitleBar tab={tab} onRename={(newName) => onRename(tab, newName)} />

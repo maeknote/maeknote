@@ -269,11 +269,7 @@ function createPanesForLayout(
   return { panes, activePaneId, activeTabId }
 }
 
-function removeTabIdsFromPanes(
-  panes: EditorSplitPane[],
-  tabIds: Set<string>,
-  fallbackActiveTabId: string | null
-): EditorSplitPane[] {
+function removeTabIdsFromPanes(panes: EditorSplitPane[], tabIds: Set<string>): EditorSplitPane[] {
   return panes.map((pane) => {
     const nextTabIds = pane.tabIds.filter((tabId) => !tabIds.has(tabId))
     const nextActiveTabId =
@@ -283,30 +279,37 @@ function removeTabIdsFromPanes(
     return {
       ...pane,
       tabIds: nextTabIds,
-      activeTabId: nextActiveTabId ?? fallbackActiveTabId
+      activeTabId: nextActiveTabId
     }
   })
 }
 
-function placeTabInPane(
-  panes: EditorSplitPane[],
-  paneId: string,
-  tabId: string
-): EditorSplitPane[] {
+function getValidActivePaneId(panes: EditorSplitPane[], activePaneId: string): string {
+  return panes.some((pane) => pane.id === activePaneId) ? activePaneId : MAIN_PANE_ID
+}
+
+function showTabInPane(panes: EditorSplitPane[], paneId: string, tabId: string): EditorSplitPane[] {
   return panes.map((pane) => {
-    const withoutTab = pane.tabIds.filter((id) => id !== tabId)
     if (pane.id !== paneId) {
-      return {
-        ...pane,
-        tabIds: withoutTab,
-        activeTabId: pane.activeTabId === tabId ? (withoutTab[0] ?? null) : pane.activeTabId
-      }
+      return pane
     }
 
+    const tabIds = pane.tabIds.includes(tabId) ? pane.tabIds : [...pane.tabIds, tabId]
     return {
       ...pane,
-      tabIds: withoutTab.includes(tabId) ? withoutTab : [...withoutTab, tabId],
+      tabIds,
       activeTabId: tabId
+    }
+  })
+}
+
+function removeTabIdFromAllPanes(panes: EditorSplitPane[], tabId: string): EditorSplitPane[] {
+  return panes.map((pane) => {
+    const tabIds = pane.tabIds.filter((id) => id !== tabId)
+    return {
+      ...pane,
+      tabIds,
+      activeTabId: pane.activeTabId === tabId ? (tabIds[0] ?? null) : pane.activeTabId
     }
   })
 }
@@ -327,16 +330,11 @@ export const useTabStore = create<TabState>()(
 
       useRecentFilesStore.getState().recordOpen(id)
 
-      // Already open → activate (and pin if requested as non-ephemeral)
+      // Already open -> show it in the currently focused pane.
       const existingIndex = state.tabs.findIndex((t) => t.id === id)
       if (existingIndex !== -1) {
-        const existingPane = state.splitPanes.find((pane) => pane.tabIds.includes(id))
-        const activePaneId = existingPane?.id ?? state.activePaneId
-        const splitPanes = existingPane
-          ? state.splitPanes.map((pane) =>
-              pane.id === existingPane.id ? { ...pane, activeTabId: id } : pane
-            )
-          : placeTabInPane(state.splitPanes, activePaneId, id)
+        const activePaneId = getValidActivePaneId(state.splitPanes, state.activePaneId)
+        const splitPanes = showTabInPane(state.splitPanes, activePaneId, id)
         if (!isEphemeral && state.tabs[existingIndex].isEphemeral) {
           // Pin the existing ephemeral tab
           set({
@@ -383,11 +381,12 @@ export const useTabStore = create<TabState>()(
           set({
             tabs: newTabs,
             activeTabId: id,
-            splitPanes: state.splitPanes.map((pane) => ({
-              ...pane,
-              tabIds: pane.tabIds.map((tabId) => (tabId === replacedTabId ? id : tabId)),
-              activeTabId: pane.activeTabId === replacedTabId ? id : pane.activeTabId
-            })),
+            activePaneId: getValidActivePaneId(state.splitPanes, state.activePaneId),
+            splitPanes: showTabInPane(
+              removeTabIdFromAllPanes(state.splitPanes, replacedTabId),
+              getValidActivePaneId(state.splitPanes, state.activePaneId),
+              id
+            ),
             scrollPositionsByTabId: nextScrollPositions
           })
           return
@@ -398,7 +397,12 @@ export const useTabStore = create<TabState>()(
       set({
         tabs: [...state.tabs, newTab],
         activeTabId: id,
-        splitPanes: placeTabInPane(state.splitPanes, state.activePaneId, id)
+        activePaneId: getValidActivePaneId(state.splitPanes, state.activePaneId),
+        splitPanes: showTabInPane(
+          state.splitPanes,
+          getValidActivePaneId(state.splitPanes, state.activePaneId),
+          id
+        )
       })
     },
 
@@ -425,10 +429,16 @@ export const useTabStore = create<TabState>()(
         nextActiveId = state.activeTabId
       }
 
+      const nextSplitPanes = removeTabIdsFromPanes(state.splitPanes, new Set([id]))
+      const activePaneId = getValidActivePaneId(nextSplitPanes, state.activePaneId)
+      nextActiveId =
+        nextSplitPanes.find((pane) => pane.id === activePaneId)?.activeTabId ?? nextActiveId
+
       set({
         tabs: newTabs,
         activeTabId: nextActiveId,
-        splitPanes: removeTabIdsFromPanes(state.splitPanes, new Set([id]), nextActiveId),
+        activePaneId,
+        splitPanes: nextSplitPanes,
         scrollPositionsByTabId: nextScrollPositions,
         tabGroups: removeTabIdsFromGroups(state.tabGroups, new Set([id])),
         recentlyClosedTabs: preserveInHistory
@@ -467,10 +477,16 @@ export const useTabStore = create<TabState>()(
         nextActiveId = state.activeTabId
       }
 
+      const nextSplitPanes = removeTabIdsFromPanes(state.splitPanes, idSet)
+      const activePaneId = getValidActivePaneId(nextSplitPanes, state.activePaneId)
+      nextActiveId =
+        nextSplitPanes.find((pane) => pane.id === activePaneId)?.activeTabId ?? nextActiveId
+
       set({
         tabs: newTabs,
         activeTabId: nextActiveId,
-        splitPanes: removeTabIdsFromPanes(state.splitPanes, idSet, nextActiveId),
+        activePaneId,
+        splitPanes: nextSplitPanes,
         scrollPositionsByTabId: nextScrollPositions,
         tabGroups: removeTabIdsFromGroups(state.tabGroups, idSet),
         recentlyClosedTabs: preserveInHistory
@@ -481,21 +497,12 @@ export const useTabStore = create<TabState>()(
 
     setActiveTab: (id) => {
       const state = get()
-      const targetPane = state.splitPanes.find((pane) => pane.tabIds.includes(id))
-      if (targetPane) {
-        set({
-          activeTabId: id,
-          activePaneId: targetPane.id,
-          splitPanes: state.splitPanes.map((pane) =>
-            pane.id === targetPane.id ? { ...pane, activeTabId: id } : pane
-          )
-        })
-        return
-      }
+      const activePaneId = getValidActivePaneId(state.splitPanes, state.activePaneId)
 
       set({
         activeTabId: id,
-        splitPanes: placeTabInPane(state.splitPanes, state.activePaneId, id)
+        activePaneId,
+        splitPanes: showTabInPane(state.splitPanes, activePaneId, id)
       })
     },
 
