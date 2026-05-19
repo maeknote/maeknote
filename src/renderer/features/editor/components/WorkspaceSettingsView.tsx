@@ -52,7 +52,7 @@ interface RuntimeSettingsSummary {
   source: string | null
 }
 
-type ConfigProviderKind = Extract<WorkspaceSettingsKind, 'codex' | 'claude'>
+type ConfigProviderKind = Extract<WorkspaceSettingsKind, 'claude'>
 
 interface PromptSample {
   id: string
@@ -68,8 +68,7 @@ interface SkillToolRule {
 }
 
 interface LocalConfigDraft {
-  model: string
-  provider: string
+  model: string | null
   effort: string
   samples: PromptSample[]
   skills: SkillToolRule[]
@@ -166,13 +165,11 @@ function createDraftId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-const MODEL_OPTIONS = ['gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex', 'claude-sonnet-4.5']
 const EFFORT_OPTIONS = ['low', 'medium', 'high', 'max']
 
-function defaultLocalConfigDraft(kind: ConfigProviderKind): LocalConfigDraft {
+function defaultLocalConfigDraft(_kind: ConfigProviderKind): LocalConfigDraft {
   return {
-    model: '',
-    provider: kind === 'codex' ? 'openai' : 'anthropic',
+    model: null,
     effort: 'medium',
     samples: [],
     skills: [],
@@ -301,7 +298,7 @@ function parseClaudeConfig(content: string): LoadedLocalConfig {
     error: null,
     draft: {
       ...defaultLocalConfigDraft('claude'),
-      model: typeof parsed.model === 'string' ? parsed.model : '',
+      model: typeof parsed.model === 'string' ? parsed.model : null,
       effort: typeof parsed.effort === 'string' ? parsed.effort : 'medium',
       samples: parsePromptSamples(parsed.customPromptSamples),
       skills:
@@ -319,103 +316,6 @@ function parseClaudeConfig(content: string): LoadedLocalConfig {
       env: parseEnv(parsed.env)
     }
   }
-}
-
-function stripTomlQuotes(value: string): string {
-  const trimmed = value.trim()
-  const quoted = trimmed.match(/^["']([\s\S]*)["']$/)
-  return quoted ? quoted[1] : trimmed
-}
-
-function readTomlString(content: string, key: string, section: string | null = null): string {
-  const lines = content.split(/\r?\n/)
-  let currentSection: string | null = null
-
-  for (const line of lines) {
-    const sectionMatch = line.match(/^\s*\[([^\]]+)\]\s*$/)
-    if (sectionMatch) {
-      currentSection = sectionMatch[1]
-      continue
-    }
-    if (currentSection !== section) continue
-    const match = line.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*(?:#.*)?$`))
-    if (match) return stripTomlQuotes(match[1])
-  }
-
-  return ''
-}
-
-function readTomlArray(content: string, key: string, section: string): string[] {
-  const sectionMatch = content.match(new RegExp(`\\[${section}\\]([\\s\\S]*?)(?:\\n\\[|$)`))
-  if (!sectionMatch) return []
-  const match = sectionMatch[1].match(new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`))
-  if (!match) return []
-  return Array.from(match[1].matchAll(/"((?:\\"|[^"])*)"/g)).map((item) =>
-    item[1].replace(/\\"/g, '"')
-  )
-}
-
-function readTomlTemplates(content: string): PromptSample[] {
-  const sectionMatch = content.match(/\[samples\]([\s\S]*?)(?:\n\[|$)/)
-  const templatesLine = sectionMatch?.[1].match(/templates\s*=\s*\[([\s\S]*?)\]/)
-  if (!templatesLine) return []
-
-  const objectTemplates = Array.from(
-    templatesLine[1].matchAll(
-      /\{\s*name\s*=\s*"((?:\\"|[^"])*)"\s*,\s*template\s*=\s*"((?:\\"|[^"])*)"\s*\}/g
-    )
-  ).map((match, index) => ({
-    id: createDraftId(`sample-${index}`),
-    name: match[1].replace(/\\"/g, '"'),
-    template: match[2].replace(/\\"/g, '"')
-  }))
-
-  if (objectTemplates.length > 0) return objectTemplates
-
-  return readTomlArray(content, 'templates', 'samples').map((template, index) => ({
-    id: createDraftId(`sample-${index}`),
-    name: `Sample ${index + 1}`,
-    template
-  }))
-}
-
-function parseCodexConfig(content: string): LoadedLocalConfig {
-  const allowedTools = readTomlArray(content, 'allowed_tools', 'skills')
-  const deniedTools = readTomlArray(content, 'denied_tools', 'skills')
-
-  return {
-    exists: true,
-    rawContent: content,
-    error: null,
-    draft: {
-      ...defaultLocalConfigDraft('codex'),
-      model: readTomlString(content, 'model'),
-      provider: readTomlString(content, 'provider'),
-      effort: readTomlString(content, 'reasoning_effort') || 'medium',
-      samples: readTomlTemplates(content),
-      skills:
-        allowedTools.length > 0 || deniedTools.length > 0
-          ? [
-              {
-                id: createDraftId('skill'),
-                name: 'Workspace tools',
-                allowedTools: allowedTools.join(', '),
-                deniedTools: deniedTools.join(', ')
-              }
-            ]
-          : [],
-      claudeAskTools: '',
-      env: []
-    }
-  }
-}
-
-function tomlQuote(value: string): string {
-  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`
-}
-
-function tomlArray(values: string[]): string {
-  return `[${values.map(tomlQuote).join(', ')}]`
 }
 
 function flattenAllowedTools(skills: SkillToolRule[]): string[] {
@@ -446,7 +346,6 @@ function mergeClaudeSettings(rawContent: string | null, draft: LocalConfigDraft)
   return `${JSON.stringify(
     {
       ...existing,
-      model: draft.model,
       effort: draft.effort,
       customPromptSamples: draft.samples.map((sample) => ({
         name: sample.name,
@@ -467,109 +366,10 @@ function mergeClaudeSettings(rawContent: string | null, draft: LocalConfigDraft)
   )}\n`
 }
 
-function replaceOrInsertTomlKey(
-  content: string,
-  section: string | null,
-  key: string,
-  value: string
-): string {
-  const lines = content.split(/\r?\n/)
-  let currentSection: string | null = null
-  let sectionStart = section === null ? 0 : -1
-  let sectionEnd = lines.length
-  let replaced = false
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const sectionMatch = lines[index].match(/^\s*\[([^\]]+)\]\s*$/)
-    if (sectionMatch) {
-      if (currentSection === section && sectionEnd === lines.length) sectionEnd = index
-      currentSection = sectionMatch[1]
-      if (currentSection === section) sectionStart = index + 1
-      continue
-    }
-
-    if (currentSection === section && new RegExp(`^\\s*${key}\\s*=`).test(lines[index])) {
-      lines[index] = `${key} = ${value}`
-      replaced = true
-    }
-  }
-
-  if (replaced) return lines.join('\n')
-
-  if (section !== null && sectionStart === -1) {
-    const suffix = content.trim() ? '\n\n' : ''
-    return `${content.trimEnd()}${suffix}[${section}]\n${key} = ${value}\n`
-  }
-
-  const insertIndex = section === null ? lines.findIndex((line) => /^\s*\[/.test(line)) : sectionEnd
-  const targetIndex = insertIndex === -1 ? lines.length : insertIndex
-  lines.splice(targetIndex, 0, `${key} = ${value}`)
-  return lines.join('\n')
-}
-
-function mergeCodexConfig(rawContent: string | null, draft: LocalConfigDraft): string {
-  let content = rawContent?.trimEnd() ?? ''
-  content = replaceOrInsertTomlKey(content, null, 'model', tomlQuote(draft.model))
-  content = replaceOrInsertTomlKey(content, null, 'provider', tomlQuote(draft.provider))
-  content = replaceOrInsertTomlKey(content, null, 'reasoning_effort', tomlQuote(draft.effort))
-  content = replaceOrInsertTomlKey(
-    content,
-    'skills',
-    'allowed_tools',
-    tomlArray(flattenAllowedTools(draft.skills))
-  )
-  content = replaceOrInsertTomlKey(
-    content,
-    'skills',
-    'denied_tools',
-    tomlArray(flattenDeniedTools(draft.skills))
-  )
-  content = replaceOrInsertTomlKey(
-    content,
-    'samples',
-    'templates',
-    `[${draft.samples
-      .map(
-        (sample) => `{ name = ${tomlQuote(sample.name)}, template = ${tomlQuote(sample.template)} }`
-      )
-      .join(', ')}]`
-  )
-  return `${content.trimEnd()}\n`
-}
-
-function stripInlineTomlComment(value: string): string {
-  let quote: '"' | "'" | null = null
-
-  for (let index = 0; index < value.length; index += 1) {
-    const character = value[index]
-    if ((character === '"' || character === "'") && value[index - 1] !== '\\') {
-      quote = quote === character ? null : (quote ?? character)
-    }
-    if (character === '#' && !quote) {
-      return value.slice(0, index).trim()
-    }
-  }
-
-  return value.trim()
-}
-
 function cleanConfigValue(value: unknown): string | null {
   if (typeof value === 'string') return value.trim() || null
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   return null
-}
-
-function readTomlValue(content: string, keys: string[]): string | null {
-  const keyPattern = keys.map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-  const linePattern = new RegExp(`^\\s*(${keyPattern})\\s*=\\s*(.+?)\\s*$`, 'm')
-  const match = content.match(linePattern)
-  if (!match) return null
-
-  const rawValue = stripInlineTomlComment(match[2])
-  if (!rawValue) return null
-
-  const quotedMatch = rawValue.match(/^["']([\s\S]*)["']$/)
-  return quotedMatch ? quotedMatch[1].trim() : rawValue
 }
 
 function findJsonValue(value: unknown, keys: string[]): string | null {
@@ -615,24 +415,7 @@ function getRuntimeSettingsSummary(
   items: SettingItem[],
   readStates: Record<string, SettingReadState>
 ): RuntimeSettingsSummary | null {
-  if (kind === 'maek') return null
-
-  if (kind === 'codex') {
-    const config = getReadySetting('config.toml', items, readStates)
-    return {
-      model: config
-        ? readTomlValue(config.content, ['model', 'active_model', 'default_model'])
-        : null,
-      reasoningEffort: config
-        ? readTomlValue(config.content, [
-            'model_reasoning_effort',
-            'reasoning_effort',
-            'reasoningEffort'
-          ])
-        : null,
-      source: config ? 'config.toml' : null
-    }
-  }
+  if (kind === 'maek' || kind === 'codex') return null
 
   const settings =
     getReadySetting('settings.local.json', items, readStates) ??
@@ -675,9 +458,8 @@ function isSkillSettingItem(kind: WorkspaceSettingsKind | undefined, item: Setti
       item.name.startsWith('.agents/') ||
       item.name === 'skills' ||
       item.name.startsWith('skills/') ||
-      item.name === '.agents/skills' ||
-      item.name.startsWith('.agents/skills/') ||
-      item.name === 'skills.config'
+      item.name === 'skills.config' ||
+      item.name === 'config.toml'
     )
   }
 
@@ -918,7 +700,7 @@ function SpecializedSettingsOverview({
     <section className="grid gap-4">
       {rootPath && kind === 'maek' ? <MaekWorkspaceDashboard rootPath={rootPath} /> : null}
 
-      {rootPath && (kind === 'codex' || kind === 'claude') ? (
+      {rootPath && kind === 'claude' ? (
         <LocalConfigDashboard kind={kind} rootPath={rootPath} />
       ) : null}
 
@@ -1297,9 +1079,9 @@ function LocalConfigDashboard({
   const [loaded, setLoaded] = useState<LoadedLocalConfig | null>(null)
   const [draft, setDraft] = useState<LocalConfigDraft>(() => defaultLocalConfigDraft(kind))
   const [isSaving, setIsSaving] = useState(false)
-  const settingsDir = join(rootPath, kind === 'codex' ? '.codex' : '.claude')
-  const settingsFile = join(settingsDir, kind === 'codex' ? 'config.toml' : 'settings.json')
-  const fileLabel = kind === 'codex' ? '.codex/config.toml' : '.claude/settings.json'
+  const settingsDir = join(rootPath, '.claude')
+  const settingsFile = join(settingsDir, 'settings.json')
+  const fileLabel = '.claude/settings.json'
 
   useEffect(() => {
     let cancelled = false
@@ -1334,8 +1116,7 @@ function LocalConfigDashboard({
       }
 
       try {
-        const nextLoaded =
-          kind === 'codex' ? parseCodexConfig(result.content) : parseClaudeConfig(result.content)
+        const nextLoaded = parseClaudeConfig(result.content)
         setLoaded(nextLoaded)
         setDraft(nextLoaded.draft)
       } catch (err) {
@@ -1368,10 +1149,7 @@ function LocalConfigDashboard({
         return
       }
 
-      const content =
-        kind === 'codex'
-          ? mergeCodexConfig(loaded?.rawContent ?? null, draft)
-          : mergeClaudeSettings(loaded?.rawContent ?? null, draft)
+      const content = mergeClaudeSettings(loaded?.rawContent ?? null, draft)
       const writeResult = await window.api.writeFile(settingsFile, content)
       if (!writeResult.success) {
         showToast(writeResult.error, 'error')
@@ -1389,9 +1167,7 @@ function LocalConfigDashboard({
     <div className="border border-border-subtle bg-surface">
       <div className="flex items-start justify-between gap-4 border-b border-border-subtle px-4 py-3">
         <div>
-          <h2 className="text-base font-semibold text-neutral-ink">
-            {kind === 'codex' ? 'Codex Local Configuration' : 'Claude Local Configuration'}
-          </h2>
+          <h2 className="text-base font-semibold text-neutral-ink">Claude Local Configuration</h2>
           <p className="mt-1 font-mono text-xs text-muted-text">{fileLabel}</p>
           {!loaded ? (
             <p className="mt-2 text-xs text-muted-text">Loading local configuration</p>
@@ -1419,30 +1195,12 @@ function LocalConfigDashboard({
       <div className="grid gap-5 px-4 py-4">
         <section className="grid gap-3 md:grid-cols-3">
           <LabeledField label="Model">
-            <select
-              value={draft.model}
-              onChange={(event) => updateDraft({ model: event.target.value })}
-              className="h-9 w-full border border-input-border bg-input-bg px-3 text-sm text-neutral-ink outline-none focus:border-maek-red"
-            >
-              <option value="">Not configured</option>
-              {MODEL_OPTIONS.map((model) => (
-                <option key={model} value={model}>
-                  {model}
-                </option>
-              ))}
-            </select>
+            <input
+              value={draft.model ?? 'Not configured'}
+              readOnly
+              className="h-9 w-full border border-input-border bg-surface-muted px-3 text-sm text-muted-text outline-none"
+            />
           </LabeledField>
-
-          {kind === 'codex' ? (
-            <LabeledField label="Provider">
-              <input
-                value={draft.provider}
-                onChange={(event) => updateDraft({ provider: event.target.value })}
-                className="h-9 w-full border border-input-border bg-input-bg px-3 text-sm text-neutral-ink outline-none focus:border-maek-red"
-                placeholder="openai"
-              />
-            </LabeledField>
-          ) : null}
 
           <LabeledField label="Reasoning Effort">
             <div className="grid grid-cols-4 border border-border-subtle">
@@ -1469,20 +1227,18 @@ function LocalConfigDashboard({
 
         <SkillRulesEditor rules={draft.skills} onChange={(skills) => updateDraft({ skills })} />
 
-        {kind === 'claude' ? (
-          <section className="grid gap-3">
-            <h3 className="text-xs font-medium uppercase text-muted-text">Claude Permissions</h3>
-            <LabeledField label="Ask Tools">
-              <input
-                value={draft.claudeAskTools}
-                onChange={(event) => updateDraft({ claudeAskTools: event.target.value })}
-                className="h-9 w-full border border-input-border bg-input-bg px-3 text-sm text-neutral-ink outline-none focus:border-maek-red"
-                placeholder="Comma-separated tools"
-              />
-            </LabeledField>
-            <EnvEditor env={draft.env} onChange={(env) => updateDraft({ env })} />
-          </section>
-        ) : null}
+        <section className="grid gap-3">
+          <h3 className="text-xs font-medium uppercase text-muted-text">Claude Permissions</h3>
+          <LabeledField label="Ask Tools">
+            <input
+              value={draft.claudeAskTools}
+              onChange={(event) => updateDraft({ claudeAskTools: event.target.value })}
+              className="h-9 w-full border border-input-border bg-input-bg px-3 text-sm text-neutral-ink outline-none focus:border-maek-red"
+              placeholder="Comma-separated tools"
+            />
+          </LabeledField>
+          <EnvEditor env={draft.env} onChange={(env) => updateDraft({ env })} />
+        </section>
       </div>
     </div>
   )
