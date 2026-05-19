@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
-import { ExternalLink, FileCode2, Folder, Settings2, Sparkles } from 'lucide-react'
-import { basename, normalizePath } from '@renderer/lib/pathUtils'
+import { basename, join, normalizePath } from '@renderer/lib/pathUtils'
+import { cn } from '@renderer/lib/utils'
+import { useToast } from '@renderer/shared/components'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import {
   getWorkspaceSettingsDefinitionForPath,
@@ -10,7 +11,14 @@ import {
 } from '../../explorer/utils/workspaceSettings'
 import { useTabStore } from '../stores/tabStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
-import type { AgentSkill, AgentSkillProvider } from '@shared/types'
+import type {
+  AgentSkill,
+  AgentSkillProvider,
+  FolderAppearanceData,
+  MaekWorkspaceConfig,
+  RecentFilesData,
+  TabSession
+} from '@shared/types'
 
 type SettingReadState =
   | { status: 'folder' }
@@ -38,20 +46,55 @@ interface SettingItem {
   isDir: boolean
 }
 
-interface SettingsProfile {
-  title: string
-  description: string
-  groups: Array<{
-    title: string
-    description: string
-    paths: string[]
-  }>
-}
-
 interface RuntimeSettingsSummary {
   model: string | null
   reasoningEffort: string | null
   source: string | null
+}
+
+type ConfigProviderKind = Extract<WorkspaceSettingsKind, 'codex' | 'claude'>
+
+interface PromptSample {
+  id: string
+  name: string
+  template: string
+}
+
+interface SkillToolRule {
+  id: string
+  name: string
+  allowedTools: string
+  deniedTools: string
+}
+
+interface LocalConfigDraft {
+  model: string
+  provider: string
+  effort: string
+  samples: PromptSample[]
+  skills: SkillToolRule[]
+  claudeAskTools: string
+  env: Array<{ id: string; key: string; value: string }>
+}
+
+interface LoadedLocalConfig {
+  draft: LocalConfigDraft
+  rawContent: string | null
+  exists: boolean
+  error: string | null
+}
+
+interface MaekDashboardState {
+  config: MaekWorkspaceConfig
+  rawConfig: string | null
+  configExists: boolean
+  configError: string | null
+  tabs: TabSession | null
+  tabsError: string | null
+  recents: RecentFilesData
+  recentsError: string | null
+  folderAppearance: FolderAppearanceData
+  folderAppearanceError: string | null
 }
 
 const KNOWN_SETTINGS: Record<string, string> = {
@@ -117,6 +160,381 @@ function previewText(content: string): string {
   if (!trimmed) return 'Empty file'
   const lines = trimmed.split(/\r?\n/).slice(0, 18)
   return lines.join('\n')
+}
+
+function createDraftId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+const MODEL_OPTIONS = ['gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex', 'claude-sonnet-4.5']
+const EFFORT_OPTIONS = ['low', 'medium', 'high', 'max']
+
+function defaultLocalConfigDraft(kind: ConfigProviderKind): LocalConfigDraft {
+  return {
+    model: '',
+    provider: kind === 'codex' ? 'openai' : 'anthropic',
+    effort: 'medium',
+    samples: [],
+    skills: [],
+    claudeAskTools: '',
+    env: []
+  }
+}
+
+function defaultMaekConfig(rootPath: string): MaekWorkspaceConfig {
+  return {
+    version: 1,
+    name: basename(rootPath),
+    createdAt: Date.now()
+  }
+}
+
+function defaultRecentFiles(): RecentFilesData {
+  return { version: 1, entries: {} }
+}
+
+function defaultFolderAppearance(): FolderAppearanceData {
+  return { version: 1, folders: {} }
+}
+
+function emptyTabSession(): TabSession {
+  return {
+    version: 4,
+    activeTabId: null,
+    tabs: [],
+    tabGroups: [],
+    editorSplit: {
+      layout: 'single',
+      activePaneId: 'main',
+      panes: [{ id: 'main', activeTabId: null, tabIds: [] }]
+    }
+  }
+}
+
+function mergeMaekConfig(rawContent: string | null, config: MaekWorkspaceConfig): string {
+  let existing: Record<string, unknown> = {}
+  if (rawContent) {
+    try {
+      const parsed = JSON.parse(rawContent)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        existing = parsed as Record<string, unknown>
+      }
+    } catch {
+      existing = {}
+    }
+  }
+
+  return `${JSON.stringify(
+    {
+      ...existing,
+      version: config.version,
+      name: config.name,
+      createdAt: config.createdAt,
+      ...(config.description?.trim() ? { description: config.description.trim() } : {})
+    },
+    null,
+    2
+  )}\n`
+}
+
+function splitCsv(value: string): string[] {
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+function parseStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : []
+}
+
+function parsePromptSamples(value: unknown): PromptSample[] {
+  if (!Array.isArray(value)) return []
+
+  return value.map((item, index) => {
+    if (typeof item === 'string') {
+      return { id: createDraftId(`sample-${index}`), name: `Sample ${index + 1}`, template: item }
+    }
+    if (item && typeof item === 'object') {
+      const record = item as Record<string, unknown>
+      return {
+        id: createDraftId(`sample-${index}`),
+        name: typeof record.name === 'string' ? record.name : `Sample ${index + 1}`,
+        template:
+          typeof record.template === 'string'
+            ? record.template
+            : typeof record.prompt === 'string'
+              ? record.prompt
+              : ''
+      }
+    }
+    return { id: createDraftId(`sample-${index}`), name: `Sample ${index + 1}`, template: '' }
+  })
+}
+
+function parseEnv(value: unknown): LocalConfigDraft['env'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return []
+  return Object.entries(value).map(([key, envValue], index) => ({
+    id: createDraftId(`env-${index}`),
+    key,
+    value: typeof envValue === 'string' ? envValue : String(envValue ?? '')
+  }))
+}
+
+function parseClaudeConfig(content: string): LoadedLocalConfig {
+  const parsed = JSON.parse(content) as Record<string, unknown>
+  const permissions =
+    parsed.permissions &&
+    typeof parsed.permissions === 'object' &&
+    !Array.isArray(parsed.permissions)
+      ? (parsed.permissions as Record<string, unknown>)
+      : {}
+  const allow = parseStringArray(permissions.allow)
+  const deny = parseStringArray(permissions.deny)
+  const ask = parseStringArray(permissions.ask)
+
+  return {
+    exists: true,
+    rawContent: content,
+    error: null,
+    draft: {
+      ...defaultLocalConfigDraft('claude'),
+      model: typeof parsed.model === 'string' ? parsed.model : '',
+      effort: typeof parsed.effort === 'string' ? parsed.effort : 'medium',
+      samples: parsePromptSamples(parsed.customPromptSamples),
+      skills:
+        allow.length > 0 || deny.length > 0
+          ? [
+              {
+                id: createDraftId('skill'),
+                name: 'Workspace tools',
+                allowedTools: allow.join(', '),
+                deniedTools: deny.join(', ')
+              }
+            ]
+          : [],
+      claudeAskTools: ask.join(', '),
+      env: parseEnv(parsed.env)
+    }
+  }
+}
+
+function stripTomlQuotes(value: string): string {
+  const trimmed = value.trim()
+  const quoted = trimmed.match(/^["']([\s\S]*)["']$/)
+  return quoted ? quoted[1] : trimmed
+}
+
+function readTomlString(content: string, key: string, section: string | null = null): string {
+  const lines = content.split(/\r?\n/)
+  let currentSection: string | null = null
+
+  for (const line of lines) {
+    const sectionMatch = line.match(/^\s*\[([^\]]+)\]\s*$/)
+    if (sectionMatch) {
+      currentSection = sectionMatch[1]
+      continue
+    }
+    if (currentSection !== section) continue
+    const match = line.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*(?:#.*)?$`))
+    if (match) return stripTomlQuotes(match[1])
+  }
+
+  return ''
+}
+
+function readTomlArray(content: string, key: string, section: string): string[] {
+  const sectionMatch = content.match(new RegExp(`\\[${section}\\]([\\s\\S]*?)(?:\\n\\[|$)`))
+  if (!sectionMatch) return []
+  const match = sectionMatch[1].match(new RegExp(`${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`))
+  if (!match) return []
+  return Array.from(match[1].matchAll(/"((?:\\"|[^"])*)"/g)).map((item) =>
+    item[1].replace(/\\"/g, '"')
+  )
+}
+
+function readTomlTemplates(content: string): PromptSample[] {
+  const sectionMatch = content.match(/\[samples\]([\s\S]*?)(?:\n\[|$)/)
+  const templatesLine = sectionMatch?.[1].match(/templates\s*=\s*\[([\s\S]*?)\]/)
+  if (!templatesLine) return []
+
+  const objectTemplates = Array.from(
+    templatesLine[1].matchAll(
+      /\{\s*name\s*=\s*"((?:\\"|[^"])*)"\s*,\s*template\s*=\s*"((?:\\"|[^"])*)"\s*\}/g
+    )
+  ).map((match, index) => ({
+    id: createDraftId(`sample-${index}`),
+    name: match[1].replace(/\\"/g, '"'),
+    template: match[2].replace(/\\"/g, '"')
+  }))
+
+  if (objectTemplates.length > 0) return objectTemplates
+
+  return readTomlArray(content, 'templates', 'samples').map((template, index) => ({
+    id: createDraftId(`sample-${index}`),
+    name: `Sample ${index + 1}`,
+    template
+  }))
+}
+
+function parseCodexConfig(content: string): LoadedLocalConfig {
+  const allowedTools = readTomlArray(content, 'allowed_tools', 'skills')
+  const deniedTools = readTomlArray(content, 'denied_tools', 'skills')
+
+  return {
+    exists: true,
+    rawContent: content,
+    error: null,
+    draft: {
+      ...defaultLocalConfigDraft('codex'),
+      model: readTomlString(content, 'model'),
+      provider: readTomlString(content, 'provider'),
+      effort: readTomlString(content, 'reasoning_effort') || 'medium',
+      samples: readTomlTemplates(content),
+      skills:
+        allowedTools.length > 0 || deniedTools.length > 0
+          ? [
+              {
+                id: createDraftId('skill'),
+                name: 'Workspace tools',
+                allowedTools: allowedTools.join(', '),
+                deniedTools: deniedTools.join(', ')
+              }
+            ]
+          : [],
+      claudeAskTools: '',
+      env: []
+    }
+  }
+}
+
+function tomlQuote(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`
+}
+
+function tomlArray(values: string[]): string {
+  return `[${values.map(tomlQuote).join(', ')}]`
+}
+
+function flattenAllowedTools(skills: SkillToolRule[]): string[] {
+  return skills.flatMap((skill) => splitCsv(skill.allowedTools))
+}
+
+function flattenDeniedTools(skills: SkillToolRule[]): string[] {
+  return skills.flatMap((skill) => splitCsv(skill.deniedTools))
+}
+
+function mergeClaudeSettings(rawContent: string | null, draft: LocalConfigDraft): string {
+  let existing: Record<string, unknown> = {}
+  if (rawContent) {
+    try {
+      const parsed = JSON.parse(rawContent)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        existing = parsed as Record<string, unknown>
+      }
+    } catch {
+      existing = {}
+    }
+  }
+
+  const env = Object.fromEntries(
+    draft.env.filter((item) => item.key.trim()).map((item) => [item.key.trim(), item.value])
+  )
+
+  return `${JSON.stringify(
+    {
+      ...existing,
+      model: draft.model,
+      effort: draft.effort,
+      customPromptSamples: draft.samples.map((sample) => ({
+        name: sample.name,
+        template: sample.template
+      })),
+      permissions: {
+        ...((existing.permissions && typeof existing.permissions === 'object'
+          ? existing.permissions
+          : {}) as Record<string, unknown>),
+        allow: flattenAllowedTools(draft.skills),
+        ask: splitCsv(draft.claudeAskTools),
+        deny: flattenDeniedTools(draft.skills)
+      },
+      env
+    },
+    null,
+    2
+  )}\n`
+}
+
+function replaceOrInsertTomlKey(
+  content: string,
+  section: string | null,
+  key: string,
+  value: string
+): string {
+  const lines = content.split(/\r?\n/)
+  let currentSection: string | null = null
+  let sectionStart = section === null ? 0 : -1
+  let sectionEnd = lines.length
+  let replaced = false
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const sectionMatch = lines[index].match(/^\s*\[([^\]]+)\]\s*$/)
+    if (sectionMatch) {
+      if (currentSection === section && sectionEnd === lines.length) sectionEnd = index
+      currentSection = sectionMatch[1]
+      if (currentSection === section) sectionStart = index + 1
+      continue
+    }
+
+    if (currentSection === section && new RegExp(`^\\s*${key}\\s*=`).test(lines[index])) {
+      lines[index] = `${key} = ${value}`
+      replaced = true
+    }
+  }
+
+  if (replaced) return lines.join('\n')
+
+  if (section !== null && sectionStart === -1) {
+    const suffix = content.trim() ? '\n\n' : ''
+    return `${content.trimEnd()}${suffix}[${section}]\n${key} = ${value}\n`
+  }
+
+  const insertIndex = section === null ? lines.findIndex((line) => /^\s*\[/.test(line)) : sectionEnd
+  const targetIndex = insertIndex === -1 ? lines.length : insertIndex
+  lines.splice(targetIndex, 0, `${key} = ${value}`)
+  return lines.join('\n')
+}
+
+function mergeCodexConfig(rawContent: string | null, draft: LocalConfigDraft): string {
+  let content = rawContent?.trimEnd() ?? ''
+  content = replaceOrInsertTomlKey(content, null, 'model', tomlQuote(draft.model))
+  content = replaceOrInsertTomlKey(content, null, 'provider', tomlQuote(draft.provider))
+  content = replaceOrInsertTomlKey(content, null, 'reasoning_effort', tomlQuote(draft.effort))
+  content = replaceOrInsertTomlKey(
+    content,
+    'skills',
+    'allowed_tools',
+    tomlArray(flattenAllowedTools(draft.skills))
+  )
+  content = replaceOrInsertTomlKey(
+    content,
+    'skills',
+    'denied_tools',
+    tomlArray(flattenDeniedTools(draft.skills))
+  )
+  content = replaceOrInsertTomlKey(
+    content,
+    'samples',
+    'templates',
+    `[${draft.samples
+      .map(
+        (sample) => `{ name = ${tomlQuote(sample.name)}, template = ${tomlQuote(sample.template)} }`
+      )
+      .join(', ')}]`
+  )
+  return `${content.trimEnd()}\n`
 }
 
 function stripInlineTomlComment(value: string): string {
@@ -242,79 +660,37 @@ function getRuntimeSettingsSummary(
   }
 }
 
-const SETTINGS_PROFILES: Record<WorkspaceSettingsKind, SettingsProfile> = {
-  maek: {
-    title: 'Maek Note workspace state',
-    description:
-      'Local-first workspace metadata, tab sessions, database state, and display metadata.',
-    groups: [
-      {
-        title: 'Workspace identity',
-        description: 'Workspace metadata and Maek-managed folder state.',
-        paths: ['config.json', 'folder-appearance.json']
-      },
-      {
-        title: 'Session restore',
-        description: 'Open tabs, split panes, tab groups, and recent-file ranking.',
-        paths: ['tabs.json', 'recentFiles.json']
-      },
-      {
-        title: 'Database index',
-        description: 'Notion-style database registry, rows, schema, and view state.',
-        paths: ['database.sqlite']
-      }
-    ]
-  },
-  codex: {
-    title: 'Codex project configuration',
-    description: 'Project-scoped Codex files such as config, instructions, skills, and MCP setup.',
-    groups: [
-      {
-        title: 'Config',
-        description:
-          'TOML settings for models, approvals, sandboxing, MCP servers, and skill overrides.',
-        paths: ['config.toml']
-      },
-      {
-        title: 'Instructions',
-        description: 'Repository guidance loaded by Codex when working in this workspace.',
-        paths: ['AGENTS.md']
-      },
-      {
-        title: 'Skills',
-        description: 'Reusable Agent Skills discovered from .agents/skills.',
-        paths: ['.agents/skills', 'skills.config']
-      }
-    ]
-  },
-  claude: {
-    title: 'Claude Code project configuration',
-    description:
-      'Project-scoped Claude Code settings, memory, skills, agents, and MCP configuration.',
-    groups: [
-      {
-        title: 'Settings',
-        description: 'JSON settings for permissions, hooks, env vars, plugins, and model defaults.',
-        paths: ['settings.json', 'settings.local.json']
-      },
-      {
-        title: 'Memory and MCP',
-        description: 'Project instructions and team-shared MCP server configuration.',
-        paths: ['CLAUDE.md', '.mcp.json']
-      },
-      {
-        title: 'Skills and agents',
-        description: 'Reusable skills and specialized subagents under .claude.',
-        paths: ['skills/<name>/SKILL.md', 'agents/*.md']
-      }
-    ]
-  }
-}
-
 function providerForKind(kind: WorkspaceSettingsKind | undefined): AgentSkillProvider | null {
   if (kind === 'codex') return 'codex'
   if (kind === 'claude') return 'claude'
   return null
+}
+
+function isSkillSettingItem(kind: WorkspaceSettingsKind | undefined, item: SettingItem): boolean {
+  if (kind === 'maek') return true
+
+  if (kind === 'codex') {
+    return (
+      item.name === '.agents' ||
+      item.name.startsWith('.agents/') ||
+      item.name === 'skills' ||
+      item.name.startsWith('skills/') ||
+      item.name === '.agents/skills' ||
+      item.name.startsWith('.agents/skills/') ||
+      item.name === 'skills.config'
+    )
+  }
+
+  if (kind === 'claude') {
+    return (
+      item.name === 'skills' ||
+      item.name.startsWith('skills/') ||
+      item.name === 'agents' ||
+      item.name.startsWith('agents/')
+    )
+  }
+
+  return false
 }
 
 interface WorkspaceSettingsViewProps {
@@ -451,17 +827,10 @@ export function WorkspaceSettingsView({
     }
   }, [skillProvider])
 
-  const summary = useMemo(() => {
-    const fileCount = settingsItems.filter((item) => !item.isDir).length
-    const folderCount = settingsItems.length - fileCount
-    const loadedSize = settingsItems.reduce((total, item) => {
-      const state = readStates[item.id]
-      if (!state) return total
-      if (state.status === 'ready' || state.status === 'unsupported') return total + state.size
-      return total
-    }, 0)
-    return { fileCount, folderCount, loadedSize }
-  }, [readStates, settingsItems])
+  const visibleSettingsItems = useMemo(
+    () => settingsItems.filter((item) => !isSkillSettingItem(settingsDefinition?.kind, item)),
+    [settingsDefinition?.kind, settingsItems]
+  )
 
   return (
     <article className="h-full overflow-auto px-8 py-6">
@@ -476,16 +845,12 @@ export function WorkspaceSettingsView({
             </div>
             <div className="text-right font-mono text-xs text-muted-text">{settingsPath}</div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <Metric label="Files" value={String(summary.fileCount)} />
-            <Metric label="Folders" value={String(summary.folderCount)} />
-            <Metric label="Known Size" value={formatBytes(summary.loadedSize)} />
-          </div>
         </header>
 
         {settingsDefinition ? (
           <SpecializedSettingsOverview
             kind={settingsDefinition.kind}
+            rootPath={rootPath}
             settingsPath={settingsPath}
             items={settingsItems}
             readStates={readStates}
@@ -503,39 +868,34 @@ export function WorkspaceSettingsView({
           />
         ) : null}
 
-        <section className="grid gap-3">
-          {settingsItems.length > 0 ? (
-            settingsItems.map((item) => (
-              <SettingPanel
-                key={item.id}
-                item={item}
-                state={
-                  readStates[item.id] ?? (item.isDir ? { status: 'folder' } : { status: 'loading' })
-                }
-              />
-            ))
-          ) : (
-            <div className="border-y border-border-subtle py-4 text-sm text-muted-text">
-              No settings files found.
-            </div>
-          )}
-        </section>
+        {settingsDefinition?.kind !== 'maek' ? (
+          <section className="grid gap-3">
+            {visibleSettingsItems.length > 0 ? (
+              visibleSettingsItems.map((item) => (
+                <SettingPanel
+                  key={item.id}
+                  item={item}
+                  state={
+                    readStates[item.id] ??
+                    (item.isDir ? { status: 'folder' } : { status: 'loading' })
+                  }
+                />
+              ))
+            ) : (
+              <div className="border-y border-border-subtle py-4 text-sm text-muted-text">
+                No settings files found.
+              </div>
+            )}
+          </section>
+        ) : null}
       </div>
     </article>
   )
 }
 
-function Metric({ label, value }: { label: string; value: string }): ReactElement {
-  return (
-    <div className="border border-border-subtle px-3 py-2">
-      <div className="text-[11px] uppercase text-muted-text">{label}</div>
-      <div className="mt-1 font-mono text-sm text-neutral-ink">{value}</div>
-    </div>
-  )
-}
-
 function SpecializedSettingsOverview({
   kind,
+  rootPath,
   settingsPath,
   items,
   readStates,
@@ -544,6 +904,7 @@ function SpecializedSettingsOverview({
   skillsError
 }: {
   kind: WorkspaceSettingsKind
+  rootPath: string | null
   settingsPath: string
   items: SettingItem[]
   readStates: Record<string, SettingReadState>
@@ -551,55 +912,15 @@ function SpecializedSettingsOverview({
   isLoadingSkills: boolean
   skillsError: string | null
 }): ReactElement {
-  const profile = SETTINGS_PROFILES[kind]
-  const itemNames = new Set(items.map((item) => item.name))
   const runtimeSummary = getRuntimeSettingsSummary(kind, items, readStates)
 
   return (
     <section className="grid gap-4">
-      <div className="border border-border-subtle bg-surface px-4 py-3">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-8 w-8 items-center justify-center border border-border-subtle text-muted-text">
-            <Settings2 className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className="text-base font-semibold text-neutral-ink">{profile.title}</h2>
-            <p className="mt-1 text-sm leading-6 text-muted-text">{profile.description}</p>
-          </div>
-        </div>
-      </div>
+      {rootPath && kind === 'maek' ? <MaekWorkspaceDashboard rootPath={rootPath} /> : null}
 
-      <div className="grid grid-cols-3 gap-3">
-        {profile.groups.map((group) => {
-          const hasKnownPath = group.paths.some((path) => itemNames.has(path))
-          return (
-            <div key={group.title} className="border border-border-subtle bg-surface px-4 py-3">
-              <div className="flex items-center gap-2">
-                <FileCode2 className="h-4 w-4 text-muted-text" />
-                <h3 className="text-sm font-medium text-neutral-ink">{group.title}</h3>
-              </div>
-              <p className="mt-2 min-h-[40px] text-xs leading-5 text-muted-text">
-                {group.description}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {group.paths.map((path) => (
-                  <span
-                    key={path}
-                    className={[
-                      'border px-2 py-0.5 font-mono text-[11px]',
-                      itemNames.has(path) || hasKnownPath
-                        ? 'border-border-subtle text-neutral-ink'
-                        : 'border-border-subtle text-muted-text'
-                    ].join(' ')}
-                  >
-                    {path}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )
-        })}
-      </div>
+      {rootPath && (kind === 'codex' || kind === 'claude') ? (
+        <LocalConfigDashboard kind={kind} rootPath={rootPath} />
+      ) : null}
 
       {runtimeSummary ? <RuntimeSettingsPanel summary={runtimeSummary} /> : null}
 
@@ -631,6 +952,756 @@ function RuntimeSettingsPanel({ summary }: { summary: RuntimeSettingsSummary }):
   )
 }
 
+function MaekWorkspaceDashboard({ rootPath }: { rootPath: string }): ReactElement {
+  const { showToast } = useToast()
+  const [state, setState] = useState<MaekDashboardState | null>(null)
+  const [isSavingConfig, setIsSavingConfig] = useState(false)
+  const [isWorking, setIsWorking] = useState(false)
+  const maekDir = join(rootPath, '.maek')
+  const configPath = join(maekDir, 'config.json')
+  const folderName = basename(rootPath)
+
+  useEffect(() => {
+    let cancelled = false
+    setState(null)
+
+    void Promise.all([
+      window.api.readFile(configPath),
+      window.api.loadTabSession(rootPath),
+      window.api.loadRecentFiles(rootPath),
+      window.api.loadFolderAppearance(rootPath)
+    ]).then(([configResult, tabsResult, recentsResult, folderAppearanceResult]) => {
+      if (cancelled) return
+
+      let config = defaultMaekConfig(rootPath)
+      let rawConfig: string | null = null
+      let configExists = false
+      let configError: string | null = null
+
+      if (configResult.success && configResult.kind !== 'unsupported') {
+        configExists = true
+        rawConfig = configResult.content
+        try {
+          const parsed = JSON.parse(configResult.content) as Partial<MaekWorkspaceConfig>
+          config = {
+            version: typeof parsed.version === 'number' ? parsed.version : 1,
+            name: basename(rootPath),
+            createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
+            ...(typeof parsed.description === 'string' ? { description: parsed.description } : {})
+          }
+        } catch (err) {
+          configError = err instanceof Error ? err.message : 'Failed to parse config.json'
+        }
+      } else if (configResult.success && configResult.kind === 'unsupported') {
+        configExists = true
+        configError = 'config.json is not readable as text'
+      }
+
+      setState({
+        config,
+        rawConfig,
+        configExists,
+        configError,
+        tabs: tabsResult.success ? tabsResult.session : null,
+        tabsError: tabsResult.success ? null : tabsResult.error,
+        recents: recentsResult.success ? recentsResult.data : defaultRecentFiles(),
+        recentsError: recentsResult.success ? null : recentsResult.error,
+        folderAppearance: folderAppearanceResult.success
+          ? folderAppearanceResult.data
+          : defaultFolderAppearance(),
+        folderAppearanceError: folderAppearanceResult.success ? null : folderAppearanceResult.error
+      })
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [configPath, rootPath])
+
+  const updateConfig = (patch: Partial<MaekWorkspaceConfig>): void => {
+    setState((current) =>
+      current ? { ...current, config: { ...current.config, ...patch } } : current
+    )
+  }
+
+  const ensureMaekDir = async (): Promise<boolean> => {
+    const createResult = await window.api.createFolder(maekDir)
+    if (!createResult.success && !/exist/i.test(createResult.error)) {
+      showToast(createResult.error, 'error')
+      return false
+    }
+    return true
+  }
+
+  const handleSaveConfig = async (): Promise<void> => {
+    if (!state) return
+    setIsSavingConfig(true)
+    try {
+      if (!(await ensureMaekDir())) return
+      const content = mergeMaekConfig(state.rawConfig, {
+        ...state.config,
+        name: folderName
+      })
+      const result = await window.api.writeFile(configPath, content)
+      if (!result.success) {
+        showToast(result.error, 'error')
+        return
+      }
+      setState({ ...state, rawConfig: content, configExists: true, configError: null })
+      showToast('Saved workspace settings', 'success')
+    } finally {
+      setIsSavingConfig(false)
+    }
+  }
+
+  const handleClearRecents = async (): Promise<void> => {
+    if (!state) return
+    setIsWorking(true)
+    try {
+      const next = defaultRecentFiles()
+      const result = await window.api.saveRecentFiles(rootPath, next)
+      if (!result.success) {
+        showToast(result.error, 'error')
+        return
+      }
+      setState({ ...state, recents: next, recentsError: null })
+      showToast('Cleared recent files', 'success')
+    } finally {
+      setIsWorking(false)
+    }
+  }
+
+  const handleRemoveRecent = async (filePath: string): Promise<void> => {
+    if (!state) return
+    const entries = { ...state.recents.entries }
+    delete entries[filePath]
+    const next = { ...state.recents, entries }
+    const result = await window.api.saveRecentFiles(rootPath, next)
+    if (!result.success) {
+      showToast(result.error, 'error')
+      return
+    }
+    setState({ ...state, recents: next, recentsError: null })
+  }
+
+  const handleResetFolderAppearance = async (): Promise<void> => {
+    if (!state) return
+    setIsWorking(true)
+    try {
+      const next = defaultFolderAppearance()
+      const result = await window.api.saveFolderAppearance(rootPath, next)
+      if (!result.success) {
+        showToast(result.error, 'error')
+        return
+      }
+      setState({ ...state, folderAppearance: next, folderAppearanceError: null })
+      showToast('Reset folder appearance', 'success')
+    } finally {
+      setIsWorking(false)
+    }
+  }
+
+  const handleClearSavedTabs = async (): Promise<void> => {
+    if (!state) return
+    setIsWorking(true)
+    try {
+      const next = emptyTabSession()
+      const result = await window.api.saveTabSession(rootPath, next)
+      if (!result.success) {
+        showToast(result.error, 'error')
+        return
+      }
+      setState({ ...state, tabs: next, tabsError: null })
+      showToast('Cleared saved tab session', 'success')
+    } finally {
+      setIsWorking(false)
+    }
+  }
+
+  const recentEntries = state
+    ? Object.entries(state.recents.entries)
+        .sort(([, a], [, b]) => b.lastOpenedAt - a.lastOpenedAt)
+        .slice(0, 8)
+    : []
+  const folderAppearanceCount = state ? Object.keys(state.folderAppearance.folders).length : 0
+  const tabCount = state?.tabs?.tabs.length ?? 0
+  const groupCount = state?.tabs?.tabGroups?.length ?? 0
+
+  return (
+    <div className="border border-border-subtle bg-surface">
+      <div className="flex items-start justify-between gap-4 border-b border-border-subtle px-4 py-3">
+        <div>
+          <h2 className="text-base font-semibold text-neutral-ink">Maek Workspace Settings</h2>
+          <p className="mt-1 font-mono text-xs text-muted-text">.maek/config.json</p>
+          {!state ? (
+            <p className="mt-2 text-xs text-muted-text">Loading workspace state</p>
+          ) : state.configError ? (
+            <p className="mt-2 text-xs text-maek-red">
+              config.json parse failed. Saving will rewrite managed metadata.
+            </p>
+          ) : !state.configExists ? (
+            <p className="mt-2 text-xs text-muted-text">
+              config.json not found. Save will create it in this workspace.
+            </p>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={handleSaveConfig}
+          disabled={!state || isSavingConfig}
+          className="shrink-0 border border-border-subtle px-3 py-1.5 text-sm text-neutral-ink transition-colors hover:bg-surface-muted disabled:opacity-50"
+        >
+          {isSavingConfig ? 'Saving' : 'Save'}
+        </button>
+      </div>
+
+      <div className="grid gap-5 px-4 py-4">
+        <section className="grid gap-3 md:grid-cols-2">
+          <LabeledField label="Folder Name">
+            <input
+              value={folderName}
+              readOnly
+              className="h-9 w-full border border-input-border bg-surface-muted px-3 text-sm text-muted-text outline-none"
+            />
+          </LabeledField>
+          <LabeledField label="Created">
+            <input
+              value={state ? new Date(state.config.createdAt).toLocaleString() : ''}
+              readOnly
+              className="h-9 w-full border border-input-border bg-surface-muted px-3 text-sm text-muted-text outline-none"
+            />
+          </LabeledField>
+          <div className="md:col-span-2">
+            <LabeledField label="Description">
+              <textarea
+                value={state?.config.description ?? ''}
+                onChange={(event) => updateConfig({ description: event.target.value })}
+                className="min-h-20 w-full resize-y border border-input-border bg-input-bg px-3 py-2 text-sm leading-5 text-neutral-ink outline-none focus:border-maek-red"
+                placeholder="Optional workspace description"
+              />
+            </LabeledField>
+          </div>
+        </section>
+
+        <section className="grid gap-3 md:grid-cols-3">
+          <WorkspaceStateCard
+            title="Saved Tabs"
+            value={`${tabCount} tabs`}
+            detail={`${groupCount} groups`}
+            error={state?.tabsError}
+            actionLabel="Clear Saved Tabs"
+            disabled={!state || isWorking}
+            onAction={handleClearSavedTabs}
+          />
+          <WorkspaceStateCard
+            title="Recent Files"
+            value={`${Object.keys(state?.recents.entries ?? {}).length} files`}
+            detail="Search ranking data"
+            error={state?.recentsError}
+            actionLabel="Clear Recents"
+            disabled={!state || isWorking}
+            onAction={handleClearRecents}
+          />
+          <WorkspaceStateCard
+            title="Folder Appearance"
+            value={`${folderAppearanceCount} folders`}
+            detail="Custom icons and colors"
+            error={state?.folderAppearanceError}
+            actionLabel="Reset Appearance"
+            disabled={!state || isWorking}
+            onAction={handleResetFolderAppearance}
+          />
+        </section>
+
+        <section className="grid gap-3">
+          <h3 className="text-xs font-medium uppercase text-muted-text">Recent Files</h3>
+          {recentEntries.length === 0 ? (
+            <div className="border border-border-subtle px-3 py-3 text-sm text-muted-text">
+              No recent files tracked.
+            </div>
+          ) : (
+            <div className="grid gap-1 border border-border-subtle">
+              {recentEntries.map(([filePath, entry]) => (
+                <div
+                  key={filePath}
+                  className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-b border-border-subtle px-3 py-2 last:border-b-0"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-mono text-xs text-neutral-ink">{filePath}</div>
+                    <div className="mt-1 text-[11px] text-muted-text">
+                      Opened {entry.openCount} times ·{' '}
+                      {new Date(entry.lastOpenedAt).toLocaleString()}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveRecent(filePath)}
+                    className="border border-border-subtle px-2 py-1 text-xs text-muted-text transition-colors hover:text-maek-red"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function WorkspaceStateCard({
+  title,
+  value,
+  detail,
+  error,
+  actionLabel,
+  disabled,
+  onAction
+}: {
+  title: string
+  value: string
+  detail: string
+  error?: string | null
+  actionLabel: string
+  disabled: boolean
+  onAction: () => void
+}): ReactElement {
+  return (
+    <div className="grid gap-3 border border-border-subtle px-3 py-3">
+      <div>
+        <div className="text-xs font-medium uppercase text-muted-text">{title}</div>
+        <div className="mt-2 text-sm font-medium text-neutral-ink">{value}</div>
+        <div className="mt-1 text-xs text-muted-text">{error ?? detail}</div>
+      </div>
+      <button
+        type="button"
+        onClick={onAction}
+        disabled={disabled}
+        className="justify-self-start border border-border-subtle px-2.5 py-1 text-xs text-muted-text transition-colors hover:text-neutral-ink disabled:opacity-50"
+      >
+        {actionLabel}
+      </button>
+    </div>
+  )
+}
+
+function LocalConfigDashboard({
+  kind,
+  rootPath
+}: {
+  kind: ConfigProviderKind
+  rootPath: string
+}): ReactElement {
+  const { showToast } = useToast()
+  const [loaded, setLoaded] = useState<LoadedLocalConfig | null>(null)
+  const [draft, setDraft] = useState<LocalConfigDraft>(() => defaultLocalConfigDraft(kind))
+  const [isSaving, setIsSaving] = useState(false)
+  const settingsDir = join(rootPath, kind === 'codex' ? '.codex' : '.claude')
+  const settingsFile = join(settingsDir, kind === 'codex' ? 'config.toml' : 'settings.json')
+  const fileLabel = kind === 'codex' ? '.codex/config.toml' : '.claude/settings.json'
+
+  useEffect(() => {
+    let cancelled = false
+    setLoaded(null)
+    setDraft(defaultLocalConfigDraft(kind))
+
+    void window.api.readFile(settingsFile).then((result) => {
+      if (cancelled) return
+
+      if (!result.success) {
+        const nextLoaded = {
+          exists: false,
+          rawContent: null,
+          error: null,
+          draft: defaultLocalConfigDraft(kind)
+        }
+        setLoaded(nextLoaded)
+        setDraft(nextLoaded.draft)
+        return
+      }
+
+      if (result.kind === 'unsupported') {
+        const nextLoaded = {
+          exists: true,
+          rawContent: null,
+          error: 'Configuration file is not readable as text',
+          draft: defaultLocalConfigDraft(kind)
+        }
+        setLoaded(nextLoaded)
+        setDraft(nextLoaded.draft)
+        return
+      }
+
+      try {
+        const nextLoaded =
+          kind === 'codex' ? parseCodexConfig(result.content) : parseClaudeConfig(result.content)
+        setLoaded(nextLoaded)
+        setDraft(nextLoaded.draft)
+      } catch (err) {
+        const nextLoaded = {
+          exists: true,
+          rawContent: result.content,
+          error: err instanceof Error ? err.message : 'Failed to parse configuration',
+          draft: defaultLocalConfigDraft(kind)
+        }
+        setLoaded(nextLoaded)
+        setDraft(nextLoaded.draft)
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [kind, settingsFile])
+
+  const updateDraft = (patch: Partial<LocalConfigDraft>): void => {
+    setDraft((current) => ({ ...current, ...patch }))
+  }
+
+  const handleSave = async (): Promise<void> => {
+    setIsSaving(true)
+    try {
+      const createResult = await window.api.createFolder(settingsDir)
+      if (!createResult.success && !/exist/i.test(createResult.error)) {
+        showToast(createResult.error, 'error')
+        return
+      }
+
+      const content =
+        kind === 'codex'
+          ? mergeCodexConfig(loaded?.rawContent ?? null, draft)
+          : mergeClaudeSettings(loaded?.rawContent ?? null, draft)
+      const writeResult = await window.api.writeFile(settingsFile, content)
+      if (!writeResult.success) {
+        showToast(writeResult.error, 'error')
+        return
+      }
+
+      setLoaded({ exists: true, rawContent: content, error: null, draft })
+      showToast(`Saved ${fileLabel}`, 'success')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <div className="border border-border-subtle bg-surface">
+      <div className="flex items-start justify-between gap-4 border-b border-border-subtle px-4 py-3">
+        <div>
+          <h2 className="text-base font-semibold text-neutral-ink">
+            {kind === 'codex' ? 'Codex Local Configuration' : 'Claude Local Configuration'}
+          </h2>
+          <p className="mt-1 font-mono text-xs text-muted-text">{fileLabel}</p>
+          {!loaded ? (
+            <p className="mt-2 text-xs text-muted-text">Loading local configuration</p>
+          ) : loaded.error ? (
+            <p className="mt-2 text-xs text-maek-red">
+              Parse failed. Saving will rewrite managed keys and preserve readable content where
+              possible.
+            </p>
+          ) : !loaded.exists ? (
+            <p className="mt-2 text-xs text-muted-text">
+              File not found. Save will create it in this workspace.
+            </p>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={!loaded || isSaving}
+          className="shrink-0 border border-border-subtle px-3 py-1.5 text-sm text-neutral-ink transition-colors hover:bg-surface-muted disabled:opacity-50"
+        >
+          {isSaving ? 'Saving' : 'Save'}
+        </button>
+      </div>
+
+      <div className="grid gap-5 px-4 py-4">
+        <section className="grid gap-3 md:grid-cols-3">
+          <LabeledField label="Model">
+            <select
+              value={draft.model}
+              onChange={(event) => updateDraft({ model: event.target.value })}
+              className="h-9 w-full border border-input-border bg-input-bg px-3 text-sm text-neutral-ink outline-none focus:border-maek-red"
+            >
+              <option value="">Not configured</option>
+              {MODEL_OPTIONS.map((model) => (
+                <option key={model} value={model}>
+                  {model}
+                </option>
+              ))}
+            </select>
+          </LabeledField>
+
+          {kind === 'codex' ? (
+            <LabeledField label="Provider">
+              <input
+                value={draft.provider}
+                onChange={(event) => updateDraft({ provider: event.target.value })}
+                className="h-9 w-full border border-input-border bg-input-bg px-3 text-sm text-neutral-ink outline-none focus:border-maek-red"
+                placeholder="openai"
+              />
+            </LabeledField>
+          ) : null}
+
+          <LabeledField label="Reasoning Effort">
+            <div className="grid grid-cols-4 border border-border-subtle">
+              {EFFORT_OPTIONS.map((effort) => (
+                <button
+                  key={effort}
+                  type="button"
+                  onClick={() => updateDraft({ effort })}
+                  className={cn(
+                    'px-2 py-2 text-xs capitalize transition-colors',
+                    draft.effort === effort
+                      ? 'bg-neutral-ink text-surface'
+                      : 'text-muted-text hover:text-neutral-ink'
+                  )}
+                >
+                  {effort}
+                </button>
+              ))}
+            </div>
+          </LabeledField>
+        </section>
+
+        <SamplesEditor samples={draft.samples} onChange={(samples) => updateDraft({ samples })} />
+
+        <SkillRulesEditor rules={draft.skills} onChange={(skills) => updateDraft({ skills })} />
+
+        {kind === 'claude' ? (
+          <section className="grid gap-3">
+            <h3 className="text-xs font-medium uppercase text-muted-text">Claude Permissions</h3>
+            <LabeledField label="Ask Tools">
+              <input
+                value={draft.claudeAskTools}
+                onChange={(event) => updateDraft({ claudeAskTools: event.target.value })}
+                className="h-9 w-full border border-input-border bg-input-bg px-3 text-sm text-neutral-ink outline-none focus:border-maek-red"
+                placeholder="Comma-separated tools"
+              />
+            </LabeledField>
+            <EnvEditor env={draft.env} onChange={(env) => updateDraft({ env })} />
+          </section>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function LabeledField({
+  label,
+  children
+}: {
+  label: string
+  children: React.ReactNode
+}): ReactElement {
+  return (
+    <label className="grid gap-1.5">
+      <span className="text-[11px] uppercase text-muted-text">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+function SamplesEditor({
+  samples,
+  onChange
+}: {
+  samples: PromptSample[]
+  onChange: (samples: PromptSample[]) => void
+}): ReactElement {
+  const updateSample = (id: string, patch: Partial<PromptSample>): void => {
+    onChange(samples.map((sample) => (sample.id === id ? { ...sample, ...patch } : sample)))
+  }
+
+  return (
+    <section className="grid gap-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-medium uppercase text-muted-text">Samples</h3>
+        <button
+          type="button"
+          onClick={() =>
+            onChange([
+              ...samples,
+              { id: createDraftId('sample'), name: `Sample ${samples.length + 1}`, template: '' }
+            ])
+          }
+          className="border border-border-subtle px-2.5 py-1 text-xs text-muted-text transition-colors hover:text-neutral-ink"
+        >
+          Add Sample
+        </button>
+      </div>
+
+      {samples.length === 0 ? (
+        <div className="border border-border-subtle px-3 py-3 text-sm text-muted-text">
+          No samples configured.
+        </div>
+      ) : (
+        <div className="grid gap-2">
+          {samples.map((sample) => (
+            <div key={sample.id} className="grid gap-2 border border-border-subtle px-3 py-3">
+              <div className="flex gap-2">
+                <input
+                  value={sample.name}
+                  onChange={(event) => updateSample(sample.id, { name: event.target.value })}
+                  className="h-8 min-w-0 flex-1 border border-input-border bg-input-bg px-2 text-sm text-neutral-ink outline-none focus:border-maek-red"
+                  placeholder="Sample name"
+                />
+                <button
+                  type="button"
+                  onClick={() => onChange(samples.filter((item) => item.id !== sample.id))}
+                  className="border border-border-subtle px-2.5 py-1 text-xs text-muted-text transition-colors hover:text-maek-red"
+                >
+                  Delete
+                </button>
+              </div>
+              <textarea
+                value={sample.template}
+                onChange={(event) => updateSample(sample.id, { template: event.target.value })}
+                className="min-h-20 resize-y border border-input-border bg-input-bg px-3 py-2 font-mono text-xs leading-5 text-neutral-ink outline-none focus:border-maek-red"
+                placeholder="Prompt template"
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function SkillRulesEditor({
+  rules,
+  onChange
+}: {
+  rules: SkillToolRule[]
+  onChange: (rules: SkillToolRule[]) => void
+}): ReactElement {
+  const updateRule = (id: string, patch: Partial<SkillToolRule>): void => {
+    onChange(rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)))
+  }
+
+  return (
+    <section className="grid gap-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-medium uppercase text-muted-text">Skills</h3>
+        <button
+          type="button"
+          onClick={() =>
+            onChange([
+              ...rules,
+              {
+                id: createDraftId('skill'),
+                name: `Skill ${rules.length + 1}`,
+                allowedTools: '',
+                deniedTools: ''
+              }
+            ])
+          }
+          className="border border-border-subtle px-2.5 py-1 text-xs text-muted-text transition-colors hover:text-neutral-ink"
+        >
+          Add Skill Rule
+        </button>
+      </div>
+
+      {rules.length === 0 ? (
+        <div className="border border-border-subtle px-3 py-3 text-sm text-muted-text">
+          No skill tool rules configured.
+        </div>
+      ) : (
+        <div className="grid gap-2">
+          {rules.map((rule) => (
+            <div key={rule.id} className="grid gap-2 border border-border-subtle px-3 py-3">
+              <div className="flex gap-2">
+                <input
+                  value={rule.name}
+                  onChange={(event) => updateRule(rule.id, { name: event.target.value })}
+                  className="h-8 min-w-0 flex-1 border border-input-border bg-input-bg px-2 text-sm text-neutral-ink outline-none focus:border-maek-red"
+                  placeholder="Skill name"
+                />
+                <button
+                  type="button"
+                  onClick={() => onChange(rules.filter((item) => item.id !== rule.id))}
+                  className="border border-border-subtle px-2.5 py-1 text-xs text-muted-text transition-colors hover:text-maek-red"
+                >
+                  Delete
+                </button>
+              </div>
+              <div className="grid gap-2 md:grid-cols-2">
+                <LabeledField label="Allowed Tools">
+                  <input
+                    value={rule.allowedTools}
+                    onChange={(event) => updateRule(rule.id, { allowedTools: event.target.value })}
+                    className="h-8 w-full border border-input-border bg-input-bg px-2 text-sm text-neutral-ink outline-none focus:border-maek-red"
+                    placeholder="Read, Edit, Bash"
+                  />
+                </LabeledField>
+                <LabeledField label="Denied Tools">
+                  <input
+                    value={rule.deniedTools}
+                    onChange={(event) => updateRule(rule.id, { deniedTools: event.target.value })}
+                    className="h-8 w-full border border-input-border bg-input-bg px-2 text-sm text-neutral-ink outline-none focus:border-maek-red"
+                    placeholder="WebFetch, Bash(rm:*)"
+                  />
+                </LabeledField>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function EnvEditor({
+  env,
+  onChange
+}: {
+  env: LocalConfigDraft['env']
+  onChange: (env: LocalConfigDraft['env']) => void
+}): ReactElement {
+  const updateEnv = (id: string, patch: Partial<LocalConfigDraft['env'][number]>): void => {
+    onChange(env.map((item) => (item.id === id ? { ...item, ...patch } : item)))
+  }
+
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center justify-between">
+        <h4 className="text-[11px] uppercase text-muted-text">Env</h4>
+        <button
+          type="button"
+          onClick={() => onChange([...env, { id: createDraftId('env'), key: '', value: '' }])}
+          className="border border-border-subtle px-2.5 py-1 text-xs text-muted-text transition-colors hover:text-neutral-ink"
+        >
+          Add Env
+        </button>
+      </div>
+      {env.map((item) => (
+        <div key={item.id} className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
+          <input
+            value={item.key}
+            onChange={(event) => updateEnv(item.id, { key: event.target.value })}
+            className="h-8 border border-input-border bg-input-bg px-2 text-sm text-neutral-ink outline-none focus:border-maek-red"
+            placeholder="KEY"
+          />
+          <input
+            value={item.value}
+            onChange={(event) => updateEnv(item.id, { value: event.target.value })}
+            className="h-8 border border-input-border bg-input-bg px-2 text-sm text-neutral-ink outline-none focus:border-maek-red"
+            placeholder="value"
+          />
+          <button
+            type="button"
+            onClick={() => onChange(env.filter((candidate) => candidate.id !== item.id))}
+            className="border border-border-subtle px-2.5 py-1 text-xs text-muted-text transition-colors hover:text-maek-red"
+          >
+            Delete
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function AgentSkillOverview({
   provider,
   settingsPath,
@@ -650,7 +1721,24 @@ function AgentSkillOverview({
     if (skillDirectoryPath.startsWith(`${normalizedSettingsPath}/`)) return true
     return skillDirectoryPath === normalizedSettingsPath
   })
-  const [expandedReferences, setExpandedReferences] = useState<Set<string>>(() => new Set())
+  const [selectedSkillPath, setSelectedSkillPath] = useState<string | null>(null)
+  const [skillFileStates, setSkillFileStates] = useState<Record<string, SettingReadState>>({})
+  const selectedSkill =
+    workspaceSkills.find((skill) => skill.skillPath === selectedSkillPath) ?? workspaceSkills[0]
+  const selectedFiles = useMemo(
+    () =>
+      selectedSkill
+        ? [
+            {
+              path: selectedSkill.skillPath,
+              relativePath: 'SKILL.md',
+              kind: 'file' as const
+            },
+            ...selectedSkill.supportFiles
+          ]
+        : [],
+    [selectedSkill]
+  )
 
   const handleOpenSkill = (skill: AgentSkill): void => {
     void resolveTabOpenPayload(skill.skillPath).then((payload) => {
@@ -661,25 +1749,61 @@ function AgentSkillOverview({
     })
   }
 
-  const toggleReferences = (skillPath: string): void => {
-    setExpandedReferences((current) => {
-      const next = new Set(current)
-      if (next.has(skillPath)) {
-        next.delete(skillPath)
-      } else {
-        next.add(skillPath)
-      }
-      return next
-    })
-  }
+  useEffect(() => {
+    if (!selectedSkill) return
+    setSelectedSkillPath(selectedSkill.skillPath)
+  }, [selectedSkill])
+
+  useEffect(() => {
+    let cancelled = false
+    const files = selectedFiles.filter((file) => file.kind === 'file')
+
+    void Promise.all(
+      files.map(async (file) => {
+        const result = await window.api.readFile(file.path)
+        if (cancelled) return
+
+        setSkillFileStates((current) => {
+          if (!result.success) {
+            return { ...current, [file.path]: { status: 'error', error: result.error } }
+          }
+
+          if (result.kind === 'unsupported') {
+            return {
+              ...current,
+              [file.path]: {
+                status: 'unsupported',
+                size: result.size,
+                mime: result.mime,
+                isBinary: result.isBinary
+              }
+            }
+          }
+
+          return {
+            ...current,
+            [file.path]: {
+              status: 'ready',
+              kind: result.kind,
+              content: result.content,
+              json: parseJson(result.content),
+              size: result.size,
+              mime: result.mime
+            }
+          }
+        })
+      })
+    )
+
+    return () => {
+      cancelled = true
+    }
+  }, [selectedFiles])
 
   return (
     <div className="border border-border-subtle bg-surface">
       <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-muted-text" />
-          <h3 className="text-sm font-medium text-neutral-ink">Skills</h3>
-        </div>
+        <h3 className="text-sm font-medium text-neutral-ink">Skills</h3>
         <div className="font-mono text-xs text-muted-text">{workspaceSkills.length} found</div>
       </div>
 
@@ -692,73 +1816,154 @@ function AgentSkillOverview({
           </div>
         ) : null}
 
-        {workspaceSkills.map((skill) => (
-          <div key={skill.skillPath} className="border border-border-subtle px-3 py-3">
-            {(() => {
-              const isReferenceExpanded = expandedReferences.has(skill.skillPath)
-              return (
-                <>
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-sm font-medium text-neutral-ink">{skill.name}</h4>
-                        <span className="border border-border-subtle px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-muted-text">
-                          {skill.scope}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs leading-5 text-muted-text">
-                        {skill.description || 'No description in SKILL.md'}
-                      </p>
-                      <p className="mt-2 truncate font-mono text-[11px] text-muted-text">
-                        {skill.skillPath}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        onClick={() => toggleReferences(skill.skillPath)}
-                        className="border border-border-subtle px-2.5 py-1.5 text-xs text-muted-text transition-colors hover:text-neutral-ink"
-                        aria-expanded={isReferenceExpanded}
-                      >
-                        {isReferenceExpanded ? 'Hide references' : 'Show references'}
-                      </button>
-                      <button
-                        onClick={() => handleOpenSkill(skill)}
-                        className="flex items-center gap-1 border border-border-subtle px-2.5 py-1.5 text-xs text-muted-text transition-colors hover:text-neutral-ink"
-                      >
-                        Open SKILL.md
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
+        {workspaceSkills.length > 0 ? (
+          <div className="grid gap-3 lg:grid-cols-[minmax(180px,260px)_1fr]">
+            <div className="grid content-start gap-1">
+              {workspaceSkills.map((skill) => {
+                const isSelected = selectedSkill?.skillPath === skill.skillPath
+                return (
+                  <button
+                    key={skill.skillPath}
+                    type="button"
+                    onClick={() => setSelectedSkillPath(skill.skillPath)}
+                    className={[
+                      'border px-3 py-2 text-left transition-colors',
+                      isSelected
+                        ? 'border-neutral-ink bg-surface-muted text-neutral-ink'
+                        : 'border-border-subtle text-muted-text hover:text-neutral-ink'
+                    ].join(' ')}
+                  >
+                    <span className="block truncate text-sm font-medium">{skill.name}</span>
+                    <span className="mt-1 block truncate font-mono text-[11px]">{skill.scope}</span>
+                  </button>
+                )
+              })}
+            </div>
 
-                  {isReferenceExpanded ? (
-                    <div className="mt-3 border-t border-border-subtle pt-3">
-                      <div className="mb-2 flex items-center gap-2 text-[11px] uppercase tracking-wider text-muted-text">
-                        <Folder className="h-3.5 w-3.5" />
-                        Reference files
-                      </div>
-                      {skill.supportFiles.length === 0 ? (
-                        <div className="text-xs text-muted-text">No supporting files</div>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {skill.supportFiles.map((file) => (
-                            <span
-                              key={file.path}
-                              className="border border-border-subtle px-2 py-0.5 font-mono text-[11px] text-muted-text"
-                              title={file.path}
-                            >
-                              {file.relativePath}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ) : null}
-                </>
-              )
-            })()}
+            {selectedSkill ? (
+              <SkillDetail
+                skill={selectedSkill}
+                files={selectedFiles}
+                fileStates={skillFileStates}
+                onOpenSkill={() => handleOpenSkill(selectedSkill)}
+              />
+            ) : null}
           </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function SkillDetail({
+  skill,
+  files,
+  fileStates,
+  onOpenSkill
+}: {
+  skill: AgentSkill
+  files: Array<{ path: string; relativePath: string; kind: 'file' | 'directory' }>
+  fileStates: Record<string, SettingReadState>
+  onOpenSkill: () => void
+}): ReactElement {
+  return (
+    <div className="min-w-0 border border-border-subtle">
+      <div className="border-b border-border-subtle px-3 py-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="text-sm font-medium text-neutral-ink">{skill.name}</h4>
+              <span className="border border-border-subtle px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-muted-text">
+                {skill.scope}
+              </span>
+            </div>
+            <p className="mt-1 text-xs leading-5 text-muted-text">
+              {skill.description || 'No description in SKILL.md'}
+            </p>
+            <p className="mt-2 truncate font-mono text-[11px] text-muted-text">
+              {skill.directoryPath}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSkill}
+            className="shrink-0 border border-border-subtle px-2.5 py-1.5 text-xs text-muted-text transition-colors hover:text-neutral-ink"
+          >
+            Open SKILL.md
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-3 px-3 py-3">
+        {files.map((file) => (
+          <SkillFilePanel
+            key={file.path}
+            file={file}
+            state={fileStates[file.path]}
+            onOpen={file.relativePath === 'SKILL.md' ? onOpenSkill : undefined}
+          />
         ))}
+      </div>
+    </div>
+  )
+}
+
+function SkillFilePanel({
+  file,
+  state,
+  onOpen
+}: {
+  file: { path: string; relativePath: string; kind: 'file' | 'directory' }
+  state: SettingReadState | undefined
+  onOpen?: () => void
+}): ReactElement {
+  if (file.kind === 'directory') {
+    return (
+      <div className="border border-border-subtle px-3 py-2">
+        <div className="truncate font-mono text-xs text-neutral-ink">{file.relativePath}</div>
+        <div className="mt-1 text-xs text-muted-text">Folder</div>
+      </div>
+    )
+  }
+
+  const resolvedState = state ?? { status: 'loading' }
+  return (
+    <div className="border border-border-subtle">
+      <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-3 py-2">
+        {onOpen ? (
+          <button
+            type="button"
+            onClick={onOpen}
+            className="min-w-0 truncate font-mono text-xs text-neutral-ink transition-colors hover:text-maek-red"
+          >
+            {file.relativePath}
+          </button>
+        ) : (
+          <div className="truncate font-mono text-xs text-neutral-ink">{file.relativePath}</div>
+        )}
+        <div className="shrink-0 font-mono text-[11px] text-muted-text">
+          {statusLabel(resolvedState)}
+        </div>
+      </div>
+      <div className="px-3 py-3">
+        {resolvedState.status === 'loading' ? (
+          <div className="text-sm text-muted-text">Loading</div>
+        ) : resolvedState.status === 'error' ? (
+          <div className="text-sm text-maek-red">{resolvedState.error}</div>
+        ) : resolvedState.status === 'unsupported' ? (
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <Detail
+              label="Type"
+              value={resolvedState.isBinary ? 'Binary file' : 'Unsupported file'}
+            />
+            <Detail label="MIME" value={resolvedState.mime ?? 'Unknown'} />
+            <Detail label="Size" value={formatBytes(resolvedState.size)} />
+          </dl>
+        ) : resolvedState.status === 'ready' ? (
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap border border-border-subtle bg-surface-muted p-3 font-mono text-xs leading-5 text-neutral-ink">
+            {previewText(resolvedState.content)}
+          </pre>
+        ) : null}
       </div>
     </div>
   )
