@@ -143,6 +143,9 @@ import type {
   MeetingTranscriptionControlRequest,
   MeetingTranscriptionRequest,
   MeetingTranscriptionStatus,
+  MeetingTranscriptCopyResult,
+  MeetingTranscriptTextRequest,
+  MeetingTranscriptTextResult,
   OpenRecordingWindowResult,
   RecordingPermissionsResult,
   RecordingStatusResult,
@@ -437,6 +440,12 @@ const api = {
 
     getArtifactSummary: (req: MeetingRecordingRequest): Promise<MeetingArtifactSummaryResult> =>
       ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_ARTIFACT_SUMMARY, req),
+
+    getTranscriptText: (req: MeetingTranscriptTextRequest): Promise<MeetingTranscriptTextResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_TRANSCRIPT_TEXT, req),
+
+    copyTranscriptText: (req: MeetingTranscriptTextRequest): Promise<MeetingTranscriptCopyResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.COPY_TRANSCRIPT_TEXT, req),
 
     getTranscriptionStatus: (
       req: MeetingTranscriptionRequest

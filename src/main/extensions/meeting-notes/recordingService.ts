@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   shell,
   systemPreferences,
@@ -56,6 +57,9 @@ import type {
   MeetingTranscriptionRequest,
   MeetingTranscriptionSegment,
   MeetingTranscriptionStatus,
+  MeetingTranscriptCopyResult,
+  MeetingTranscriptTextRequest,
+  MeetingTranscriptTextResult,
   RecordingPermissionsResult,
   RecordingStatusResult,
   TranscriptionStatusResult
@@ -546,6 +550,35 @@ async function getStoredTranscriptionStatus(
   } catch {
     return null
   }
+}
+
+function formatSegmentsForClipboard(segments: MeetingTranscriptionSegment[]): string {
+  return segments
+    .map((segment) => segment.text.trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
+async function getTranscriptText(req: MeetingTranscriptTextRequest): Promise<string> {
+  if (!isPathInsideFolder(getRecordsRoot(req.meetingFolderPath), req.recordFolderPath)) {
+    throw new Error('Record folder is outside this meeting')
+  }
+
+  const record = await getRecordSummary(req.recordFolderPath)
+  if (!record?.transcriptPath) {
+    throw new Error('Transcript is not available for this recording')
+  }
+
+  const artifact = JSON.parse(await readFile(record.transcriptPath, 'utf-8')) as {
+    text?: string
+    segments?: MeetingTranscriptionSegment[]
+  }
+  const text =
+    typeof artifact.text === 'string'
+      ? artifact.text.trim()
+      : formatSegmentsForClipboard(artifact.segments ?? [])
+  if (!text) throw new Error('Transcript is empty')
+  return text
 }
 
 function updateTranscriptionStatus(status: MeetingTranscriptionStatus): MeetingTranscriptionStatus {
@@ -2068,6 +2101,35 @@ export function registerMeetingNotesHandlers(
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Failed to inspect meeting artifacts'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.GET_TRANSCRIPT_TEXT,
+    async (_, req: MeetingTranscriptTextRequest): Promise<MeetingTranscriptTextResult> => {
+      try {
+        return { success: true, text: await getTranscriptText(req) }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to load transcript text'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.COPY_TRANSCRIPT_TEXT,
+    async (_, req: MeetingTranscriptTextRequest): Promise<MeetingTranscriptCopyResult> => {
+      try {
+        clipboard.writeText(await getTranscriptText(req))
+        return { success: true }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to copy transcript text'
         }
       }
     }

@@ -626,27 +626,6 @@ function RecordingAppContent(): ReactElement {
               {context.meetingTitle}
             </div>
           )}
-          {hasRecord && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 border-border-subtle/80 bg-surface-overlay/70 px-2 text-xs"
-              disabled={!canStartTranscription}
-              title={
-                canStartTranscription
-                  ? transcriptionStatus?.state === 'completed'
-                    ? 'Regenerate transcript'
-                    : 'Generate transcript'
-                  : 'Import or record audio before generating a transcript'
-              }
-              onClick={() => void startTranscription()}
-              style={noDragStyle}
-            >
-              <Captions className="h-3.5 w-3.5" />
-              {transcriptionStatus?.state === 'completed' ? 'Regenerate' : 'Transcript'}
-            </Button>
-          )}
           <button
             type="button"
             className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-transparent text-muted-text transition-colors hover:bg-neutral-ink/10 hover:text-neutral-ink"
@@ -870,7 +849,37 @@ function RecordingAppContent(): ReactElement {
                   )}
                 </div>
 
-                <div className="glass-surface space-y-2 rounded-lg p-3 text-xs">
+                <div className="glass-surface space-y-3 rounded-lg p-3 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-text">
+                        <Captions className="h-3.5 w-3.5" />
+                        Transcription
+                      </div>
+                      <div className="mt-1 truncate text-[11px] text-muted-text">
+                        {transcriptionStateLabel(transcriptionStatus)}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 shrink-0 border-border-subtle/80 bg-surface-overlay/70 px-2 text-xs"
+                      disabled={!canStartTranscription}
+                      title={
+                        canStartTranscription
+                          ? transcriptionStatus?.state === 'completed'
+                            ? 'Regenerate transcript'
+                            : 'Generate transcript'
+                          : 'Import or record audio before generating a transcript'
+                      }
+                      onClick={() => void startTranscription()}
+                    >
+                      <Captions className="h-3.5 w-3.5" />
+                      {transcriptionStatus?.state === 'completed' ? 'Regenerate' : 'Transcript'}
+                    </Button>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2">
                     <label className="grid gap-1 text-muted-text">
                       <span>Model</span>

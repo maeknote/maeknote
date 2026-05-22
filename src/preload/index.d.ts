@@ -139,6 +139,9 @@ import type {
   MeetingTranscriptionControlRequest,
   MeetingTranscriptionRequest,
   MeetingTranscriptionStatus,
+  MeetingTranscriptCopyResult,
+  MeetingTranscriptTextRequest,
+  MeetingTranscriptTextResult,
   OpenRecordingWindowResult,
   RecordingPermissionsResult,
   RecordingStatusResult,
@@ -331,6 +334,8 @@ export interface MaekAPI {
     updateRecordName: (req: MeetingRecordNameRequest) => Promise<MeetingRecordNameResult>
     deleteRecord: (req: MeetingRecordDeleteRequest) => Promise<MeetingRecordDeleteResult>
     getArtifactSummary: (req: MeetingRecordingRequest) => Promise<MeetingArtifactSummaryResult>
+    getTranscriptText: (req: MeetingTranscriptTextRequest) => Promise<MeetingTranscriptTextResult>
+    copyTranscriptText: (req: MeetingTranscriptTextRequest) => Promise<MeetingTranscriptCopyResult>
     getTranscriptionStatus: (req: MeetingTranscriptionRequest) => Promise<TranscriptionStatusResult>
     startTranscription: (req: MeetingTranscriptionRequest) => Promise<TranscriptionStatusResult>
     cancelTranscription: (

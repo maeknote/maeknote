@@ -196,6 +196,11 @@ export interface MeetingRecordDeleteRequest {
   recordFolderPath: string
 }
 
+export interface MeetingTranscriptTextRequest {
+  meetingFolderPath: string
+  recordFolderPath: string
+}
+
 export interface MeetingRecordingAudioSourceRequest {
   meetingFolderPath: string
   recordingPath: string
@@ -240,6 +245,12 @@ export type MeetingRecordNameResult =
   | { success: false; error: string }
 
 export type MeetingRecordDeleteResult = MeetingNotesResult
+
+export type MeetingTranscriptTextResult =
+  | { success: true; text: string }
+  | { success: false; error: string }
+
+export type MeetingTranscriptCopyResult = MeetingNotesResult
 
 export type MeetingRecordingAudioSourceResult =
   | { success: true; audio: MeetingRecordingAudioSource }

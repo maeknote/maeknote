@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
-import { FileAudio, Mic, Trash2 } from 'lucide-react'
+import { Clipboard, ClipboardCheck, FileAudio, Mic, Trash2 } from 'lucide-react'
 import { Button, useToast } from '@renderer/shared/components'
 import { getDisplayName } from '../../editor/utils/displayName'
 import type { TabItem } from '../../editor/types'
@@ -22,6 +22,8 @@ export function MeetingNoteActions({ tab }: MeetingNoteActionsProps): ReactEleme
   const [artifactSummary, setArtifactSummary] = useState<MeetingArtifactSummary | null>(null)
   const [isOpening, setIsOpening] = useState(false)
   const [deletingRecordPath, setDeletingRecordPath] = useState<string | null>(null)
+  const [copyingRecordPath, setCopyingRecordPath] = useState<string | null>(null)
+  const [copiedRecordPath, setCopiedRecordPath] = useState<string | null>(null)
   const meetingTitle = useMemo(() => getDisplayName(tab.name), [tab.name])
 
   const refreshArtifactSummary = useCallback(() => {
@@ -128,6 +130,32 @@ export function MeetingNoteActions({ tab }: MeetingNoteActionsProps): ReactEleme
     }
   }
 
+  async function handleCopyTranscript(record: MeetingRecordSummary): Promise<void> {
+    if (!record.transcriptPath) return
+
+    setCopyingRecordPath(record.folderPath)
+    try {
+      const result = await window.api.meetingNotes.copyTranscriptText({
+        meetingFolderPath: tab.id,
+        recordFolderPath: record.folderPath
+      })
+      if (!result.success) {
+        showToast(result.error, 'error')
+        return
+      }
+
+      setCopiedRecordPath(record.folderPath)
+      window.setTimeout(() => {
+        setCopiedRecordPath((current) => (current === record.folderPath ? null : current))
+      }, 1600)
+      showToast('Transcript copied', 'success')
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to copy transcript', 'error')
+    } finally {
+      setCopyingRecordPath(null)
+    }
+  }
+
   return (
     <div className="shrink-0 px-8 pt-2 pb-2">
       <div className="flex items-center gap-2">
@@ -162,6 +190,26 @@ export function MeetingNoteActions({ tab }: MeetingNoteActionsProps): ReactEleme
                   {record.transcriptPath ? 'Transcript ready' : 'No transcript'}
                 </span>
               </button>
+              {record.transcriptPath && (
+                <button
+                  type="button"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-text transition-colors hover:bg-neutral-ink/10 hover:text-neutral-ink disabled:opacity-50"
+                  title="Copy transcript"
+                  aria-label={`Copy transcript for ${record.name}`}
+                  disabled={
+                    isOpening ||
+                    deletingRecordPath === record.folderPath ||
+                    copyingRecordPath === record.folderPath
+                  }
+                  onClick={() => void handleCopyTranscript(record)}
+                >
+                  {copiedRecordPath === record.folderPath ? (
+                    <ClipboardCheck className="h-3.5 w-3.5 text-maek-red" />
+                  ) : (
+                    <Clipboard className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-text transition-colors hover:bg-maek-red/10 hover:text-maek-red disabled:opacity-50"

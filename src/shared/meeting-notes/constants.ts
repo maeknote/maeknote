@@ -18,6 +18,8 @@ export const MEETING_NOTES_IPC_CHANNELS = {
   UPDATE_RECORD_NAME: 'meetingNotes:recording:updateRecordName',
   DELETE_RECORD: 'meetingNotes:recording:deleteRecord',
   GET_ARTIFACT_SUMMARY: 'meetingNotes:artifacts:getSummary',
+  GET_TRANSCRIPT_TEXT: 'meetingNotes:artifacts:getTranscriptText',
+  COPY_TRANSCRIPT_TEXT: 'meetingNotes:artifacts:copyTranscriptText',
   GET_TRANSCRIPTION_STATUS: 'meetingNotes:transcription:getStatus',
   START_TRANSCRIPTION: 'meetingNotes:transcription:start',
   CANCEL_TRANSCRIPTION: 'meetingNotes:transcription:cancel',
