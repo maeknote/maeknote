@@ -5,6 +5,7 @@ import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
 import {
   createDatabaseTabOpenPayload,
+  createMeetingTabOpenPayload,
   createWorkspaceSettingsTabOpenPayload
 } from '../utils/readFileView'
 import { isTabSessionOwner, setTabSessionRole } from './tabSessionRole'
@@ -36,6 +37,7 @@ async function resolvePersistedTabPayload(
 ): Promise<TabOpenPayload | null> {
   const isDatabase = tab.viewKind === 'database' || databasePaths.has(tab.id)
   if (isDatabase) return createDatabaseTabOpenPayload()
+  if (tab.viewKind === 'meeting') return createMeetingTabOpenPayload(tab.id)
   if (tab.viewKind === 'workspace-settings') return createWorkspaceSettingsTabOpenPayload()
   return resolveTabOpenPayload(tab.id)
 }

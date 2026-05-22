@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import { IPC_CHANNELS } from '../shared/constants'
+import { MEETING_NOTES_IPC_CHANNELS } from '../shared/meeting-notes'
 import type {
   OpenDirectoryResult,
   PickDirectoryRequest,
@@ -119,6 +120,34 @@ import type {
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
+import type {
+  GetRecordingWindowContextResult,
+  ImportAudioResult,
+  MeetingArtifactSummaryResult,
+  MeetingNotesResult,
+  MeetingRecordingAudioSourceRequest,
+  MeetingRecordingAudioSourceResult,
+  MeetingRecordingControlRequest,
+  MeetingRecordingFailRequest,
+  MeetingRecordingPermissionSettingsRequest,
+  MeetingRecordingPermissionsRequest,
+  MeetingRecordingRequest,
+  MeetingRecordingSaveRequest,
+  MeetingRecordingStartRequest,
+  MeetingRecordingStatus,
+  MeetingRecordingWindowModeRequest,
+  MeetingRecordDeleteRequest,
+  MeetingRecordDeleteResult,
+  MeetingRecordNameRequest,
+  MeetingRecordNameResult,
+  MeetingTranscriptionControlRequest,
+  MeetingTranscriptionRequest,
+  MeetingTranscriptionStatus,
+  OpenRecordingWindowResult,
+  RecordingPermissionsResult,
+  RecordingStatusResult,
+  TranscriptionStatusResult
+} from '../shared/meeting-notes'
 
 // Custom APIs for renderer
 const api = {
@@ -345,6 +374,103 @@ const api = {
 
   editorImportNoteImages: (req: ImportNoteImagesRequest): Promise<ImportNoteImagesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.EDITOR_IMPORT_NOTE_IMAGES, req),
+
+  meetingNotes: {
+    getRecordingWindowContext: (): Promise<GetRecordingWindowContextResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_RECORDING_WINDOW_CONTEXT),
+
+    openRecordingWindow: (req: MeetingRecordingRequest): Promise<OpenRecordingWindowResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.OPEN_RECORDING_WINDOW, req),
+
+    setRecordingWindowMode: (req: MeetingRecordingWindowModeRequest): Promise<MeetingNotesResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.SET_RECORDING_WINDOW_MODE, req),
+
+    getRecordingPermissions: (
+      req?: MeetingRecordingPermissionsRequest
+    ): Promise<RecordingPermissionsResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_RECORDING_PERMISSIONS, req),
+
+    requestRecordingPermissions: (
+      req?: MeetingRecordingPermissionsRequest
+    ): Promise<RecordingPermissionsResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.REQUEST_RECORDING_PERMISSIONS, req),
+
+    openRecordingPermissionSettings: (
+      req: MeetingRecordingPermissionSettingsRequest
+    ): Promise<MeetingNotesResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.OPEN_RECORDING_PERMISSION_SETTINGS, req),
+
+    importAudio: (req: MeetingRecordingRequest): Promise<ImportAudioResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.IMPORT_AUDIO, req),
+
+    startRecording: (req: MeetingRecordingStartRequest): Promise<RecordingStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.START_RECORDING, req),
+
+    pauseRecording: (req: MeetingRecordingControlRequest): Promise<RecordingStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.PAUSE_RECORDING, req),
+
+    resumeRecording: (req: MeetingRecordingControlRequest): Promise<RecordingStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.RESUME_RECORDING, req),
+
+    stopRecording: (req: MeetingRecordingControlRequest): Promise<RecordingStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.STOP_RECORDING, req),
+
+    saveRecording: (req: MeetingRecordingSaveRequest): Promise<RecordingStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.SAVE_RECORDING, req),
+
+    failRecording: (req: MeetingRecordingFailRequest): Promise<RecordingStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.FAIL_RECORDING, req),
+
+    getRecordingStatus: (req: MeetingRecordingRequest): Promise<RecordingStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_RECORDING_STATUS, req),
+
+    getRecordingAudioSource: (
+      req: MeetingRecordingAudioSourceRequest
+    ): Promise<MeetingRecordingAudioSourceResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_RECORDING_AUDIO_SOURCE, req),
+
+    updateRecordName: (req: MeetingRecordNameRequest): Promise<MeetingRecordNameResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.UPDATE_RECORD_NAME, req),
+
+    deleteRecord: (req: MeetingRecordDeleteRequest): Promise<MeetingRecordDeleteResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.DELETE_RECORD, req),
+
+    getArtifactSummary: (req: MeetingRecordingRequest): Promise<MeetingArtifactSummaryResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_ARTIFACT_SUMMARY, req),
+
+    getTranscriptionStatus: (
+      req: MeetingTranscriptionRequest
+    ): Promise<TranscriptionStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_TRANSCRIPTION_STATUS, req),
+
+    startTranscription: (req: MeetingTranscriptionRequest): Promise<TranscriptionStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.START_TRANSCRIPTION, req),
+
+    cancelTranscription: (
+      req: MeetingTranscriptionControlRequest
+    ): Promise<TranscriptionStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.CANCEL_TRANSCRIPTION, req),
+
+    onRecordingStatusChanged: (
+      callback: (status: MeetingRecordingStatus) => void
+    ): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, status: MeetingRecordingStatus): void =>
+        callback(status)
+      ipcRenderer.on(MEETING_NOTES_IPC_CHANNELS.RECORDING_STATUS_CHANGED, handler)
+      return () =>
+        ipcRenderer.removeListener(MEETING_NOTES_IPC_CHANNELS.RECORDING_STATUS_CHANGED, handler)
+    },
+
+    onTranscriptionStatusChanged: (
+      callback: (status: MeetingTranscriptionStatus) => void
+    ): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, status: MeetingTranscriptionStatus): void =>
+        callback(status)
+      ipcRenderer.on(MEETING_NOTES_IPC_CHANNELS.TRANSCRIPTION_STATUS_CHANGED, handler)
+      return () =>
+        ipcRenderer.removeListener(MEETING_NOTES_IPC_CHANNELS.TRANSCRIPTION_STATUS_CHANGED, handler)
+    }
+  },
 
   // Settings - API Keys
   getApiKeys: (): Promise<GetApiKeysResult> =>

@@ -20,6 +20,8 @@ export interface FileNode {
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder in the tree */
   browseAsFolder?: boolean
+  /** True if this directory is a meeting folder backed by note.md */
+  isMeeting?: boolean
   /** True for a managed settings folder */
   isWorkspaceSettings?: boolean
   /** Specific managed settings folder type when known */
@@ -707,7 +709,9 @@ export interface PersistedTab {
    * can be restored without re-running `FILE_GET_VIEW_KIND`, which rejects non-files.
    * Optional for backward compatibility with sessions saved before this field existed.
    */
-  viewKind?: 'editor' | 'preview' | 'database' | 'workspace-settings' | 'unsupported'
+  viewKind?: 'editor' | 'preview' | 'database' | 'meeting' | 'workspace-settings' | 'unsupported'
+  /** Absolute note.md path for folder-backed meeting tabs. */
+  meetingNotePath?: string
 }
 
 export interface PersistedTabGroup {

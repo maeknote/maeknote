@@ -5,7 +5,12 @@
 import { useEffect } from 'react'
 import { useTabStore } from '../stores/tabStore'
 import { useToast } from '@renderer/shared/components'
-import { getTabFileContent, isTabDirty } from '../utils/frontmatter'
+import {
+  getTabFileContent,
+  getTabSavePath,
+  isEditableMarkdownTab,
+  isTabDirty
+} from '../utils/frontmatter'
 import { toTabOpenPayload } from '../utils/readFileView'
 
 export function useExternalFileSync(): void {
@@ -13,9 +18,8 @@ export function useExternalFileSync(): void {
 
   useEffect(() => {
     const unsub = window.api.onFileContentChanged(async (filePath) => {
-      const { tabs, reloadContent, invalidatePreview, setDiskFileContent } =
-        useTabStore.getState()
-      const tab = tabs.find((t) => t.id === filePath)
+      const { tabs, reloadContent, invalidatePreview, setDiskFileContent } = useTabStore.getState()
+      const tab = tabs.find((t) => getTabSavePath(t) === filePath)
       if (!tab) return
 
       if (tab.viewKind === 'preview') {
@@ -23,7 +27,7 @@ export function useExternalFileSync(): void {
         return
       }
 
-      if (tab.viewKind !== 'editor') return
+      if (!isEditableMarkdownTab(tab)) return
 
       const result = await window.api.readFile(filePath)
       if (!result.success) return
@@ -37,7 +41,15 @@ export function useExternalFileSync(): void {
       setDiskFileContent(tab.id, diskContent)
 
       // Disk content matches what we last saved — duplicate event, ignore
-      if (diskContent === getTabFileContent({ ...tab, bodyContent: tab.savedBodyContent, frontmatter: { ...tab.frontmatter, raw: tab.frontmatter.savedRaw } })) return
+      if (
+        diskContent ===
+        getTabFileContent({
+          ...tab,
+          bodyContent: tab.savedBodyContent,
+          frontmatter: { ...tab.frontmatter, raw: tab.frontmatter.savedRaw }
+        })
+      )
+        return
 
       const isDirty = isTabDirty(tab)
 
@@ -50,7 +62,7 @@ export function useExternalFileSync(): void {
           label: 'Reload',
           onClick: () => {
             useTabStore.getState().reloadContent(tab.id, diskPayload)
-          },
+          }
         })
       }
     })

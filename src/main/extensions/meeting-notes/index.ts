@@ -1,0 +1,1 @@
+export { registerMeetingNotesHandlers } from './recordingService'

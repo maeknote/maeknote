@@ -172,8 +172,14 @@ import { handleDatabaseFileEvent } from './maek/databaseSync'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
+import { registerMeetingNotesHandlers } from './extensions/meeting-notes'
 
 const HTML_PREVIEW_PROTOCOL = 'maek-preview'
+
+if (is.dev) {
+  app.commandLine.appendSwitch('disable-gpu-sandbox')
+  app.commandLine.appendSwitch('disable-features', 'AudioServiceSandbox')
+}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -2950,6 +2956,11 @@ app.whenReady().then(async () => {
   const chatDb = initDatabase()
   registerChatHandlers(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null, chatDb, store)
   registerDatabaseHandlers(ipcMain)
+  registerMeetingNotesHandlers(ipcMain, {
+    rendererHtmlPath: join(__dirname, '../renderer/index.html'),
+    rendererDevUrl: process.env['ELECTRON_RENDERER_URL'],
+    preloadPath: join(__dirname, '../preload/index.js')
+  })
 
   // Register terminal PTY handlers
   registerTerminalHandlers(ipcMain, windowWorkspaceContexts)

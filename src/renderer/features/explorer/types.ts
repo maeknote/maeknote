@@ -9,6 +9,8 @@ export interface FileNode {
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder */
   browseAsFolder?: boolean
+  /** True if this directory is a meeting folder backed by note.md */
+  isMeeting?: boolean
   /** True for a managed settings folder */
   isWorkspaceSettings?: boolean
   /** Specific managed settings folder type when known */

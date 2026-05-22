@@ -116,6 +116,34 @@ import type {
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
+import type {
+  GetRecordingWindowContextResult,
+  ImportAudioResult,
+  MeetingArtifactSummaryResult,
+  MeetingNotesResult,
+  MeetingRecordingAudioSourceRequest,
+  MeetingRecordingAudioSourceResult,
+  MeetingRecordingControlRequest,
+  MeetingRecordingFailRequest,
+  MeetingRecordingPermissionSettingsRequest,
+  MeetingRecordingPermissionsRequest,
+  MeetingRecordingRequest,
+  MeetingRecordingSaveRequest,
+  MeetingRecordingStartRequest,
+  MeetingRecordingStatus,
+  MeetingRecordingWindowModeRequest,
+  MeetingRecordDeleteRequest,
+  MeetingRecordDeleteResult,
+  MeetingRecordNameRequest,
+  MeetingRecordNameResult,
+  MeetingTranscriptionControlRequest,
+  MeetingTranscriptionRequest,
+  MeetingTranscriptionStatus,
+  OpenRecordingWindowResult,
+  RecordingPermissionsResult,
+  RecordingStatusResult,
+  TranscriptionStatusResult
+} from '../shared/meeting-notes'
 
 /**
  * Type definition for the custom API exposed to renderer
@@ -275,6 +303,44 @@ export interface MaekAPI {
   editorReadClipboardSources: () => ReadEditorClipboardSourcesResult
 
   editorImportNoteImages: (req: ImportNoteImagesRequest) => Promise<ImportNoteImagesResult>
+
+  meetingNotes: {
+    getRecordingWindowContext: () => Promise<GetRecordingWindowContextResult>
+    openRecordingWindow: (req: MeetingRecordingRequest) => Promise<OpenRecordingWindowResult>
+    setRecordingWindowMode: (req: MeetingRecordingWindowModeRequest) => Promise<MeetingNotesResult>
+    getRecordingPermissions: (
+      req?: MeetingRecordingPermissionsRequest
+    ) => Promise<RecordingPermissionsResult>
+    requestRecordingPermissions: (
+      req?: MeetingRecordingPermissionsRequest
+    ) => Promise<RecordingPermissionsResult>
+    openRecordingPermissionSettings: (
+      req: MeetingRecordingPermissionSettingsRequest
+    ) => Promise<MeetingNotesResult>
+    importAudio: (req: MeetingRecordingRequest) => Promise<ImportAudioResult>
+    startRecording: (req: MeetingRecordingStartRequest) => Promise<RecordingStatusResult>
+    pauseRecording: (req: MeetingRecordingControlRequest) => Promise<RecordingStatusResult>
+    resumeRecording: (req: MeetingRecordingControlRequest) => Promise<RecordingStatusResult>
+    stopRecording: (req: MeetingRecordingControlRequest) => Promise<RecordingStatusResult>
+    saveRecording: (req: MeetingRecordingSaveRequest) => Promise<RecordingStatusResult>
+    failRecording: (req: MeetingRecordingFailRequest) => Promise<RecordingStatusResult>
+    getRecordingStatus: (req: MeetingRecordingRequest) => Promise<RecordingStatusResult>
+    getRecordingAudioSource: (
+      req: MeetingRecordingAudioSourceRequest
+    ) => Promise<MeetingRecordingAudioSourceResult>
+    updateRecordName: (req: MeetingRecordNameRequest) => Promise<MeetingRecordNameResult>
+    deleteRecord: (req: MeetingRecordDeleteRequest) => Promise<MeetingRecordDeleteResult>
+    getArtifactSummary: (req: MeetingRecordingRequest) => Promise<MeetingArtifactSummaryResult>
+    getTranscriptionStatus: (req: MeetingTranscriptionRequest) => Promise<TranscriptionStatusResult>
+    startTranscription: (req: MeetingTranscriptionRequest) => Promise<TranscriptionStatusResult>
+    cancelTranscription: (
+      req: MeetingTranscriptionControlRequest
+    ) => Promise<TranscriptionStatusResult>
+    onRecordingStatusChanged: (callback: (status: MeetingRecordingStatus) => void) => () => void
+    onTranscriptionStatusChanged: (
+      callback: (status: MeetingTranscriptionStatus) => void
+    ) => () => void
+  }
 
   // Settings - API Keys
   getApiKeys: () => Promise<GetApiKeysResult>

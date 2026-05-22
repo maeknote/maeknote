@@ -1,6 +1,6 @@
 import { useLayoutEffect, useCallback, useRef, type ReactElement } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
-import { ChevronRight, File, Table } from 'lucide-react'
+import { AudioLines, ChevronRight, File, Table } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { AiProviderLogo } from '@renderer/shared/components'
 import type { FileNode as FileNodeType } from '../types'
@@ -42,6 +42,7 @@ export function FileNode({
   const { data, isOpen, isSelected, isFocused, isEditing } = node
   const { name, isDir } = data
   const isDatabase = data.isDatabase === true
+  const isMeeting = data.isMeeting === true
   const isBrowsing = data.browseAsFolder === true
   const isWorkspaceSettings = data.isWorkspaceSettings === true
   const workspaceSettingsDefinition =
@@ -93,8 +94,13 @@ export function FileNode({
       return
     }
 
-    // This node is the drop target (folder, but not a non-browsing database folder)
-    if (willReceiveDrop && isDir && !isWorkspaceSettings && (!isDatabase || isBrowsing)) {
+    // This node is the drop target (folder, but not a collapsed note-like folder)
+    if (
+      willReceiveDrop &&
+      isDir &&
+      !isWorkspaceSettings &&
+      (!(isDatabase || isMeeting) || isBrowsing)
+    ) {
       const descendantCount = isOpen
         ? countVisibleDescendants(node.tree.visibleNodes, node.rowIndex ?? 0, node.level)
         : 0
@@ -119,6 +125,7 @@ export function FileNode({
     willReceiveDrop,
     isDir,
     isDatabase,
+    isMeeting,
     isBrowsing,
     isWorkspaceSettings,
     isOpen,
@@ -149,8 +156,8 @@ export function FileNode({
       })
       return
     }
-    if (isDatabase && !isBrowsing) {
-      // Database folders open as a single note-like tab (table view).
+    if ((isDatabase || isMeeting) && !isBrowsing) {
+      // Database and meeting folders open as single note-like tabs.
       const parentPath = data.parent
       const parentName = parentPath ? (parentPath.split('/').pop() ?? '') : ''
       setFileOpenIntent({
@@ -158,12 +165,12 @@ export function FileNode({
         fileName: data.name,
         parentName,
         mode: 'preview',
-        kind: 'database'
+        kind: isMeeting ? 'meeting' : 'database'
       })
       return
     }
     if (isDir) {
-      // Browse-as-folder databases toggle open/close like regular folders.
+      // Browse-as-folder note-like folders toggle open/close like regular folders.
       node.toggle()
     } else {
       // Extract parent folder name from the path
@@ -180,6 +187,7 @@ export function FileNode({
   }, [
     isDir,
     isDatabase,
+    isMeeting,
     isBrowsing,
     isWorkspaceSettings,
     workspaceSettingsDefinition,
@@ -199,8 +207,8 @@ export function FileNode({
       })
       return
     }
-    if (isDatabase) {
-      // In both modes, double-click opens/pins the table view.
+    if (isDatabase || isMeeting) {
+      // In both modes, double-click opens/pins the note-like tab.
       const parentPath = data.parent
       const parentName = parentPath ? (parentPath.split('/').pop() ?? '') : ''
       setFileOpenIntent({
@@ -208,7 +216,7 @@ export function FileNode({
         fileName: data.name,
         parentName,
         mode: 'pin',
-        kind: 'database'
+        kind: isMeeting ? 'meeting' : 'database'
       })
       return
     }
@@ -223,7 +231,15 @@ export function FileNode({
         kind: 'file'
       })
     }
-  }, [isDir, isDatabase, isWorkspaceSettings, workspaceSettingsDefinition, data, setFileOpenIntent])
+  }, [
+    isDir,
+    isDatabase,
+    isMeeting,
+    isWorkspaceSettings,
+    workspaceSettingsDefinition,
+    data,
+    setFileOpenIntent
+  ])
 
   // Context menu handler
   const handleContextMenu = useCallback(
@@ -241,13 +257,15 @@ export function FileNode({
   // Regular folders and .md notes render text-only for a lighter tree.
   const folderAppearance = useFolderAppearanceStore((s) => s.getAppearance(data.id))
   const showCustomFolderIcon =
-    isDir && !isDatabase && !isWorkspaceSettings && folderAppearance !== null
+    isDir && !isDatabase && !isMeeting && !isWorkspaceSettings && folderAppearance !== null
   const CustomFolderIcon = folderAppearance ? FOLDER_ICON_MAP[folderAppearance.icon] : null
   const customFolderIconColor = folderAppearance
     ? getFolderIconColorValue(folderAppearance.iconColor)
     : undefined
-  const showIcon = isDatabase || (!isDir && !name.toLowerCase().endsWith('.md'))
-  const Icon = isDatabase ? Table : File
+  const showIcon = isDatabase || isMeeting || (!isDir && !name.toLowerCase().endsWith('.md'))
+  const Icon = isMeeting ? AudioLines : isDatabase ? Table : File
+  const showFolderToggle =
+    isDir && (!isWorkspaceSettings || isBrowsing) && (!(isDatabase || isMeeting) || isBrowsing)
   const workspaceSettingsLogoProvider = workspaceSettingsDefinition?.logoProviderId
   const hasWorkspaceSettingsLogo =
     isWorkspaceSettings && workspaceSettingsLogoProvider !== undefined
@@ -256,6 +274,7 @@ export function FileNode({
     (selectedNode) =>
       selectedNode.data.isDir &&
       !selectedNode.data.isDatabase &&
+      !selectedNode.data.isMeeting &&
       !selectedNode.data.isWorkspaceSettings
   )
   const highlightedDepthIndex =
@@ -310,7 +329,7 @@ export function FileNode({
           />
         ))}
         <span className="w-4 h-4 flex items-center justify-center shrink-0">
-          {isDir && (!isWorkspaceSettings || isBrowsing) && (!isDatabase || isBrowsing) && (
+          {showFolderToggle && (
             <ChevronRight
               className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
             />
@@ -394,9 +413,9 @@ export function FileNode({
         />
       ))}
 
-      {/* Chevron for folders (database folders render as leaf notes, no chevron) */}
+      {/* Chevron for folders (note-like folders render as leaf notes unless browsed as folders) */}
       <span className="w-4 h-4 flex items-center justify-center shrink-0">
-        {isDir && (!isWorkspaceSettings || isBrowsing) && (!isDatabase || isBrowsing) && (
+        {showFolderToggle && (
           <ChevronRight
             className={cn('w-3 h-3 transition-transform duration-150', isOpen && 'rotate-90')}
           />
@@ -429,7 +448,7 @@ export function FileNode({
       >
         {isWorkspaceSettings
           ? (workspaceSettingsDefinition?.displayName ?? WORKSPACE_SETTINGS_DISPLAY_NAME)
-          : isDir || isDatabase
+          : isDir || isDatabase || isMeeting
             ? name
             : getDisplayName(name)}
       </span>

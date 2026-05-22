@@ -10,7 +10,7 @@ import { Check, Copy } from 'lucide-react'
 import { getDisplayName, toFileName } from '../utils/displayName'
 import { useToast } from '@renderer/shared/components'
 import type { TabItem } from '../types'
-import { getTabFileContent } from '../utils/frontmatter'
+import { getTabFileContent, isEditableMarkdownTab } from '../utils/frontmatter'
 
 interface TitleBarProps {
   tab: TabItem
@@ -20,7 +20,7 @@ interface TitleBarProps {
 export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
   const displayName = getDisplayName(tab.name)
   // Markdown editor tabs and database table tabs are both renamable from here.
-  const isEditableTitle = tab.viewKind === 'editor' || tab.viewKind === 'database'
+  const isEditableTitle = isEditableMarkdownTab(tab) || tab.viewKind === 'database'
   const [title, setTitle] = useState(displayName)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -80,7 +80,7 @@ export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
   )
 
   const handleCopyMarkdown = useCallback(async () => {
-    if (tab.viewKind !== 'editor') return
+    if (!isEditableMarkdownTab(tab)) return
     try {
       await navigator.clipboard.writeText(getTabFileContent(tab))
       setCopied(true)
@@ -107,7 +107,7 @@ export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
           style={{ outline: 'none', boxShadow: 'none' }}
           placeholder="Untitled"
         />
-        {tab.viewKind === 'editor' && (
+        {isEditableMarkdownTab(tab) && (
           <button
             type="button"
             onClick={handleCopyMarkdown}

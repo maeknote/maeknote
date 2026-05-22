@@ -76,13 +76,13 @@ function buildTree(flatData: FileNodeType[]): TreeNode[] {
   })
 
   // Remove empty children arrays for leaf nodes.
-  // Database folders are treated as leaves unless in browse-as-folder mode.
+  // Note-like folders are treated as leaves unless in browse-as-folder mode.
   map.forEach((node) => {
     if (node.isWorkspaceSettings && !node.browseAsFolder) {
       delete node.children
       return
     }
-    if (node.isDatabase && !node.browseAsFolder) {
+    if ((node.isDatabase || node.isMeeting) && !node.browseAsFolder) {
       delete node.children
       return
     }
@@ -295,6 +295,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const contextMenuTargetAppearance = useFolderAppearanceStore((s) =>
     contextMenuTarget?.isDir &&
     !contextMenuTarget.isDatabase &&
+    !contextMenuTarget.isMeeting &&
     !contextMenuTarget.isWorkspaceSettings
       ? s.getAppearance(contextMenuTarget.id)
       : null
@@ -362,12 +363,13 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           copyToClipboard(targetNode.id, targetNode.isDir)
           break
         case 'paste': {
-          // Database folders are treated as leaves — paste into their parent,
+          // Note-like folders are treated as leaves — paste into their parent,
           // unless they are in browse-as-folder mode.
-          const isTargetDatabase = targetNode.isDatabase === true
+          const isTargetCollapsedFolder =
+            targetNode.isDatabase === true || targetNode.isMeeting === true
           const isBrowsing = targetNode.browseAsFolder === true
           const destDir =
-            targetNode.isDir && (!isTargetDatabase || isBrowsing)
+            targetNode.isDir && (!isTargetCollapsedFolder || isBrowsing)
               ? targetNode.id
               : (targetNode.parent ?? rootPath)
           if (destDir) await pasteFile(destDir)
@@ -461,7 +463,12 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const handleSaveFolderAppearance = useCallback(
     async (appearance: FolderAppearance): Promise<boolean> => {
       const targetNode = useContextMenuStore.getState().targetNode
-      if (!targetNode?.isDir || targetNode.isDatabase || targetNode.isWorkspaceSettings)
+      if (
+        !targetNode?.isDir ||
+        targetNode.isDatabase ||
+        targetNode.isMeeting ||
+        targetNode.isWorkspaceSettings
+      )
         return false
       const ok = await useFolderAppearanceStore.getState().setAppearance(targetNode.id, appearance)
       if (!ok) showToast('Failed to save folder customization', 'error')
@@ -472,7 +479,13 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
   const handleResetFolderAppearance = useCallback(async (): Promise<boolean> => {
     const targetNode = useContextMenuStore.getState().targetNode
-    if (!targetNode?.isDir || targetNode.isDatabase || targetNode.isWorkspaceSettings) return false
+    if (
+      !targetNode?.isDir ||
+      targetNode.isDatabase ||
+      targetNode.isMeeting ||
+      targetNode.isWorkspaceSettings
+    )
+      return false
     const ok = await useFolderAppearanceStore.getState().resetAppearance(targetNode.id)
     if (!ok) showToast('Failed to reset folder customization', 'error')
     return ok
@@ -525,8 +538,13 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       // Cannot drop on a file (only folders)
       if (!parentNode.data.isDir) return true
 
-      // Cannot drop into a database folder (unless browsing as folder)
-      if (parentNode.data.isDatabase && !parentNode.data.browseAsFolder) return true
+      // Cannot drop into a note-like folder (unless browsing as folder)
+      if (
+        (parentNode.data.isDatabase || parentNode.data.isMeeting) &&
+        !parentNode.data.browseAsFolder
+      ) {
+        return true
+      }
 
       // Cannot drop folder into itself or its descendants
       const dragNode = dragNodes[0]
@@ -608,8 +626,10 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           position={contextMenuPosition}
           isDir={contextMenuTarget.isDir}
           isDatabase={contextMenuTarget.isDatabase === true}
+          isMeeting={contextMenuTarget.isMeeting === true}
           isBrowsingAsFolder={
             (contextMenuTarget.isDatabase === true ||
+              contextMenuTarget.isMeeting === true ||
               contextMenuTarget.isWorkspaceSettings === true) &&
             browsingIds.has(contextMenuTarget.id)
           }
@@ -622,6 +642,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           folderName={
             contextMenuTarget.isDir &&
             !contextMenuTarget.isDatabase &&
+            !contextMenuTarget.isMeeting &&
             !contextMenuTarget.isWorkspaceSettings
               ? contextMenuTarget.name
               : undefined

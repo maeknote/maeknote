@@ -2,7 +2,7 @@
 // Implements debouncing and deduplication to prevent overwhelming the UI
 
 import { existsSync, statSync } from 'fs'
-import { basename, dirname } from 'path'
+import { basename, dirname, join } from 'path'
 import type { RawFileEvent, FileChange, FileChangeList, FileNode } from '../../shared/types'
 
 const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
@@ -186,12 +186,15 @@ export class EventDam {
     const parentId = parent === this.rootPath ? null : parent
     const name = basename(path)
     const workspaceSettingsKind = getWorkspaceSettingsKind(name)
+    const isMeeting =
+      isDir && /^\d{4}-\d{2}-\d{2}\s+.+/.test(name) && existsSync(join(path, 'note.md'))
 
     return {
       id: path,
       name,
       parent: parentId,
       isDir,
+      ...(isMeeting ? { isMeeting: true } : {}),
       ...(WORKSPACE_SETTINGS_FOLDERS.has(name) && workspaceSettingsKind
         ? { isWorkspaceSettings: true, workspaceSettingsKind }
         : {})

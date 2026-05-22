@@ -199,6 +199,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, file-aware context, apply-to-file flow |
 | Terminal | [docs/features/terminal.md](./docs/features/terminal.md) | Embedded PTY terminal with xterm.js, portal-based keep-alive across panel toggles |
 | Database | [docs/features/database.md](./docs/features/database.md) | Notion-style database views (table, kanban, calendar, timeline) backed by SQLite index |
+| Meeting Notes | [docs/features/meeting-notes.md](./docs/features/meeting-notes.md) | Optional local transcription extension with strict folder isolation and thin app wiring |
 | Onboarding | [docs/features/onboarding.md](./docs/features/onboarding.md) | First-launch onboarding modal walkthrough |
 | Updater | [docs/features/updater.md](./docs/features/updater.md) | Auto-update banner and main-process update state |
 

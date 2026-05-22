@@ -1,6 +1,14 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { FilePlus, FolderOpen, FolderPlus, Loader2, RefreshCw, Settings } from 'lucide-react'
+import {
+  AudioLines,
+  FilePlus,
+  FolderOpen,
+  FolderPlus,
+  Loader2,
+  RefreshCw,
+  Settings
+} from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { basename } from '@renderer/lib/pathUtils'
@@ -15,6 +23,7 @@ import { useFileWatcher } from './hooks/useFileWatcher'
 import { useDatabaseRegistry } from './hooks/useDatabaseRegistry'
 import { useFileOperations } from './hooks/useFileOperations'
 import { useDatabaseOperations } from './hooks/useDatabaseOperations'
+import { useMeetingNoteOperations } from '../meeting-notes'
 import {
   useWorkspaceStore,
   useFiles,
@@ -51,6 +60,7 @@ export function Explorer(): ReactElement {
   // File operations for root-level actions
   const { createNewFileInContext, createNewFolderInContext, pasteFile } = useFileOperations()
   const { createDatabase } = useDatabaseOperations()
+  const { createMeetingNote } = useMeetingNoteOperations()
 
   // Empty state context menu
   const [emptyContextMenu, setEmptyContextMenu] = useState<{ x: number; y: number } | null>(null)
@@ -157,6 +167,10 @@ export function Explorer(): ReactElement {
     [createDatabase, rootPath]
   )
 
+  const handleCreateMeetingNoteFromHeader = useCallback(() => {
+    void createMeetingNote(rootPath)
+  }, [createMeetingNote, rootPath])
+
   const handleRefreshTree = useCallback(async (): Promise<void> => {
     if (isRefreshing) return
     setIsRefreshing(true)
@@ -220,6 +234,18 @@ export function Explorer(): ReactElement {
               </span>
             </div>
             <DatabaseButtonWithSubmenu onCreateDatabase={handleCreateDatabaseFromHeader} />
+            <div className="relative group">
+              <button
+                onClick={handleCreateMeetingNoteFromHeader}
+                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+                aria-label="New meeting note"
+              >
+                <AudioLines className="w-4 h-4" />
+              </button>
+              <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
+                New Meeting Note
+              </span>
+            </div>
             <div className="relative group">
               <button
                 onClick={handleCreateFolderFromContext}

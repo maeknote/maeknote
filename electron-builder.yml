@@ -12,6 +12,11 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
 asarUnpack:
   - node_modules/node-pty/**
+extraResources:
+  - from: resources/native/darwin/MaekNoteRecorder.app
+    to: native/darwin/MaekNoteRecorder.app
+    filter:
+      - '**/*'
 win:
   executableName: maeknote-app
 nsis:
@@ -22,6 +27,9 @@ nsis:
 mac:
   category: public.app-category.productivity
   artifactName: maeknote-${version}-mac.${ext}
+  extendInfo:
+    NSMicrophoneUsageDescription: Maek Note needs microphone access to record meeting audio into your local meeting note folder.
+    NSAudioCaptureUsageDescription: Maek Note needs system audio access to record calls, lectures, and shared audio into your local meeting note folder.
   target:
     - dmg
     - zip

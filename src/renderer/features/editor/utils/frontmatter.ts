@@ -37,7 +37,10 @@ export function createEmptyFrontmatterState(lineEnding: LineEnding = '\n'): Fron
 export function splitFrontmatter(rawFile: string): TabOpenPayload {
   const lineEnding = detectLineEnding(rawFile)
 
-  if (!rawFile.startsWith(`${FRONTMATTER_FENCE}\n`) && !rawFile.startsWith(`${FRONTMATTER_FENCE}\r\n`)) {
+  if (
+    !rawFile.startsWith(`${FRONTMATTER_FENCE}\n`) &&
+    !rawFile.startsWith(`${FRONTMATTER_FENCE}\r\n`)
+  ) {
     return {
       bodyContent: rawFile,
       frontmatter: createEmptyFrontmatterState(lineEnding),
@@ -104,11 +107,18 @@ export function createEmptyTabOpenPayload(): TabOpenPayload {
 }
 
 export function isTabDirty(tab: TabItem): boolean {
-  if (tab.viewKind !== 'editor') return false
+  if (!isEditableMarkdownTab(tab)) return false
   return (
-    tab.bodyContent !== tab.savedBodyContent ||
-    tab.frontmatter.raw !== tab.frontmatter.savedRaw
+    tab.bodyContent !== tab.savedBodyContent || tab.frontmatter.raw !== tab.frontmatter.savedRaw
   )
+}
+
+export function isEditableMarkdownTab(tab: TabItem): boolean {
+  return tab.viewKind === 'editor' || tab.viewKind === 'meeting'
+}
+
+export function getTabSavePath(tab: TabItem): string {
+  return tab.viewKind === 'meeting' ? (tab.meetingNotePath ?? `${tab.id}/note.md`) : tab.id
 }
 
 export function getTabFileContent(tab: TabItem): string {
@@ -127,7 +137,7 @@ export function getTabFileContent(tab: TabItem): string {
  * (e.g. between a `reloadContent` and the next `setContent` cycle).
  */
 export function hasSemanticChangeFromDisk(tab: TabItem): boolean {
-  if (tab.viewKind !== 'editor') return false
+  if (!isEditableMarkdownTab(tab)) return false
   const baseline = tab.diskNormalizedBody !== '' ? tab.diskNormalizedBody : tab.savedBodyContent
   if (tab.bodyContent !== baseline) return true
   if (tab.frontmatter.raw !== tab.frontmatter.savedRaw) return true

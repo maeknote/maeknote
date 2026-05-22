@@ -28,7 +28,13 @@ export type PreviewFormat =
   | 'text'
   | 'code'
   | 'html'
-export type TabViewKind = 'editor' | 'preview' | 'database' | 'workspace-settings' | 'unsupported'
+export type TabViewKind =
+  | 'editor'
+  | 'preview'
+  | 'database'
+  | 'meeting'
+  | 'workspace-settings'
+  | 'unsupported'
 export type LineEnding = '\n' | '\r\n'
 
 export type { Editor, JSONContent }
@@ -52,6 +58,8 @@ export interface TabOpenPayload {
   previewFormat: PreviewFormat | null
   /** Raw file content as read from disk (frontmatter + body), preserved verbatim. */
   diskFileContent: string
+  /** Absolute note.md path for folder-backed meeting tabs. */
+  meetingNotePath?: string
 }
 
 // Tab types
@@ -80,6 +88,8 @@ export interface TabItem {
   isPopup?: boolean
   /** Raw file content as read from disk (frontmatter + body). Source of truth for the on-disk file. */
   diskFileContent: string
+  /** Absolute note.md path for folder-backed meeting tabs. */
+  meetingNotePath?: string
   /**
    * Body content after Tiptap parse → re-serialize round-trip, captured at mount or after
    * a disk-side change is applied. Empty string when not yet computed.

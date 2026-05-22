@@ -22,11 +22,21 @@ function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set
   return set
 }
 
-// Tree display order: workspace settings → regular folders → database folders → files.
+function meetingAbsolutePaths(rawFiles: FileNode[]): Set<string> {
+  const set = new Set<string>()
+  for (const node of rawFiles) {
+    if (node.isDir && node.isMeeting) {
+      set.add(node.id)
+    }
+  }
+  return set
+}
+
+// Tree display order: workspace settings → regular folders → note-like folders → files.
 function nodeTier(n: FileNode): 0 | 1 | 2 | 3 {
   if (n.isWorkspaceSettings) return 0
   if (!n.isDir) return 3
-  return n.isDatabase ? 2 : 1
+  return n.isDatabase || n.isMeeting ? 2 : 1
 }
 
 function compareTreeNodes(a: FileNode, b: FileNode): number {
@@ -43,9 +53,9 @@ function compareTreeNodes(a: FileNode, b: FileNode): number {
 
 /**
  * Search-facing projection of the raw file list.
- *   - Includes every node (database folder children are NOT filtered out).
- *   - Database folder nodes are tagged with `isDatabase = true` so pickers can render
- *     the Table icon and route them through the database open intent.
+ *   - Includes every node (note-like folder children are NOT filtered out).
+ *   - Database and meeting folder nodes are tagged so pickers can render the
+ *     correct icon and route them through the right open intent.
  *   - Browse-as-folder state is intentionally ignored: search always sees all files.
  */
 function deriveSearchableFiles(
@@ -53,22 +63,15 @@ function deriveSearchableFiles(
   rootPath: string | null,
   databases: DatabaseMeta[]
 ): FileNode[] {
-  let result: FileNode[]
-  if (!rootPath || databases.length === 0) {
-    result = rawFiles
-      .filter((f) => !isWorkspaceSettingsPath(f.id, rootPath))
-      .map((f) => (f.isDatabase ? { ...f, isDatabase: false } : f))
-  } else {
-    const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
-    result = rawFiles
-      .filter((node) => !isWorkspaceSettingsPath(node.id, rootPath))
-      .map((node) => {
-        if (dbAbsolutePaths.has(node.id)) {
-          return { ...node, isDatabase: true }
-        }
-        return node.isDatabase ? { ...node, isDatabase: false } : node
-      })
-  }
+  const dbAbsolutePaths = rootPath ? databaseAbsolutePaths(rootPath, databases) : new Set<string>()
+  const meetingPaths = meetingAbsolutePaths(rawFiles)
+  const result = rawFiles
+    .filter((node) => !isWorkspaceSettingsPath(node.id, rootPath))
+    .map((node) => ({
+      ...node,
+      isDatabase: dbAbsolutePaths.has(node.id),
+      isMeeting: meetingPaths.has(node.id)
+    }))
   result.sort(compareTreeNodes)
   return result
 }
@@ -76,8 +79,8 @@ function deriveSearchableFiles(
 /**
  * Given raw scanner output + the list of registered databases,
  * produce the FileNode array that should be shown in the tree:
- *   - Folders whose (workspace-relative) path matches a database get `isDatabase = true`
- *   - Descendants of any database folder are filtered out (databases render as leaf notes)
+ *   - Folders whose paths match note-like folders get tagged.
+ *   - Descendants of any collapsed note-like folder are filtered out.
  */
 function deriveVisibleFiles(
   rawFiles: FileNode[],
@@ -86,8 +89,9 @@ function deriveVisibleFiles(
   browsingAsFolder: Set<string> = new Set()
 ): FileNode[] {
   const dbAbsolutePaths = rootPath ? databaseAbsolutePaths(rootPath, databases) : new Set<string>()
+  const meetingPaths = meetingAbsolutePaths(rawFiles)
 
-  // Determine which nodes should be hidden because an ancestor is a database folder.
+  // Determine which nodes should be hidden because an ancestor is a note-like folder.
   const result: FileNode[] = []
   for (const node of rawFiles) {
     if (!rootPath) continue
@@ -99,23 +103,37 @@ function deriveVisibleFiles(
       if (!settingsRootId || !browsingAsFolder.has(settingsRootId)) continue
     }
 
-    let isInsideDatabase = false
+    let isInsideCollapsedFolder = false
     for (const dbPath of dbAbsolutePaths) {
       if (node.id === dbPath) break // database folder itself stays visible
       if (node.id.startsWith(`${dbPath}/`) && !browsingAsFolder.has(dbPath)) {
-        isInsideDatabase = true
+        isInsideCollapsedFolder = true
         break
       }
     }
-    if (isInsideDatabase) continue
+    if (!isInsideCollapsedFolder) {
+      for (const meetingPath of meetingPaths) {
+        if (node.id === meetingPath) break // meeting folder itself stays visible
+        if (node.id.startsWith(`${meetingPath}/`) && !browsingAsFolder.has(meetingPath)) {
+          isInsideCollapsedFolder = true
+          break
+        }
+      }
+    }
+    if (isInsideCollapsedFolder) continue
 
     if (isWorkspaceSettingsRoot) {
       result.push({ ...node, browseAsFolder: browsingAsFolder.has(node.id) })
-    } else if (dbAbsolutePaths.has(node.id)) {
-      result.push({ ...node, isDatabase: true, browseAsFolder: browsingAsFolder.has(node.id) })
-    } else if (node.isDatabase) {
-      // Node was previously marked but no longer in the database list — clear the flag.
-      result.push({ ...node, isDatabase: false })
+    } else if (dbAbsolutePaths.has(node.id) || meetingPaths.has(node.id)) {
+      result.push({
+        ...node,
+        isDatabase: dbAbsolutePaths.has(node.id),
+        isMeeting: meetingPaths.has(node.id),
+        browseAsFolder: browsingAsFolder.has(node.id)
+      })
+    } else if (node.isDatabase || node.isMeeting) {
+      // Node was previously marked but no longer in the note-like list — clear the flag.
+      result.push({ ...node, isDatabase: false, isMeeting: false })
     } else {
       result.push(node)
     }
@@ -130,7 +148,7 @@ export interface FileOpenIntent {
   parentName: string
   mode: 'preview' | 'pin'
   /** What kind of content this intent targets. Defaults to 'file'. */
-  kind?: 'file' | 'database' | 'workspace-settings'
+  kind?: 'file' | 'database' | 'meeting' | 'workspace-settings'
 }
 
 interface WorkspaceState {

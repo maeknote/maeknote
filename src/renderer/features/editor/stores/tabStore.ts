@@ -10,7 +10,7 @@ import type {
 } from '../types'
 import type { PersistedEditorSplitState, PersistedTab, PersistedTabGroup } from '@shared/types'
 import { useHeadingCollapseStore } from './headingCollapseStore'
-import { validateFrontmatterYaml } from '../utils/frontmatter'
+import { isEditableMarkdownTab, validateFrontmatterYaml } from '../utils/frontmatter'
 import { useRecentFilesStore } from '../../search/stores/recentFilesStore'
 
 interface ClosedTabSnapshot {
@@ -361,6 +361,7 @@ export const useTabStore = create<TabState>()(
         previewNonce: 0,
         isEphemeral,
         diskFileContent: payload.diskFileContent,
+        meetingNotePath: payload.meetingNotePath,
         diskNormalizedBody: ''
       }
 
@@ -516,7 +517,7 @@ export const useTabStore = create<TabState>()(
     updateBodyContent: (id, content) => {
       const state = get()
       const tab = state.tabs.find((t) => t.id === id)
-      if (!tab || tab.viewKind !== 'editor') return
+      if (!tab || !isEditableMarkdownTab(tab)) return
 
       // Auto-pin: editing content converts preview to normal tab
       set({
@@ -529,7 +530,7 @@ export const useTabStore = create<TabState>()(
     updateFrontmatterRaw: (id, raw) => {
       const state = get()
       const tab = state.tabs.find((t) => t.id === id)
-      if (!tab || tab.viewKind !== 'editor') return
+      if (!tab || !isEditableMarkdownTab(tab)) return
 
       set({
         tabs: state.tabs.map((t) =>
@@ -551,7 +552,7 @@ export const useTabStore = create<TabState>()(
     toggleFrontmatterExpanded: (id) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'editor'
+          t.id === id && isEditableMarkdownTab(t)
             ? {
                 ...t,
                 frontmatter: {
@@ -567,7 +568,7 @@ export const useTabStore = create<TabState>()(
     setFrontmatterViewMode: (id, mode) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'editor'
+          t.id === id && isEditableMarkdownTab(t)
             ? {
                 ...t,
                 frontmatter: {
@@ -583,7 +584,7 @@ export const useTabStore = create<TabState>()(
     markSaved: (id) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'editor'
+          t.id === id && isEditableMarkdownTab(t)
             ? {
                 ...t,
                 savedBodyContent: t.bodyContent,
@@ -601,7 +602,7 @@ export const useTabStore = create<TabState>()(
     reloadContent: (id, payload) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'editor'
+          t.id === id && isEditableMarkdownTab(t)
             ? {
                 ...t,
                 bodyContent: payload.bodyContent,
@@ -623,7 +624,7 @@ export const useTabStore = create<TabState>()(
     rebaseSaved: (id, normalizedBody) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'editor'
+          t.id === id && isEditableMarkdownTab(t)
             ? {
                 ...t,
                 bodyContent: normalizedBody,
@@ -638,7 +639,7 @@ export const useTabStore = create<TabState>()(
     setDiskFileContent: (id, raw) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'editor' ? { ...t, diskFileContent: raw } : t
+          t.id === id && isEditableMarkdownTab(t) ? { ...t, diskFileContent: raw } : t
         )
       }))
     },
@@ -679,7 +680,17 @@ export const useTabStore = create<TabState>()(
           const parentPath = lastSlash === -1 ? '' : newId.slice(0, lastSlash)
           const parentSlash = parentPath.lastIndexOf('/')
           const newParentName = parentSlash === -1 ? parentPath : parentPath.slice(parentSlash + 1)
-          return { ...t, id: newId, name: newName, parentName: newParentName }
+          return {
+            ...t,
+            id: newId,
+            name: newName,
+            parentName: newParentName,
+            meetingNotePath:
+              t.meetingNotePath &&
+              (t.meetingNotePath === oldPrefix || t.meetingNotePath.startsWith(oldPrefix + '/'))
+                ? newPrefix + t.meetingNotePath.slice(oldPrefix.length)
+                : t.meetingNotePath
+          }
         }
         return t
       })
@@ -1073,7 +1084,8 @@ export const useTabStore = create<TabState>()(
         frontmatter: { ...tab.frontmatter },
         viewKind: tab.viewKind,
         previewFormat: tab.previewFormat,
-        diskFileContent: tab.diskFileContent
+        diskFileContent: tab.diskFileContent,
+        meetingNotePath: tab.meetingNotePath
       }
 
       get().openTab(tab.id, tab.name, tab.parentName, payload, false)
@@ -1117,6 +1129,7 @@ export const useTabStore = create<TabState>()(
               parentName: t.parentName,
               isEphemeral: t.isEphemeral,
               viewKind: t.viewKind,
+              meetingNotePath: t.meetingNotePath,
               ...(collapsedHeadings.length > 0 ? { collapsedHeadings } : {})
             }
           })

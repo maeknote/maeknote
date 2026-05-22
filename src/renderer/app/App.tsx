@@ -8,8 +8,9 @@ import { SettingsModal, useInitializeSettings } from '../features/settings'
 import { OnboardingModal, useInitializeOnboarding } from '../features/onboarding'
 import { UpdateBanner } from '../features/updater'
 import { useRootName } from '../features/explorer/stores/workspaceStore'
+import { MeetingRecordingApp } from '../features/meeting-notes'
 
-function App(): ReactElement {
+function WorkspaceApp(): ReactElement {
   // Load settings from electron-store on startup
   useInitializeSettings()
   useInitializeOnboarding()
@@ -29,6 +30,14 @@ function App(): ReactElement {
       <ToastContainer />
     </ToastProvider>
   )
+}
+
+function App(): ReactElement {
+  if (new URLSearchParams(window.location.search).get('meetingRecording') === '1') {
+    return <MeetingRecordingApp />
+  }
+
+  return <WorkspaceApp />
 }
 
 export default App

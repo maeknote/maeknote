@@ -1,6 +1,14 @@
-import { useState, useMemo, useEffect, useRef, useCallback, useDeferredValue } from 'react'
+import {
+  useState,
+  useMemo,
+  useEffect,
+  useRef,
+  useCallback,
+  useDeferredValue,
+  type ReactElement
+} from 'react'
 import { createPortal } from 'react-dom'
-import { Search, File, Folder, Table, X } from 'lucide-react'
+import { Search, AudioLines, File, Folder, Table, X } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { useTabStore } from '../stores/tabStore'
@@ -25,7 +33,7 @@ interface FilePickerProps {
   onClose: () => void
 }
 
-export function FilePicker({ onClose }: FilePickerProps) {
+export function FilePicker({ onClose }: FilePickerProps): ReactElement {
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [focusedIndex, setFocusedIndex] = useState(-1)
@@ -42,10 +50,10 @@ export function FilePicker({ onClose }: FilePickerProps) {
     inputRef.current?.focus()
   }, [])
 
-  // Reset focused index when query changes
-  useEffect(() => {
+  const handleQueryChange = useCallback((value: string): void => {
+    setQuery(value)
     setFocusedIndex(-1)
-  }, [query])
+  }, [])
 
   // Get relative path for display
   const getRelativePath = useCallback(
@@ -90,13 +98,13 @@ export function FilePicker({ onClose }: FilePickerProps) {
     async (file: FileNode) => {
       const parentName = file.parent ? (file.parent.split('/').pop() ?? '') : ''
 
-      if (file.isDatabase) {
+      if (file.isDatabase || file.isMeeting) {
         setFileOpenIntent({
           fileId: file.id,
           fileName: file.name,
           parentName,
           mode: 'preview',
-          kind: 'database'
+          kind: file.isMeeting ? 'meeting' : 'database'
         })
         onClose()
         return
@@ -171,7 +179,7 @@ export function FilePicker({ onClose }: FilePickerProps) {
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => handleQueryChange(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Search files..."
             className="flex-1 text-sm text-neutral-ink bg-transparent placeholder:text-muted-text"
@@ -201,7 +209,13 @@ export function FilePicker({ onClose }: FilePickerProps) {
               const displayName = file.isDir ? file.name : getDisplayName(file.name)
               const nameIndices = getNameMatchIndices(matches)
               const pathIndices = getPathMatchIndices(matches, relativePath)
-              const Icon = file.isDatabase ? Table : file.isDir ? Folder : File
+              const Icon = file.isMeeting
+                ? AudioLines
+                : file.isDatabase
+                  ? Table
+                  : file.isDir
+                    ? Folder
+                    : File
               return (
                 <button
                   key={file.id}

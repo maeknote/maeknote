@@ -4,6 +4,8 @@ node_modules
 # Build outputs
 dist
 out
+native/**/.build
+resources/native
 
 # OS files
 .DS_Store

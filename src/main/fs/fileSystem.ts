@@ -1,7 +1,7 @@
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
-import { readdirSync, statSync, type Dirent } from 'fs'
+import { existsSync, readdirSync, statSync, type Dirent } from 'fs'
 import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
@@ -47,6 +47,10 @@ function isWorkspaceSettingsEntry(name: string): boolean {
 function shouldIgnore(name: string): boolean {
   if (isWorkspaceSettingsEntry(name)) return false
   return IGNORED_PATTERNS.has(name)
+}
+
+function isMeetingFolderPath(folderPath: string, folderName: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}\s+.+/.test(folderName) && existsSync(join(folderPath, 'note.md'))
 }
 
 /**
@@ -100,11 +104,13 @@ export function scanDirectory(rootPath: string): FileNode[] {
       // Add current node to results
       const isWorkspaceSettings = isWorkspaceSettingsEntry(entry)
       const workspaceSettingsKind = getWorkspaceSettingsKind(entry)
+      const isMeeting = isDirectory && isMeetingFolderPath(fullPath, entry)
       const node: FileNode = {
         id: fullPath,
         name: entry,
         parent: parentId,
         isDir: isDirectory,
+        ...(isMeeting ? { isMeeting: true } : {}),
         ...(isWorkspaceSettings && workspaceSettingsKind
           ? { isWorkspaceSettings: true, workspaceSettingsKind }
           : {})
@@ -168,11 +174,13 @@ export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> 
       const isDirectory = entry.isDirectory()
       const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name)
       const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
+      const isMeeting = isDirectory && isMeetingFolderPath(fullPath, entry.name)
       results.push({
         id: fullPath,
         name: entry.name,
         parent: parentId,
         isDir: isDirectory,
+        ...(isMeeting ? { isMeeting: true } : {}),
         ...(isWorkspaceSettings && workspaceSettingsKind
           ? { isWorkspaceSettings: true, workspaceSettingsKind }
           : {})
@@ -246,11 +254,13 @@ export async function rescanDirectoryShallow(
     const isDir = entry.isDirectory()
     const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name)
     const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
+    const isMeeting = isDir && isMeetingFolderPath(fullPath, entry.name)
     const node: FileNode = {
       id: fullPath,
       name: entry.name,
       parent: absPath === rootPath ? null : absPath,
       isDir,
+      ...(isMeeting ? { isMeeting: true } : {}),
       ...(isWorkspaceSettings && workspaceSettingsKind
         ? { isWorkspaceSettings: true, workspaceSettingsKind }
         : {})

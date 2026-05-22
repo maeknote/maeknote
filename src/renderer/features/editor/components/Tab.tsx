@@ -1,5 +1,5 @@
 import { useCallback, type DragEvent, type MouseEvent, type ReactElement } from 'react'
-import { X, Circle, Table, type LucideIcon } from 'lucide-react'
+import { X, Circle, AudioLines, Table, type LucideIcon } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { AiProviderLogo } from '@renderer/shared/components'
 import { useTabStore } from '../stores/tabStore'
@@ -31,6 +31,7 @@ export function Tab({
   const { setActiveTab, closeTab, pinTab } = useTabStore()
   const isDirty = isTabDirty(tab)
   const isDatabase = tab.viewKind === 'database'
+  const isMeeting = tab.viewKind === 'meeting'
   const isWorkspaceSettings = tab.viewKind === 'workspace-settings'
   const workspaceSettingsDirName = tab.id.split('/').pop() ?? tab.name
   const workspaceSettingsLogoProvider =
@@ -38,9 +39,11 @@ export function Tab({
   const { icon: FileIcon, color: iconColor }: { icon: LucideIcon | null; color: string } =
     isWorkspaceSettings
       ? { icon: null, color: '#6B7280' }
-      : isDatabase
-        ? { icon: Table, color: '#6B7280' }
-        : getFileIcon(tab.name)
+      : isMeeting
+        ? { icon: AudioLines, color: '#C2410C' }
+        : isDatabase
+          ? { icon: Table, color: '#6B7280' }
+          : getFileIcon(tab.name)
 
   const handleClick = useCallback(() => {
     setActiveTab(tab.id)

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.maeknote.app.recorder</string>
+  <key>CFBundleName</key>
+  <string>Maek Note Recorder</string>
+  <key>CFBundleDisplayName</key>
+  <string>Maek Note Recorder</string>
+  <key>CFBundleExecutable</key>
+  <string>maeknote-recorder</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Maek Note needs microphone access to record meeting audio into your local meeting note folder.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Maek Note needs system audio access to record calls, lectures, and shared audio into your local meeting note folder.</string>
+</dict>
+</plist>

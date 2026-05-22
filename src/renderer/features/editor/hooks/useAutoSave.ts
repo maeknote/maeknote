@@ -1,7 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { create } from 'zustand'
 import { useTabStore } from '../stores/tabStore'
-import { getTabFileContent, hasSemanticChangeFromDisk, isTabDirty } from '../utils/frontmatter'
+import {
+  getTabFileContent,
+  getTabSavePath,
+  hasSemanticChangeFromDisk,
+  isEditableMarkdownTab,
+  isTabDirty
+} from '../utils/frontmatter'
 
 type SaveStatus = 'idle' | 'saving' | 'saved'
 
@@ -12,7 +18,7 @@ interface AutoSaveState {
 
 export const useAutoSaveStore = create<AutoSaveState>((set) => ({
   status: 'idle',
-  setStatus: (status) => set({ status }),
+  setStatus: (status) => set({ status })
 }))
 
 export const AUTOSAVE_DEBOUNCE_DELAY = 1500
@@ -21,7 +27,7 @@ export const SAVED_DISPLAY_DURATION = 1500
 /** Save a single tab by id if it has unsaved changes. Returns true if saved. */
 async function saveTabIfDirty(tabId: string): Promise<boolean> {
   const tab = useTabStore.getState().tabs.find((t) => t.id === tabId)
-  if (!tab || tab.viewKind !== 'editor' || !isTabDirty(tab)) return false
+  if (!tab || !isEditableMarkdownTab(tab) || !isTabDirty(tab)) return false
 
   // Skip writing to disk when the dirty state is purely a Tiptap normalization artifact
   // (no real user edit relative to the on-disk file). Re-aligning the baseline keeps the
@@ -32,7 +38,7 @@ async function saveTabIfDirty(tabId: string): Promise<boolean> {
   }
 
   const contentToSave = getTabFileContent(tab)
-  const result = await window.api.writeFile(tab.id, contentToSave)
+  const result = await window.api.writeFile(getTabSavePath(tab), contentToSave)
   if (result.success) {
     useTabStore.getState().markSaved(tab.id)
     useTabStore.getState().setDiskFileContent(tab.id, contentToSave)
@@ -45,13 +51,13 @@ async function saveTabIfDirty(tabId: string): Promise<boolean> {
 function saveAllDirtyTabs(): void {
   const { tabs } = useTabStore.getState()
   for (const tab of tabs) {
-    if (tab.viewKind !== 'editor' || !isTabDirty(tab)) continue
+    if (!isEditableMarkdownTab(tab) || !isTabDirty(tab)) continue
     if (!hasSemanticChangeFromDisk(tab)) {
       useTabStore.getState().markSaved(tab.id)
       continue
     }
     const contentToSave = getTabFileContent(tab)
-    window.api.writeFile(tab.id, contentToSave).then((result) => {
+    window.api.writeFile(getTabSavePath(tab), contentToSave).then((result) => {
       if (result.success) {
         useTabStore.getState().markSaved(tab.id)
         useTabStore.getState().setDiskFileContent(tab.id, contentToSave)
@@ -70,7 +76,7 @@ export function useAutoSave(): void {
     const unsubscribe = useTabStore.subscribe(
       (state) => {
         const activeTab = state.tabs.find((t) => t.id === state.activeTabId)
-        if (!activeTab || activeTab.viewKind !== 'editor') return null
+        if (!activeTab || !isEditableMarkdownTab(activeTab)) return null
         return getTabFileContent(activeTab)
       },
       () => {
@@ -135,7 +141,7 @@ export function useAutoSave(): void {
 
   // 3. Window blur — save active tab
   useEffect(() => {
-    const handleBlur = () => {
+    const handleBlur = (): void => {
       const { activeTabId } = useTabStore.getState()
       if (activeTabId) {
         saveTabIfDirty(activeTabId)
@@ -148,7 +154,7 @@ export function useAutoSave(): void {
 
   // 4. Before unload — save all dirty tabs (fire-and-forget; not guaranteed to complete)
   useEffect(() => {
-    const handleBeforeUnload = () => {
+    const handleBeforeUnload = (): void => {
       saveAllDirtyTabs()
     }
 

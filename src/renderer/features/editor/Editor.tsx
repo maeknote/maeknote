@@ -12,6 +12,7 @@ import { UnsupportedFileView } from './components/UnsupportedFileView'
 import { PreviewPane } from './components/preview'
 import { WorkspaceSettingsView } from './components/WorkspaceSettingsView'
 import { DatabaseViewContainer } from '../database'
+import { MeetingNoteActions } from '../meeting-notes'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renderer/shared/components'
 import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
@@ -26,7 +27,12 @@ import {
   useTabStore,
   useTabs
 } from './stores/tabStore'
-import { composeMarkdownFile, hasSemanticChangeFromDisk } from './utils/frontmatter'
+import {
+  composeMarkdownFile,
+  getTabSavePath,
+  hasSemanticChangeFromDisk,
+  isEditableMarkdownTab
+} from './utils/frontmatter'
 import { cn } from '@renderer/lib/utils'
 import type { EditorSplitLayout, EditorSplitPane, TabItem } from './types'
 import { createNewNote } from './utils/createNewNote'
@@ -62,7 +68,7 @@ export function Editor(): ReactElement {
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleSave = useCallback(async (tabId: string, content: string) => {
     const currentTab = useTabStore.getState().tabs.find((tab) => tab.id === tabId)
-    if (!currentTab || currentTab.viewKind !== 'editor') return
+    if (!currentTab || !isEditableMarkdownTab(currentTab)) return
     if (currentTab.bodyContent !== content) {
       useTabStore.getState().updateBodyContent(tabId, content)
     }
@@ -85,7 +91,7 @@ export function Editor(): ReactElement {
 
     const { setStatus } = useAutoSaveStore.getState()
     setStatus('saving')
-    const result = await window.api.writeFile(tabId, nextContent)
+    const result = await window.api.writeFile(getTabSavePath(tabForSave), nextContent)
     if (result.success) {
       useTabStore.getState().markSaved(tabId)
       useTabStore.getState().setDiskFileContent(tabId, nextContent)
@@ -341,9 +347,10 @@ function EditorPaneHost({
       <TitleBar tab={tab} onRename={(newName) => onRename(tab, newName)} />
       <Breadcrumb tab={tab} />
       <div className="min-h-0 flex-1 overflow-hidden">
-        {tab.viewKind === 'editor' ? (
+        {isEditableMarkdownTab(tab) ? (
           <div className="flex h-full min-h-0 flex-col overflow-hidden">
-            {tab.frontmatter.hasFrontmatter && (
+            {tab.viewKind === 'meeting' && <MeetingNoteActions tab={tab} />}
+            {tab.viewKind !== 'meeting' && tab.frontmatter.hasFrontmatter && (
               <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
             )}
             <div className="min-h-0 flex-1 overflow-hidden">

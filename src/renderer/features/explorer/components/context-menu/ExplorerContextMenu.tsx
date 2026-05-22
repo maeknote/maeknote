@@ -12,7 +12,8 @@ import {
   Palette,
   Table,
   FolderOpen,
-  FolderCog
+  FolderCog,
+  AudioLines
 } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { DatabaseContextMenuItem } from '../DatabaseTypeSubmenu'
@@ -47,7 +48,9 @@ interface ExplorerContextMenuProps {
   isDir: boolean
   /** True if the target node is a registered database folder (leaf in the tree). */
   isDatabase?: boolean
-  /** True if the database is currently in browse-as-folder mode. */
+  /** True if the target node is a meeting folder (leaf in the tree). */
+  isMeeting?: boolean
+  /** True if the note-like folder is currently in browse-as-folder mode. */
   isBrowsingAsFolder?: boolean
   /** True for the workspace-scoped .maek settings folder. */
   isWorkspaceSettings?: boolean
@@ -67,6 +70,7 @@ export function ExplorerContextMenu({
   position,
   isDir,
   isDatabase = false,
+  isMeeting = false,
   isBrowsingAsFolder = false,
   isWorkspaceSettings = false,
   workspaceSettingsLabel = 'Workspace Settings',
@@ -108,14 +112,16 @@ export function ExplorerContextMenu({
         shortcut: ''
       }
     ]
-  } else if (isDatabase) {
-    // Dedicated menu for database folders — they are treated as single notes in the tree.
+  } else if (isDatabase || isMeeting) {
+    const leafLabel = isMeeting ? 'Meeting Note' : 'Database'
+    const LeafIcon = isMeeting ? AudioLines : Table
+    // Dedicated menu for note-like folders — they are treated as single notes in the tree.
     actions = [
       {
         id: 'browseAsFolder',
-        label: isBrowsingAsFolder ? 'View as Database' : 'Browse as Folder',
+        label: isBrowsingAsFolder ? `View as ${leafLabel}` : 'Browse as Folder',
         icon: isBrowsingAsFolder ? (
-          <Table className="w-3.5 h-3.5" />
+          <LeafIcon className="w-3.5 h-3.5" />
         ) : (
           <FolderOpen className="w-3.5 h-3.5" />
         ),
@@ -123,14 +129,14 @@ export function ExplorerContextMenu({
       },
       {
         id: 'rename',
-        label: 'Rename Database',
+        label: `Rename ${leafLabel}`,
         icon: <Pencil className="w-3.5 h-3.5" />,
         shortcut: 'Enter',
         separator: true
       },
       {
-        id: 'deleteDatabase',
-        label: 'Delete Database',
+        id: isMeeting ? 'delete' : 'deleteDatabase',
+        label: isMeeting ? 'Move to Trash' : 'Delete Database',
         icon: <Trash2 className="w-3.5 h-3.5" />,
         shortcut: '',
         destructive: true
