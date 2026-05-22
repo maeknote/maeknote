@@ -24,7 +24,7 @@ export function TableContextMenu({
   targetIndex: _targetIndex,
   onAction,
   onClose,
-  isHeader = false,
+  isHeader = false
 }: TableContextMenuProps) {
   // targetIndex is passed for context but action handler uses it via parent
   void _targetIndex
@@ -33,37 +33,37 @@ export function TableContextMenu({
     {
       label: 'Add Row Above',
       action: 'addRowAbove',
-      icon: <ArrowUp className="w-4 h-4" />,
+      icon: <ArrowUp className="w-4 h-4" />
     },
     {
       label: 'Add Row Below',
       action: 'addRowBelow',
-      icon: <ArrowDown className="w-4 h-4" />,
+      icon: <ArrowDown className="w-4 h-4" />
     },
     {
       label: 'Delete Row',
       action: 'deleteRow',
       icon: <Trash2 className="w-4 h-4" />,
-      disabled: isHeader,
-    },
+      disabled: isHeader
+    }
   ]
 
   const columnMenuItems: MenuItemDef[] = [
     {
       label: 'Add Column Left',
       action: 'addColumnLeft',
-      icon: <ArrowLeft className="w-4 h-4" />,
+      icon: <ArrowLeft className="w-4 h-4" />
     },
     {
       label: 'Add Column Right',
       action: 'addColumnRight',
-      icon: <ArrowRight className="w-4 h-4" />,
+      icon: <ArrowRight className="w-4 h-4" />
     },
     {
       label: 'Delete Column',
       action: 'deleteColumn',
-      icon: <Trash2 className="w-4 h-4" />,
-    },
+      icon: <Trash2 className="w-4 h-4" />
+    }
   ]
 
   const menuItems = type === 'row' ? rowMenuItems : columnMenuItems
@@ -72,12 +72,7 @@ export function TableContextMenu({
     action === 'deleteRow' || action === 'deleteColumn'
 
   return (
-    <FloatingMenu
-      isOpen={true}
-      position={position}
-      onClose={onClose}
-      offset={0}
-    >
+    <FloatingMenu isOpen={true} position={position} onClose={onClose} offset={0}>
       {menuItems.map((item) => (
         <MenuItem
           key={item.action}

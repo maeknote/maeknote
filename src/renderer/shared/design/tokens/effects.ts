@@ -14,7 +14,7 @@ export const effects = {
     xl: '10px', // Bubble toolbar
     '2xl': '14px', // Primary context menus (liquid glass)
     '3xl': '20px', // Status badges
-    full: '9999px', // Circular elements
+    full: '9999px' // Circular elements
   },
 
   // Box shadows
@@ -42,7 +42,7 @@ export const effects = {
       inset 0 -1.5px 2px rgba(0, 0, 0, 0.045),
       inset 1.5px 0 2px rgba(255, 255, 255, 0.45),
       inset -1.5px 0 2px rgba(0, 0, 0, 0.03)
-    `.trim(),
+    `.trim()
   },
 
   // Backdrop blur
@@ -53,14 +53,14 @@ export const effects = {
     lg: 'blur(24px)',
     xl: 'blur(28px)', // Primary liquid glass blur
     // Glass effect with saturation
-    glass: 'blur(28px) saturate(2)',
+    glass: 'blur(28px) saturate(2)'
   },
 
   // Liquid glass preset values
   glass: {
     background: 'rgba(245, 244, 241, 0.28)',
     border: 'rgba(242, 241, 238, 0.4)',
-    backdropFilter: 'blur(28px) saturate(2)',
+    backdropFilter: 'blur(28px) saturate(2)'
   },
 
   // Transitions
@@ -68,7 +68,7 @@ export const effects = {
     none: 'none',
     fast: '120ms ease', // Button hover/active, quick feedback
     normal: '150ms ease', // Menu visibility, standard transitions
-    slow: '300ms ease', // Logo effects, larger animations
+    slow: '300ms ease' // Logo effects, larger animations
   },
 
   // Animation keyframes (CSS string for use in stylesheets)
@@ -88,7 +88,7 @@ export const effects = {
             transform: translateY(0) scale(1);
           }
         }
-      `.trim(),
+      `.trim()
     },
     cursorBlink: {
       name: 'cursor-blink',
@@ -99,8 +99,8 @@ export const effects = {
           0%, 50% { opacity: 0.7; }
           51%, 100% { opacity: 0; }
         }
-      `.trim(),
-    },
+      `.trim()
+    }
   },
 
   // Opacity levels
@@ -108,8 +108,8 @@ export const effects = {
     disabled: '0.5',
     muted: '0.6',
     subtle: '0.75',
-    full: '1',
-  },
+    full: '1'
+  }
 } as const
 
 // Type exports

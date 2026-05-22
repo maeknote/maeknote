@@ -154,8 +154,7 @@ export function NotePopupModal({
         useTabStore.getState().updateBodyContent(filePath, content)
       }
 
-      const tabForSave =
-        useTabStore.getState().tabs.find((t) => t.id === filePath) ?? currentTab
+      const tabForSave = useTabStore.getState().tabs.find((t) => t.id === filePath) ?? currentTab
 
       // Normalization-only diff → don't rewrite the disk file.
       if (!hasSemanticChangeFromDisk(tabForSave)) {

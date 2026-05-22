@@ -38,7 +38,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
     openMenu,
     closeMenu,
     showGrips,
-    hideGrips,
+    hideGrips
   } = useTableStore()
 
   // Calculate table positions and grip positions
@@ -77,7 +77,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
           rowIndex: index,
           isHeader: index === 0,
           top: rowRect.top - rect.top,
-          height: rowRect.height,
+          height: rowRect.height
         })
       })
 
@@ -91,7 +91,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
           columns.push({
             colIndex: index,
             left: cellRect.left - rect.left,
-            width: cellRect.width,
+            width: cellRect.width
           })
         })
       }
@@ -101,7 +101,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
         tablePos,
         rows,
         columns,
-        rect,
+        rect
       })
     })
 
@@ -225,7 +225,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
               left: tableData.rect.left + window.scrollX,
               width: tableData.rect.width,
               height: tableData.rect.height,
-              pointerEvents: 'none',
+              pointerEvents: 'none'
             }}
           >
             {/* Row Grip (only for the specific row when grips are visible) */}
@@ -273,7 +273,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
               left: tableData.rect.left + window.scrollX,
               width: tableData.rect.width,
               height: tableData.rect.height,
-              pointerEvents: 'none',
+              pointerEvents: 'none'
             }}
           >
             {editor && (

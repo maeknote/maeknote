@@ -221,8 +221,8 @@ function createCollapsibleHeadingPlugin(): Plugin<HeadingCollapsePluginState> {
         }
 
         if (meta.type === 'restore') {
-          const validPositions = meta.collapsedHeadingPositions.filter(
-            (pos) => isCollapsedHeadingPosition(tr.doc, pos)
+          const validPositions = meta.collapsedHeadingPositions.filter((pos) =>
+            isCollapsedHeadingPosition(tr.doc, pos)
           )
           return { collapsedHeadingPositions: validPositions }
         }

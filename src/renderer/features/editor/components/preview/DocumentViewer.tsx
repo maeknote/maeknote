@@ -1,4 +1,10 @@
-import { useRef, type KeyboardEventHandler, type ReactElement, type ReactNode, type RefObject } from 'react'
+import {
+  useRef,
+  type KeyboardEventHandler,
+  type ReactElement,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useTabScrollPersistence } from '../../hooks/useTabScrollPersistence'
@@ -45,9 +51,7 @@ export function DocumentViewer({
   useTabScrollPersistence(tabId ?? '', effectiveScrollRef)
 
   return (
-    <div
-      className={cn('h-full flex flex-col overflow-hidden', backgroundClassName)}
-    >
+    <div className={cn('h-full flex flex-col overflow-hidden', backgroundClassName)}>
       {hasToolbar && (
         <div className="preview-frame-toolbar flex-wrap gap-y-2">
           <div className="flex min-w-0 items-center gap-2">

@@ -63,5 +63,8 @@ export function getFirstElementByLocalName(root: Document | Element, name: strin
 
 export function getTextFromDescendants(root: Document | Element): string {
   const textElements = getElementsByLocalName(root, 't')
-  return textElements.map((element) => element.textContent ?? '').join('').trim()
+  return textElements
+    .map((element) => element.textContent ?? '')
+    .join('')
+    .trim()
 }

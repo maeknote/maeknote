@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react'
 import type { Editor as TiptapEditor } from '@tiptap/react'
 import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
-import { buildDocumentHeadingKeyMap, resolveKeysToPositions } from '../extensions/heading/headingKeys'
+import {
+  buildDocumentHeadingKeyMap,
+  resolveKeysToPositions
+} from '../extensions/heading/headingKeys'
 import { HEADING_TOGGLE_PLUGIN_KEY } from '../extensions/heading'
 
 export function useHeadingCollapseSync(editor: TiptapEditor | null, tabId: string): void {

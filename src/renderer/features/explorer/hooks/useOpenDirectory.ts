@@ -56,6 +56,6 @@ export function useOpenDirectory(): UseOpenDirectoryReturn {
     openDirectory,
     isLoading,
     error,
-    clearError,
+    clearError
   }
 }

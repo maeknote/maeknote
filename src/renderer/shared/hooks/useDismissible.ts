@@ -39,7 +39,7 @@ export function useDismissible({
   onClose,
   refs,
   escapeKey = true,
-  outsideClick = true,
+  outsideClick = true
 }: UseDismissibleOptions): void {
   // Handle outside click
   useEffect(() => {

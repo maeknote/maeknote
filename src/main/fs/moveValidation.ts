@@ -26,7 +26,7 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
     return {
       valid: false,
       errorCode: 'NOT_FOUND',
-      errorMessage: 'Source file not found',
+      errorMessage: 'Source file not found'
     }
   }
 
@@ -35,7 +35,7 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
     return {
       valid: false,
       errorCode: 'NAME_CONFLICT',
-      errorMessage: 'A file with the same name already exists',
+      errorMessage: 'A file with the same name already exists'
     }
   }
 
@@ -48,7 +48,7 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
       return {
         valid: false,
         errorCode: 'SELF_REFERENCE',
-        errorMessage: 'Cannot move a folder into itself',
+        errorMessage: 'Cannot move a folder into itself'
       }
     }
   }
@@ -61,7 +61,7 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
     return {
       valid: false,
       errorCode: 'PERMISSION_DENIED',
-      errorMessage: 'No write permission for the destination folder',
+      errorMessage: 'No write permission for the destination folder'
     }
   }
 

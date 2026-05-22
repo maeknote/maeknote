@@ -17,7 +17,7 @@ const ResizablePanel = ResizablePrimitive.Panel
 
 const ResizableHandle = ({
   className,
-  withHandle,
+  withHandle: _withHandle,
   ...props
 }: React.ComponentProps<typeof ResizablePrimitive.Separator> & {
   withHandle?: boolean

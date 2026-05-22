@@ -87,21 +87,27 @@ export function buildWatchPolicy(
 
   const roots: WatchRoot[] = [
     { path: normalizedRoot, kind: 'workspace-root', maxDepth: 1 },
-    ...normalizedScope.databaseFolderPaths.map((path): WatchRoot => ({
-      path,
-      kind: 'database-folder',
-      maxDepth: 1
-    })),
-    ...normalizedScope.expandedFolderPaths.map((path): WatchRoot => ({
-      path,
-      kind: 'expanded-folder',
-      maxDepth: 1
-    })),
-    ...normalizedScope.openFilePaths.map((path): WatchRoot => ({
-      path,
-      kind: 'open-file',
-      maxDepth: 0
-    }))
+    ...normalizedScope.databaseFolderPaths.map(
+      (path): WatchRoot => ({
+        path,
+        kind: 'database-folder',
+        maxDepth: 1
+      })
+    ),
+    ...normalizedScope.expandedFolderPaths.map(
+      (path): WatchRoot => ({
+        path,
+        kind: 'expanded-folder',
+        maxDepth: 1
+      })
+    ),
+    ...normalizedScope.openFilePaths.map(
+      (path): WatchRoot => ({
+        path,
+        kind: 'open-file',
+        maxDepth: 0
+      })
+    )
   ]
 
   const deduped = new Map<string, WatchRoot>()

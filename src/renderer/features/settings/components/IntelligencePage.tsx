@@ -132,31 +132,31 @@ export function IntelligencePage() {
           {AI_PROVIDERS.map((provider) => {
             const smokeTestModel = getSmokeTestModelForProvider(provider.id)
             return (
-            <ProviderCard
-              key={provider.id}
-              provider={provider}
-              models={provider.models}
-              apiKey={apiKeys[provider.id]}
-              enabledModels={appSettings.enabledModels}
-              defaultModel={appSettings.defaultModel}
-              isExpanded={expandedProvider === provider.id}
-              onToggleExpand={() =>
-                setExpandedProvider(expandedProvider === provider.id ? null : provider.id)
-              }
-              onToggleModel={handleToggleModel}
-              onSaveApiKey={(key) => handleSaveApiKey(provider.id, key)}
-              onDeleteApiKey={() => handleDeleteApiKey(provider.id)}
-              smokeTestModelLabel={smokeTestModel?.label ?? null}
-              onSmokeTest={
-                smokeTestModel
-                  ? async () =>
-                      window.api.aiSmokeTest({
-                        providerId: provider.id,
-                        modelId: smokeTestModel.id
-                      })
-                  : undefined
-              }
-            />
+              <ProviderCard
+                key={provider.id}
+                provider={provider}
+                models={provider.models}
+                apiKey={apiKeys[provider.id]}
+                enabledModels={appSettings.enabledModels}
+                defaultModel={appSettings.defaultModel}
+                isExpanded={expandedProvider === provider.id}
+                onToggleExpand={() =>
+                  setExpandedProvider(expandedProvider === provider.id ? null : provider.id)
+                }
+                onToggleModel={handleToggleModel}
+                onSaveApiKey={(key) => handleSaveApiKey(provider.id, key)}
+                onDeleteApiKey={() => handleDeleteApiKey(provider.id)}
+                smokeTestModelLabel={smokeTestModel?.label ?? null}
+                onSmokeTest={
+                  smokeTestModel
+                    ? async () =>
+                        window.api.aiSmokeTest({
+                          providerId: provider.id,
+                          modelId: smokeTestModel.id
+                        })
+                    : undefined
+                }
+              />
             )
           })}
         </div>

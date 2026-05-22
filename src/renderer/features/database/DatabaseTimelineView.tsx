@@ -746,10 +746,7 @@ export function DatabaseTimelineView({
       {/* Scrollable timeline (full-width, no sidebar) */}
       <div
         ref={timelineRef}
-        className={cn(
-          'flex-1 overflow-auto',
-          isTimelineDropActive && 'bg-maek-red/[0.03]'
-        )}
+        className={cn('flex-1 overflow-auto', isTimelineDropActive && 'bg-maek-red/[0.03]')}
         onDragOver={handleTimelineDragOver}
         onDragLeave={handleTimelineDragLeave}
         onDrop={(e) => void handleTimelineDrop(e)}

@@ -1,19 +1,19 @@
 const standardFontAssetUrls = import.meta.glob('/node_modules/pdfjs-dist/standard_fonts/*', {
   eager: true,
   import: 'default',
-  query: '?url',
+  query: '?url'
 }) as Record<string, string>
 
 const cMapAssetUrls = import.meta.glob('/node_modules/pdfjs-dist/cmaps/*', {
   eager: true,
   import: 'default',
-  query: '?url',
+  query: '?url'
 }) as Record<string, string>
 
 const wasmAssetUrls = import.meta.glob('/node_modules/pdfjs-dist/wasm/*', {
   eager: true,
   import: 'default',
-  query: '?url',
+  query: '?url'
 }) as Record<string, string>
 
 function createAssetMap(assetUrls: Record<string, string>): Map<string, string> {
@@ -31,7 +31,11 @@ const standardFontAssets = createAssetMap(standardFontAssetUrls)
 const cMapAssets = createAssetMap(cMapAssetUrls)
 const wasmAssets = createAssetMap(wasmAssetUrls)
 
-async function fetchAssetBytes(assetMap: Map<string, string>, filename: string, label: string): Promise<Uint8Array> {
+async function fetchAssetBytes(
+  assetMap: Map<string, string>,
+  filename: string,
+  label: string
+): Promise<Uint8Array> {
   const url = assetMap.get(filename)
   if (!url) {
     throw new Error(`Missing bundled ${label} asset: ${filename}`)
@@ -52,26 +56,26 @@ export class BundledCMapReaderFactory {
     this.isCompressed = isCompressed
   }
 
-  async fetch({ name }: { name: string }): Promise<{ cMapData: Uint8Array; isCompressed: boolean }> {
+  async fetch({
+    name
+  }: {
+    name: string
+  }): Promise<{ cMapData: Uint8Array; isCompressed: boolean }> {
     const filename = this.isCompressed ? `${name}.bcmap` : name
     return {
       cMapData: await fetchAssetBytes(cMapAssets, filename, 'cMap'),
-      isCompressed: this.isCompressed,
+      isCompressed: this.isCompressed
     }
   }
 }
 
 export class BundledStandardFontDataFactory {
-  constructor(_options: { baseUrl?: string | null } = {}) {}
-
   async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
     return fetchAssetBytes(standardFontAssets, filename, 'standard font')
   }
 }
 
 export class BundledWasmFactory {
-  constructor(_options: { baseUrl?: string | null } = {}) {}
-
   async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
     return fetchAssetBytes(wasmAssets, filename, 'wasm')
   }

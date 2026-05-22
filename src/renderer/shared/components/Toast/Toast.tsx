@@ -6,7 +6,7 @@ import { useToast } from './ToastContext'
 const typeStyles = {
   success: 'bg-green-500 text-white',
   error: 'bg-red-500 text-white',
-  info: 'bg-neutral-700 text-white',
+  info: 'bg-neutral-700 text-white'
 }
 
 export function ToastContainer() {

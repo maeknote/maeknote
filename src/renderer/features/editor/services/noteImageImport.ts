@@ -189,7 +189,9 @@ export function getImportSourcesFromUriPayload(value: string): NoteImageImportSo
   })
 }
 
-export async function pickImageImportSources(notePath: string): Promise<NoteImageImportSource[] | null> {
+export async function pickImageImportSources(
+  notePath: string
+): Promise<NoteImageImportSource[] | null> {
   const result = await window.api.editorOpenImageDialog({ defaultPath: dirname(notePath) })
   if (!result.success) {
     if (result.cancelled) return null

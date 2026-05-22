@@ -7,7 +7,7 @@ import {
   FileImage,
   FileSpreadsheet,
   Cog,
-  type LucideIcon,
+  type LucideIcon
 } from 'lucide-react'
 
 interface FileIconInfo {
@@ -79,7 +79,7 @@ const ICON_MAP: Record<string, FileIconInfo> = {
   '.sh': { icon: FileCode, color: '#4EAA25' },
   '.bash': { icon: FileCode, color: '#4EAA25' },
   '.zsh': { icon: FileCode, color: '#4EAA25' },
-  '.sql': { icon: FileCode, color: '#336791' },
+  '.sql': { icon: FileCode, color: '#336791' }
 }
 
 const DEFAULT_ICON: FileIconInfo = { icon: File, color: '#6B7280' }

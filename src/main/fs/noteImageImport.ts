@@ -25,7 +25,10 @@ const MIME_TO_EXTENSION: Record<string, string> = {
 
 function sanitizeFileSegment(value: string): string {
   const trimmed = value.trim().toLowerCase()
-  const normalized = trimmed.replace(/[^a-z0-9-_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  const normalized = trimmed
+    .replace(/[^a-z0-9-_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
   return normalized || 'note'
 }
 

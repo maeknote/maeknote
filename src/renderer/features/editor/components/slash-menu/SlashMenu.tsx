@@ -27,7 +27,7 @@ export const SlashMenu = forwardRef<HTMLDivElement, SlashMenuProps>(
         ))}
       </div>
     )
-  },
+  }
 )
 
 SlashMenu.displayName = 'SlashMenu'

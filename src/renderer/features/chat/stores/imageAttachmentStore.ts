@@ -1,12 +1,7 @@
 import { create } from 'zustand'
 import type { ImageAttachment } from '../types'
 
-const ALLOWED_MIME_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp'
-])
+const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
 const MAX_IMAGE_COUNT = 10
 
@@ -80,5 +75,4 @@ export const useImageAttachmentStore = create<ImageAttachmentState>()((set, get)
 }))
 
 // Selector hooks
-export const useImageAttachments = (): ImageAttachment[] =>
-  useImageAttachmentStore((s) => s.images)
+export const useImageAttachments = (): ImageAttachment[] => useImageAttachmentStore((s) => s.images)

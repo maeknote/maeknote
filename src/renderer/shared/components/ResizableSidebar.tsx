@@ -23,17 +23,7 @@ interface ResizableSidebarProps {
 }
 
 export const ResizableSidebar = forwardRef<PanelImperativeHandle, ResizableSidebarProps>(
-  (
-    {
-      defaultSize,
-      minSize,
-      maxSize,
-      side,
-      children,
-      className,
-    },
-    ref
-  ) => {
+  ({ defaultSize, minSize, maxSize, side, children, className }, ref) => {
     const panel = (
       <ResizablePrimitive.Panel
         panelRef={ref}

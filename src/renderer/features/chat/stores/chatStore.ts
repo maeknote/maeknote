@@ -10,7 +10,12 @@ interface ChatState {
   streamError: string | null
 
   // Actions
-  addMessage: (role: 'user' | 'assistant', content: string, attachments?: FileAttachment[], imageAttachments?: ImageAttachment[]) => void
+  addMessage: (
+    role: 'user' | 'assistant',
+    content: string,
+    attachments?: FileAttachment[],
+    imageAttachments?: ImageAttachment[]
+  ) => void
   appendToken: (token: string) => void
   setStreaming: (streaming: boolean) => void
   setStreamError: (error: string | null) => void

@@ -7,7 +7,7 @@ const IMPORT_SOURCES = [
   { id: 'notion', label: 'Notion', description: 'Import from Notion workspace' },
   { id: 'obsidian', label: 'Obsidian', description: 'Import Obsidian vault' },
   { id: 'apple-notes', label: 'Apple Notes', description: 'Import from Apple Notes' },
-  { id: 'markdown', label: 'Markdown', description: 'Import Markdown files' },
+  { id: 'markdown', label: 'Markdown', description: 'Import Markdown files' }
 ]
 
 export function DataPage() {
@@ -78,9 +78,7 @@ export function DataPage() {
           {maekWorkspaces.length === 0 && (
             <div className="flex items-center gap-3 px-3 py-4 rounded-lg border border-dashed border-[var(--color-input-border)] bg-[var(--color-overlay-bg)]">
               <FileText className="w-4 h-4 text-muted-text/50 shrink-0" />
-              <p className="text-sm text-muted-text">
-                No workspace folders configured
-              </p>
+              <p className="text-sm text-muted-text">No workspace folders configured</p>
             </div>
           )}
 

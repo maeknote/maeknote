@@ -1,5 +1,14 @@
 import { useState, useCallback } from 'react'
-import { ChevronRight, ChevronDown, Eye, EyeOff, ExternalLink, Trash2, Check, Star } from 'lucide-react'
+import {
+  ChevronRight,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  ExternalLink,
+  Trash2,
+  Check,
+  Star
+} from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useToast } from '@renderer/shared/components'
 import type { AISmokeTestResult } from '@shared/types'
@@ -32,7 +41,7 @@ export function ProviderCard({
   onSaveApiKey,
   onDeleteApiKey,
   onSmokeTest,
-  smokeTestModelLabel,
+  smokeTestModelLabel
 }: ProviderCardProps) {
   const [inputValue, setInputValue] = useState('')
   const [isVisible, setIsVisible] = useState(false)
@@ -253,17 +262,22 @@ export function ProviderCard({
                       <button
                         onClick={() => !isDisabled && onToggleModel(model.id)}
                         disabled={isDisabled}
-                        className={cn('model-checkbox', isEnabled && 'checked', isDisabled && 'disabled')}
+                        className={cn(
+                          'model-checkbox',
+                          isEnabled && 'checked',
+                          isDisabled && 'disabled'
+                        )}
                         aria-label={`Toggle ${model.label}`}
                       />
                       <span
-                        className={cn('text-sm', isDisabled ? 'text-muted-text/50' : 'text-neutral-ink')}
+                        className={cn(
+                          'text-sm',
+                          isDisabled ? 'text-muted-text/50' : 'text-neutral-ink'
+                        )}
                       >
                         {model.label}
                       </span>
-                      {isDefault && (
-                        <Star className="w-3 h-3 text-maek-red fill-maek-red" />
-                      )}
+                      {isDefault && <Star className="w-3 h-3 text-maek-red fill-maek-red" />}
                     </div>
                   </div>
                 )

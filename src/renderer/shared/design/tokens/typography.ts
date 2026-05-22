@@ -22,7 +22,7 @@ export const typography = {
       'Fira Sans',
       'Droid Sans',
       'Helvetica Neue',
-      'sans-serif',
+      'sans-serif'
     ],
     // Context & Data (Tags, File paths, Code)
     mono: [
@@ -34,8 +34,8 @@ export const typography = {
       'SFMono-Regular',
       'Menlo',
       'Liberation Mono',
-      'monospace',
-    ],
+      'monospace'
+    ]
   },
 
   // Font sizes
@@ -46,7 +46,7 @@ export const typography = {
     lg: '1rem', // 16px
     xl: '1.25rem', // 20px
     '2xl': '1.5rem', // 24px
-    '3xl': '2rem', // 32px
+    '3xl': '2rem' // 32px
   },
 
   // Font weights
@@ -54,7 +54,7 @@ export const typography = {
     normal: '400',
     medium: '450',
     semibold: '600',
-    bold: '700',
+    bold: '700'
   },
 
   // Line heights
@@ -64,7 +64,7 @@ export const typography = {
     snug: '1.375',
     normal: '1.5',
     relaxed: '1.6', // Default for body text
-    loose: '2',
+    loose: '2'
   },
 
   // Heading styles (for editor)
@@ -73,21 +73,21 @@ export const typography = {
       fontSize: '2rem',
       fontWeight: '700',
       marginTop: '1.5rem',
-      marginBottom: '1rem',
+      marginBottom: '1rem'
     },
     h2: {
       fontSize: '1.5rem',
       fontWeight: '600',
       marginTop: '1.25rem',
-      marginBottom: '0.75rem',
+      marginBottom: '0.75rem'
     },
     h3: {
       fontSize: '1.25rem',
       fontWeight: '600',
       marginTop: '1rem',
-      marginBottom: '0.5rem',
-    },
-  },
+      marginBottom: '0.5rem'
+    }
+  }
 } as const
 
 // Type exports

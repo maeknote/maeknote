@@ -31,7 +31,17 @@ try {
 
   const generatedStateListing = execFileSync(
     '/usr/bin/find',
-    [appPath, '(', '-path', '*/onboarding-guide/.maek*', '-o', '-name', 'database.sqlite', ')', '-print'],
+    [
+      appPath,
+      '(',
+      '-path',
+      '*/onboarding-guide/.maek*',
+      '-o',
+      '-name',
+      'database.sqlite',
+      ')',
+      '-print'
+    ],
     { encoding: 'utf8' }
   )
   if (generatedStateListing.trim()) {

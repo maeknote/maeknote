@@ -57,15 +57,14 @@ interface PreviewField {
   isEmpty?: boolean
 }
 
-function placeholderPreviewValue(col: DatabaseColumnSchema): { display?: string; items?: string[] } {
+function placeholderPreviewValue(col: DatabaseColumnSchema): {
+  display?: string
+  items?: string[]
+} {
   switch (col.type) {
     case 'number': {
       const sample =
-        col.numberFormat === 'percent'
-          ? 0.42
-          : col.numberFormat === 'currency-krw'
-            ? 120000
-            : 1200
+        col.numberFormat === 'percent' ? 0.42 : col.numberFormat === 'currency-krw' ? 120000 : 1200
       return { display: formatDisplay(col, sample) || '1,200' }
     }
     case 'boolean':
@@ -454,7 +453,9 @@ export function KanbanCard({
                   <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-default bg-surface-overlay text-neutral-ink">
                     <Minus className="h-3 w-3" />
                   </span>
-                  <span className="truncate italic text-muted-text/80">{p.display ?? col.name}</span>
+                  <span className="truncate italic text-muted-text/80">
+                    {p.display ?? col.name}
+                  </span>
                 </button>
               )
             }

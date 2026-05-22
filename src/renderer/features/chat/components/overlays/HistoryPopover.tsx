@@ -36,17 +36,12 @@ export function HistoryPopover({ anchorEl, onSelectSession, onClose }: HistoryPo
     const rect = anchorEl.getBoundingClientRect()
     setPosition({
       x: rect.left,
-      y: rect.bottom,
+      y: rect.bottom
     })
   }, [anchorEl])
 
   return (
-    <FloatingMenu
-      isOpen={!!position}
-      position={position}
-      onClose={onClose}
-      minWidth={260}
-    >
+    <FloatingMenu isOpen={!!position} position={position} onClose={onClose} minWidth={260}>
       {/* Search bar */}
       <div className="flex items-center gap-2 px-2 py-1.5 mb-1">
         <Search className="w-3.5 h-3.5 text-muted-text flex-shrink-0" />

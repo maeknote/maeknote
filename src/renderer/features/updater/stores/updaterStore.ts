@@ -50,7 +50,7 @@ export const useUpdaterStore = create<UpdaterState>()((set, get) => ({
       userDecision: 'update-now',
       lastCheckedAt: Date.now(),
       lastError: null,
-      bannerVisible: true,
+      bannerVisible: true
     })
 
     try {
@@ -62,7 +62,7 @@ export const useUpdaterStore = create<UpdaterState>()((set, get) => ({
           userDecision: 'update-now',
           lastCheckedAt: Date.now(),
           lastError: null,
-          bannerVisible: true,
+          bannerVisible: true
         })
       } else if (result.status === 'not-available') {
         await syncPatch({
@@ -71,7 +71,7 @@ export const useUpdaterStore = create<UpdaterState>()((set, get) => ({
           userDecision: 'none',
           lastCheckedAt: Date.now(),
           lastError: null,
-          bannerVisible: false,
+          bannerVisible: false
         })
       } else {
         await syncPatch({
@@ -79,7 +79,7 @@ export const useUpdaterStore = create<UpdaterState>()((set, get) => ({
           userDecision: 'update-now',
           lastCheckedAt: Date.now(),
           lastError: result.error,
-          bannerVisible: true,
+          bannerVisible: true
         })
       }
     } catch {
@@ -88,7 +88,7 @@ export const useUpdaterStore = create<UpdaterState>()((set, get) => ({
         userDecision: 'update-now',
         lastCheckedAt: Date.now(),
         lastError: 'Update check failed',
-        bannerVisible: true,
+        bannerVisible: true
       })
     } finally {
       setActionPending(false)
@@ -100,7 +100,7 @@ export const useUpdaterStore = create<UpdaterState>()((set, get) => ({
     await get().syncPatch({
       userDecision: 'deferred',
       deferredAt,
-      bannerVisible: false,
+      bannerVisible: false
     })
     set({ hiddenForSession: true })
   },
@@ -116,19 +116,19 @@ export const useUpdaterStore = create<UpdaterState>()((set, get) => ({
         await syncPatch({
           status: 'error',
           lastError: result.error,
-          bannerVisible: true,
+          bannerVisible: true
         })
       }
     } catch {
       await syncPatch({
         status: 'error',
         lastError: 'Failed to install update',
-        bannerVisible: true,
+        bannerVisible: true
       })
     } finally {
       setActionPending(false)
     }
-  },
+  }
 }))
 
 // Selector hooks

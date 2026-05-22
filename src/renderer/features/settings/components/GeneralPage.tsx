@@ -4,7 +4,13 @@ import { cn } from '@renderer/lib/utils'
 import { useToast } from '@renderer/shared/components/Toast'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { useSettingsStore, useAppSettings } from '../stores/settingsStore'
-import { applyTheme, applyKeyColor, applyFontFamily, applyFontSize, applyLineSpacing } from '../hooks/useInitializeSettings'
+import {
+  applyTheme,
+  applyKeyColor,
+  applyFontFamily,
+  applyFontSize,
+  applyLineSpacing
+} from '../hooks/useInitializeSettings'
 import type { KeyColor, FontFamily, ThemeMode } from '../types'
 import {
   KEY_COLOR_PRESETS,
@@ -14,14 +20,14 @@ import {
   FONT_SIZE_STEP,
   LINE_SPACING_MIN,
   LINE_SPACING_MAX,
-  LINE_SPACING_STEP,
+  LINE_SPACING_STEP
 } from '../types'
 
 // Theme options
 const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
   { id: 'system', label: 'System' },
   { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
+  { id: 'dark', label: 'Dark' }
 ]
 
 // Keybindings reference
@@ -33,8 +39,8 @@ const KEYBINDINGS = [
       { keys: '⌘ N', action: 'Create new note' },
       { keys: '⌘ P', action: 'Search notes by title' },
       { keys: '⌘ W', action: 'Close current tab' },
-      { keys: '⌘ ⇧ T', action: 'Reopen last closed tab' },
-    ],
+      { keys: '⌘ ⇧ T', action: 'Reopen last closed tab' }
+    ]
   },
   {
     category: 'Editor',
@@ -44,24 +50,24 @@ const KEYBINDINGS = [
       { keys: '⌘ U', action: 'Underline' },
       { keys: '⌘ ⇧ X', action: 'Strikethrough' },
       { keys: '⌘ Z', action: 'Undo' },
-      { keys: '⌘ ⇧ Z', action: 'Redo' },
-    ],
+      { keys: '⌘ ⇧ Z', action: 'Redo' }
+    ]
   },
   {
     category: 'Navigation',
     bindings: [
       { keys: '⌘ 1-9', action: 'Switch to tab' },
       { keys: '⌘ [', action: 'Toggle left sidebar' },
-      { keys: '⌘ ]', action: 'Toggle right sidebar' },
-    ],
+      { keys: '⌘ ]', action: 'Toggle right sidebar' }
+    ]
   },
   {
     category: 'Explorer',
     bindings: [
       { keys: '⌘ C', action: 'Copy file' },
-      { keys: '⌘ V', action: 'Paste file' },
-    ],
-  },
+      { keys: '⌘ V', action: 'Paste file' }
+    ]
+  }
 ]
 
 export function GeneralPage() {
@@ -145,7 +151,9 @@ export function GeneralPage() {
   }
 
   const handleSizeSliderCommit = async (): Promise<void> => {
-    await window.api.setAppSettings({ editor: { ...appSettings.editor, fontSize: appSettings.editor.fontSize } })
+    await window.api.setAppSettings({
+      editor: { ...appSettings.editor, fontSize: appSettings.editor.fontSize }
+    })
   }
 
   const handleSizeStep = async (delta: number): Promise<void> => {
@@ -164,7 +172,9 @@ export function GeneralPage() {
   }
 
   const handleSpacingSliderCommit = async (): Promise<void> => {
-    await window.api.setAppSettings({ editor: { ...appSettings.editor, lineSpacing: appSettings.editor.lineSpacing } })
+    await window.api.setAppSettings({
+      editor: { ...appSettings.editor, lineSpacing: appSettings.editor.lineSpacing }
+    })
   }
 
   const handleSpacingStep = async (delta: number): Promise<void> => {
@@ -172,7 +182,9 @@ export function GeneralPage() {
     const clampedSpacing = Math.max(LINE_SPACING_MIN, Math.min(LINE_SPACING_MAX, newSpacing))
     updateEditorSettings({ lineSpacing: clampedSpacing })
     applyLineSpacing(clampedSpacing)
-    await window.api.setAppSettings({ editor: { ...appSettings.editor, lineSpacing: clampedSpacing } })
+    await window.api.setAppSettings({
+      editor: { ...appSettings.editor, lineSpacing: clampedSpacing }
+    })
   }
 
   // Preset lookups
@@ -197,8 +209,15 @@ export function GeneralPage() {
                 'outline-none transition-colors hover:bg-[var(--color-overlay-bg-strong)] cursor-pointer'
               )}
             >
-              <span>{THEME_OPTIONS.find((o) => o.id === appSettings.theme)?.label ?? 'System'}</span>
-              <ChevronDown className={cn('w-4 h-4 text-muted-text transition-transform', isThemeMenuOpen && 'rotate-180')} />
+              <span>
+                {THEME_OPTIONS.find((o) => o.id === appSettings.theme)?.label ?? 'System'}
+              </span>
+              <ChevronDown
+                className={cn(
+                  'w-4 h-4 text-muted-text transition-transform',
+                  isThemeMenuOpen && 'rotate-180'
+                )}
+              />
             </button>
           </div>
 
@@ -221,7 +240,12 @@ export function GeneralPage() {
                 />
                 <span>{selectedColorPreset?.label}</span>
               </div>
-              <ChevronDown className={cn('w-4 h-4 text-muted-text transition-transform', isColorMenuOpen && 'rotate-180')} />
+              <ChevronDown
+                className={cn(
+                  'w-4 h-4 text-muted-text transition-transform',
+                  isColorMenuOpen && 'rotate-180'
+                )}
+              />
             </button>
           </div>
         </div>
@@ -264,7 +288,7 @@ export function GeneralPage() {
                   height: '16px',
                   backgroundColor: preset.value,
                   borderRadius: '2px',
-                  flexShrink: 0,
+                  flexShrink: 0
                 }}
               />
             }
@@ -296,7 +320,12 @@ export function GeneralPage() {
               style={{ fontFamily: selectedFontPreset?.value }}
             >
               <span>{selectedFontPreset?.label ?? 'Inter'}</span>
-              <ChevronDown className={cn('w-4 h-4 text-muted-text transition-transform', isFontMenuOpen && 'rotate-180')} />
+              <ChevronDown
+                className={cn(
+                  'w-4 h-4 text-muted-text transition-transform',
+                  isFontMenuOpen && 'rotate-180'
+                )}
+              />
             </button>
           </div>
 

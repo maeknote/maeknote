@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useCallback,
-  useEffect,
-  type ReactNode,
-} from 'react'
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 
 interface LayoutContextValue {
   // Collapse states
@@ -42,7 +35,7 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     setIsLeftCollapsed((prev) => {
       const next = !prev
       window.api.setAppSettings({
-        layout: { isLeftCollapsed: next, isRightCollapsed },
+        layout: { isLeftCollapsed: next, isRightCollapsed }
       })
       return next
     })
@@ -52,7 +45,7 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     setIsRightCollapsed((prev) => {
       const next = !prev
       window.api.setAppSettings({
-        layout: { isLeftCollapsed, isRightCollapsed: next },
+        layout: { isLeftCollapsed, isRightCollapsed: next }
       })
       return next
     })
@@ -62,7 +55,7 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     setIsRightCollapsed((prev) => {
       if (!prev) return prev
       window.api.setAppSettings({
-        layout: { isLeftCollapsed, isRightCollapsed: false },
+        layout: { isLeftCollapsed, isRightCollapsed: false }
       })
       return false
     })
@@ -75,7 +68,7 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
         isRightCollapsed,
         toggleLeft,
         toggleRight,
-        openRight,
+        openRight
       }}
     >
       {children}

@@ -186,7 +186,7 @@ export const MathBlock = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    const { latex, startInEditMode, ...restHTMLAttributes } = HTMLAttributes
+    const { latex, startInEditMode: _startInEditMode, ...restHTMLAttributes } = HTMLAttributes
 
     return [
       'div',
@@ -206,10 +206,7 @@ export const MathBlock = Node.create({
       new InputRule({
         find: MATH_BLOCK_TRIGGER,
         handler: ({ chain, range }) => {
-          chain()
-            .deleteRange(range)
-            .insertContent(createMathBlockContent(true))
-            .run()
+          chain().deleteRange(range).insertContent(createMathBlockContent(true)).run()
         }
       })
     ]
@@ -218,11 +215,7 @@ export const MathBlock = Node.create({
   addKeyboardShortcuts() {
     return {
       'Mod-Alt-m': () =>
-        this.editor
-          .chain()
-          .focus()
-          .insertContent(createMathBlockContent(true))
-          .run()
+        this.editor.chain().focus().insertContent(createMathBlockContent(true)).run()
     }
   },
 

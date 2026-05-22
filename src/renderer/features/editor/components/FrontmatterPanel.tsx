@@ -131,10 +131,7 @@ function ViewModeToggle({
         if (!disabled) onToggle()
       }}
       title={disabled ? 'Fix YAML errors to switch view' : undefined}
-      className={cn(
-        'frontmatter-mode-switch',
-        disabled && 'frontmatter-mode-switch--disabled'
-      )}
+      className={cn('frontmatter-mode-switch', disabled && 'frontmatter-mode-switch--disabled')}
     >
       {isRaw ? 'Properties' : 'Source'}
     </button>

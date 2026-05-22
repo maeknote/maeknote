@@ -7,7 +7,7 @@ interface PreviewErrorViewProps {
 
 export function PreviewErrorView({
   title = 'Preview unavailable',
-  message,
+  message
 }: PreviewErrorViewProps) {
   return (
     <div className="h-full flex items-center justify-center px-6">

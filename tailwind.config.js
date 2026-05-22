@@ -1,10 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ['selector', '[data-theme="dark"]'],
-  content: [
-    './src/renderer/**/*.{js,ts,jsx,tsx}',
-    './src/renderer/index.html',
-  ],
+  content: ['./src/renderer/**/*.{js,ts,jsx,tsx}', './src/renderer/index.html'],
   theme: {
     extend: {
       colors: {
@@ -14,15 +11,15 @@ export default {
         foreground: 'hsl(var(--foreground))',
         muted: {
           DEFAULT: 'hsl(var(--muted))',
-          foreground: 'hsl(var(--muted-foreground))',
+          foreground: 'hsl(var(--muted-foreground))'
         },
         accent: {
           DEFAULT: 'hsl(var(--accent))',
-          foreground: 'hsl(var(--accent-foreground))',
+          foreground: 'hsl(var(--accent-foreground))'
         },
         primary: {
           DEFAULT: 'var(--color-maek-red)',
-          foreground: '#FFFFFF',
+          foreground: '#FFFFFF'
         },
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
@@ -45,27 +42,27 @@ export default {
         'border-default': 'var(--color-structure-line)',
         'border-subtle': 'var(--color-border-subtle)',
         'input-bg': 'var(--color-input-bg)',
-        'input-border': 'var(--color-input-border)',
+        'input-border': 'var(--color-input-border)'
       },
       boxShadow: {
         floating: 'var(--shadow-floating)',
         panel: 'var(--shadow-panel)',
-        glass: 'var(--glass-shadow)',
+        glass: 'var(--glass-shadow)'
       },
       borderRadius: {
         '2xl': 'var(--radius-2xl)',
-        '3xl': 'var(--radius-3xl)',
+        '3xl': 'var(--radius-3xl)'
       },
       fontFamily: {
         sans: ['Inter', 'Pretendard', 'sans-serif'],
         display: ['Inter', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace'],
+        mono: ['JetBrains Mono', 'monospace']
       },
       transitionDuration: {
         fast: '120ms',
-        normal: '150ms',
-      },
-    },
+        normal: '150ms'
+      }
+    }
   },
-  plugins: [],
+  plugins: []
 }

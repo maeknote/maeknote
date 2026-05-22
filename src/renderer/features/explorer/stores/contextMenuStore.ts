@@ -18,5 +18,5 @@ export const useContextMenuStore = create<ContextMenuState>()((set) => ({
   targetNode: null,
 
   openMenu: (position, node) => set({ isOpen: true, position, targetNode: node }),
-  closeMenu: () => set({ isOpen: false, targetNode: null }),
+  closeMenu: () => set({ isOpen: false, targetNode: null })
 }))

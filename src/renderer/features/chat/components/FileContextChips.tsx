@@ -27,7 +27,9 @@ export function FileContextChips({ onRemove }: FileContextChipsProps) {
           </span>
           <button
             className="ml-0.5 hover:text-neutral-ink transition-colors"
-            onClick={() => onRemove ? onRemove(a) : useFileContextStore.getState().removeAttachment(a.id)}
+            onClick={() =>
+              onRemove ? onRemove(a) : useFileContextStore.getState().removeAttachment(a.id)
+            }
             aria-label={`Remove ${a.fileName}`}
           >
             <X className="w-3 h-3" />

@@ -15,5 +15,5 @@ export const useClipboardStore = create<ClipboardState>()((set) => ({
   copiedIsDir: false,
 
   setCopied: (path, isDir) => set({ copiedPath: path, copiedIsDir: isDir }),
-  clearCopied: () => set({ copiedPath: null, copiedIsDir: false }),
+  clearCopied: () => set({ copiedPath: null, copiedIsDir: false })
 }))

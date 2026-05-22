@@ -130,7 +130,7 @@ export const MathInline = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    const { latex, startInEditMode, ...restHTMLAttributes } = HTMLAttributes
+    const { latex, startInEditMode: _startInEditMode, ...restHTMLAttributes } = HTMLAttributes
 
     return [
       'span',
@@ -151,10 +151,7 @@ export const MathInline = Node.create({
         find: INLINE_MATH_INPUT_RULE,
         handler: ({ chain, match, range }) => {
           const latex = typeof match[1] === 'string' ? match[1] : ''
-          chain()
-            .deleteRange(range)
-            .insertContent(createMathInlineContent(latex, true))
-            .run()
+          chain().deleteRange(range).insertContent(createMathInlineContent(latex, true)).run()
         }
       })
     ]

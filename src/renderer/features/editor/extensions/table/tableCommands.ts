@@ -14,7 +14,7 @@ export function getTableInfo(editor: Editor) {
     table,
     map,
     rowCount: map.height,
-    colCount: map.width,
+    colCount: map.width
   }
 }
 
@@ -33,7 +33,7 @@ export function findTableByPos(editor: Editor, tablePos: number) {
     start: tablePos + 1,
     map,
     rowCount: map.height,
-    colCount: map.width,
+    colCount: map.width
   }
 }
 
@@ -80,30 +80,20 @@ export function addColumnToTable(editor: Editor, tablePos: number): boolean {
 /**
  * Execute table menu action
  */
-export function executeTableAction(
-  editor: Editor,
-  action: string,
-  targetIndex: number
-): boolean {
+export function executeTableAction(editor: Editor, action: string, targetIndex: number): boolean {
   // Focus the editor first
   editor.commands.focus()
 
   switch (action) {
     case 'addRowAbove':
       // Need to select a cell in the target row first
-      return selectRowAndExecute(editor, targetIndex, () =>
-        editor.chain().addRowBefore().run()
-      )
+      return selectRowAndExecute(editor, targetIndex, () => editor.chain().addRowBefore().run())
 
     case 'addRowBelow':
-      return selectRowAndExecute(editor, targetIndex, () =>
-        editor.chain().addRowAfter().run()
-      )
+      return selectRowAndExecute(editor, targetIndex, () => editor.chain().addRowAfter().run())
 
     case 'deleteRow':
-      return selectRowAndExecute(editor, targetIndex, () =>
-        editor.chain().deleteRow().run()
-      )
+      return selectRowAndExecute(editor, targetIndex, () => editor.chain().deleteRow().run())
 
     case 'addColumnLeft':
       return selectColumnAndExecute(editor, targetIndex, () =>
@@ -116,9 +106,7 @@ export function executeTableAction(
       )
 
     case 'deleteColumn':
-      return selectColumnAndExecute(editor, targetIndex, () =>
-        editor.chain().deleteColumn().run()
-      )
+      return selectColumnAndExecute(editor, targetIndex, () => editor.chain().deleteColumn().run())
 
     default:
       return false
@@ -128,11 +116,7 @@ export function executeTableAction(
 /**
  * Select a cell in the specified row and execute action
  */
-function selectRowAndExecute(
-  editor: Editor,
-  rowIndex: number,
-  action: () => boolean
-): boolean {
+function selectRowAndExecute(editor: Editor, rowIndex: number, action: () => boolean): boolean {
   const info = getTableInfo(editor)
   if (!info) return false
 
@@ -149,11 +133,7 @@ function selectRowAndExecute(
 /**
  * Select a cell in the specified column and execute action
  */
-function selectColumnAndExecute(
-  editor: Editor,
-  colIndex: number,
-  action: () => boolean
-): boolean {
+function selectColumnAndExecute(editor: Editor, colIndex: number, action: () => boolean): boolean {
   const info = getTableInfo(editor)
   if (!info) return false
 

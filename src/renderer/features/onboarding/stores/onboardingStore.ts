@@ -27,8 +27,7 @@ export const useOnboardingStore = create<OnboardingState>()((set) => ({
     set((state) => ({
       currentStep: Math.max(state.currentStep - 1, 0)
     })),
-  goToStep: (step: number) =>
-    set({ currentStep: Math.max(0, Math.min(step, TOTAL_STEPS - 1)) })
+  goToStep: (step: number) => set({ currentStep: Math.max(0, Math.min(step, TOTAL_STEPS - 1)) })
 }))
 
 export const useOnboardingOpen = (): boolean => useOnboardingStore((s) => s.isOpen)

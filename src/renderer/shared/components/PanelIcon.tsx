@@ -13,19 +13,14 @@ interface PanelIconProps {
  * - Expanded state: panel area is highlighted with accent color
  * - Collapsed state: panel area is dimmed
  */
-export function PanelIcon({
-  side,
-  isExpanded,
-  size = 16,
-  className,
-}: PanelIconProps) {
+export function PanelIcon({ side, isExpanded, size = 16, className }: PanelIconProps) {
   // Calculate dimensions based on size
   const frameWidth = size
-  const frameHeight = size * 0.75  // 4:3 aspect ratio
+  const frameHeight = size * 0.75 // 4:3 aspect ratio
   const strokeWidth = 1.3
   const cornerRadius = 2
   const panelWidth = isExpanded ? frameWidth * 0.33 : frameWidth * 0.2
-  const panelInset = 2.2  // Inset from frame edges
+  const panelInset = 2.2 // Inset from frame edges
   const panelHeight = frameHeight - panelInset * 2
 
   // Panel position

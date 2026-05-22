@@ -47,12 +47,20 @@ export function UpdateBanner(): ReactElement | null {
         <span className="flex-1 text-sm font-medium">{statusMessage}</span>
 
         {showInstallAction ? (
-          <button onClick={() => void restartToUpdate()} disabled={actionPending} className={buttonBase}>
+          <button
+            onClick={() => void restartToUpdate()}
+            disabled={actionPending}
+            className={buttonBase}
+          >
             <RotateCcw className="w-3 h-3" />
             Restart to Update
           </button>
         ) : (
-          <button onClick={() => void checkForUpdatesNow()} disabled={isBusy} className={buttonBase}>
+          <button
+            onClick={() => void checkForUpdatesNow()}
+            disabled={isBusy}
+            className={buttonBase}
+          >
             {showRetryAction ? (
               <RefreshCw className="w-3 h-3" />
             ) : isBusy ? (

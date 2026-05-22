@@ -40,9 +40,7 @@ export function SlashMenuItem({ item, isSelected, onSelect, onMouseEnter }: Slas
         <span className="maek-slash-menu-item-description">{item.description}</span>
       </div>
       {item.badge && <span className="maek-slash-menu-item-badge">{item.badge}</span>}
-      {item.shortcut && (
-        <span className="maek-slash-menu-item-shortcut">{item.shortcut}</span>
-      )}
+      {item.shortcut && <span className="maek-slash-menu-item-shortcut">{item.shortcut}</span>}
     </button>
   )
 }

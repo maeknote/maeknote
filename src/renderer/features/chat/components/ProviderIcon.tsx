@@ -59,19 +59,47 @@ function GeminiIcon({ size, className }: { size: number; className?: string }) {
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={`${id}-tr`} x1="12" y1="1" x2="23" y2="12" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-tr`}
+          x1="12"
+          y1="1"
+          x2="23"
+          y2="12"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#EA4335" />
           <stop offset="1" stopColor="#4285F4" />
         </linearGradient>
-        <linearGradient id={`${id}-br`} x1="23" y1="12" x2="12" y2="23" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-br`}
+          x1="23"
+          y1="12"
+          x2="12"
+          y2="23"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#4285F4" />
           <stop offset="1" stopColor="#34A853" />
         </linearGradient>
-        <linearGradient id={`${id}-bl`} x1="12" y1="23" x2="1" y2="12" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-bl`}
+          x1="12"
+          y1="23"
+          x2="1"
+          y2="12"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#34A853" />
           <stop offset="1" stopColor="#FBBC04" />
         </linearGradient>
-        <linearGradient id={`${id}-tl`} x1="1" y1="12" x2="12" y2="1" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-tl`}
+          x1="1"
+          y1="12"
+          x2="12"
+          y2="1"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#FBBC04" />
           <stop offset="1" stopColor="#EA4335" />
         </linearGradient>
@@ -113,6 +141,11 @@ const PROVIDER_ICONS: Record<string, typeof ClaudeIcon> = {
 
 export function ProviderIcon({ providerId, size = 14, className }: ProviderIconProps) {
   const Icon = PROVIDER_ICONS[providerId]
-  if (Icon) return <span className="text-neutral-ink" style={{ lineHeight: 0 }}><Icon size={size} className={className} /></span>
+  if (Icon)
+    return (
+      <span className="text-neutral-ink" style={{ lineHeight: 0 }}>
+        <Icon size={size} className={className} />
+      </span>
+    )
   return <FallbackIcon providerId={providerId} size={size} className={className} />
 }

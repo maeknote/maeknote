@@ -24,7 +24,7 @@ export function ColumnGrip({ colIndex, left, width, onMenuOpen }: ColumnGripProp
       className="maek-table-column-grip"
       style={{
         left: left,
-        width: width,
+        width: width
       }}
       onClick={handleClick}
       title="Column options"

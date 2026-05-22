@@ -16,7 +16,7 @@ if (typeof Map.prototype.getOrInsertComputed !== 'function') {
       return value
     },
     configurable: true,
-    writable: true,
+    writable: true
   })
 }
 
@@ -30,7 +30,7 @@ if (typeof Map.prototype.getOrInsert !== 'function') {
       return defaultValue
     },
     configurable: true,
-    writable: true,
+    writable: true
   })
 }
 

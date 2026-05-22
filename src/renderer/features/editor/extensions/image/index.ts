@@ -136,7 +136,11 @@ function createPlaceholderPlugin() {
         }
 
         if (meta.remove) {
-          const decorations = nextSet.find(undefined, undefined, (spec) => spec.id === meta.remove.id)
+          const decorations = nextSet.find(
+            undefined,
+            undefined,
+            (spec) => spec.id === meta.remove.id
+          )
           nextSet = nextSet.remove(decorations)
         }
 

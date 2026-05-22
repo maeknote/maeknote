@@ -35,9 +35,7 @@ export function initDatabase(): Database.Database {
       ON messages(session_id, created_at);
   `)
 
-  const messageColumns = db
-    .prepare("PRAGMA table_info(messages)")
-    .all() as Array<{ name: string }>
+  const messageColumns = db.prepare('PRAGMA table_info(messages)').all() as Array<{ name: string }>
   const hasContextsJson = messageColumns.some((col) => col.name === 'contexts_json')
   if (!hasContextsJson) {
     db.exec('ALTER TABLE messages ADD COLUMN contexts_json TEXT')
@@ -130,7 +128,15 @@ export function addMessage(
   // Update session timestamp
   updateSessionTimestamp(db, sessionId)
 
-  return { id, sessionId, role, content, ...(fileContexts ? { fileContexts } : {}), modelId, createdAt: now }
+  return {
+    id,
+    sessionId,
+    role,
+    content,
+    ...(fileContexts ? { fileContexts } : {}),
+    modelId,
+    createdAt: now
+  }
 }
 
 export function getAllMessages(db: Database.Database, limit: number): ChatMessageRecord[] {

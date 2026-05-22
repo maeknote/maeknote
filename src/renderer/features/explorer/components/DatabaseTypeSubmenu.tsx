@@ -48,7 +48,6 @@ const DATABASE_TYPE_OPTIONS: DatabaseTypeOption[] = [
 ]
 
 /** Shared hook: portal submenu with hover-stable open/close. */
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 function useHoverSubmenu() {
   const [isOpen, setIsOpen] = useState(false)
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
@@ -110,7 +109,16 @@ function useHoverSubmenu() {
     }
   }, [isOpen, clearTimer, scheduleClose])
 
-  return { isOpen, position, triggerRef, portalRef, openFromTrigger, scheduleClose, setIsOpen, setPosition }
+  return {
+    isOpen,
+    position,
+    triggerRef,
+    portalRef,
+    openFromTrigger,
+    scheduleClose,
+    setIsOpen,
+    setPosition
+  }
 }
 
 function SubmenuPortal({
@@ -154,8 +162,16 @@ interface DatabaseButtonWithSubmenuProps {
 export function DatabaseButtonWithSubmenu({
   onCreateDatabase
 }: DatabaseButtonWithSubmenuProps): ReactElement {
-  const { isOpen, position, triggerRef, portalRef, openFromTrigger, scheduleClose, setIsOpen, setPosition } =
-    useHoverSubmenu()
+  const {
+    isOpen,
+    position,
+    triggerRef,
+    portalRef,
+    openFromTrigger,
+    scheduleClose,
+    setIsOpen,
+    setPosition
+  } = useHoverSubmenu()
 
   const handleSelect = useCallback(
     (type: DatabaseViewType) => {
@@ -203,8 +219,16 @@ export function DatabaseContextMenuItem({
   label,
   onSelect
 }: DatabaseContextMenuItemProps): ReactElement {
-  const { isOpen, position, triggerRef, portalRef, openFromTrigger, scheduleClose, setIsOpen, setPosition } =
-    useHoverSubmenu()
+  const {
+    isOpen,
+    position,
+    triggerRef,
+    portalRef,
+    openFromTrigger,
+    scheduleClose,
+    setIsOpen,
+    setPosition
+  } = useHoverSubmenu()
 
   const handleSelect = useCallback(
     (type: DatabaseViewType) => {

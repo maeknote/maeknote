@@ -53,11 +53,10 @@ export function useFileWatcher(): void {
         unsubscribeRef.current()
         unsubscribeRef.current = null
       }
-      void window.api
-        .stopWatching({
-          reason: 'useFileWatcher-cleanup',
-          expectedRootPath: rootPath
-        })
+      void window.api.stopWatching({
+        reason: 'useFileWatcher-cleanup',
+        expectedRootPath: rootPath
+      })
     }
   }, [rootPath, applyFileChanges])
 

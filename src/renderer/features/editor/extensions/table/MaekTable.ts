@@ -7,14 +7,14 @@ export const MaekTable = Table.extend({
     return {
       resizable: false, // Disable manual column resizing (auto-adjust based on content)
       HTMLAttributes: {
-        class: 'maek-table',
+        class: 'maek-table'
       },
       handleWidth: 5,
       cellMinWidth: 25,
       View: null,
       lastColumnResizable: true,
       allowTableNodeSelection: false,
-      renderWrapper: true,
+      renderWrapper: true
     }
-  },
+  }
 })

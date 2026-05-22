@@ -6,7 +6,7 @@ export const TypographyRules = Extension.create({
   addInputRules() {
     return [
       textInputRule({ find: /->$/, replace: '→' }),
-      textInputRule({ find: /<-$/, replace: '←' }),
+      textInputRule({ find: /<-$/, replace: '←' })
     ]
-  },
+  }
 })

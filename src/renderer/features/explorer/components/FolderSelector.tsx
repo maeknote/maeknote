@@ -26,7 +26,7 @@ export function FolderSelector({
   workspaces,
   onOpenFolder,
   onSelectWorkspace,
-  isLoading,
+  isLoading
 }: FolderSelectorProps) {
   const [isOpen, setIsOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)

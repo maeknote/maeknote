@@ -1,4 +1,8 @@
-import { createPreviewTabOpenPayload, createUnsupportedTabOpenPayload, toTabOpenPayload } from './readFileView'
+import {
+  createPreviewTabOpenPayload,
+  createUnsupportedTabOpenPayload,
+  toTabOpenPayload
+} from './readFileView'
 import type { TabOpenPayload } from '../types'
 
 export async function resolveTabOpenPayload(filePath: string): Promise<TabOpenPayload | null> {

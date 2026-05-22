@@ -97,9 +97,7 @@ export function Header({ activeTab, onTabChange }: HeaderProps): ReactElement {
             onClick={() => setShowHistory(!showHistory)}
             className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-text hover:text-neutral-ink transition-colors min-w-0"
           >
-            <span className="max-w-[120px] truncate">
-              {activeSession?.title ?? 'New Chat'}
-            </span>
+            <span className="max-w-[120px] truncate">{activeSession?.title ?? 'New Chat'}</span>
             <ChevronDown className="w-3 h-3 shrink-0" />
           </button>
           <button

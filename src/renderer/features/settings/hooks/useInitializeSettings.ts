@@ -9,7 +9,7 @@ import {
   FONT_SIZE_MIN,
   FONT_SIZE_MAX,
   LINE_SPACING_MIN,
-  LINE_SPACING_MAX,
+  LINE_SPACING_MAX
 } from '../types'
 
 /**
@@ -75,7 +75,11 @@ export function applyLineSpacing(spacing: number): void {
  * Apply all editor settings (used during initialization)
  * Accepts IPC-compatible types
  */
-export function applyEditorSettings(settings: { fontFamily: string; fontSize: number; lineSpacing: number }): void {
+export function applyEditorSettings(settings: {
+  fontFamily: string
+  fontSize: number
+  lineSpacing: number
+}): void {
   applyFontFamily(settings.fontFamily)
   applyFontSize(settings.fontSize)
   applyLineSpacing(settings.lineSpacing)
@@ -106,8 +110,8 @@ export function useInitializeSettings(): void {
             editor: {
               fontFamily: settings.editor.fontFamily as FontFamily,
               fontSize: settings.editor.fontSize,
-              lineSpacing: settings.editor.lineSpacing,
-            },
+              lineSpacing: settings.editor.lineSpacing
+            }
           })
           applyTheme(settings.theme)
           applyKeyColor(settings.keyColor)
@@ -167,5 +171,12 @@ export function useInitializeSettings(): void {
     }
     mediaQuery.addEventListener('change', handleSystemThemeChange)
     return () => mediaQuery.removeEventListener('change', handleSystemThemeChange)
-  }, [setAppSettings, setLoadingSettings, setMaekWorkspaces, setLoadingWorkspaces, setApiKeys, setLoadingKeys])
+  }, [
+    setAppSettings,
+    setLoadingSettings,
+    setMaekWorkspaces,
+    setLoadingWorkspaces,
+    setApiKeys,
+    setLoadingKeys
+  ])
 }

@@ -1,7 +1,12 @@
 import type { ReactElement } from 'react'
 import { useState, useEffect } from 'react'
 import { Mail, Globe, MessageCircle, RefreshCw, Loader2, RotateCcw } from 'lucide-react'
-import { useUpdaterStore, useUpdateStatus, useUpdateVersion, useUpdateError } from '@renderer/features/updater'
+import {
+  useUpdaterStore,
+  useUpdateStatus,
+  useUpdateVersion,
+  useUpdateError
+} from '@renderer/features/updater'
 
 function DiscordLogo({ className }: { className?: string }): ReactElement {
   return (
@@ -21,26 +26,26 @@ const LINKS = [
     icon: Globe,
     label: 'Website',
     description: 'maeknote.com',
-    href: 'https://maeknote.com',
+    href: 'https://maeknote.com'
   },
   {
     icon: DiscordLogo,
     label: 'Discord Community',
     description: 'Join our Discord community',
-    href: 'https://discord.com/invite/Ep5mv4fTxA',
+    href: 'https://discord.com/invite/Ep5mv4fTxA'
   },
   {
     icon: Mail,
     label: 'Contact',
     description: 'maeknote@gmail.com',
-    href: 'mailto:maeknote@gmail.com',
+    href: 'mailto:maeknote@gmail.com'
   },
   {
     icon: MessageCircle,
     label: 'Feedback',
     description: 'Share your thoughts',
-    href: 'mailto:maeknote@gmail.com',
-  },
+    href: 'mailto:maeknote@gmail.com'
+  }
 ]
 
 export function AboutPage(): ReactElement {
@@ -62,7 +67,9 @@ export function AboutPage(): ReactElement {
       {/* App Info */}
       <section className="text-center py-4">
         <h3 className="text-lg font-semibold text-neutral-ink">MaekNote</h3>
-        <p className="text-xs text-muted-text mt-1">{appVersion ? `Version ${appVersion}` : '\u00A0'}</p>
+        <p className="text-xs text-muted-text mt-1">
+          {appVersion ? `Version ${appVersion}` : '\u00A0'}
+        </p>
         <div className="mt-3 flex flex-col items-center gap-1.5">
           <UpdateControls
             status={status}
@@ -110,11 +117,9 @@ export function AboutPage(): ReactElement {
 
 const buttonBase =
   'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors'
-const buttonDefault =
-  `${buttonBase} border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] hover:bg-[var(--color-overlay-bg)] text-neutral-ink`
+const buttonDefault = `${buttonBase} border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] hover:bg-[var(--color-overlay-bg)] text-neutral-ink`
 const buttonDisabled = `${buttonBase} border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] text-neutral-ink opacity-50 cursor-not-allowed`
-const buttonAccent =
-  `${buttonBase} border-blue-500 bg-blue-500 hover:bg-blue-600 text-white`
+const buttonAccent = `${buttonBase} border-blue-500 bg-blue-500 hover:bg-blue-600 text-white`
 
 function UpdateControls({
   status,
@@ -123,7 +128,7 @@ function UpdateControls({
   actionPending,
   onCheck,
   onLater,
-  onRestart,
+  onRestart
 }: {
   status: string
   version: string | null

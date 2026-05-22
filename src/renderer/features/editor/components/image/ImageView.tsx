@@ -27,7 +27,7 @@ function toFilePathFromUrl(value: string): string | null {
   }
 }
 
-function resolveImageSource(props: NodeViewProps, src: string): ResolvedImageSource {
+function resolveImageSource(src: string, notePath: string): ResolvedImageSource {
   const trimmed = src.trim()
   if (!trimmed) return { kind: 'none' }
 
@@ -44,8 +44,6 @@ function resolveImageSource(props: NodeViewProps, src: string): ResolvedImageSou
     return { kind: 'file', filePath: trimmed }
   }
 
-  const notePath =
-    typeof props.extension.options.notePath === 'string' ? props.extension.options.notePath : ''
   if (!notePath) return { kind: 'none' }
 
   return {
@@ -94,7 +92,7 @@ export function ImageView(props: NodeViewProps) {
   const fallbackLabel = alt || basename(src) || 'Image'
   const notePath =
     typeof props.extension.options.notePath === 'string' ? props.extension.options.notePath : ''
-  const resolvedSource = useMemo(() => resolveImageSource(props, src), [notePath, src])
+  const resolvedSource = useMemo(() => resolveImageSource(src, notePath), [notePath, src])
   const [renderSrc, setRenderSrc] = useState('')
   const [hasLoadError, setHasLoadError] = useState(false)
 

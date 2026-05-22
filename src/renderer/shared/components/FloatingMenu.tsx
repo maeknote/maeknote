@@ -86,9 +86,7 @@ export function FloatingMenu({
   const [isPositioned, setIsPositioned] = useState(false)
 
   // Build refs array for dismissible hook. The refs themselves are only ever
-  // read inside the hook's event handlers (`mousedown`), never during render,
-  // so the react-hooks/refs warnings on this block are intentionally suppressed.
-  /* eslint-disable react-hooks/refs */
+  // read inside the hook's event handlers (`mousedown`), never during render.
   const refs = useMemo(() => {
     const list: Array<RefObject<HTMLElement | null>> = [menuRef]
     if (anchorRef) list.push(anchorRef)
@@ -101,7 +99,6 @@ export function FloatingMenu({
     onClose,
     refs
   })
-  /* eslint-enable react-hooks/refs */
 
   // Phase 1: Set initial position when menu opens or position changes
   useLayoutEffect(() => {

@@ -58,11 +58,7 @@ export function LinkInput({ editor, onClose }: LinkInputProps) {
         placeholder="Enter URL..."
         spellCheck={false}
       />
-      <button
-        className="maek-link-input-btn confirm"
-        onClick={handleSubmit}
-        aria-label="Confirm"
-      >
+      <button className="maek-link-input-btn confirm" onClick={handleSubmit} aria-label="Confirm">
         <Check />
       </button>
       {editor.isActive('link') && (

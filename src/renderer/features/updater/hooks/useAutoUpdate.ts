@@ -13,14 +13,17 @@ export function useAutoUpdate(): void {
     // Reset session-level dismissal state every app launch.
     useUpdaterStore.setState({ hiddenForSession: false })
 
-    void window.api.getUpdateState().then((result) => {
-      if (result.success) {
-        applyPersistedState(result.state)
-      }
-      setHydrated(true)
-    }).catch(() => {
-      setHydrated(true)
-    })
+    void window.api
+      .getUpdateState()
+      .then((result) => {
+        if (result.success) {
+          applyPersistedState(result.state)
+        }
+        setHydrated(true)
+      })
+      .catch(() => {
+        setHydrated(true)
+      })
 
     const unsubscribe = window.api.onUpdateStateChanged(({ state }) => {
       applyPersistedState(state)

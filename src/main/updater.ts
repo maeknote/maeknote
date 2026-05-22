@@ -82,7 +82,10 @@ function requestCheckForUpdates(): ReturnType<typeof autoUpdater.checkForUpdates
  * Checks for updates on launch and downloads in the background.
  * Sends IPC events to the renderer when updates are available/downloaded.
  */
-export function initAutoUpdater(mainWindow: BrowserWindow, callbacks: UpdaterStateCallbacks = {}): void {
+export function initAutoUpdater(
+  mainWindow: BrowserWindow,
+  callbacks: UpdaterStateCallbacks = {}
+): void {
   // Skip in development mode
   if (is.dev) {
     return

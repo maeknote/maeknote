@@ -19,7 +19,7 @@ export function TableAddButtons({
   editor,
   tablePos,
   tableWidth,
-  tableHeight,
+  tableHeight
 }: TableAddButtonsProps) {
   const handleAddRow = useCallback(
     (e: React.MouseEvent) => {
@@ -42,25 +42,14 @@ export function TableAddButtons({
   return (
     <>
       {/* Bottom edge zone (add row) */}
-      <div
-        className="table-edge-zone table-edge-zone-bottom"
-        style={{ width: tableWidth }}
-      >
-        <button
-          type="button"
-          className="table-add-btn"
-          onClick={handleAddRow}
-          title="Add row"
-        >
+      <div className="table-edge-zone table-edge-zone-bottom" style={{ width: tableWidth }}>
+        <button type="button" className="table-add-btn" onClick={handleAddRow} title="Add row">
           <Plus className="w-3.5 h-3.5" />
         </button>
       </div>
 
       {/* Right edge zone (add column) */}
-      <div
-        className="table-edge-zone table-edge-zone-right"
-        style={{ height: tableHeight }}
-      >
+      <div className="table-edge-zone table-edge-zone-right" style={{ height: tableHeight }}>
         <button
           type="button"
           className="table-add-btn"

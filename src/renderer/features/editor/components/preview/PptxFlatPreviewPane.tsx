@@ -371,7 +371,9 @@ export function PptxFlatPreviewPane({ tab, source }: PreviewFormatProps): ReactE
                 transformOrigin: 'top left'
               }}
             >
-              {slide.blocks.map((block) => <SlideBlockView key={block.id} block={block} />)}
+              {slide.blocks.map((block) => (
+                <SlideBlockView key={block.id} block={block} />
+              ))}
             </div>
           </PreviewSurface>
         </div>

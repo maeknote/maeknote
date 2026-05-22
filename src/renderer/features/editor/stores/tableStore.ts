@@ -57,7 +57,7 @@ const initialState = {
   gripsRowIndex: null,
   gripsColIndex: null,
   hoveredRowIndex: null,
-  hoveredColumnIndex: null,
+  hoveredColumnIndex: null
 }
 
 export const useTableStore = create<TableState>()((set) => ({
@@ -69,7 +69,7 @@ export const useTableStore = create<TableState>()((set) => ({
       menuType: type,
       menuTargetIndex: index,
       menuPosition: position,
-      activeTablePos: tablePos,
+      activeTablePos: tablePos
     }),
 
   closeMenu: () =>
@@ -77,7 +77,7 @@ export const useTableStore = create<TableState>()((set) => ({
       menuOpen: false,
       menuType: null,
       menuTargetIndex: null,
-      menuPosition: null,
+      menuPosition: null
     }),
 
   showGrips: (tablePos, rowIndex, colIndex) =>
@@ -85,7 +85,7 @@ export const useTableStore = create<TableState>()((set) => ({
       gripsVisible: true,
       gripsTablePos: tablePos,
       gripsRowIndex: rowIndex,
-      gripsColIndex: colIndex,
+      gripsColIndex: colIndex
     }),
 
   hideGrips: () =>
@@ -93,11 +93,11 @@ export const useTableStore = create<TableState>()((set) => ({
       gripsVisible: false,
       gripsTablePos: null,
       gripsRowIndex: null,
-      gripsColIndex: null,
+      gripsColIndex: null
     }),
 
   setHoveredRow: (index) => set({ hoveredRowIndex: index }),
   setHoveredColumn: (index) => set({ hoveredColumnIndex: index }),
 
-  reset: () => set(initialState),
+  reset: () => set(initialState)
 }))

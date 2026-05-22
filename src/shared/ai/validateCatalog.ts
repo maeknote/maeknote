@@ -48,9 +48,7 @@ export function validateAiCatalog(): string[] {
       }
 
       if (providerSdkIds.has(model.sdkModelId)) {
-        errors.push(
-          `Provider ${provider.id} has duplicate sdkModelId ${model.sdkModelId}`
-        )
+        errors.push(`Provider ${provider.id} has duplicate sdkModelId ${model.sdkModelId}`)
       } else {
         providerSdkIds.add(model.sdkModelId)
       }
@@ -66,9 +64,7 @@ export function validateAiCatalog(): string[] {
 
       if (model.status === 'deprecated') {
         if (!model.replacementModelId && !model.sunsetAt) {
-          errors.push(
-            `Deprecated model ${model.id} must define replacementModelId or sunsetAt`
-          )
+          errors.push(`Deprecated model ${model.id} must define replacementModelId or sunsetAt`)
         }
         if (model.replacementModelId === model.id) {
           errors.push(`Deprecated model ${model.id} cannot replace itself`)
@@ -78,7 +74,9 @@ export function validateAiCatalog(): string[] {
 
     for (const model of provider.models) {
       if (!model.replacementModelId) continue
-      const replacement = provider.models.find((candidate) => candidate.id === model.replacementModelId)
+      const replacement = provider.models.find(
+        (candidate) => candidate.id === model.replacementModelId
+      )
       if (!replacement) {
         errors.push(
           `Model ${model.id} references missing replacementModelId ${model.replacementModelId}`

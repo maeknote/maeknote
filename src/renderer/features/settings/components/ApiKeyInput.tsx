@@ -73,11 +73,7 @@ export function ApiKeyInput({ provider }: ApiKeyInputProps) {
               onClick={() => setIsVisible(!isVisible)}
               className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0"
             >
-              {isVisible ? (
-                <EyeOff className="w-3.5 h-3.5" />
-              ) : (
-                <Eye className="w-3.5 h-3.5" />
-              )}
+              {isVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
             <button
               onClick={handleDelete}
@@ -102,11 +98,7 @@ export function ApiKeyInput({ provider }: ApiKeyInputProps) {
               onClick={() => setIsVisible(!isVisible)}
               className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0"
             >
-              {isVisible ? (
-                <EyeOff className="w-3.5 h-3.5" />
-              ) : (
-                <Eye className="w-3.5 h-3.5" />
-              )}
+              {isVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
             {hasUnsavedInput && (
               <button

@@ -26,9 +26,9 @@ function parseSheets(bytes: ArrayBuffer): SheetTableData[] {
       blankrows: false
     }) as unknown[][]
 
-    const rows = rawRows.slice(0, MAX_ROWS).map((row) =>
-      row.slice(0, MAX_COLS).map((value) => String(value ?? ''))
-    )
+    const rows = rawRows
+      .slice(0, MAX_ROWS)
+      .map((row) => row.slice(0, MAX_COLS).map((value) => String(value ?? '')))
 
     return { name: sheetName, rows }
   })
@@ -63,7 +63,10 @@ export function SheetPreviewPane({ tab, source }: PreviewFormatProps) {
         onZoomIn: () => setScale((value) => clampScale(value + 0.1))
       }}
     >
-      <div className="w-full rounded-xl border border-border-gray bg-surface" style={{ zoom: scale }}>
+      <div
+        className="w-full rounded-xl border border-border-gray bg-surface"
+        style={{ zoom: scale }}
+      >
         <div className="px-6 pt-4 pb-3 border-b border-border-gray flex items-center gap-2 overflow-x-auto">
           {sheets.map((sheet) => (
             <button

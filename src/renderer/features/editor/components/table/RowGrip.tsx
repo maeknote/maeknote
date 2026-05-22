@@ -25,7 +25,7 @@ export function RowGrip({ rowIndex, isHeader, top, height, onMenuOpen }: RowGrip
       className={`maek-table-row-grip ${isHeader ? 'is-header' : ''}`}
       style={{
         top: top,
-        height: height,
+        height: height
       }}
       onClick={handleClick}
       title={isHeader ? 'Header row' : 'Row options'}

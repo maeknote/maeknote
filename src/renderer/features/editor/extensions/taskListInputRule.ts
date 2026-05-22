@@ -14,12 +14,9 @@ export const TaskListShortcut = Extension.create({
       new InputRule({
         find: /^\[\]\s$/,
         handler: ({ range, chain }) => {
-          chain()
-            .deleteRange(range)
-            .toggleTaskList()
-            .run()
-        },
-      }),
+          chain().deleteRange(range).toggleTaskList().run()
+        }
+      })
     ]
-  },
+  }
 })

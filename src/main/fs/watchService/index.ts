@@ -3,7 +3,13 @@ import { utilityProcess, type WebContents, type UtilityProcess } from 'electron'
 import { statSync, existsSync } from 'fs'
 import { basename, dirname } from 'path'
 import { EventDam } from '../eventDam'
-import type { FileChange, FileChangeList, FileNode, RawFileEvent, WatchScope } from '../../../shared/types'
+import type {
+  FileChange,
+  FileChangeList,
+  FileNode,
+  RawFileEvent,
+  WatchScope
+} from '../../../shared/types'
 import { buildWatchPolicy, DEFAULT_WATCH_SCOPE, type WatchWorkspaceMetrics } from '../watchPolicy'
 
 interface WatchCallbacks {
@@ -45,7 +51,12 @@ export class UtilityProcessWatchService {
     return this.sessions.get(windowId)?.rootPath ?? null
   }
 
-  start(windowId: number, webContents: WebContents, rootPath: string, callbacks: WatchCallbacks): string {
+  start(
+    windowId: number,
+    webContents: WebContents,
+    rootPath: string,
+    callbacks: WatchCallbacks
+  ): string {
     this.stop(windowId, {
       traceId: `implicit-stop-before-start-${Date.now()}`,
       reason: 'startWatching-replaces-existing',
