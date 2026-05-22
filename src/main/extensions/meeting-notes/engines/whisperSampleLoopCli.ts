@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'fs/promises'
-import { WhisperPythonEngine } from './whisperPythonEngine'
+import { WhisperCppEngine } from './whisperCppEngine'
 import type { WhisperModelName } from './types'
 
 type SampleCaseKind = 'english' | 'korean' | 'multilingual' | 'diarization'
@@ -67,7 +67,7 @@ async function readManifest(path: string): Promise<SampleManifest> {
 }
 
 async function runCase(
-  engine: WhisperPythonEngine,
+  engine: WhisperCppEngine,
   sample: SampleCase,
   model: WhisperModelName,
   ffmpegPath?: string
@@ -144,10 +144,15 @@ async function main(): Promise<void> {
 
   const model = (readOption('--model') ?? 'small') as WhisperModelName
   const ffmpegPath = readOption('--ffmpeg')
+  const cliPath = readOption('--whisper-cli')
+  const modelDir = readOption('--model-dir')
+  if (cliPath) process.env.MAEKNOTE_WHISPER_CPP_CLI = cliPath
+  if (modelDir) process.env.MAEKNOTE_WHISPER_CPP_MODEL_DIR = modelDir
+
   const manifest = await readManifest(manifestPath)
   assertRequiredCases(manifest.cases)
 
-  const engine = new WhisperPythonEngine()
+  const engine = new WhisperCppEngine()
   const results: CaseResult[] = []
   for (const sample of manifest.cases) {
     results.push(await runCase(engine, sample, model, ffmpegPath))

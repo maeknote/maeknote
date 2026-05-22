@@ -1,8 +1,4 @@
-export {
-  WhisperPythonEngine,
-  createWhisperJobId,
-  createWhisperPythonEngine
-} from './whisperPythonEngine'
+export { WhisperCppEngine, createWhisperCppEngine } from './whisperCppEngine'
 export type {
   TranscriptionEngine,
   WhisperDevice,

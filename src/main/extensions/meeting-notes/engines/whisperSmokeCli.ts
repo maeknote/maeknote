@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { WhisperPythonEngine } from './whisperPythonEngine'
+import { randomUUID } from 'crypto'
+import { WhisperCppEngine } from './whisperCppEngine'
 import type { WhisperModelName, WhisperTask } from './types'
 
 interface CliOptions {
@@ -9,6 +10,9 @@ interface CliOptions {
   task?: WhisperTask
   speakerDiarization?: boolean
   ffmpegPath?: string
+  cliPath?: string
+  modelDir?: string
+  clipTimestamps?: string
 }
 
 function readOption(name: string): string | undefined {
@@ -33,16 +37,22 @@ function parseCliOptions(): CliOptions {
     language: readOption('--language'),
     task: readOption('--task') as WhisperTask | undefined,
     speakerDiarization: hasFlag('--speaker-diarization'),
-    ffmpegPath: readOption('--ffmpeg')
+    ffmpegPath: readOption('--ffmpeg'),
+    cliPath: readOption('--whisper-cli'),
+    modelDir: readOption('--model-dir'),
+    clipTimestamps: readOption('--clip-timestamps')
   }
 }
 
 async function main(): Promise<void> {
   const cli = parseCliOptions()
-  const engine = new WhisperPythonEngine()
+  if (cli.cliPath) process.env.MAEKNOTE_WHISPER_CPP_CLI = cli.cliPath
+  if (cli.modelDir) process.env.MAEKNOTE_WHISPER_CPP_MODEL_DIR = cli.modelDir
+
+  const engine = new WhisperCppEngine()
   const startedAt = Date.now()
   const result = await engine.transcribe({
-    jobId: `smoke-${startedAt}`,
+    jobId: `smoke-${randomUUID()}`,
     audioPath: cli.audioPath,
     options: {
       model: cli.model ?? 'small',
@@ -50,6 +60,7 @@ async function main(): Promise<void> {
       task: cli.task ?? 'transcribe',
       speakerDiarization: cli.speakerDiarization,
       ffmpegPath: cli.ffmpegPath,
+      clipTimestamps: cli.clipTimestamps,
       resourceProfile: 'low-memory'
     }
   })

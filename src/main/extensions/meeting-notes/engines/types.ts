@@ -29,7 +29,6 @@ export interface WhisperTranscriptionOptions {
   fp16?: boolean
   threads?: number
   modelDir?: string
-  pythonPath?: string
   ffmpegPath?: string
   timeoutMs?: number
 }
@@ -41,7 +40,7 @@ export interface WhisperTranscriptionInput {
 }
 
 export interface WhisperRuntimeMetadata {
-  runtime: 'openai-whisper-python'
+  runtime: 'whisper.cpp-cli'
   model: WhisperModelName
   task: WhisperTask
   language: string | null
@@ -60,6 +59,7 @@ export interface WhisperTranscriptionResult {
 export type WhisperTranscriptionErrorCode =
   | 'missing-audio'
   | 'missing-ffmpeg'
+  | 'missing-model'
   | 'missing-runtime'
   | 'unsupported-model'
   | 'unsupported-option'

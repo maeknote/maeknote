@@ -6,6 +6,9 @@ dist
 out
 native/**/.build
 resources/native
+resources/meeting-notes/models/*.bin
+resources/meeting-notes/whisper.cpp
+resources/meeting-notes/ffmpeg
 
 # OS files
 .DS_Store

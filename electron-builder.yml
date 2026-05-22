@@ -17,6 +17,10 @@ extraResources:
     to: native/darwin/MaekNoteRecorder.app
     filter:
       - '**/*'
+  - from: resources/meeting-notes
+    to: meeting-notes
+    filter:
+      - '**/*'
 win:
   executableName: maeknote-app
 nsis:

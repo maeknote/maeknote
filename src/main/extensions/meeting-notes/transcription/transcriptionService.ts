@@ -2,7 +2,7 @@ import type {
   MeetingTranscriptionOptions,
   MeetingTranscriptionSegment
 } from '../../../../shared/meeting-notes'
-import { createWhisperPythonEngine } from '../engines/whisperPythonEngine'
+import { createWhisperCppEngine } from '../engines/whisperCppEngine'
 import type {
   TranscriptionEngine,
   WhisperTranscriptionOptions,
@@ -49,7 +49,7 @@ function toWhisperOptions(
 }
 
 export class MeetingTranscriptionService {
-  constructor(private readonly engine: TranscriptionEngine = createWhisperPythonEngine()) {}
+  constructor(private readonly engine: TranscriptionEngine = createWhisperCppEngine()) {}
 
   async transcribeAudio(
     input: MeetingAudioTranscriptionInput

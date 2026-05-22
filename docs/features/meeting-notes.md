@@ -11,9 +11,9 @@ creation, audio import, microphone recording, system-audio capture attempts, and
 metadata. Recording controls expose microphone and screen-recording permission status before capture:
 microphone access can be requested from the app when the OS allows it, while screen/system-audio
 access opens the fixed system privacy settings location when the OS reports a blocked state.
-Whisper/model execution remains behind an explicit manual Transcribe action. Until a real adapter is
-connected, the Transcribe action completes the full product flow with prepared local transcript
-segments so the UI, artifacts, and meeting note update path can be exercised end to end.
+Whisper/model execution remains behind an explicit manual Transcribe action. Product
+transcription is implemented behind the Meeting Notes engine boundary with a local `whisper.cpp`
+CLI runtime, so the renderer and IPC flow stay independent from the native STT implementation.
 
 ---
 
@@ -157,8 +157,31 @@ simple wiring, move it into a Meeting Notes module and import it.
 
 ## Storage Boundaries
 
-Model files should not be bundled with the app. Store downloaded models in the app user-data
-directory under an extension-owned path:
+Model files should be resolved from extension-owned Meeting Notes paths. The packaged native
+runtime expects resources under the copied app resource folder, while development can override
+locations with environment variables.
+
+Packaged resource layout:
+
+```
+<app-resources>/meeting-notes/
+├── whisper.cpp/<platform-arch>/whisper-cli
+├── whisper.cpp/<platform-arch>/bin/whisper-cli
+├── ffmpeg/<platform-arch>/ffmpeg
+├── ffmpeg/<platform-arch>/bin/ffmpeg
+└── models/ggml-small.bin
+```
+
+Development overrides:
+
+```
+MAEKNOTE_WHISPER_CPP_CLI=/path/to/whisper-cli
+MAEKNOTE_WHISPER_CPP_MODEL_DIR=/path/to/ggml-models
+MAEKNOTE_FFMPEG_PATH=/path/to/ffmpeg
+```
+
+Downloaded user-managed models can also live in the app user-data directory under an
+extension-owned path when model management is added:
 
 ```
 <app-user-data>/extensions/meeting-notes/models/
@@ -231,17 +254,17 @@ The recording window keeps saved audio evidence visible during transcription sta
 action bar also shows a transcript state chip so the user can see whether a transcript is missing,
 ready to start, running, complete, cancelled, or failed.
 
-The current transcription runner is intentionally deterministic: it writes prepared transcript
-segments into `artifacts/transcript.raw.json` and replaces the default `No transcript yet.`
-placeholder in `note.md` when that placeholder is still present. It does not overwrite custom
-transcript text.
+The transcription runner writes real local STT segments into `transcript.raw.json` and replaces the
+default `No transcript yet.` placeholder in `note.md` when that placeholder is still present. It
+does not overwrite custom transcript text.
 
 ---
 
 ## Engine Boundary
 
-Whisper execution should sit behind an engine interface so the app can switch implementation
-later without changing UI or IPC contracts.
+Whisper execution sits behind an engine interface so the app can switch implementation later without
+changing UI or IPC contracts. The current product engine is `whisper.cpp` via a one-shot
+`whisper-cli` child process.
 
 ```ts
 interface TranscriptionEngine {
@@ -251,8 +274,58 @@ interface TranscriptionEngine {
 }
 ```
 
-The first engine should be implemented as a local sidecar adapter, such as `whisperCppEngine.ts`.
-Renderer code should never depend on a specific engine.
+Renderer code never depends on a specific engine.
+
+## Current Whisper.cpp Runtime
+
+The default transcription service uses `WhisperCppEngine`, which:
+
+- resolves `whisper-cli` from `MAEKNOTE_WHISPER_CPP_CLI` or
+  `resources/meeting-notes/whisper.cpp/<platform-arch>/`;
+- resolves model files from `MAEKNOTE_WHISPER_CPP_MODEL_DIR` or
+  `resources/meeting-notes/models/`;
+- maps `small`, `small.en`, `medium`, `medium.en`, and `large-v3-turbo` to
+  `ggml-<model>.bin`, and maps `turbo` to `ggml-large-v3-turbo.bin`;
+- prepares compressed input such as `.m4a` through ffmpeg into 16 kHz mono PCM WAV before calling
+  `whisper-cli`;
+- defaults to CPU execution for predictable local behavior; acceleration should be enabled only
+  after validating the target packaged runtime;
+- keeps transcription as the only task; translate is not exposed;
+- returns `speaker: null` with a warning when speaker diarization is requested but no separate
+  diarization-capable path is configured.
+
+## Transcription Smoke Loops
+
+Use the engine smoke as a fast baseline when changing only whisper.cpp invocation:
+
+```bash
+./node_modules/.bin/tsc --module commonjs --target es2022 --skipLibCheck --outDir /tmp/maeknote-whisper-cpp-smoke --rootDir . src/main/extensions/meeting-notes/engines/whisperSmokeCli.ts
+node /tmp/maeknote-whisper-cpp-smoke/src/main/extensions/meeting-notes/engines/whisperSmokeCli.js --audio "$AUDIO_PATH" --model small --language ko
+```
+
+Use the workflow smoke when validating the actual app-side Meeting Notes path. It runs under
+Electron, imports the audio into a temporary Meeting Notes record folder, calls the same
+main-process transcription start helper used by IPC, and writes evidence with resolved
+`whisper-cli`, ffmpeg, model, ggml backend, stdio strategy, record metadata, transcript excerpt, and
+classified errors.
+
+```bash
+npm run meeting-notes:smoke:workflow -- --audio "$AUDIO_PATH" --model small --language ko --evidence /tmp/maeknote-meeting-notes-workflow-smoke.json
+```
+
+After `npm run build:unpack`, validate packaged resources without requiring a user-installed
+ffmpeg or whisper runtime:
+
+```bash
+npm run meeting-notes:smoke:workflow:packaged -- --audio "$AUDIO_PATH" --model small --language ko --evidence /tmp/maeknote-meeting-notes-packaged-smoke.json
+```
+
+The optional live recording smoke is human-gated on macOS microphone or screen permissions. It
+should report permission gates clearly rather than as whisper runtime failures.
+
+```bash
+npm run meeting-notes:smoke:record-transcribe -- --seconds 5 --source microphone --model small --language ko
+```
 
 ---
 
