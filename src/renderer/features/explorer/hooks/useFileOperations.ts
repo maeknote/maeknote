@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
 import { isTabDirty } from '@renderer/features/editor/utils/frontmatter'
-import { useClipboardStore } from '../stores/clipboardStore'
+import { useClipboardStore, type ClipboardItem } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { dirname, join } from '../../../lib/pathUtils'
@@ -13,6 +13,7 @@ import { resolveCreateTargetDir } from '../utils/createTargetDir'
 interface UseFileOperationsReturn {
   deleteFile: (filePath: string) => Promise<boolean>
   copyToClipboard: (filePath: string, isDir: boolean) => void
+  copyItemsToClipboard: (items: ClipboardItem[]) => void
   pasteFile: (targetDir: string) => Promise<boolean>
   renameFile: (oldPath: string, newName: string) => Promise<boolean>
   createNewFile: (parentDir: string) => Promise<string | null>
@@ -67,20 +68,45 @@ export function useFileOperations(): UseFileOperationsReturn {
     useClipboardStore.getState().setCopied(filePath, isDir)
   }, [])
 
+  const copyItemsToClipboard = useCallback((items: ClipboardItem[]) => {
+    useClipboardStore.getState().setCopiedItems(items)
+  }, [])
+
   const pasteFile = useCallback(
     async (targetDir: string): Promise<boolean> => {
-      const { copiedPath } = useClipboardStore.getState()
-      if (!copiedPath) {
+      const { copiedItems, copiedPath, copiedIsDir } = useClipboardStore.getState()
+      const items =
+        copiedItems.length > 0 && copiedPath
+          ? copiedItems
+          : copiedPath
+            ? [{ path: copiedPath, isDir: copiedIsDir }]
+            : []
+      if (items.length === 0) {
         showToast('Nothing copied to clipboard', 'info')
         return false
       }
       try {
-        const result = await window.api.copyFile(copiedPath, targetDir)
-        if (!result.success) {
-          showToast(result.error, 'error')
-          return false
+        let successCount = 0
+        let failCount = 0
+
+        for (const item of items) {
+          const result = await window.api.copyFile(item.path, targetDir)
+          if (result.success) {
+            successCount++
+          } else {
+            failCount++
+            console.error('[Paste] copy failed:', result.error)
+          }
         }
-        return true
+
+        if (failCount > 0) {
+          showToast(`Pasted ${successCount} item(s), ${failCount} failed`, 'error')
+          return successCount > 0
+        }
+        if (successCount > 1) {
+          showToast(`Pasted ${successCount} items`, 'success')
+        }
+        return successCount > 0
       } catch {
         showToast('An error occurred while pasting', 'error')
         return false
@@ -184,6 +210,7 @@ export function useFileOperations(): UseFileOperationsReturn {
   return {
     deleteFile,
     copyToClipboard,
+    copyItemsToClipboard,
     pasteFile,
     renameFile,
     createNewFile,

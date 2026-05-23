@@ -16,7 +16,7 @@ import {
 export function useExplorerShortcuts<T extends FileNodeType>(
   treeRef: RefObject<TreeApi<T> | null>
 ): void {
-  const { deleteFile, copyToClipboard, pasteFile } = useFileOperations()
+  const { deleteFile, copyItemsToClipboard, pasteFile } = useFileOperations()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const { showToast } = useToast()
 
@@ -88,8 +88,8 @@ export function useExplorerShortcuts<T extends FileNodeType>(
         }
 
         // Priority 1: Internal clipboard (app copy-paste)
-        const { copiedPath } = useClipboardStore.getState()
-        if (copiedPath) {
+        const { copiedItems, copiedPath } = useClipboardStore.getState()
+        if (copiedItems.length > 0 || copiedPath) {
           pasteFile(destDir)
           return
         }
@@ -106,7 +106,12 @@ export function useExplorerShortcuts<T extends FileNodeType>(
       // Cmd+C: Copy
       if (isMeta && e.key === 'c') {
         e.preventDefault()
-        copyToClipboard(node.id, node.data.isDir)
+        copyItemsToClipboard(
+          selectedNodes.map((selectedNode) => ({
+            path: selectedNode.id,
+            isDir: selectedNode.data.isDir
+          }))
+        )
         return
       }
 
@@ -142,7 +147,7 @@ export function useExplorerShortcuts<T extends FileNodeType>(
     },
     [
       treeRef,
-      copyToClipboard,
+      copyItemsToClipboard,
       pasteFile,
       deleteFile,
       rootPath,

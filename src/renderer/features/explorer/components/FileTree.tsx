@@ -100,7 +100,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const { moveFiles } = useMoveFile()
   const {
     deleteFile,
-    copyToClipboard,
+    copyItemsToClipboard,
     pasteFile,
     renameFile,
     createNewFileInContext,
@@ -291,6 +291,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const contextMenuTarget = useContextMenuStore((s) => s.targetNode)
   const closeContextMenu = useContextMenuStore((s) => s.closeMenu)
   const copiedPath = useClipboardStore((s) => s.copiedPath)
+  const copiedItemsLength = useClipboardStore((s) => s.copiedItems.length)
   const browsingIds = useBrowseAsFolderStore((s) => s.browsingIds)
   const contextMenuTargetAppearance = useFolderAppearanceStore((s) =>
     contextMenuTarget?.isDir &&
@@ -359,9 +360,17 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
         }
         case 'customizeFolder':
           break
-        case 'copy':
-          copyToClipboard(targetNode.id, targetNode.isDir)
+        case 'copy': {
+          const selectedNodes = treeRef.current?.selectedNodes ?? []
+          const shouldCopySelection = selectedNodes.some((node) => node.id === targetNode.id)
+          const nodesToCopy = shouldCopySelection ? selectedNodes : []
+          copyItemsToClipboard(
+            nodesToCopy.length > 0
+              ? nodesToCopy.map((node) => ({ path: node.id, isDir: node.data.isDir }))
+              : [{ path: targetNode.id, isDir: targetNode.isDir }]
+          )
           break
+        }
         case 'paste': {
           // Note-like folders are treated as leaves — paste into their parent,
           // unless they are in browse-as-folder mode.
@@ -434,7 +443,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       }
     },
     [
-      copyToClipboard,
+      copyItemsToClipboard,
       pasteFile,
       deleteFile,
       createNewFileInContext,
@@ -638,7 +647,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             getWorkspaceSettingsDefinitionByDirName(contextMenuTarget.name)?.displayName ??
             WORKSPACE_SETTINGS_DISPLAY_NAME
           }
-          hasCopied={copiedPath !== null}
+          hasCopied={copiedItemsLength > 0 || copiedPath !== null}
           folderName={
             contextMenuTarget.isDir &&
             !contextMenuTarget.isDatabase &&
@@ -662,7 +671,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           position={contextMenuPosition}
           isDir={true}
           isRoot={true}
-          hasCopied={copiedPath !== null}
+          hasCopied={copiedItemsLength > 0 || copiedPath !== null}
           onAction={handleContextMenuAction}
           onCreateDatabase={handleCreateDatabase}
           onClose={closeContextMenu}
