@@ -3,7 +3,7 @@ import type { MeetingModelCatalogItem, MeetingTranscriptionModel } from './types
 export const MEETING_NOTES_MODEL_RELEASE_TAG = 'meeting-notes-models-v1'
 export const MEETING_NOTES_MODEL_MANIFEST_ASSET = 'meeting-notes-models.json'
 export const MEETING_NOTES_MODEL_MANIFEST_URL =
-  'https://github.com/maeknote/maeknote-app/releases/download/meeting-notes-models-v1/meeting-notes-models.json'
+  'https://github.com/maeknote/maeknote-release/releases/download/meeting-notes-models-v1/meeting-notes-models.json'
 
 export const MEETING_NOTES_MODEL_CATALOG: MeetingModelCatalogItem[] = [
   {

@@ -303,14 +303,14 @@ never in the app install bundle. Development can still use pre-downloaded files 
 `MAEKNOTE_WHISPER_CPP_MODEL_DIR` or ignored files under `resources/meeting-notes/models/`.
 
 The default manifest URL is
-`https://github.com/maeknote/maeknote-app/releases/download/meeting-notes-models-v1/meeting-notes-models.json`.
+`https://github.com/maeknote/maeknote-release/releases/download/meeting-notes-models-v1/meeting-notes-models.json`.
 Set `MAEKNOTE_MEETING_NOTES_MODEL_MANIFEST_URL` to test a local or staging manifest. Generate a
 manifest after placing both model files in a release staging directory:
 
 ```bash
 npm run meeting-notes:models:manifest -- \
   --model-dir /tmp/meeting-notes-models \
-  --base-url https://github.com/maeknote/maeknote-app/releases/download/meeting-notes-models-v1 \
+  --base-url https://github.com/maeknote/maeknote-release/releases/download/meeting-notes-models-v1 \
   --out /tmp/meeting-notes-models/meeting-notes-models.json
 ```
 

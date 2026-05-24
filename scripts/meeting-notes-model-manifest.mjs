@@ -34,7 +34,7 @@ function usage() {
     'Example:',
     '  node scripts/meeting-notes-model-manifest.mjs \\',
     '    --model-dir /tmp/meeting-notes-models \\',
-    '    --base-url https://github.com/maeknote/maeknote-app/releases/download/meeting-notes-models-v1 \\',
+    '    --base-url https://github.com/maeknote/maeknote-release/releases/download/meeting-notes-models-v1 \\',
     '    --out /tmp/meeting-notes-models/meeting-notes-models.json'
   ].join('\n')
 }
