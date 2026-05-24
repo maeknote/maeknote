@@ -24,7 +24,7 @@ import {
   readImageFilesAsImportSources
 } from '../services/noteImageImport'
 import { useHeadingCollapseSync } from '../hooks/useHeadingCollapseSync'
-import { relativePath } from '@renderer/lib/pathUtils'
+import { workspaceHref } from '@renderer/lib/pathUtils'
 import { getDisplayName } from '../utils/displayName'
 import { openWorkspaceTargetHref } from '../utils/openWorkspaceTarget'
 import type { FileNode } from '@shared/types'
@@ -297,7 +297,7 @@ export function EditorPane({
 
       const coords = ed.view.coordsAtPos(ed.state.selection.from)
       useNotePickerStore.getState().open({ x: coords.left, y: coords.bottom }, (file: FileNode) => {
-        const href = relativePath(tabId, file.id)
+        const href = workspaceHref(tabId, file.id)
         const linkText = file.isDatabase ? file.name : getDisplayName(file.name)
         ed.chain()
           .focus()

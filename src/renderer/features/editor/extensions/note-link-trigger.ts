@@ -1,7 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { useNotePickerStore } from '../stores/notePickerStore'
-import { relativePath } from '@renderer/lib/pathUtils'
+import { workspaceHref } from '@renderer/lib/pathUtils'
 import { getDisplayName } from '../utils/displayName'
 import type { FileNode } from '@shared/types'
 import type { EditorView } from '@tiptap/pm/view'
@@ -14,7 +14,7 @@ interface NoteLinkTriggerOptions {
 
 function insertNoteLink(view: EditorView, targetFile: FileNode, notePath: string): void {
   const linkText = targetFile.isDatabase ? targetFile.name : getDisplayName(targetFile.name)
-  const href = relativePath(notePath, targetFile.id)
+  const href = workspaceHref(notePath, targetFile.id)
   const { state } = view
   const { from } = state.selection
 

@@ -8,7 +8,7 @@ import { useNotePickerStore } from '../../stores/notePickerStore'
 import { useFileContextStore } from '../../../chat/stores/fileContextStore'
 import { getEditorSelectionContext } from '../../utils/editorSelection'
 import { getDisplayName } from '../../utils/displayName'
-import { relativePath } from '@renderer/lib/pathUtils'
+import { workspaceHref } from '@renderer/lib/pathUtils'
 import { useLayout } from '@renderer/context'
 import type { FileNode } from '@shared/types'
 
@@ -70,7 +70,7 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
     useNotePickerStore
       .getState()
       .open({ x: coords.left, y: coords.bottom + 8 }, (file: FileNode) => {
-        const href = relativePath(notePath, file.id)
+        const href = workspaceHref(notePath, file.id)
         const linkText = selectedText || (file.isDatabase ? file.name : getDisplayName(file.name))
         editor
           .chain()

@@ -50,14 +50,28 @@ export function basename(path: string): string {
   return parts[parts.length - 1] || ''
 }
 
+function decodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
 function decodeInternalHrefPath(path: string): string {
   const [pathWithoutHash] = path.split('#')
   const [pathWithoutQuery] = pathWithoutHash.split('?')
-  try {
-    return decodeURI(pathWithoutQuery)
-  } catch {
-    return pathWithoutQuery
-  }
+  return pathWithoutQuery.split('/').map(decodePathSegment).join('/')
+}
+
+function encodeInternalHrefPath(path: string): string {
+  return path
+    .split('/')
+    .map((segment) => {
+      if (segment === '.' || segment === '..' || segment === '') return segment
+      return encodeURIComponent(segment)
+    })
+    .join('/')
 }
 
 /**
@@ -92,6 +106,33 @@ export function relativePath(fromFile: string, toFile: string): string {
   const remaining = toParts.slice(common)
   const result = [...Array(ups).fill('..'), ...remaining].join('/')
   return result.startsWith('..') ? result : './' + result
+}
+
+/**
+ * Compute an encoded href for a workspace target.
+ *
+ * Markdown link destinations are fragile when raw paths contain spaces,
+ * parentheses, or other punctuation common in database row titles. Keep path
+ * separators and relative segments readable, but encode real file-name
+ * segments so the link survives a Markdown parse/serialize round trip.
+ */
+export function workspaceHref(fromFile: string, toFile: string): string {
+  return encodeInternalHrefPath(relativePath(fromFile, toFile))
+}
+
+/**
+ * Normalize a user-edited workspace href before storing it in a link mark.
+ */
+export function normalizeWorkspaceHref(href: string): string {
+  const trimmed = href.trim()
+  const suffixStart = trimmed.search(/[?#]/)
+  if (suffixStart < 0) {
+    return encodeInternalHrefPath(decodeInternalHrefPath(trimmed))
+  }
+
+  const pathPart = trimmed.slice(0, suffixStart)
+  const suffix = trimmed.slice(suffixStart)
+  return `${encodeInternalHrefPath(decodeInternalHrefPath(pathPart))}${suffix}`
 }
 
 /**

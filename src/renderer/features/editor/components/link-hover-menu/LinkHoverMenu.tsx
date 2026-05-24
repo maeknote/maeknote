@@ -4,7 +4,12 @@ import { Pencil, Unlink, Check, X, Copy, ExternalLink, FileText, Table } from 'l
 import { computePosition, offset, flip, shift } from '@floating-ui/dom'
 import type { Editor } from '@tiptap/react'
 import { normalizeUrl } from '../bubble-toolbar/LinkInput'
-import { dirname, relativePath, resolvePath } from '@renderer/lib/pathUtils'
+import {
+  dirname,
+  normalizeWorkspaceHref,
+  resolvePath,
+  workspaceHref
+} from '@renderer/lib/pathUtils'
 import { useNotePickerStore } from '../../stores/notePickerStore'
 import { getDisplayName } from '../../utils/displayName'
 import {
@@ -203,7 +208,7 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
     if (!containerRef.current) return
     const rect = containerRef.current.getBoundingClientRect()
     useNotePickerStore.getState().open({ x: rect.left, y: rect.bottom + 4 }, (file: FileNode) => {
-      const href = relativePath(notePath, file.id)
+      const href = workspaceHref(notePath, file.id)
       setEditUrl(href)
     })
   }, [notePath])
@@ -218,7 +223,7 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
   const handleSave = useCallback(() => {
     if (!linkData) return
 
-    const href = linkData.isNoteLink ? editUrl.trim() : normalizeUrl(editUrl)
+    const href = linkData.isNoteLink ? normalizeWorkspaceHref(editUrl) : normalizeUrl(editUrl)
     const newText = editText.trim()
 
     const range = selectLinkRange()
