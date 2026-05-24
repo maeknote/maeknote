@@ -6,6 +6,7 @@ import { ProviderCard } from './ProviderCard'
 import { useSettingsStore, useAppSettings, useApiKeys } from '../stores/settingsStore'
 import { useApiKeys as useApiKeyActions } from '../hooks/useApiKeys'
 import { AI_PROVIDERS, ALL_MODELS, getSmokeTestModelForProvider } from '@shared/ai-models'
+import { MeetingModelSettingsPanel } from '@renderer/features/meeting-notes'
 import type { AIProviderId } from '@shared/ai-models'
 
 export function IntelligencePage() {
@@ -65,6 +66,11 @@ export function IntelligencePage() {
 
   return (
     <div className="space-y-6">
+      <MeetingModelSettingsPanel />
+
+      {/* Divider */}
+      <hr className="border-[var(--color-border-subtle)]" />
+
       {/* Default Model Section */}
       <section>
         <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Default Model</h3>

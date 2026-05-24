@@ -6,10 +6,8 @@ import {
   Check,
   ChevronDown,
   CircleStop,
-  Download,
   ExternalLink,
   FileAudio,
-  FolderOpen,
   Loader2,
   Maximize2,
   Mic,
@@ -17,20 +15,17 @@ import {
   MonitorSpeaker,
   Pause,
   Play,
-  RefreshCw,
   ShieldAlert,
-  Trash2,
   Upload,
-  Volume2,
-  X
+  Volume2
 } from 'lucide-react'
 import { Button, ToastContainer, ToastProvider, useToast } from '@renderer/shared/components'
+import { MeetingModelDropdown, isMeetingModelReady } from './MeetingModelControls'
+import { useMeetingModelStatuses } from '../hooks/useMeetingModelStatuses'
 import type {
-  MeetingModelStatus,
   MeetingRecordingPermissions,
   MeetingRecordingSource,
   MeetingRecordingStatus,
-  MeetingTranscriptionModel,
   MeetingTranscriptionOptions,
   MeetingTranscriptionResourceProfile,
   MeetingRecordingWindowContext,
@@ -48,11 +43,6 @@ const SOURCE_OPTIONS: Array<{
   { value: 'microphone', label: 'Microphone', icon: Mic },
   { value: 'system', label: 'System Audio', icon: MonitorSpeaker },
   { value: 'microphone-system', label: 'Microphone + System Audio', icon: Volume2 }
-]
-
-const TRANSCRIPTION_MODEL_OPTIONS: Array<{ value: MeetingTranscriptionModel; label: string }> = [
-  { value: 'small', label: 'Small' },
-  { value: 'large-v3-turbo', label: 'Large v3 Turbo' }
 ]
 
 const LANGUAGE_OPTIONS = [
@@ -88,18 +78,6 @@ function fileNameFromPath(filePath: string): string {
   return filePath.split(/[\\/]/).filter(Boolean).at(-1) ?? filePath
 }
 
-function formatBytes(bytes: number | null): string {
-  if (!bytes) return 'Unknown size'
-  const units = ['B', 'KB', 'MB', 'GB']
-  let value = bytes
-  let unitIndex = 0
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024
-    unitIndex += 1
-  }
-  return `${value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`
-}
-
 function stateLabel(status: MeetingRecordingStatus | null): string {
   if (!status) return 'Ready'
   if (status.state === 'imported') return 'Audio imported'
@@ -121,25 +99,6 @@ function transcriptionStateLabel(status: MeetingTranscriptionStatus | null): str
 
 function isActiveTranscription(status: MeetingTranscriptionStatus | null): boolean {
   return status?.state === 'queued' || status?.state === 'transcribing'
-}
-
-function modelStateLabel(status: MeetingModelStatus | null): string {
-  if (!status) return 'Checking model'
-  if (status.state === 'missing') return 'Missing'
-  if (status.state === 'downloading') return 'Downloading'
-  if (status.state === 'verifying') return 'Verifying'
-  if (status.state === 'ready') {
-    if (status.source === 'env') return 'Ready from environment override'
-    if (status.source === 'resource') return 'Ready from local resources'
-    return 'Ready'
-  }
-  if (status.state === 'failed') return 'Failed'
-  if (status.state === 'cancelled') return 'Cancelled'
-  return 'Removing'
-}
-
-function isModelReady(status: MeetingModelStatus | null): boolean {
-  return status?.state === 'ready'
 }
 
 function LevelMeter({ label, value }: { label: string; value: number }): ReactElement {
@@ -183,7 +142,7 @@ function RecordingAppContent(): ReactElement {
   const [transcriptionStatus, setTranscriptionStatus] = useState<MeetingTranscriptionStatus | null>(
     null
   )
-  const [modelStatuses, setModelStatuses] = useState<MeetingModelStatus[]>([])
+  const { statuses: modelStatuses, downloadModel, cancelModelDownload } = useMeetingModelStatuses()
   const [source, setSource] = useState<MeetingRecordingSource>('microphone-system')
   const [permissions, setPermissions] = useState<MeetingRecordingPermissions | null>(null)
   const [showSourceMenu, setShowSourceMenu] = useState(false)
@@ -204,14 +163,6 @@ function RecordingAppContent(): ReactElement {
   const [now, setNow] = useState(0)
   const meetingFolderPathRef = useRef<string | null>(null)
   const recordFolderPathRef = useRef<string | null>(null)
-
-  const applyModelStatus = useCallback((nextStatus: MeetingModelStatus): void => {
-    setModelStatuses((current) => {
-      const exists = current.some((status) => status.id === nextStatus.id)
-      if (!exists) return [...current, nextStatus]
-      return current.map((status) => (status.id === nextStatus.id ? nextStatus : status))
-    })
-  }, [])
 
   const applyRecordingStatus = useCallback((nextStatus: MeetingRecordingStatus): void => {
     if (nextStatus.recordFolderPath) {
@@ -261,11 +212,6 @@ function RecordingAppContent(): ReactElement {
               setTranscriptionStatus(transcriptionResult.status)
             }
           })
-        void window.api.meetingNotes.getModelStatuses().then((modelResult) => {
-          if (!cancelled && modelResult.success) {
-            setModelStatuses(modelResult.statuses)
-          }
-        })
       }
     })
 
@@ -306,15 +252,13 @@ function RecordingAppContent(): ReactElement {
         setTranscriptionStatus(nextStatus)
       }
     )
-    const unsubscribeModelStatus = window.api.meetingNotes.onModelStatusChanged(applyModelStatus)
 
     return () => {
       cancelled = true
       unsubscribe()
       unsubscribeTranscription()
-      unsubscribeModelStatus()
     }
-  }, [applyModelStatus, applyRecordingStatus])
+  }, [applyRecordingStatus])
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500)
@@ -549,43 +493,6 @@ function RecordingAppContent(): ReactElement {
     setTranscriptionStatus(result.status)
   }
 
-  async function downloadSelectedModel(model: MeetingTranscriptionModel): Promise<void> {
-    const result = await window.api.meetingNotes.downloadModel({ model })
-    if (!result.success) {
-      showToast(result.error, 'error')
-      return
-    }
-    applyModelStatus(result.status)
-  }
-
-  async function cancelModelDownload(model: MeetingTranscriptionModel): Promise<void> {
-    const result = await window.api.meetingNotes.cancelModelDownload({ model })
-    if (!result.success) {
-      showToast(result.error, 'error')
-      return
-    }
-    applyModelStatus(result.status)
-  }
-
-  async function removeModel(model: MeetingTranscriptionModel): Promise<void> {
-    const status = modelStatuses.find((item) => item.id === model)
-    if (!status) return
-    const confirmed = window.confirm(`Remove the downloaded ${status.label} model from this app?`)
-    if (!confirmed) return
-
-    const result = await window.api.meetingNotes.removeModel({ model })
-    if (!result.success) {
-      showToast(result.error, 'error')
-      return
-    }
-    applyModelStatus(result.status)
-  }
-
-  async function openModelDirectory(): Promise<void> {
-    const result = await window.api.meetingNotes.openModelDirectory()
-    if (!result.success) showToast(result.error, 'error')
-  }
-
   if (!context) {
     return (
       <div
@@ -612,7 +519,7 @@ function RecordingAppContent(): ReactElement {
   const activeTranscription = isActiveTranscription(transcriptionStatus)
   const selectedModelStatus =
     modelStatuses.find((modelStatus) => modelStatus.id === transcriptionOptions.model) ?? null
-  const selectedModelReady = isModelReady(selectedModelStatus)
+  const selectedModelReady = isMeetingModelReady(selectedModelStatus)
   const hasTranscribableAudio = Boolean(status?.readyForTranscription && status.recordingPath)
   const hasRecord = Boolean(status?.recordingPath || context.recordFolderPath || hasLiveRecording)
   const canStartTranscription =
@@ -980,24 +887,19 @@ function RecordingAppContent(): ReactElement {
                   <div className="grid grid-cols-2 gap-2">
                     <label className="grid gap-1 text-muted-text">
                       <span>Model</span>
-                      <select
-                        className="focus-ring-red h-8 rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-neutral-ink outline-none"
-                        value={transcriptionOptions.model}
+                      <MeetingModelDropdown
+                        selectedModel={transcriptionOptions.model}
+                        statuses={modelStatuses}
                         disabled={activeTranscription}
-                        onChange={(event) => {
-                          const model = event.target.value as MeetingTranscriptionModel
+                        onSelect={(model) => {
                           setTranscriptionOptions((current) => ({
                             ...current,
                             model
                           }))
                         }}
-                      >
-                        {TRANSCRIPTION_MODEL_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
+                        onDownload={downloadModel}
+                        onCancel={cancelModelDownload}
+                      />
                     </label>
 
                     <label className="grid gap-1 text-muted-text">
@@ -1042,143 +944,6 @@ function RecordingAppContent(): ReactElement {
                         ))}
                       </select>
                     </label>
-                  </div>
-
-                  <div className="grid gap-2 rounded-md border border-border-subtle/70 bg-surface-overlay/45 p-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 text-neutral-ink">
-                          {selectedModelStatus?.state === 'downloading' ||
-                          selectedModelStatus?.state === 'verifying' ||
-                          selectedModelStatus?.state === 'removing' ? (
-                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-maek-red" />
-                          ) : selectedModelReady ? (
-                            <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                          ) : selectedModelStatus?.state === 'failed' ? (
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-maek-red" />
-                          ) : (
-                            <Download className="h-3.5 w-3.5 shrink-0 text-muted-text" />
-                          )}
-                          <span className="font-medium">
-                            {modelStateLabel(selectedModelStatus)}
-                          </span>
-                        </div>
-                        <div className="mt-1 min-w-0 break-words text-[11px] text-muted-text">
-                          {selectedModelStatus?.state === 'ready'
-                            ? `${selectedModelStatus.label} is available. ${formatBytes(selectedModelStatus.sizeBytes)}`
-                            : `${selectedModelStatus?.label ?? 'Selected model'} is required before transcription. ${formatBytes(
-                                selectedModelStatus?.approximateSizeBytes ?? null
-                              )}`}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="focus-ring-red inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border-subtle/80 bg-surface-overlay/70 text-muted-text transition-colors hover:bg-neutral-ink/10 hover:text-neutral-ink"
-                        title="Open model folder"
-                        aria-label="Open model folder"
-                        disabled={activeTranscription}
-                        onClick={() => void openModelDirectory()}
-                      >
-                        <FolderOpen className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-
-                    {selectedModelStatus?.progress && (
-                      <div className="grid gap-1" aria-live="polite">
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-text">
-                          <span>
-                            {formatBytes(selectedModelStatus.progress.receivedBytes)} downloaded
-                          </span>
-                          <span>
-                            {selectedModelStatus.progress.percent === null
-                              ? 'In progress'
-                              : `${Math.round(selectedModelStatus.progress.percent)}%`}
-                          </span>
-                        </div>
-                        <div
-                          className="h-1.5 overflow-hidden rounded-full bg-neutral-ink/10"
-                          aria-label={
-                            selectedModelStatus.progress.percent === null
-                              ? 'Model download in progress'
-                              : `Model download ${Math.round(selectedModelStatus.progress.percent)} percent complete`
-                          }
-                        >
-                          <div
-                            className="h-full rounded-full bg-maek-red transition-all"
-                            style={{ width: `${selectedModelStatus.progress.percent ?? 15}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedModelStatus?.error && (
-                      <div className="flex items-start gap-2 text-maek-red" role="status">
-                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span className="min-w-0 break-words">{selectedModelStatus.error}</span>
-                      </div>
-                    )}
-
-                    {!selectedModelReady && (
-                      <div className="text-[11px] text-muted-text" role="status">
-                        Transcription stays disabled until this model is ready.
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {selectedModelStatus?.state === 'downloading' ? (
-                        <button
-                          type="button"
-                          className="focus-ring-red inline-flex h-7 items-center gap-1.5 rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-muted-text transition-colors hover:bg-neutral-ink/10 hover:text-neutral-ink"
-                          disabled={activeTranscription}
-                          onClick={() => void cancelModelDownload(transcriptionOptions.model)}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                          Cancel
-                        </button>
-                      ) : selectedModelReady ? (
-                        <button
-                          type="button"
-                          className="focus-ring-red inline-flex h-7 items-center gap-1.5 rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-muted-text transition-colors hover:bg-neutral-ink/10 hover:text-neutral-ink disabled:opacity-50"
-                          disabled={activeTranscription || !selectedModelStatus?.removable}
-                          title={
-                            selectedModelStatus?.removable
-                              ? 'Remove downloaded model'
-                              : 'Local development and resource models are not managed by the app'
-                          }
-                          onClick={() => void removeModel(transcriptionOptions.model)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Remove
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="focus-ring-red inline-flex h-7 items-center gap-1.5 rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-neutral-ink transition-colors hover:bg-neutral-ink/10 disabled:opacity-50"
-                          disabled={
-                            activeTranscription ||
-                            selectedModelStatus?.state === 'verifying' ||
-                            selectedModelStatus?.state === 'removing'
-                          }
-                          onClick={() => void downloadSelectedModel(transcriptionOptions.model)}
-                        >
-                          {selectedModelStatus?.state === 'failed' ||
-                          selectedModelStatus?.state === 'cancelled' ? (
-                            <RefreshCw className="h-3.5 w-3.5" />
-                          ) : (
-                            <Download className="h-3.5 w-3.5" />
-                          )}
-                          {selectedModelStatus?.state === 'failed' ||
-                          selectedModelStatus?.state === 'cancelled'
-                            ? 'Retry'
-                            : 'Download'}
-                        </button>
-                      )}
-                      {activeTranscription && (
-                        <span className="text-[11px] text-muted-text">
-                          Model controls are disabled during transcription.
-                        </span>
-                      )}
-                    </div>
                   </div>
 
                   <div className="flex flex-wrap gap-3 text-muted-text">
