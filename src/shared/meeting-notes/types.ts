@@ -113,15 +113,74 @@ export interface MeetingTranscriptionControlRequest {
   recordFolderPath?: string | null
 }
 
-export type MeetingTranscriptionModel =
-  | 'small'
-  | 'small.en'
-  | 'medium'
-  | 'medium.en'
-  | 'turbo'
-  | 'large-v3-turbo'
+export type MeetingTranscriptionModel = 'small' | 'large-v3-turbo'
 
 export type MeetingTranscriptionResourceProfile = 'low-memory' | 'balanced' | 'accuracy'
+
+export type MeetingModelStatusState =
+  | 'missing'
+  | 'downloading'
+  | 'verifying'
+  | 'ready'
+  | 'failed'
+  | 'cancelled'
+  | 'removing'
+
+export type MeetingModelSource = 'env' | 'userData' | 'resource' | null
+
+export interface MeetingModelCatalogItem {
+  id: MeetingTranscriptionModel
+  label: string
+  fileName: string
+  approximateSizeBytes: number
+  releaseTag: string
+  assetName: string
+}
+
+export interface MeetingModelManifestItem {
+  id: MeetingTranscriptionModel
+  fileName: string
+  sha256: string
+  sizeBytes: number
+  downloadUrl: string
+}
+
+export interface MeetingModelManifest {
+  version: 1
+  releaseTag: string
+  models: MeetingModelManifestItem[]
+}
+
+export interface MeetingModelDownloadProgress {
+  receivedBytes: number
+  totalBytes: number | null
+  percent: number | null
+}
+
+export interface MeetingModelStatus {
+  id: MeetingTranscriptionModel
+  label: string
+  fileName: string
+  state: MeetingModelStatusState
+  source: MeetingModelSource
+  path: string | null
+  removable: boolean
+  approximateSizeBytes: number
+  sizeBytes: number | null
+  expectedSha256: string | null
+  actualSha256: string | null
+  progress: MeetingModelDownloadProgress | null
+  error: string | null
+  updatedAt: number
+}
+
+export interface MeetingModelDownloadRequest {
+  model: MeetingTranscriptionModel
+}
+
+export interface MeetingModelRemoveRequest {
+  model: MeetingTranscriptionModel
+}
 
 export interface MeetingTranscriptionOptions {
   model?: MeetingTranscriptionModel
@@ -254,4 +313,20 @@ export type MeetingTranscriptCopyResult = MeetingNotesResult
 
 export type MeetingRecordingAudioSourceResult =
   | { success: true; audio: MeetingRecordingAudioSource }
+  | { success: false; error: string }
+
+export type MeetingModelCatalogResult =
+  | { success: true; catalog: MeetingModelCatalogItem[] }
+  | { success: false; error: string }
+
+export type MeetingModelStatusResult =
+  | { success: true; status: MeetingModelStatus }
+  | { success: false; error: string }
+
+export type MeetingModelStatusesResult =
+  | { success: true; statuses: MeetingModelStatus[] }
+  | { success: false; error: string }
+
+export type MeetingModelManifestResult =
+  | { success: true; manifest: MeetingModelManifest }
   | { success: false; error: string }

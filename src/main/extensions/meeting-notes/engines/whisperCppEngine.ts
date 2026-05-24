@@ -16,14 +16,7 @@ import {
   type WhisperTranscriptionResult
 } from './types'
 
-const SUPPORTED_MODELS = new Set<WhisperModelName>([
-  'small',
-  'small.en',
-  'medium',
-  'medium.en',
-  'turbo',
-  'large-v3-turbo'
-])
+const SUPPORTED_MODELS = new Set<WhisperModelName>(['small', 'large-v3-turbo'])
 
 const DEFAULT_TIMEOUT_MS = 1000 * 60 * 60
 const DEFAULT_FFMPEG_PATHS = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']
@@ -46,6 +39,7 @@ interface NormalizedOptions {
   device: WhisperDevice
   threads: number
   modelDir?: string
+  modelDirs: string[]
   ffmpegPath?: string
   cliPath?: string
   timeoutMs: number
@@ -123,6 +117,7 @@ function normalizeOptions(options: WhisperTranscriptionOptions = {}): Normalized
     device: options.device ?? 'cpu',
     threads: options.threads ?? getDefaultThreads(resourceProfile),
     modelDir: options.modelDir ?? process.env.MAEKNOTE_WHISPER_CPP_MODEL_DIR,
+    modelDirs: options.modelDirs ?? [],
     ffmpegPath: options.ffmpegPath ?? process.env.MAEKNOTE_FFMPEG_PATH,
     cliPath: process.env.MAEKNOTE_WHISPER_CPP_CLI,
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -220,7 +215,6 @@ function getFfmpegStaticCandidates(): string[] {
 }
 
 function getModelFileName(model: WhisperModelName): string {
-  if (model === 'turbo') return 'ggml-large-v3-turbo.bin'
   return `ggml-${model}.bin`
 }
 
@@ -228,6 +222,7 @@ function resolveModelPath(options: NormalizedOptions): string {
   const fileName = getModelFileName(options.model)
   const modelDirs = [
     options.modelDir,
+    ...options.modelDirs,
     ...getResourceRoots().flatMap((root) => [
       join(root, 'models'),
       join(root, 'whisper.cpp', 'models')
@@ -526,7 +521,7 @@ function buildWhisperArgs(
 }
 
 function getDtwPreset(model: WhisperModelName): string {
-  if (model === 'turbo' || model === 'large-v3-turbo') return 'large.v3.turbo'
+  if (model === 'large-v3-turbo') return 'large.v3.turbo'
   return model
 }
 
@@ -608,14 +603,6 @@ function buildWarnings(options: NormalizedOptions, modelPath: string): string[] 
     warnings.push(
       'Word timestamp output is not exposed by the current whisper.cpp transcript parser; segment timestamps are still returned'
     )
-  }
-  if (options.language !== 'auto' && options.language !== 'en' && options.model.endsWith('.en')) {
-    warnings.push(
-      `The selected model ${options.model} is English-only; use a multilingual model for ${options.language}`
-    )
-  }
-  if (options.model === 'turbo') {
-    warnings.push('Turbo maps to the whisper.cpp large-v3-turbo model file')
   }
   if (modelPath.includes('-q5_0')) {
     warnings.push('Using a quantized whisper.cpp model may trade accuracy for lower memory use')

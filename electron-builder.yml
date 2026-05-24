@@ -21,6 +21,7 @@ extraResources:
     to: meeting-notes
     filter:
       - '**/*'
+      - '!models/*.bin'
 win:
   executableName: maeknote-app
 nsis:

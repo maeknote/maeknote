@@ -8,6 +8,7 @@ import type {
   WhisperTranscriptionOptions,
   WhisperTranscriptionResult
 } from '../engines/types'
+import { meetingNotesModelManager } from '../modelManager'
 
 export interface MeetingAudioTranscriptionInput {
   jobId: string
@@ -54,12 +55,14 @@ export class MeetingTranscriptionService {
   async transcribeAudio(
     input: MeetingAudioTranscriptionInput
   ): Promise<MeetingAudioTranscriptionResult> {
+    const userModelDirectory = meetingNotesModelManager.getUserModelDirectory()
     const result = await this.engine.transcribe({
       jobId: input.jobId,
       audioPath: input.audioPath,
       options: {
         model: 'small',
         resourceProfile: 'low-memory',
+        modelDirs: [userModelDirectory],
         ffmpegPath: process.env.MAEKNOTE_FFMPEG_PATH,
         ...toWhisperOptions(input.options)
       }

@@ -120,6 +120,12 @@ import type {
   GetRecordingWindowContextResult,
   ImportAudioResult,
   MeetingArtifactSummaryResult,
+  MeetingModelCatalogResult,
+  MeetingModelDownloadRequest,
+  MeetingModelRemoveRequest,
+  MeetingModelStatusesResult,
+  MeetingModelStatus,
+  MeetingModelStatusResult,
   MeetingNotesResult,
   MeetingRecordingAudioSourceRequest,
   MeetingRecordingAudioSourceResult,
@@ -341,10 +347,18 @@ export interface MaekAPI {
     cancelTranscription: (
       req: MeetingTranscriptionControlRequest
     ) => Promise<TranscriptionStatusResult>
+    getModelCatalog: () => Promise<MeetingModelCatalogResult>
+    getModelStatuses: () => Promise<MeetingModelStatusesResult>
+    getModelStatus: (req: MeetingModelDownloadRequest) => Promise<MeetingModelStatusResult>
+    downloadModel: (req: MeetingModelDownloadRequest) => Promise<MeetingModelStatusResult>
+    cancelModelDownload: (req: MeetingModelDownloadRequest) => Promise<MeetingModelStatusResult>
+    removeModel: (req: MeetingModelRemoveRequest) => Promise<MeetingModelStatusResult>
+    openModelDirectory: () => Promise<MeetingNotesResult>
     onRecordingStatusChanged: (callback: (status: MeetingRecordingStatus) => void) => () => void
     onTranscriptionStatusChanged: (
       callback: (status: MeetingTranscriptionStatus) => void
     ) => () => void
+    onModelStatusChanged: (callback: (status: MeetingModelStatus) => void) => () => void
   }
 
   // Settings - API Keys

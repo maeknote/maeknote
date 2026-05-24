@@ -124,6 +124,12 @@ import type {
   GetRecordingWindowContextResult,
   ImportAudioResult,
   MeetingArtifactSummaryResult,
+  MeetingModelCatalogResult,
+  MeetingModelDownloadRequest,
+  MeetingModelRemoveRequest,
+  MeetingModelStatusesResult,
+  MeetingModelStatus,
+  MeetingModelStatusResult,
   MeetingNotesResult,
   MeetingRecordingAudioSourceRequest,
   MeetingRecordingAudioSourceResult,
@@ -460,6 +466,27 @@ const api = {
     ): Promise<TranscriptionStatusResult> =>
       ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.CANCEL_TRANSCRIPTION, req),
 
+    getModelCatalog: (): Promise<MeetingModelCatalogResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_MODEL_CATALOG),
+
+    getModelStatuses: (): Promise<MeetingModelStatusesResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_MODEL_STATUSES),
+
+    getModelStatus: (req: MeetingModelDownloadRequest): Promise<MeetingModelStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.GET_MODEL_STATUS, req),
+
+    downloadModel: (req: MeetingModelDownloadRequest): Promise<MeetingModelStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.DOWNLOAD_MODEL, req),
+
+    cancelModelDownload: (req: MeetingModelDownloadRequest): Promise<MeetingModelStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.CANCEL_MODEL_DOWNLOAD, req),
+
+    removeModel: (req: MeetingModelRemoveRequest): Promise<MeetingModelStatusResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.REMOVE_MODEL, req),
+
+    openModelDirectory: (): Promise<MeetingNotesResult> =>
+      ipcRenderer.invoke(MEETING_NOTES_IPC_CHANNELS.OPEN_MODEL_DIRECTORY),
+
     onRecordingStatusChanged: (
       callback: (status: MeetingRecordingStatus) => void
     ): (() => void) => {
@@ -478,6 +505,14 @@ const api = {
       ipcRenderer.on(MEETING_NOTES_IPC_CHANNELS.TRANSCRIPTION_STATUS_CHANGED, handler)
       return () =>
         ipcRenderer.removeListener(MEETING_NOTES_IPC_CHANNELS.TRANSCRIPTION_STATUS_CHANGED, handler)
+    },
+
+    onModelStatusChanged: (callback: (status: MeetingModelStatus) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, status: MeetingModelStatus): void =>
+        callback(status)
+      ipcRenderer.on(MEETING_NOTES_IPC_CHANNELS.MODEL_STATUS_CHANGED, handler)
+      return () =>
+        ipcRenderer.removeListener(MEETING_NOTES_IPC_CHANNELS.MODEL_STATUS_CHANGED, handler)
     }
   },
 

@@ -1,12 +1,6 @@
 import type { MeetingTranscriptionSegment } from '../../../../shared/meeting-notes'
 
-export type WhisperModelName =
-  | 'small'
-  | 'small.en'
-  | 'medium'
-  | 'medium.en'
-  | 'turbo'
-  | 'large-v3-turbo'
+export type WhisperModelName = 'small' | 'large-v3-turbo'
 
 export type WhisperTask = 'transcribe' | 'translate'
 export type WhisperResourceProfile = 'low-memory' | 'balanced' | 'accuracy'
@@ -29,6 +23,7 @@ export interface WhisperTranscriptionOptions {
   fp16?: boolean
   threads?: number
   modelDir?: string
+  modelDirs?: string[]
   ffmpegPath?: string
   timeoutMs?: number
 }

@@ -282,10 +282,11 @@ The default transcription service uses `WhisperCppEngine`, which:
 
 - resolves `whisper-cli` from `MAEKNOTE_WHISPER_CPP_CLI` or
   `resources/meeting-notes/whisper.cpp/<platform-arch>/`;
-- resolves model files from `MAEKNOTE_WHISPER_CPP_MODEL_DIR` or
-  `resources/meeting-notes/models/`;
-- maps `small`, `small.en`, `medium`, `medium.en`, and `large-v3-turbo` to
-  `ggml-<model>.bin`, and maps `turbo` to `ggml-large-v3-turbo.bin`;
+- resolves model files from `MAEKNOTE_WHISPER_CPP_MODEL_DIR`, then app-managed
+  `userData/meeting-notes/models/`, then `resources/meeting-notes/models/`;
+- maps `small` and `large-v3-turbo` to `ggml-<model>.bin`;
+- downloads product models only after explicit user action, verifies sha256 from the release
+  manifest, and only then marks the model ready;
 - prepares compressed input such as `.m4a` through ffmpeg into 16 kHz mono PCM WAV before calling
   `whisper-cli`;
 - defaults to CPU execution for predictable local behavior; acceleration should be enabled only
@@ -293,6 +294,29 @@ The default transcription service uses `WhisperCppEngine`, which:
 - keeps transcription as the only task; translate is not exposed;
 - returns `speaker: null` with a warning when speaker diarization is requested but no separate
   diarization-capable path is configured.
+
+## Model Downloads
+
+Meeting Notes exposes exactly two local transcription models: `Small` and `Large v3 Turbo`.
+Downloaded files are stored in Electron `userData/meeting-notes/models/`, never in the workspace and
+never in the app install bundle. Development can still use pre-downloaded files from
+`MAEKNOTE_WHISPER_CPP_MODEL_DIR` or ignored files under `resources/meeting-notes/models/`.
+
+The default manifest URL is
+`https://github.com/maeknote/maeknote-app/releases/download/meeting-notes-models-v1/meeting-notes-models.json`.
+Set `MAEKNOTE_MEETING_NOTES_MODEL_MANIFEST_URL` to test a local or staging manifest. Generate a
+manifest after placing both model files in a release staging directory:
+
+```bash
+npm run meeting-notes:models:manifest -- \
+  --model-dir /tmp/meeting-notes-models \
+  --base-url https://github.com/maeknote/maeknote-app/releases/download/meeting-notes-models-v1 \
+  --out /tmp/meeting-notes-models/meeting-notes-models.json
+```
+
+Upload `meeting-notes-models.json`, `ggml-small.bin`, and `ggml-large-v3-turbo.bin` to the
+`meeting-notes-models-v1` release only after a human release decision. Do not commit or stage
+`ggml-*.bin` files.
 
 ## Transcription Smoke Loops
 

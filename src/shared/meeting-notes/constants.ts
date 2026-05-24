@@ -23,7 +23,15 @@ export const MEETING_NOTES_IPC_CHANNELS = {
   GET_TRANSCRIPTION_STATUS: 'meetingNotes:transcription:getStatus',
   START_TRANSCRIPTION: 'meetingNotes:transcription:start',
   CANCEL_TRANSCRIPTION: 'meetingNotes:transcription:cancel',
-  TRANSCRIPTION_STATUS_CHANGED: 'meetingNotes:transcription:statusChanged'
+  TRANSCRIPTION_STATUS_CHANGED: 'meetingNotes:transcription:statusChanged',
+  GET_MODEL_CATALOG: 'meetingNotes:models:getCatalog',
+  GET_MODEL_STATUSES: 'meetingNotes:models:getStatuses',
+  GET_MODEL_STATUS: 'meetingNotes:models:getStatus',
+  DOWNLOAD_MODEL: 'meetingNotes:models:download',
+  CANCEL_MODEL_DOWNLOAD: 'meetingNotes:models:cancelDownload',
+  REMOVE_MODEL: 'meetingNotes:models:remove',
+  OPEN_MODEL_DIRECTORY: 'meetingNotes:models:openDirectory',
+  MODEL_STATUS_CHANGED: 'meetingNotes:models:statusChanged'
 } as const
 
 export type MeetingNotesIpcChannel =

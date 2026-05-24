@@ -25,6 +25,7 @@ import {
 } from 'fs/promises'
 import { MEETING_NOTES_IPC_CHANNELS } from '../../../shared/meeting-notes'
 import { WhisperTranscriptionError } from './engines/types'
+import { meetingNotesModelManager } from './modelManager'
 import { meetingTranscriptionService } from './transcription/transcriptionService'
 import type {
   GetRecordingWindowContextResult,
@@ -32,6 +33,12 @@ import type {
   MeetingArtifactItem,
   MeetingArtifactSummary,
   MeetingArtifactSummaryResult,
+  MeetingModelCatalogResult,
+  MeetingModelDownloadRequest,
+  MeetingModelRemoveRequest,
+  MeetingModelStatusesResult,
+  MeetingModelStatus,
+  MeetingModelStatusResult,
   MeetingNotesResult,
   MeetingRecordingControlRequest,
   MeetingRecordingFailRequest,
@@ -78,6 +85,7 @@ const transcriptionStatuses = new Map<string, MeetingTranscriptionStatus>()
 const transcriptionTimers = new Map<string, Array<ReturnType<typeof setTimeout>>>()
 const nativeRecorderSessions = new Map<string, NativeRecorderSession>()
 const mediaPermissionHandlerSessions = new WeakSet<Session>()
+let modelStatusListenerRegistered = false
 const MICROPHONE_SETTINGS_URL =
   'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
 const SCREEN_SETTINGS_URL =
@@ -605,6 +613,14 @@ function broadcastTranscriptionStatus(status: MeetingTranscriptionStatus): void 
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send(MEETING_NOTES_IPC_CHANNELS.TRANSCRIPTION_STATUS_CHANGED, status)
+    }
+  }
+}
+
+function broadcastModelStatus(status: MeetingModelStatus): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send(MEETING_NOTES_IPC_CHANNELS.MODEL_STATUS_CHANGED, status)
     }
   }
 }
@@ -1486,6 +1502,11 @@ export function registerMeetingNotesHandlers(
   ipcMain: IpcMain,
   options: RegisterMeetingNotesHandlersOptions
 ): void {
+  if (!modelStatusListenerRegistered) {
+    meetingNotesModelManager.on('status-changed', broadcastModelStatus)
+    modelStatusListenerRegistered = true
+  }
+
   ipcMain.handle(
     MEETING_NOTES_IPC_CHANNELS.GET_RECORDING_WINDOW_CONTEXT,
     (event): GetRecordingWindowContextResult => {
@@ -1902,6 +1923,105 @@ export function registerMeetingNotesHandlers(
   )
 
   ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.GET_MODEL_CATALOG,
+    async (): Promise<MeetingModelCatalogResult> => {
+      try {
+        return { success: true, catalog: meetingNotesModelManager.getCatalog() }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to get model catalog'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.GET_MODEL_STATUSES,
+    async (): Promise<MeetingModelStatusesResult> => {
+      try {
+        return { success: true, statuses: await meetingNotesModelManager.getStatuses() }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to get model statuses'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.GET_MODEL_STATUS,
+    async (_, req: MeetingModelDownloadRequest): Promise<MeetingModelStatusResult> => {
+      try {
+        return { success: true, status: await meetingNotesModelManager.getStatus(req.model) }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to get model status'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.DOWNLOAD_MODEL,
+    async (_, req: MeetingModelDownloadRequest): Promise<MeetingModelStatusResult> => {
+      try {
+        return { success: true, status: await meetingNotesModelManager.download(req.model) }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to download model'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.CANCEL_MODEL_DOWNLOAD,
+    async (_, req: MeetingModelDownloadRequest): Promise<MeetingModelStatusResult> => {
+      try {
+        return { success: true, status: meetingNotesModelManager.cancelDownload(req.model) }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to cancel model download'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.REMOVE_MODEL,
+    async (_, req: MeetingModelRemoveRequest): Promise<MeetingModelStatusResult> => {
+      try {
+        return { success: true, status: await meetingNotesModelManager.remove(req.model) }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to remove model'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    MEETING_NOTES_IPC_CHANNELS.OPEN_MODEL_DIRECTORY,
+    async (): Promise<MeetingNotesResult> => {
+      try {
+        await meetingNotesModelManager.openModelDirectory()
+        return { success: true }
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to open model directory'
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(
     MEETING_NOTES_IPC_CHANNELS.START_TRANSCRIPTION,
     async (_, req: MeetingTranscriptionRequest): Promise<TranscriptionStatusResult> => {
       try {
@@ -1916,6 +2036,15 @@ export function registerMeetingNotesHandlers(
         )
         if (!canTranscribe) {
           return { success: false, error: 'Import or record audio before transcribing' }
+        }
+
+        const requestedModel = req.options?.model ?? 'small'
+        const modelStatus = await meetingNotesModelManager.getStatus(requestedModel)
+        if (modelStatus.state !== 'ready') {
+          return {
+            success: false,
+            error: `${modelStatus.label} is not ready. Download the model before transcribing.`
+          }
         }
 
         const existing = getTranscriptionStatus(req)
