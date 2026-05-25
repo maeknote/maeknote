@@ -1,21 +1,13 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import {
-  AudioLines,
-  FilePlus,
-  FolderOpen,
-  FolderPlus,
-  Loader2,
-  RefreshCw,
-  Settings
-} from 'lucide-react'
+import { FolderOpen, Loader2, RefreshCw, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { basename } from '@renderer/lib/pathUtils'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
-import { DatabaseButtonWithSubmenu } from './components/DatabaseTypeSubmenu'
+import { ExplorerCreateButton } from './components/ExplorerCreateButton'
 import { ExplorerContextMenu, type ContextMenuActionId } from './components/context-menu'
 import type { DatabaseViewType } from '@shared/types'
 import { useOpenDirectory } from './hooks/useOpenDirectory'
@@ -221,43 +213,12 @@ export function Explorer(): ReactElement {
         </div>
         {hasWorkspace && (
           <div className="flex items-center gap-0.5 shrink-0">
-            <div className="relative group">
-              <button
-                onClick={handleCreateFileFromContext}
-                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-                aria-label="New file"
-              >
-                <FilePlus className="w-4 h-4" />
-              </button>
-              <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
-                New File
-              </span>
-            </div>
-            <DatabaseButtonWithSubmenu onCreateDatabase={handleCreateDatabaseFromHeader} />
-            <div className="relative group">
-              <button
-                onClick={handleCreateMeetingNoteFromHeader}
-                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-                aria-label="New meeting note"
-              >
-                <AudioLines className="w-4 h-4" />
-              </button>
-              <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
-                New Meeting Note
-              </span>
-            </div>
-            <div className="relative group">
-              <button
-                onClick={handleCreateFolderFromContext}
-                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-                aria-label="New folder"
-              >
-                <FolderPlus className="w-4 h-4" />
-              </button>
-              <span className="absolute top-full right-0 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
-                New Folder
-              </span>
-            </div>
+            <ExplorerCreateButton
+              onCreateNote={handleCreateFileFromContext}
+              onCreateDatabase={handleCreateDatabaseFromHeader}
+              onCreateMeetingNote={handleCreateMeetingNoteFromHeader}
+              onCreateFolder={handleCreateFolderFromContext}
+            />
             <div className="relative group">
               <button
                 onClick={() => void handleRefreshTree()}

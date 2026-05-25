@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactElement, type RefObject } from 'react'
-import { FilePlus, FolderOpen } from 'lucide-react'
-import { FloatingMenu, MenuItem } from '@renderer/shared/components'
+import { AudioLines, FilePlus, FolderOpen, Table } from 'lucide-react'
+import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 
 interface NewNoteMenuProps {
   onClose: () => void
   onCreateNote: () => void
+  onCreateDatabase: () => void
+  onCreateMeetingNote: () => void
   onOpenFilePicker: () => void
   anchorRef: RefObject<HTMLButtonElement | null>
 }
@@ -12,6 +14,8 @@ interface NewNoteMenuProps {
 export function NewNoteMenu({
   onClose,
   onCreateNote,
+  onCreateDatabase,
+  onCreateMeetingNote,
   onOpenFilePicker,
   anchorRef
 }: NewNoteMenuProps): ReactElement {
@@ -26,13 +30,16 @@ export function NewNoteMenu({
   }, [anchorRef])
 
   return (
-    <FloatingMenu
-      isOpen={!!position}
-      position={position}
-      onClose={onClose}
-      anchorRef={anchorRef}
-      className="opaque-menu-surface"
-    >
+    <FloatingMenu isOpen={!!position} position={position} onClose={onClose} anchorRef={anchorRef}>
+      <MenuItem
+        icon={<FolderOpen className="w-4 h-4" />}
+        label="Open Existing"
+        onClick={() => {
+          onOpenFilePicker()
+          onClose()
+        }}
+      />
+      <MenuSeparator />
       <MenuItem
         icon={<FilePlus className="w-4 h-4" />}
         label="New Note"
@@ -42,10 +49,18 @@ export function NewNoteMenu({
         }}
       />
       <MenuItem
-        icon={<FolderOpen className="w-4 h-4" />}
-        label="Open Existing"
+        icon={<Table className="w-4 h-4" />}
+        label="New Database"
         onClick={() => {
-          onOpenFilePicker()
+          onCreateDatabase()
+          onClose()
+        }}
+      />
+      <MenuItem
+        icon={<AudioLines className="w-4 h-4" />}
+        label="New Meeting Note"
+        onClick={() => {
+          onCreateMeetingNote()
           onClose()
         }}
       />
