@@ -19,6 +19,7 @@ import { useExternalDrop } from '../hooks/useExternalDrop'
 import { useFileOperations } from '../hooks/useFileOperations'
 import { useExplorerShortcuts } from '../hooks/useExplorerShortcuts'
 import { useDatabaseOperations } from '../hooks/useDatabaseOperations'
+import { useMeetingNoteOperations } from '../../meeting-notes'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useClipboardStore } from '../stores/clipboardStore'
@@ -107,6 +108,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     createNewFolderInContext
   } = useFileOperations()
   const { createDatabase, renameDatabase, deleteDatabase } = useDatabaseOperations()
+  const { createMeetingNote } = useMeetingNoteOperations()
   const databases = useWorkspaceStore((s) => s.databases)
   const onToggleWatchScope = useWatchScopeStore((s) => s.onToggle)
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
@@ -321,6 +323,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           case 'newDatabase':
             await createDatabase(rootPath)
             break
+          case 'newMeetingNote':
+            await createMeetingNote(rootPath)
+            break
           case 'paste':
             await pasteFile(rootPath)
             break
@@ -409,6 +414,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           await createDatabase(parentDir)
           break
         }
+        case 'newMeetingNote': {
+          const parentDir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
+          await createMeetingNote(parentDir)
+          break
+        }
         case 'browseAsFolder': {
           useBrowseAsFolderStore.getState().toggle(targetNode.id)
           useWorkspaceStore.getState().refreshVisibleFiles()
@@ -449,6 +459,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       createNewFileInContext,
       createNewFolderInContext,
       createDatabase,
+      createMeetingNote,
       deleteDatabase,
       databases,
       rootPath,

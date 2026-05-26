@@ -26,6 +26,7 @@ import {
 import { useFolderAppearanceStore } from './stores/folderAppearanceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
 import { prepareWindowWorkspaceContext } from './utils/workspaceContext'
+import { resolveCreateTargetDir } from './utils/createTargetDir'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
 
@@ -74,12 +75,22 @@ export function Explorer(): ReactElement {
         case 'newDatabase':
           await createDatabase(rootPath)
           break
+        case 'newMeetingNote':
+          await createMeetingNote(rootPath)
+          break
         case 'paste':
           if (rootPath) await pasteFile(rootPath)
           break
       }
     },
-    [createNewFileInContext, createNewFolderInContext, createDatabase, pasteFile, rootPath]
+    [
+      createNewFileInContext,
+      createNewFolderInContext,
+      createDatabase,
+      createMeetingNote,
+      pasteFile,
+      rootPath
+    ]
   )
 
   const handleEmptyCreateDatabase = useCallback(
@@ -160,8 +171,9 @@ export function Explorer(): ReactElement {
   )
 
   const handleCreateMeetingNoteFromHeader = useCallback(() => {
-    void createMeetingNote(rootPath)
-  }, [createMeetingNote, rootPath])
+    const { rootPath, files, createContextDir } = useWorkspaceStore.getState()
+    void createMeetingNote(resolveCreateTargetDir({ rootPath, files, createContextDir }))
+  }, [createMeetingNote])
 
   const handleRefreshTree = useCallback(async (): Promise<void> => {
     if (isRefreshing) return

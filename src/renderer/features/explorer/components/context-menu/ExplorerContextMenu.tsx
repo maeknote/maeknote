@@ -28,6 +28,7 @@ export type ContextMenuActionId =
   | 'newFile'
   | 'newFolder'
   | 'newDatabase'
+  | 'newMeetingNote'
   | 'deleteDatabase'
   | 'browseAsFolder'
   | 'openInNewWindow'
@@ -157,6 +158,12 @@ export function ExplorerContextMenu({
         shortcut: ''
       },
       {
+        id: 'newMeetingNote',
+        label: 'New Meeting Note',
+        icon: <AudioLines className="w-3.5 h-3.5" />,
+        shortcut: ''
+      },
+      {
         id: 'newFolder',
         label: 'New Folder',
         icon: <FolderPlus className="w-3.5 h-3.5" />,
@@ -185,6 +192,12 @@ export function ExplorerContextMenu({
               id: 'newDatabase' as const,
               label: 'New Database',
               icon: <Table className="w-3.5 h-3.5" />,
+              shortcut: ''
+            },
+            {
+              id: 'newMeetingNote' as const,
+              label: 'New Meeting Note',
+              icon: <AudioLines className="w-3.5 h-3.5" />,
               shortcut: ''
             },
             {
