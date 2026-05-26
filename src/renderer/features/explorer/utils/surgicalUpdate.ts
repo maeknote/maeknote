@@ -47,8 +47,20 @@ export function applyChanges(files: FileNode[], changeList: FileChangeList): App
       case 'add': {
         if (!change.node) continue
 
-        // Check if already exists (idempotency)
-        if (indexById.has(change.node.id)) continue
+        const existingIndex = indexById.get(change.node.id)
+        if (existingIndex !== undefined) {
+          const existing = result[existingIndex]
+          const nextNode = { ...existing, ...change.node }
+          if (
+            existing.isMeeting !== nextNode.isMeeting ||
+            existing.isDatabase !== nextNode.isDatabase ||
+            existing.isWorkspaceSettings !== nextNode.isWorkspaceSettings ||
+            existing.workspaceSettingsKind !== nextNode.workspaceSettingsKind
+          ) {
+            result[existingIndex] = nextNode
+          }
+          continue
+        }
 
         // Find insertion point to maintain sort order
         const insertIdx = findInsertionPoint(result, change.node)

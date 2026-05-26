@@ -2,8 +2,9 @@
 // Implements debouncing and deduplication to prevent overwhelming the UI
 
 import { existsSync, statSync } from 'fs'
-import { basename, dirname, join } from 'path'
+import { basename, dirname } from 'path'
 import type { RawFileEvent, FileChange, FileChangeList, FileNode } from '../../shared/types'
+import { isMeetingFolderPath } from './fileSystem'
 
 const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
 
@@ -159,8 +160,27 @@ export class EventDam {
       }
     }
 
+    this.appendMeetingFolderRefreshes(changes)
+
     // Order: deletes first (from deepest to shallowest), then adds
     return this.orderChanges(changes)
+  }
+
+  private appendMeetingFolderRefreshes(changes: FileChange[]): void {
+    const refreshedFolderPaths = new Set<string>()
+
+    for (const change of changes) {
+      if (change.op !== 'add' || change.isDir || change.node?.name !== 'note.md') continue
+
+      const folderPath = change.node.parent
+      if (!folderPath || refreshedFolderPaths.has(folderPath)) continue
+
+      const folderNode = this.createFileNode(folderPath, true)
+      if (!folderNode?.isMeeting) continue
+
+      refreshedFolderPaths.add(folderPath)
+      changes.push({ op: 'add', node: folderNode, isDir: true })
+    }
   }
 
   /**
@@ -186,8 +206,7 @@ export class EventDam {
     const parentId = parent === this.rootPath ? null : parent
     const name = basename(path)
     const workspaceSettingsKind = getWorkspaceSettingsKind(name)
-    const isMeeting =
-      isDir && /^\d{4}-\d{2}-\d{2}\s+.+/.test(name) && existsSync(join(path, 'note.md'))
+    const isMeeting = isDir && isMeetingFolderPath(path, name)
 
     return {
       id: path,

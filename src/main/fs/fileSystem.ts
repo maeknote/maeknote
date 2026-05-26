@@ -1,7 +1,7 @@
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
-import { existsSync, readdirSync, statSync, type Dirent } from 'fs'
+import { closeSync, existsSync, openSync, readSync, readdirSync, statSync, type Dirent } from 'fs'
 import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
@@ -49,8 +49,43 @@ function shouldIgnore(name: string): boolean {
   return IGNORED_PATTERNS.has(name)
 }
 
-function isMeetingFolderPath(folderPath: string, folderName: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}\s+.+/.test(folderName) && existsSync(join(folderPath, 'note.md'))
+const MEETING_NOTE_HEADER_BYTES = 16 * 1024
+
+function readFileHeaderSync(filePath: string): string | null {
+  let fd: number | null = null
+  try {
+    fd = openSync(filePath, 'r')
+    const buffer = Buffer.alloc(MEETING_NOTE_HEADER_BYTES)
+    const bytesRead = readSync(fd, buffer, 0, buffer.length, 0)
+    return buffer.subarray(0, bytesRead).toString('utf8')
+  } catch {
+    return null
+  } finally {
+    if (fd !== null) closeSync(fd)
+  }
+}
+
+function hasMeetingFrontmatter(notePath: string): boolean {
+  const header = readFileHeaderSync(notePath)
+  if (!header?.startsWith('---')) return false
+
+  const end = header.indexOf('\n---', 3)
+  if (end === -1) return false
+
+  const frontmatter = header.slice(3, end)
+  return frontmatter
+    .split(/\r?\n/)
+    .some((line) => /^type\s*:\s*['"]?meeting['"]?\s*(?:#.*)?$/i.test(line.trim()))
+}
+
+export function isMeetingFolderPath(
+  folderPath: string,
+  folderName = basename(folderPath)
+): boolean {
+  const notePath = join(folderPath, 'note.md')
+  if (!existsSync(notePath)) return false
+
+  return hasMeetingFrontmatter(notePath) || /^\d{4}-\d{2}-\d{2}\s+.+/.test(folderName)
 }
 
 /**
