@@ -22,6 +22,9 @@ resources/meeting-notes/ffmpeg
 # Logs
 *.log*
 
+# Maek workspace state
+.maek/
+
 # Environment & secrets
 .env
 .env.release.local
