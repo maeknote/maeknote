@@ -5,6 +5,7 @@ import { toUint8Array } from './utils'
 import { PreviewErrorView } from './PreviewErrorView'
 import { DocumentViewer } from './DocumentViewer'
 import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
+import { useTabPreviewScale } from '../../hooks/useTabPreviewScale'
 
 const MAX_ROWS = 1000
 const MAX_COLS = 60
@@ -37,7 +38,7 @@ function parseSheets(bytes: ArrayBuffer): SheetTableData[] {
 export function SheetPreviewPane({ tab, source }: PreviewFormatProps) {
   const sheets = useMemo(() => parseSheets(source.bytes), [source.bytes])
   const [activeSheetName, setActiveSheetName] = useState<string>(sheets[0]?.name ?? '')
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useTabPreviewScale(tab.id)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
 
   useAnchoredPreviewZoom({

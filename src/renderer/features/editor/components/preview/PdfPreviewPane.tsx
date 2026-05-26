@@ -19,6 +19,7 @@ import {
 import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
 import { usePagedPreviewNavigation } from './usePagedPreviewNavigation'
 import { DocumentViewer } from './DocumentViewer'
+import { useTabPreviewScale } from '../../hooks/useTabPreviewScale'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
@@ -109,7 +110,7 @@ export function PdfPreviewPane({ tab, source }: PreviewFormatProps): ReactElemen
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [renderError, setRenderError] = useState<string | null>(null)
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useTabPreviewScale(tab.id)
 
   const bytes = useMemo(() => source.bytes.slice(0), [source.bytes])
   const {

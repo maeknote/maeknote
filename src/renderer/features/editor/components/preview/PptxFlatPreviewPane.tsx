@@ -15,6 +15,7 @@ import { PreviewSurface } from './PreviewSurface'
 import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
 import { usePagedPreviewNavigation } from './usePagedPreviewNavigation'
 import { DocumentViewer } from './DocumentViewer'
+import { useTabPreviewScale } from '../../hooks/useTabPreviewScale'
 
 const EMU_PER_PX = 9525
 const MIN_SCALE = 0.6
@@ -274,7 +275,7 @@ function SlideBlockView({ block }: { block: PptxSlideBlock }): ReactElement {
 export function PptxFlatPreviewPane({ tab, source }: PreviewFormatProps): ReactElement {
   const [deck, setDeck] = useState<PptxDeckData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useTabPreviewScale(tab.id)
 
   const bytes = useMemo(() => source.bytes, [source.bytes])
   const {

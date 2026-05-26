@@ -7,6 +7,7 @@ import { PreviewErrorView } from './PreviewErrorView'
 import { DocumentViewer } from './DocumentViewer'
 import { PreviewSurface } from './PreviewSurface'
 import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
+import { useTabPreviewScale } from '../../hooks/useTabPreviewScale'
 
 const MIN_SCALE = 0.6
 const MAX_SCALE = 2.4
@@ -27,7 +28,7 @@ export function DocxPreviewPane({ tab, source }: PreviewFormatProps) {
     warning: null,
     error: null
   })
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useTabPreviewScale(tab.id)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
 
   useAnchoredPreviewZoom({

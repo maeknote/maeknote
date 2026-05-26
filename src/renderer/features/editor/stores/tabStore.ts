@@ -30,6 +30,7 @@ interface TabState {
   activePaneId: string
   activeTabId: string | null
   scrollPositionsByTabId: Record<string, number>
+  previewScalesByTabId: Record<string, number>
   recentlyClosedTabs: ClosedTabSnapshot[]
 
   // Actions
@@ -64,6 +65,7 @@ interface TabState {
   renameTab: (oldId: string, newId: string, newName: string) => void
   rebasePaths: (oldPrefix: string, newPrefix: string) => void
   updateScrollPosition: (id: string, scrollTop: number) => void
+  updatePreviewScale: (id: string, scale: number) => void
   invalidatePreview: (id: string) => void
   setPreviewFormat: (id: string, previewFormat: TabItem['previewFormat']) => void
   reorderTabs: (fromIndex: number, toIndex: number) => void
@@ -323,6 +325,7 @@ export const useTabStore = create<TabState>()(
     activePaneId: MAIN_PANE_ID,
     activeTabId: null,
     scrollPositionsByTabId: {},
+    previewScalesByTabId: {},
     recentlyClosedTabs: [],
 
     openTab: (id, name, parentName, payload, isEphemeral) => {
@@ -374,8 +377,10 @@ export const useTabStore = create<TabState>()(
           newTabs[ephemeralIndex] = newTab
 
           const nextScrollPositions = { ...state.scrollPositionsByTabId }
+          const nextPreviewScales = { ...state.previewScalesByTabId }
           if (replacedTabId !== id) {
             delete nextScrollPositions[replacedTabId]
+            delete nextPreviewScales[replacedTabId]
             useHeadingCollapseStore.getState().clearTab(replacedTabId)
           }
 
@@ -388,7 +393,8 @@ export const useTabStore = create<TabState>()(
               getValidActivePaneId(state.splitPanes, state.activePaneId),
               id
             ),
-            scrollPositionsByTabId: nextScrollPositions
+            scrollPositionsByTabId: nextScrollPositions,
+            previewScalesByTabId: nextPreviewScales
           })
           return
         }
@@ -416,8 +422,10 @@ export const useTabStore = create<TabState>()(
       const closedTab = state.tabs[index]
       const newTabs = state.tabs.filter((t) => t.id !== id)
       const nextScrollPositions = { ...state.scrollPositionsByTabId }
+      const nextPreviewScales = { ...state.previewScalesByTabId }
       const scrollTop = state.scrollPositionsByTabId[id] ?? 0
       delete nextScrollPositions[id]
+      delete nextPreviewScales[id]
       useHeadingCollapseStore.getState().clearTab(id)
 
       // Determine next active tab
@@ -441,6 +449,7 @@ export const useTabStore = create<TabState>()(
         activePaneId,
         splitPanes: nextSplitPanes,
         scrollPositionsByTabId: nextScrollPositions,
+        previewScalesByTabId: nextPreviewScales,
         tabGroups: removeTabIdsFromGroups(state.tabGroups, new Set([id])),
         recentlyClosedTabs: preserveInHistory
           ? buildRecentlyClosedTabs(state.recentlyClosedTabs, [{ tab: closedTab, scrollTop }])
@@ -453,6 +462,7 @@ export const useTabStore = create<TabState>()(
       const idSet = new Set(ids)
       const newTabs = state.tabs.filter((t) => !idSet.has(t.id))
       const nextScrollPositions = { ...state.scrollPositionsByTabId }
+      const nextPreviewScales = { ...state.previewScalesByTabId }
       const preserveInHistory = options?.preserveInHistory ?? false
       const closedTabs = state.tabs
         .filter((t) => idSet.has(t.id))
@@ -463,6 +473,7 @@ export const useTabStore = create<TabState>()(
 
       for (const id of ids) {
         delete nextScrollPositions[id]
+        delete nextPreviewScales[id]
         useHeadingCollapseStore.getState().clearTab(id)
       }
 
@@ -489,6 +500,7 @@ export const useTabStore = create<TabState>()(
         activePaneId,
         splitPanes: nextSplitPanes,
         scrollPositionsByTabId: nextScrollPositions,
+        previewScalesByTabId: nextPreviewScales,
         tabGroups: removeTabIdsFromGroups(state.tabGroups, idSet),
         recentlyClosedTabs: preserveInHistory
           ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
@@ -647,9 +659,14 @@ export const useTabStore = create<TabState>()(
     renameTab: (oldId, newId, newName) => {
       const state = get()
       const nextScrollPositions = { ...state.scrollPositionsByTabId }
+      const nextPreviewScales = { ...state.previewScalesByTabId }
       if (Object.prototype.hasOwnProperty.call(nextScrollPositions, oldId)) {
         nextScrollPositions[newId] = nextScrollPositions[oldId]
         delete nextScrollPositions[oldId]
+      }
+      if (Object.prototype.hasOwnProperty.call(nextPreviewScales, oldId)) {
+        nextPreviewScales[newId] = nextPreviewScales[oldId]
+        delete nextPreviewScales[oldId]
       }
       useHeadingCollapseStore.getState().renameTab(oldId, newId)
 
@@ -665,7 +682,8 @@ export const useTabStore = create<TabState>()(
           ...group,
           tabIds: group.tabIds.map((tabId) => (tabId === oldId ? newId : tabId))
         })),
-        scrollPositionsByTabId: nextScrollPositions
+        scrollPositionsByTabId: nextScrollPositions,
+        previewScalesByTabId: nextPreviewScales
       })
     },
 
@@ -713,6 +731,16 @@ export const useTabStore = create<TabState>()(
         }
       }
 
+      const nextPreviewScales: Record<string, number> = {}
+      for (const [tabId, scale] of Object.entries(state.previewScalesByTabId)) {
+        if (tabId === oldPrefix || tabId.startsWith(oldPrefix + '/')) {
+          const newId = newPrefix + tabId.slice(oldPrefix.length)
+          nextPreviewScales[newId] = scale
+        } else {
+          nextPreviewScales[tabId] = scale
+        }
+      }
+
       // Migrate heading collapse keys for rebased tabs
       for (const t of state.tabs) {
         if (t.id === oldPrefix || t.id.startsWith(oldPrefix + '/')) {
@@ -745,7 +773,8 @@ export const useTabStore = create<TabState>()(
               : tabId
           )
         })),
-        scrollPositionsByTabId: nextScrollPositions
+        scrollPositionsByTabId: nextScrollPositions,
+        previewScalesByTabId: nextPreviewScales
       })
     },
 
@@ -760,6 +789,22 @@ export const useTabStore = create<TabState>()(
           scrollPositionsByTabId: {
             ...state.scrollPositionsByTabId,
             [id]: scrollTop
+          }
+        }
+      })
+    },
+
+    updatePreviewScale: (id, scale) => {
+      set((state) => {
+        const prev = state.previewScalesByTabId[id]
+        if (prev !== undefined && Math.abs(prev - scale) < 0.001) {
+          return state
+        }
+
+        return {
+          previewScalesByTabId: {
+            ...state.previewScalesByTabId,
+            [id]: scale
           }
         }
       })
@@ -1067,6 +1112,7 @@ export const useTabStore = create<TabState>()(
         activePaneId: MAIN_PANE_ID,
         activeTabId: null,
         scrollPositionsByTabId: {},
+        previewScalesByTabId: {},
         recentlyClosedTabs: preserveInHistory
           ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
           : state.recentlyClosedTabs
