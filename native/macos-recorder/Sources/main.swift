@@ -43,6 +43,11 @@ struct Arguments {
   let commandFile: URL?
 }
 
+enum Command {
+  case record(Arguments)
+  case microphonePermission(action: String, eventLog: URL?)
+}
+
 var eventLogURL: URL?
 
 final class AtomicFlag {
@@ -455,7 +460,7 @@ final class SystemTapRecorder {
 
 func ensureMicrophonePermission() throws {
   let status = AVCaptureDevice.authorizationStatus(for: .audio)
-  emit(["type": "diagnostic", "stage": "microphone_permission_status", "status": String(describing: status)])
+  emit(["type": "diagnostic", "stage": "microphone_permission_status", "status": microphonePermissionStatusString(status)])
   if status == .authorized {
     return
   }
@@ -472,6 +477,26 @@ func ensureMicrophonePermission() throws {
   semaphore.wait()
   if !granted {
     throw RecorderError.permissionDenied("Microphone permission is required for Maek Note Recorder")
+  }
+}
+
+func emitMicrophonePermissionStatus() {
+  let status = AVCaptureDevice.authorizationStatus(for: .audio)
+  emit(["type": "diagnostic", "stage": "microphone_permission_status", "status": microphonePermissionStatusString(status)])
+}
+
+func microphonePermissionStatusString(_ status: AVAuthorizationStatus) -> String {
+  switch status {
+  case .authorized:
+    return "authorized"
+  case .notDetermined:
+    return "notDetermined"
+  case .denied:
+    return "denied"
+  case .restricted:
+    return "restricted"
+  @unknown default:
+    return "unknown"
   }
 }
 
@@ -574,13 +599,20 @@ func emit(_ object: [String: Any]) {
   }
 }
 
-func parseArguments() throws -> Arguments {
+func parseArguments() throws -> Command {
   let raw = CommandLine.arguments.dropFirst()
   var values: [String: String] = [:]
   var iterator = raw.makeIterator()
   while let key = iterator.next() {
     guard key.hasPrefix("--"), let value = iterator.next() else { continue }
     values[key] = value
+  }
+
+  if let action = values["--microphone-permission"] {
+    return .microphonePermission(
+      action: action,
+      eventLog: values["--event-log"].map { URL(fileURLWithPath: $0) }
+    )
   }
 
   guard let folder = values["--record-folder"] else {
@@ -593,21 +625,48 @@ func parseArguments() throws -> Arguments {
     throw RecorderError.invalidSource(sourceValue)
   }
 
-  return Arguments(
-    recordFolder: URL(fileURLWithPath: folder),
-    source: source,
-    format: values["--format"] ?? "m4a",
-    eventLog: values["--event-log"].map { URL(fileURLWithPath: $0) },
-    commandFile: values["--command-file"].map { URL(fileURLWithPath: $0) }
+  return .record(
+    Arguments(
+      recordFolder: URL(fileURLWithPath: folder),
+      source: source,
+      format: values["--format"] ?? "m4a",
+      eventLog: values["--event-log"].map { URL(fileURLWithPath: $0) },
+      commandFile: values["--command-file"].map { URL(fileURLWithPath: $0) }
+    )
   )
 }
 
 do {
-  let args = try parseArguments()
-  eventLogURL = args.eventLog
-  if let eventLog = args.eventLog {
+  let command = try parseArguments()
+  let commandEventLog: URL?
+  switch command {
+  case .record(let args):
+    commandEventLog = args.eventLog
+  case .microphonePermission(_, let eventLog):
+    commandEventLog = eventLog
+  }
+  eventLogURL = commandEventLog
+  if let eventLog = commandEventLog {
     FileManager.default.createFile(atPath: eventLog.path, contents: nil)
   }
+
+  if case .microphonePermission(let action, _) = command {
+    switch action {
+    case "status":
+      emitMicrophonePermissionStatus()
+    case "request":
+      try ensureMicrophonePermission()
+      emitMicrophonePermissionStatus()
+    default:
+      throw RecorderError.missingArgument("--microphone-permission status|request")
+    }
+    exit(0)
+  }
+
+  guard case .record(let args) = command else {
+    throw RecorderError.missingArgument("--record-folder")
+  }
+
   let recorder = try Recorder(args: args)
   try recorder.start()
 

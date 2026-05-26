@@ -656,8 +656,87 @@ function getRecordingPermissions(
   }
 }
 
+function mapNativeMicrophonePermissionStatus(
+  status: string | null
+): MeetingRecordingPermissionStatus {
+  switch (status) {
+    case 'authorized':
+      return 'granted'
+    case 'notDetermined':
+      return 'not-determined'
+    case 'denied':
+      return 'denied'
+    case 'restricted':
+      return 'restricted'
+    default:
+      return 'unknown'
+  }
+}
+
+async function runNativeMicrophonePermissionCommand(
+  action: 'status' | 'request'
+): Promise<MeetingRecordingPermissionStatus | null> {
+  if (process.platform !== 'darwin') return 'granted'
+
+  const recorderPath = getNativeRecorderBinaryPath()
+  if (!existsSync(recorderPath)) return null
+
+  const eventLogPath = join(
+    app.getPath('logs'),
+    `meeting-recorder-permission-${process.pid}-${Date.now()}-${action}.jsonl`
+  )
+  writeFileSync(eventLogPath, '', 'utf-8')
+
+  const exitCode = await new Promise<number | null>((resolveExit, rejectExit) => {
+    const child = spawn(
+      recorderPath,
+      ['--microphone-permission', action, '--event-log', eventLogPath],
+      { stdio: 'ignore' }
+    )
+    child.on('error', rejectExit)
+    child.on('exit', (code) => resolveExit(code))
+  })
+
+  let nativeStatus: string | null = null
+  try {
+    const content = await readFile(eventLogPath, 'utf-8')
+    for (const line of content.split(/\r?\n/)) {
+      const event = parseNativeRecorderEvent(line.trim())
+      if (event?.type === 'diagnostic' && event.stage === 'microphone_permission_status') {
+        nativeStatus = typeof event.status === 'string' ? event.status : null
+      }
+    }
+  } catch {
+    nativeStatus = null
+  }
+
+  if (exitCode !== 0 && action === 'request') {
+    const statusAfterRequest = await runNativeMicrophonePermissionCommand('status')
+    return statusAfterRequest ?? mapNativeMicrophonePermissionStatus(nativeStatus)
+  }
+
+  return mapNativeMicrophonePermissionStatus(nativeStatus)
+}
+
+async function getRecordingPermissionsAsync(
+  req?: MeetingRecordingPermissionsRequest
+): Promise<MeetingRecordingPermissions> {
+  const permissions = getRecordingPermissions(req)
+  const nativeMicrophoneStatus = await runNativeMicrophonePermissionCommand('status').catch(
+    () => null
+  )
+  return nativeMicrophoneStatus && nativeMicrophoneStatus !== 'unknown'
+    ? { ...permissions, microphone: nativeMicrophoneStatus }
+    : permissions
+}
+
 async function requestMicrophonePermission(): Promise<void> {
   if (process.platform !== 'darwin') return
+  const nativeMicrophoneStatus = await runNativeMicrophonePermissionCommand('request').catch(
+    () => null
+  )
+  if (nativeMicrophoneStatus && nativeMicrophoneStatus !== 'unknown') return
+
   const status = getMediaPermissionStatus('microphone')
   if (status !== 'not-determined') return
 
@@ -669,7 +748,9 @@ async function ensureMicrophonePermissionForRecording(
 ): Promise<void> {
   if (!sourceNeedsMicrophone(source) || process.platform !== 'darwin') return
 
-  const before = getMediaPermissionStatus('microphone')
+  const before =
+    (await runNativeMicrophonePermissionCommand('status').catch(() => null)) ??
+    getMediaPermissionStatus('microphone')
   logRecordingDiagnostic('parent microphone permission before start', {
     source,
     status: before,
@@ -677,14 +758,13 @@ async function ensureMicrophonePermissionForRecording(
     appPath: app.getAppPath(),
     execPath: process.execPath
   })
-  if (before === 'not-determined') {
-    await systemPreferences.askForMediaAccess('microphone')
-  }
-
-  const after = getMediaPermissionStatus('microphone')
+  const after = before
   logRecordingDiagnostic('parent microphone permission after start', { source, status: after })
   if (after !== 'granted') {
-    throw new Error('Microphone permission is required for this recording source')
+    logRecordingDiagnostic('native recorder will request microphone permission during startup', {
+      source,
+      status: after
+    })
   }
 }
 
@@ -1599,9 +1679,9 @@ export function registerMeetingNotesHandlers(
 
   ipcMain.handle(
     MEETING_NOTES_IPC_CHANNELS.GET_RECORDING_PERMISSIONS,
-    (_, req?: MeetingRecordingPermissionsRequest): RecordingPermissionsResult => {
+    async (_, req?: MeetingRecordingPermissionsRequest): Promise<RecordingPermissionsResult> => {
       try {
-        return { success: true, permissions: getRecordingPermissions(req) }
+        return { success: true, permissions: await getRecordingPermissionsAsync(req) }
       } catch (error) {
         return {
           success: false,
@@ -1616,7 +1696,7 @@ export function registerMeetingNotesHandlers(
     async (_, req?: MeetingRecordingPermissionsRequest): Promise<RecordingPermissionsResult> => {
       try {
         await requestMicrophonePermission()
-        return { success: true, permissions: getRecordingPermissions(req) }
+        return { success: true, permissions: await getRecordingPermissionsAsync(req) }
       } catch (error) {
         return {
           success: false,
