@@ -1,4 +1,5 @@
 import type { IpcMain } from 'electron'
+import crypto from 'crypto'
 import { existsSync } from 'fs'
 import { mkdir, rename as fsRename, rm } from 'fs/promises'
 import path from 'path'
@@ -55,6 +56,7 @@ import {
   getDatabaseById,
   getDatabaseDb,
   getRowsByDatabase,
+  hydrateDatabaseRecordFromManifest,
   renameDatabase,
   reorderRows,
   setActiveDatabaseView,
@@ -71,6 +73,12 @@ import {
   syncDatabaseFromDisk,
   updateRowCell
 } from './databaseSync'
+import {
+  findDatabaseManifestFolders,
+  readDatabaseManifest,
+  writeDatabaseManifest,
+  writeDatabaseManifestForMeta
+} from './databaseManifest'
 
 /**
  * Normalize a folder path to a POSIX-style, workspace-relative string.
@@ -84,6 +92,49 @@ function normalizeFolderPath(workspacePath: string, folderPath: string): string 
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback
+}
+
+async function repairDatabaseRegistryFromManifests(
+  workspacePath: string,
+  db: Awaited<ReturnType<typeof getDatabaseDb>>
+): Promise<void> {
+  const sqliteDatabases = getAllDatabases(db)
+
+  for (const database of sqliteDatabases) {
+    const absoluteFolder = path.join(workspacePath, database.folderPath)
+    if (!existsSync(absoluteFolder)) continue
+    const manifest = await readDatabaseManifest(absoluteFolder)
+    if (!manifest) {
+      await writeDatabaseManifestForMeta(workspacePath, database)
+    }
+  }
+
+  const manifestFolders = await findDatabaseManifestFolders(workspacePath)
+  const seenManifestIds = new Set<string>()
+  for (const folder of manifestFolders) {
+    const relativeFolder = normalizeFolderPath(workspacePath, folder)
+    if (relativeFolder === '' || relativeFolder.startsWith('..')) continue
+
+    const manifest = await readDatabaseManifest(folder)
+    if (!manifest) continue
+
+    let nextManifest = manifest
+    const existingById = getDatabaseById(db, manifest.id)
+    const idIsAlreadyUsed =
+      seenManifestIds.has(manifest.id) ||
+      (existingById !== null && existingById.folderPath !== relativeFolder)
+    if (idIsAlreadyUsed) {
+      nextManifest = {
+        ...manifest,
+        id: crypto.randomUUID(),
+        updatedAt: Date.now()
+      }
+      await writeDatabaseManifest(folder, nextManifest)
+    }
+
+    hydrateDatabaseRecordFromManifest(db, relativeFolder, nextManifest)
+    seenManifestIds.add(nextManifest.id)
+  }
 }
 
 /**
@@ -192,6 +243,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
           viewType: req.viewType,
           viewConfig: req.viewConfig
         })
+        await writeDatabaseManifestForMeta(req.workspacePath, database)
 
         // Seed a starter row so the new database is not visually empty on
         // first open. Pre-fill the primary property for the chosen view so
@@ -241,6 +293,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
           return { success: true, databases: [] }
         }
         const db = await getDatabaseDb(req.workspacePath)
+        await repairDatabaseRegistryFromManifests(req.workspacePath, db)
         const databases = getAllDatabases(db)
         return { success: true, databases }
       } catch (err) {
@@ -260,6 +313,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!updated) {
           return { success: false, error: 'Database not found' }
         }
+        await writeDatabaseManifestForMeta(req.workspacePath, updated)
         return { success: true, database: updated }
       } catch (err) {
         console.error('[IPC] database:updateSchema error:', err)
@@ -278,6 +332,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!updated) {
           return { success: false, error: 'Database not found' }
         }
+        await writeDatabaseManifestForMeta(req.workspacePath, updated)
         return { success: true, database: updated }
       } catch (err) {
         console.error('[IPC] database:updateViewType error:', err)
@@ -295,6 +350,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!updated) {
           return { success: false, error: 'Database view not found' }
         }
+        await writeDatabaseManifestForMeta(req.workspacePath, updated)
         return { success: true, database: updated }
       } catch (err) {
         console.error('[IPC] database:setActiveView error:', err)
@@ -312,6 +368,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!updated) {
           return { success: false, error: 'Database not found' }
         }
+        await writeDatabaseManifestForMeta(req.workspacePath, updated)
         return { success: true, database: updated }
       } catch (err) {
         console.error('[IPC] database:createView error:', err)
@@ -332,6 +389,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!updated) {
           return { success: false, error: 'Database view not found' }
         }
+        await writeDatabaseManifestForMeta(req.workspacePath, updated)
         return { success: true, database: updated }
       } catch (err) {
         console.error('[IPC] database:updateView error:', err)
@@ -349,6 +407,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!updated) {
           return { success: false, error: 'Database view not found' }
         }
+        await writeDatabaseManifestForMeta(req.workspacePath, updated)
         return { success: true, database: updated }
       } catch (err) {
         console.error('[IPC] database:deleteView error:', err)
@@ -649,6 +708,7 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
           if (!updated) {
             throw new Error('Database row could not be updated')
           }
+          await writeDatabaseManifestForMeta(req.workspacePath, updated)
           return {
             success: true,
             database: updated,

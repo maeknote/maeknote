@@ -7,7 +7,7 @@ import type { RawFileEvent, FileChange, FileChangeList, FileNode } from '../../s
 import { isMeetingFolderPath } from './fileSystem'
 
 const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
-const IGNORED_FILES = new Set(['.maek-meeting.json'])
+const IGNORED_FILES = new Set(['.maek-database.json', '.maek-meeting.json'])
 
 function getWorkspaceSettingsKind(
   name: string

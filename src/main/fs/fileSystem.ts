@@ -25,6 +25,7 @@ const IGNORED_PATTERNS = new Set([
   'node_modules',
   '.git',
   '.DS_Store',
+  '.maek-database.json',
   '.maek-meeting.json',
   'dist',
   'build',

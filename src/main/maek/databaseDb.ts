@@ -14,6 +14,7 @@ import type {
   ViewTypeConfig
 } from '../../shared/types'
 import { getMaekPath } from './maekManager'
+import type { DatabaseManifestV1 } from './databaseManifest'
 
 /**
  * SQLite database file for the database feature.
@@ -479,6 +480,72 @@ export function createDatabaseRecord(
     createdAt: now,
     updatedAt: now
   }
+}
+
+export function hydrateDatabaseRecordFromManifest(
+  db: Database.Database,
+  folderPath: string,
+  manifest: DatabaseManifestV1
+): DatabaseMeta {
+  const activeView = manifest.views.find((view) => view.id === manifest.activeViewId)
+  const viewType = activeView?.type ?? manifest.views[0]?.type ?? 'table'
+  const viewConfig = activeView ? JSON.stringify({ [activeView.type]: activeView.config }) : null
+  const existingByFolder = getDatabaseByFolderPath(db, folderPath)
+
+  if (existingByFolder) {
+    const previousId = existingByFolder.id
+    const tx = db.transaction(() => {
+      db.prepare(
+        `UPDATE databases
+         SET id = ?, name = ?, schema_json = ?, view_type = ?, view_config_json = ?,
+             views_json = ?, active_view_id = ?, created_at = ?, updated_at = ?
+         WHERE folder_path = ?`
+      ).run(
+        manifest.id,
+        manifest.name,
+        JSON.stringify(manifest.schema),
+        viewType,
+        viewConfig,
+        serializeViews(manifest.views),
+        manifest.activeViewId,
+        manifest.createdAt,
+        manifest.updatedAt,
+        folderPath
+      )
+      if (previousId !== manifest.id) {
+        db.prepare(`UPDATE database_rows SET database_id = ? WHERE database_id = ?`).run(
+          manifest.id,
+          previousId
+        )
+      }
+    })
+    tx()
+    const updated = getDatabaseByFolderPath(db, folderPath)
+    if (!updated) throw new Error('Failed to hydrate database manifest')
+    return updated
+  }
+
+  db.prepare(
+    `INSERT INTO databases (
+       id, folder_path, name, schema_json, view_type, view_config_json,
+       views_json, active_view_id, created_at, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    manifest.id,
+    folderPath,
+    manifest.name,
+    JSON.stringify(manifest.schema),
+    viewType,
+    viewConfig,
+    serializeViews(manifest.views),
+    manifest.activeViewId,
+    manifest.createdAt,
+    manifest.updatedAt
+  )
+  const inserted = getDatabaseByFolderPath(db, folderPath)
+  if (!inserted) throw new Error('Failed to register database manifest')
+  return inserted
 }
 
 export function getAllDatabases(db: Database.Database): DatabaseMeta[] {
