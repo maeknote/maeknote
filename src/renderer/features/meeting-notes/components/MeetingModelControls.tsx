@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import {
   Check,
   ChevronDown,
   Download,
   FolderOpen,
+  HardDrive,
   Loader2,
   RefreshCw,
   Trash2,
@@ -31,6 +32,87 @@ const MODEL_DETAILS: Record<
     label: 'Large v3 Turbo',
     description: 'Higher quality for noisy calls and harder audio.',
     downloadHint: 'Better accuracy for difficult audio.'
+  }
+}
+
+interface TriviaQuiz {
+  question: string
+  answer: string | number
+}
+
+interface TriviaSequence {
+  startedAt: number
+  startIndex: number
+  spacing: number
+}
+
+const DOWNLOAD_PROMPTS = [
+  'Downloading the local model.',
+  'Still downloading. A quick warm-up while you wait.',
+  'Keeping the model local takes a moment.',
+  'Almost there. Local transcription is getting ready.'
+]
+
+const TRIVIA_SPACINGS = [1, 3, 7, 9, 11]
+
+const TRIVIA_QUIZZES: TriviaQuiz[] = [
+  { question: 'What planet is known as the Red Planet?', answer: 'Mars' },
+  { question: 'What gas do plants absorb from the air?', answer: 'Carbon dioxide' },
+  { question: 'What shape has three sides?', answer: 'Triangle' },
+  { question: 'What do we call frozen water?', answer: 'Ice' },
+  { question: 'What instrument has black and white keys?', answer: 'Piano' },
+  { question: 'What is the largest ocean on Earth?', answer: 'Pacific' },
+  { question: 'What is the capital of France?', answer: 'Paris' },
+  { question: 'What is the capital of Japan?', answer: 'Tokyo' },
+  { question: 'What is the main language of Brazil?', answer: 'Portuguese' },
+  { question: 'What currency is used in Japan?', answer: 'Yen' },
+  { question: 'What is the hardest natural mineral?', answer: 'Diamond' },
+  { question: 'What is the chemical symbol for water?', answer: 'H2O' },
+  { question: 'What force keeps planets in orbit?', answer: 'Gravity' },
+  { question: 'What is the center of an atom called?', answer: 'Nucleus' },
+  { question: 'What organ pumps blood through the body?', answer: 'Heart' },
+  { question: 'What part of the body controls thought?', answer: 'Brain' },
+  { question: 'What color do you get by mixing red and blue?', answer: 'Purple' },
+  { question: 'What color do you get by mixing blue and yellow?', answer: 'Green' },
+  { question: 'What device measures temperature?', answer: 'Thermometer' },
+  { question: 'What device shows direction with a needle?', answer: 'Compass' },
+  { question: 'What do we call molten rock from a volcano?', answer: 'Lava' },
+  { question: 'What is the study of stars and space called?', answer: 'Astronomy' },
+  { question: 'What is the study of living things called?', answer: 'Biology' },
+  { question: 'What sport uses a puck?', answer: 'Hockey' },
+  { question: 'What board game has kings and queens?', answer: 'Chess' },
+  { question: 'What is the chemical symbol for gold?', answer: 'Au' },
+  { question: 'What is the tallest mountain on Earth?', answer: 'Everest' },
+  { question: 'What is the longest river in the world?', answer: 'Nile' },
+  { question: 'What is the largest desert on Earth?', answer: 'Antarctica' },
+  { question: 'What layer of Earth is liquid and metallic?', answer: 'Outer core' },
+  { question: 'What process turns liquid water into vapor?', answer: 'Evaporation' },
+  { question: 'What process do plants use to make sugar?', answer: 'Photosynthesis' },
+  { question: 'What molecule carries genetic information?', answer: 'DNA' },
+  { question: 'What cell structure makes most ATP?', answer: 'Mitochondria' },
+  { question: 'What blood cells carry oxygen?', answer: 'Red blood cells' },
+  { question: 'What type of wave is sound?', answer: 'Mechanical' },
+  { question: 'What is the SI unit of force?', answer: 'Newton' },
+  { question: 'What is the SI unit of electric current?', answer: 'Ampere' },
+  { question: 'What particle has a negative charge?', answer: 'Electron' },
+  { question: 'What bond shares electron pairs?', answer: 'Covalent' },
+  { question: 'What number is the base of the binary system?', answer: 2 },
+  { question: 'What is the slope of a horizontal line?', answer: 0 },
+  { question: 'What literary device compares using like or as?', answer: 'Simile' },
+  { question: 'What economic term means a general rise in prices?', answer: 'Inflation' },
+  { question: 'What branch of government interprets laws?', answer: 'Judicial' },
+  { question: 'What principle explains pressure in a moving fluid?', answer: 'Bernoulli' },
+  { question: 'What equation relates energy and mass?', answer: 'E=mc^2' },
+  { question: 'What theorem links sides in a right triangle?', answer: 'Pythagorean theorem' },
+  { question: 'What law says entropy tends to increase?', answer: 'Second law' },
+  { question: 'What algorithm finds shortest paths with nonnegative weights?', answer: 'Dijkstra' }
+]
+
+function createTriviaSequence(): TriviaSequence {
+  return {
+    startedAt: Date.now(),
+    startIndex: Math.floor(Math.random() * TRIVIA_QUIZZES.length),
+    spacing: TRIVIA_SPACINGS[Math.floor(Math.random() * TRIVIA_SPACINGS.length)]
   }
 }
 
@@ -66,15 +148,19 @@ export function isMeetingModelReady(status: MeetingModelStatus | null): boolean 
   return status?.state === 'ready'
 }
 
+export function isMeetingModelDownloaded(status: MeetingModelStatus | null): boolean {
+  return status?.state === 'ready' && status.source === 'userData'
+}
+
 export function meetingModelStateLabel(status: MeetingModelStatus | null): string {
   if (!status) return 'Checking'
   if (status.state === 'missing') return 'Not downloaded'
   if (status.state === 'downloading') return 'Downloading'
   if (status.state === 'verifying') return 'Verifying'
   if (status.state === 'ready') {
-    if (status.source === 'env') return 'Ready from environment'
-    if (status.source === 'resource') return 'Ready from local resources'
-    return 'Ready'
+    if (status.source === 'env') return 'Available from environment'
+    if (status.source === 'resource') return 'Bundled with app'
+    return 'Downloaded'
   }
   if (status.state === 'failed') return 'Failed'
   if (status.state === 'cancelled') return 'Cancelled'
@@ -84,6 +170,101 @@ export function meetingModelStateLabel(status: MeetingModelStatus | null): strin
 function actionTitle(model: MeetingTranscriptionModel, status: MeetingModelStatus | null): string {
   const size = formatModelBytes(status?.approximateSizeBytes ?? status?.sizeBytes ?? null)
   return `Download ${size}. ${MODEL_DETAILS[model].downloadHint}`
+}
+
+export function MeetingModelProgressDetails({
+  status
+}: {
+  status: MeetingModelStatus
+}): ReactElement | null {
+  const [now, setNow] = useState(() => Date.now())
+  const [triviaSequence, setTriviaSequence] = useState(() => createTriviaSequence())
+  const isDownloading = status.state === 'downloading'
+  const cycleMs = 10_000
+  const elapsed = Math.max(0, now - triviaSequence.startedAt)
+  const promptIndex = Math.floor(elapsed / 7000) % DOWNLOAD_PROMPTS.length
+  const stepIndex = Math.floor(elapsed / cycleMs)
+  const problemIndex =
+    (triviaSequence.startIndex + stepIndex * triviaSequence.spacing) % TRIVIA_QUIZZES.length
+  const revealAnswer = elapsed % cycleMs >= 7000
+  const quiz = TRIVIA_QUIZZES[problemIndex]
+
+  useEffect(() => {
+    if (!isDownloading) return undefined
+    const sequence = createTriviaSequence()
+    setTriviaSequence(sequence)
+    setNow(sequence.startedAt)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [status.id, isDownloading])
+
+  return (
+    <div className="mt-1 rounded-md bg-surface-overlay/70 p-2 text-[11px] text-muted-text">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {(status.state === 'downloading' ||
+            status.state === 'verifying' ||
+            status.state === 'removing') && (
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-maek-red" />
+          )}
+          <span className="truncate">{meetingModelStateLabel(status)}</span>
+        </span>
+        <span className="shrink-0">
+          {status.progress?.percent === null
+            ? formatModelBytes(status.progress.receivedBytes)
+            : status.progress
+              ? `${Math.round(status.progress.percent)}%`
+              : formatModelBytes(status.sizeBytes ?? status.approximateSizeBytes)}
+        </span>
+      </div>
+
+      {status.progress && (
+        <>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span>{formatModelBytes(status.progress.receivedBytes)}</span>
+            <span>
+              {status.progress.totalBytes
+                ? formatModelBytes(status.progress.totalBytes)
+                : 'Unknown total'}
+            </span>
+          </div>
+          <div
+            className="mt-1 h-1.5 overflow-hidden rounded-full bg-neutral-ink/10"
+            aria-label={
+              status.progress.percent === null
+                ? 'Model download in progress'
+                : `Model download ${Math.round(status.progress.percent)} percent complete`
+            }
+          >
+            <div
+              className="h-full rounded-full bg-maek-red transition-all"
+              style={{ width: `${status.progress.percent ?? 15}%` }}
+            />
+          </div>
+        </>
+      )}
+
+      {isDownloading && (
+        <div className="mt-2 rounded-md border border-border-subtle/60 bg-surface/45 p-2">
+          <div className="truncate">{DOWNLOAD_PROMPTS[promptIndex]}</div>
+          <div className="mt-1 truncate">This can get boring, so I prepared a quick warm-up.</div>
+          <div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(3rem,40%)] items-center gap-3 text-neutral-ink">
+            <span className="min-w-0 truncate" title={quiz.question}>
+              {quiz.question}
+            </span>
+            <span
+              className="min-w-0 truncate text-right font-mono"
+              title={revealAnswer ? String(quiz.answer) : undefined}
+            >
+              {revealAnswer ? quiz.answer : '...'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {status.error && <div className="mt-1 text-maek-red">{status.error}</div>}
+    </div>
+  )
 }
 
 interface MeetingModelActionButtonProps {
@@ -138,7 +319,7 @@ function MeetingModelActionButton({
     )
   }
 
-  if (status?.state === 'ready') {
+  if (status && isMeetingModelDownloaded(status)) {
     if (onRemove && status.removable) {
       return (
         <button
@@ -165,6 +346,22 @@ function MeetingModelActionButton({
         aria-label={`${MODEL_DETAILS[model].label} is ready`}
       >
         <Check className="h-4 w-4" />
+      </span>
+    )
+  }
+
+  if (status?.state === 'ready') {
+    return (
+      <span
+        className={cn(
+          baseClass,
+          'pointer-events-none border-transparent bg-transparent text-muted-text'
+        )}
+        title={meetingModelStateLabel(status)}
+        aria-label={`${MODEL_DETAILS[model].label} is ${meetingModelStateLabel(status)}`}
+      >
+        <HardDrive className="h-3.5 w-3.5" />
+        {!compact && meetingModelStateLabel(status)}
       </span>
     )
   }
@@ -238,7 +435,7 @@ export function MeetingModelDropdown({
           selectedStatus?.state === 'verifying' ||
           selectedStatus?.state === 'removing' ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-maek-red" />
-          ) : isMeetingModelReady(selectedStatus) ? (
+          ) : isMeetingModelDownloaded(selectedStatus) ? (
             <Check className="h-3.5 w-3.5 text-emerald-600" />
           ) : null}
           <ChevronDown
@@ -371,37 +568,11 @@ export function MeetingModelSettingsPanel(): ReactElement {
                 />
               </div>
 
-              {status?.progress && (
-                <div className="mt-3 grid gap-1" aria-live="polite">
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-text">
-                    <span>{formatModelBytes(status.progress.receivedBytes)} downloaded</span>
-                    <span>
-                      {status.progress.percent === null
-                        ? 'In progress'
-                        : `${Math.round(status.progress.percent)}%`}
-                    </span>
-                  </div>
-                  <div
-                    className="h-1.5 overflow-hidden rounded-full bg-neutral-ink/10"
-                    aria-label={
-                      status.progress.percent === null
-                        ? 'Model download in progress'
-                        : `Model download ${Math.round(status.progress.percent)} percent complete`
-                    }
-                  >
-                    <div
-                      className="h-full rounded-full bg-maek-red transition-all"
-                      style={{ width: `${status.progress.percent ?? 15}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {status?.error && (
-                <p className="mt-2 text-xs text-maek-red" role="status">
-                  {status.error}
-                </p>
-              )}
+              {status &&
+                (status.progress ||
+                  status.state === 'downloading' ||
+                  status.state === 'verifying' ||
+                  status.state === 'failed') && <MeetingModelProgressDetails status={status} />}
             </div>
           )
         })}

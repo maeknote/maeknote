@@ -22,9 +22,8 @@ import {
 import { Button, ToastContainer, ToastProvider, useToast } from '@renderer/shared/components'
 import {
   MeetingModelDropdown,
-  formatModelBytes,
-  isMeetingModelReady,
-  meetingModelStateLabel
+  MeetingModelProgressDetails,
+  isMeetingModelReady
 } from './MeetingModelControls'
 import { useMeetingModelStatuses } from '../hooks/useMeetingModelStatuses'
 import type {
@@ -963,54 +962,7 @@ function RecordingAppContent(): ReactElement {
                         onCancel={cancelModelDownload}
                       />
                       {selectedModelStatus && selectedModelStatus.state !== 'ready' && (
-                        <div className="mt-1 rounded-md bg-surface-overlay/70 p-2 text-[11px] text-muted-text">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex min-w-0 items-center gap-1.5">
-                              {(selectedModelStatus.state === 'downloading' ||
-                                selectedModelStatus.state === 'verifying') && (
-                                <Loader2 className="h-3 w-3 shrink-0 animate-spin text-maek-red" />
-                              )}
-                              <span className="truncate">
-                                {meetingModelStateLabel(selectedModelStatus)}
-                              </span>
-                            </span>
-                            <span className="shrink-0">
-                              {selectedModelStatus.progress?.percent === null
-                                ? formatModelBytes(selectedModelStatus.progress.receivedBytes)
-                                : selectedModelStatus.progress
-                                  ? `${Math.round(selectedModelStatus.progress.percent)}%`
-                                  : formatModelBytes(
-                                      selectedModelStatus.sizeBytes ??
-                                        selectedModelStatus.approximateSizeBytes
-                                    )}
-                            </span>
-                          </div>
-                          {selectedModelStatus.progress && (
-                            <>
-                              <div className="mt-1 flex items-center justify-between gap-2">
-                                <span>
-                                  {formatModelBytes(selectedModelStatus.progress.receivedBytes)}
-                                </span>
-                                <span>
-                                  {selectedModelStatus.progress.totalBytes
-                                    ? formatModelBytes(selectedModelStatus.progress.totalBytes)
-                                    : 'Unknown total'}
-                                </span>
-                              </div>
-                              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-neutral-ink/10">
-                                <div
-                                  className="h-full rounded-full bg-maek-red transition-all"
-                                  style={{
-                                    width: `${selectedModelStatus.progress.percent ?? 15}%`
-                                  }}
-                                />
-                              </div>
-                            </>
-                          )}
-                          {selectedModelStatus.error && (
-                            <div className="mt-1 text-maek-red">{selectedModelStatus.error}</div>
-                          )}
-                        </div>
+                        <MeetingModelProgressDetails status={selectedModelStatus} />
                       )}
                     </label>
 
