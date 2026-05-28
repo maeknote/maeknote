@@ -197,6 +197,39 @@
   border-color: rgba(255, 255, 255, 0.06);
 }
 
+/* ========== Meeting Notes ========== */
+.transcription-progress-track {
+  position: relative;
+}
+
+.transcription-progress-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.transcription-progress-bar[data-active='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 48%,
+    transparent 100%
+  );
+  animation: transcription-progress-sheen 1.6s ease-in-out infinite;
+}
+
+@keyframes transcription-progress-sheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 /* ========== Menu Components ========== */
 /* Base menu container */
 .menu-container {

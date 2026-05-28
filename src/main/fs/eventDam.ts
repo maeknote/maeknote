@@ -7,6 +7,7 @@ import type { RawFileEvent, FileChange, FileChangeList, FileNode } from '../../s
 import { isMeetingFolderPath } from './fileSystem'
 
 const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
+const IGNORED_FILES = new Set(['.maek-meeting.json'])
 
 function getWorkspaceSettingsKind(
   name: string
@@ -116,6 +117,7 @@ export class EventDam {
 
     for (const event of events) {
       const { type, path } = event
+      if (IGNORED_FILES.has(basename(path))) continue
       const isDir = type === 'addDir' || type === 'unlinkDir'
 
       switch (type) {

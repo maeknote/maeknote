@@ -20,7 +20,12 @@ import {
   Volume2
 } from 'lucide-react'
 import { Button, ToastContainer, ToastProvider, useToast } from '@renderer/shared/components'
-import { MeetingModelDropdown, isMeetingModelReady } from './MeetingModelControls'
+import {
+  MeetingModelDropdown,
+  formatModelBytes,
+  isMeetingModelReady,
+  meetingModelStateLabel
+} from './MeetingModelControls'
 import { useMeetingModelStatuses } from '../hooks/useMeetingModelStatuses'
 import type {
   MeetingRecordingPermissions,
@@ -58,6 +63,19 @@ const RESOURCE_PROFILE_OPTIONS: Array<{
   { value: 'low-memory', label: 'Low memory' },
   { value: 'balanced', label: 'Balanced' },
   { value: 'accuracy', label: 'Accuracy' }
+]
+
+const TRANSCRIPTION_ACTIVITY_MESSAGES = [
+  'Preparing local audio',
+  'Warming up the model',
+  'Listening for speech',
+  'Finding quiet gaps',
+  'Mapping rough timestamps',
+  'Building transcript segments',
+  'Checking phrase boundaries',
+  'Cleaning up repeated words',
+  'Aligning the transcript',
+  'Saving local results'
 ]
 
 function formatDuration(ms: number): string {
@@ -174,6 +192,15 @@ function RecordingAppContent(): ReactElement {
     setStatus(nextStatus)
     setRecordNameDraft(nextStatus.recordName)
   }, [])
+
+  const getCurrentContext = useCallback((): MeetingRecordingWindowContext | null => {
+    const current = context
+    if (!current) return null
+    return {
+      ...current,
+      recordFolderPath: recordFolderPathRef.current ?? current.recordFolderPath
+    }
+  }, [context])
 
   useEffect(() => {
     const root = document.getElementById('root')
@@ -334,18 +361,24 @@ function RecordingAppContent(): ReactElement {
     if (!result.success) showToast(result.error, 'error')
   }
 
-  async function refreshRecordingPermissions(): Promise<MeetingRecordingPermissions | null> {
-    const result = await window.api.meetingNotes.getRecordingPermissions({
-      includeScreen: sourceNeedsScreen()
-    })
-    if (!result.success) {
-      showToast(result.error, 'error')
-      return null
-    }
+  const refreshRecordingPermissions =
+    useCallback(async (): Promise<MeetingRecordingPermissions | null> => {
+      const result = await window.api.meetingNotes.getRecordingPermissions({
+        includeScreen: sourceNeedsScreen()
+      })
+      if (!result.success) {
+        showToast(result.error, 'error')
+        return null
+      }
 
-    setPermissions(result.permissions)
-    return result.permissions
-  }
+      setPermissions(result.permissions)
+      return result.permissions
+    }, [showToast])
+
+  useEffect(() => {
+    if (!context) return
+    void refreshRecordingPermissions()
+  }, [context, refreshRecordingPermissions, source])
 
   async function requestRecordingPermissions(): Promise<void> {
     const result = await window.api.meetingNotes.requestRecordingPermissions({
@@ -372,6 +405,19 @@ function RecordingAppContent(): ReactElement {
     await refreshRecordingPermissions()
   }
 
+  async function allowMicrophonePermission(): Promise<void> {
+    await requestRecordingPermissions()
+    const nextPermissions = await refreshRecordingPermissions()
+    if (
+      nextPermissions &&
+      nextPermissions.microphone !== 'granted' &&
+      nextPermissions.microphone !== 'not-determined' &&
+      nextPermissions.canOpenSystemSettings
+    ) {
+      await openPermissionSettings('microphone')
+    }
+  }
+
   async function ensurePermissionsForSource(): Promise<boolean> {
     const nextPermissions = await refreshRecordingPermissions()
     if (!nextPermissions) return true
@@ -382,13 +428,14 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function startRecording(): Promise<void> {
-    if (!context) return
+    const currentContext = getCurrentContext()
+    if (!currentContext) return
     setShowSourceMenu(false)
     try {
       const permissionsReady = await ensurePermissionsForSource()
       if (!permissionsReady) return
 
-      const result = await window.api.meetingNotes.startRecording({ ...context, source })
+      const result = await window.api.meetingNotes.startRecording({ ...currentContext, source })
       if (!result.success) {
         showToast(result.error, 'error')
         return
@@ -401,18 +448,21 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function pauseRecording(): Promise<void> {
-    if (!context) return
-    await runAction(() => window.api.meetingNotes.pauseRecording(context))
+    const currentContext = getCurrentContext()
+    if (!currentContext) return
+    await runAction(() => window.api.meetingNotes.pauseRecording(currentContext))
   }
 
   async function resumeRecording(): Promise<void> {
-    if (!context) return
-    await runAction(() => window.api.meetingNotes.resumeRecording(context))
+    const currentContext = getCurrentContext()
+    if (!currentContext) return
+    await runAction(() => window.api.meetingNotes.resumeRecording(currentContext))
   }
 
   async function stopRecording(): Promise<void> {
-    if (!context) return
-    const result = await window.api.meetingNotes.stopRecording(context)
+    const currentContext = getCurrentContext()
+    if (!currentContext) return
+    const result = await window.api.meetingNotes.stopRecording(currentContext)
     if (!result.success) {
       showToast(result.error, 'error')
       return
@@ -421,8 +471,9 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function importAudio(): Promise<void> {
-    if (!context) return
-    const result = await window.api.meetingNotes.importAudio(context)
+    const currentContext = getCurrentContext()
+    if (!currentContext) return
+    const result = await window.api.meetingNotes.importAudio(currentContext)
     if (!result.success) {
       if (result.error !== 'cancelled') showToast(result.error, 'error')
       return
@@ -431,7 +482,8 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function startTranscription(): Promise<void> {
-    if (!context) return
+    const currentContext = getCurrentContext()
+    if (!currentContext) return
     const options: MeetingTranscriptionOptions = {
       ...transcriptionOptions,
       language: transcriptionOptions.language || null
@@ -444,7 +496,11 @@ function RecordingAppContent(): ReactElement {
         : false
     if (transcriptionStatus?.state === 'completed' && !force) return
 
-    const result = await window.api.meetingNotes.startTranscription({ ...context, force, options })
+    const result = await window.api.meetingNotes.startTranscription({
+      ...currentContext,
+      force,
+      options
+    })
     if (!result.success) {
       showToast(result.error, 'error')
       return
@@ -453,10 +509,11 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function saveRecordName(): Promise<void> {
-    if (!context?.recordFolderPath) return
+    const currentContext = getCurrentContext()
+    if (!currentContext?.recordFolderPath) return
     const result = await window.api.meetingNotes.updateRecordName({
-      meetingFolderPath: context.meetingFolderPath,
-      recordFolderPath: context.recordFolderPath,
+      meetingFolderPath: currentContext.meetingFolderPath,
+      recordFolderPath: currentContext.recordFolderPath,
       name: recordNameDraft
     })
     if (!result.success) {
@@ -481,10 +538,11 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function cancelTranscription(): Promise<void> {
-    if (!context) return
+    const currentContext = getCurrentContext()
+    if (!currentContext) return
     const result = await window.api.meetingNotes.cancelTranscription({
-      meetingFolderPath: context.meetingFolderPath,
-      recordFolderPath: context.recordFolderPath ?? undefined
+      meetingFolderPath: currentContext.meetingFolderPath,
+      recordFolderPath: currentContext.recordFolderPath ?? undefined
     })
     if (!result.success) {
       showToast(result.error, 'error')
@@ -517,6 +575,15 @@ function RecordingAppContent(): ReactElement {
     !hasLiveRecording && (microphoneNeedsAttention || screenNeedsAttention)
   const savedFileName = status?.recordingPath ? fileNameFromPath(status.recordingPath) : null
   const activeTranscription = isActiveTranscription(transcriptionStatus)
+  const transcriptionActivityMessage = activeTranscription
+    ? TRANSCRIPTION_ACTIVITY_MESSAGES[
+        Math.floor(now / 2400) % TRANSCRIPTION_ACTIVITY_MESSAGES.length
+      ]
+    : transcriptionStateLabel(transcriptionStatus)
+  const transcriptionProgress = Math.max(
+    0,
+    Math.min(100, Math.round(transcriptionStatus?.progress ?? 0))
+  )
   const selectedModelStatus =
     modelStatuses.find((modelStatus) => modelStatus.id === transcriptionOptions.model) ?? null
   const selectedModelReady = isMeetingModelReady(selectedModelStatus)
@@ -706,15 +773,10 @@ function RecordingAppContent(): ReactElement {
                       <button
                         type="button"
                         className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-neutral-ink transition-colors hover:bg-neutral-ink/10"
-                        onClick={() =>
-                          void (permissions.canRequestMicrophone &&
-                          permissions.microphone === 'not-determined'
-                            ? requestRecordingPermissions()
-                            : openPermissionSettings('microphone'))
-                        }
+                        onClick={() => void allowMicrophonePermission()}
                       >
                         <Mic className="h-3.5 w-3.5" />
-                        {permissions.microphone === 'not-determined' ? 'Request' : 'Settings'}
+                        Allow
                       </button>
                     </div>
                   )}
@@ -900,6 +962,56 @@ function RecordingAppContent(): ReactElement {
                         onDownload={downloadModel}
                         onCancel={cancelModelDownload}
                       />
+                      {selectedModelStatus && selectedModelStatus.state !== 'ready' && (
+                        <div className="mt-1 rounded-md bg-surface-overlay/70 p-2 text-[11px] text-muted-text">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex min-w-0 items-center gap-1.5">
+                              {(selectedModelStatus.state === 'downloading' ||
+                                selectedModelStatus.state === 'verifying') && (
+                                <Loader2 className="h-3 w-3 shrink-0 animate-spin text-maek-red" />
+                              )}
+                              <span className="truncate">
+                                {meetingModelStateLabel(selectedModelStatus)}
+                              </span>
+                            </span>
+                            <span className="shrink-0">
+                              {selectedModelStatus.progress?.percent === null
+                                ? formatModelBytes(selectedModelStatus.progress.receivedBytes)
+                                : selectedModelStatus.progress
+                                  ? `${Math.round(selectedModelStatus.progress.percent)}%`
+                                  : formatModelBytes(
+                                      selectedModelStatus.sizeBytes ??
+                                        selectedModelStatus.approximateSizeBytes
+                                    )}
+                            </span>
+                          </div>
+                          {selectedModelStatus.progress && (
+                            <>
+                              <div className="mt-1 flex items-center justify-between gap-2">
+                                <span>
+                                  {formatModelBytes(selectedModelStatus.progress.receivedBytes)}
+                                </span>
+                                <span>
+                                  {selectedModelStatus.progress.totalBytes
+                                    ? formatModelBytes(selectedModelStatus.progress.totalBytes)
+                                    : 'Unknown total'}
+                                </span>
+                              </div>
+                              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-neutral-ink/10">
+                                <div
+                                  className="h-full rounded-full bg-maek-red transition-all"
+                                  style={{
+                                    width: `${selectedModelStatus.progress.percent ?? 15}%`
+                                  }}
+                                />
+                              </div>
+                            </>
+                          )}
+                          {selectedModelStatus.error && (
+                            <div className="mt-1 text-maek-red">{selectedModelStatus.error}</div>
+                          )}
+                        </div>
+                      )}
                     </label>
 
                     <label className="grid gap-1 text-muted-text">
@@ -987,25 +1099,34 @@ function RecordingAppContent(): ReactElement {
                         <Captions className="h-3.5 w-3.5 shrink-0 text-maek-red" />
                       )}
                       <span className="min-w-0 truncate text-neutral-ink">
-                        {transcriptionStateLabel(transcriptionStatus)}
+                        {transcriptionActivityMessage}
                       </span>
                     </div>
-                    {activeTranscription && (
-                      <button
-                        type="button"
-                        className="focus-ring-red inline-flex h-7 shrink-0 items-center rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-muted-text transition-colors hover:bg-neutral-ink/10 hover:text-neutral-ink"
-                        onClick={() => void cancelTranscription()}
-                      >
-                        Cancel
-                      </button>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {transcriptionStatus &&
+                        (activeTranscription || transcriptionStatus.state === 'completed') && (
+                          <span className="font-mono text-[11px] text-muted-text">
+                            {transcriptionProgress}%
+                          </span>
+                        )}
+                      {activeTranscription && (
+                        <button
+                          type="button"
+                          className="focus-ring-red inline-flex h-7 shrink-0 items-center rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-muted-text transition-colors hover:bg-neutral-ink/10 hover:text-neutral-ink"
+                          onClick={() => void cancelTranscription()}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {transcriptionStatus &&
                     (activeTranscription || transcriptionStatus.state === 'completed') && (
-                      <div className="h-1.5 overflow-hidden rounded-full bg-neutral-ink/10">
+                      <div className="transcription-progress-track h-1.5 overflow-hidden rounded-full bg-neutral-ink/10">
                         <div
-                          className="h-full rounded-full bg-maek-red transition-all"
-                          style={{ width: `${Math.max(0, transcriptionStatus.progress)}%` }}
+                          className="transcription-progress-bar h-full rounded-full bg-maek-red transition-all"
+                          data-active={activeTranscription ? 'true' : 'false'}
+                          style={{ width: `${transcriptionProgress}%` }}
                         />
                       </div>
                     )}
@@ -1040,6 +1161,12 @@ function RecordingAppContent(): ReactElement {
                           <div className="mt-1 text-neutral-ink">{segment.text}</div>
                         </div>
                       ))}
+                    </div>
+                  ) : activeTranscription ? (
+                    <div className="space-y-2 rounded-md bg-surface-overlay/70 p-3">
+                      <div className="h-2 w-11/12 animate-pulse rounded-full bg-neutral-ink/10" />
+                      <div className="h-2 w-8/12 animate-pulse rounded-full bg-neutral-ink/10" />
+                      <div className="h-2 w-10/12 animate-pulse rounded-full bg-neutral-ink/10" />
                     </div>
                   ) : (
                     <div className="rounded-md bg-surface-overlay/70 p-3 text-muted-text">

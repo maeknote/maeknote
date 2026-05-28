@@ -95,6 +95,11 @@ const TRANSCRIPT_EXTENSIONS = new Set(['.json', '.txt', '.md', '.srt', '.vtt'])
 const RECORDS_FOLDER_NAME = 'records'
 const RECORD_META_FILE = 'record.json'
 const RECORDING_LOG_FILE = 'meeting-recorder.log'
+const MEETING_MARKER_FILE = '.maek-meeting.json'
+const SYNTHETIC_TRANSCRIPTION_MIN_MS = 12_000
+const SYNTHETIC_TRANSCRIPTION_MAX_MS = 240_000
+const SYNTHETIC_TRANSCRIPTION_PROGRESS_CAP = 92
+const SYNTHETIC_IMPORTED_AUDIO_BYTES_PER_SECOND = 16_000
 
 interface StoredRecordMeta {
   name?: string
@@ -212,7 +217,21 @@ function getStatus(req: MeetingRecordingRequest): MeetingRecordingStatus {
 }
 
 function getStatusForRequest(req: MeetingRecordingControlRequest): MeetingRecordingStatus | null {
-  return recordingStatuses.get(getStatusKey(req)) ?? null
+  const exact = recordingStatuses.get(getStatusKey(req))
+  if (exact) return exact
+
+  if (req.recordFolderPath) return null
+  for (const status of recordingStatuses.values()) {
+    if (status.meetingFolderPath === req.meetingFolderPath && hasActiveRecording(status)) {
+      return status
+    }
+  }
+  for (const status of recordingStatuses.values()) {
+    if (status.meetingFolderPath === req.meetingFolderPath && status.recordingPath) {
+      return status
+    }
+  }
+  return null
 }
 
 async function getArtifactItems(
@@ -804,6 +823,14 @@ function configureRecordingMediaPermissions(recordingWindow: BrowserWindow): voi
 async function ensureMeetingOutputFolder(meetingFolderPath: string): Promise<void> {
   await mkdir(meetingFolderPath, { recursive: true })
   await mkdir(getRecordsRoot(meetingFolderPath), { recursive: true })
+  const markerPath = join(meetingFolderPath, MEETING_MARKER_FILE)
+  if (!existsSync(markerPath)) {
+    await writeFile(
+      markerPath,
+      `${JSON.stringify({ version: 1, type: 'meeting' }, null, 2)}\n`,
+      'utf-8'
+    )
+  }
 }
 
 async function getUniqueAudioPath(
@@ -898,6 +925,78 @@ function clearTranscriptionTimers(key: string): void {
     clearTimeout(timer)
   }
   transcriptionTimers.delete(key)
+}
+
+function clampProgressValue(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value))
+}
+
+async function estimateSyntheticTranscriptionMs(
+  status: MeetingRecordingStatus,
+  options: MeetingTranscriptionStatus['options']
+): Promise<number> {
+  let audioDurationMs = status.elapsedMs
+
+  if (audioDurationMs <= 0 && status.recordingPath) {
+    try {
+      const audioStats = await stat(status.recordingPath)
+      audioDurationMs = Math.round(
+        (audioStats.size / SYNTHETIC_IMPORTED_AUDIO_BYTES_PER_SECOND) * 1000
+      )
+    } catch {
+      audioDurationMs = 0
+    }
+  }
+
+  const baseAudioDurationMs = audioDurationMs > 0 ? audioDurationMs : 45_000
+  const profileMultiplier =
+    options?.resourceProfile === 'accuracy'
+      ? 0.9
+      : options?.resourceProfile === 'balanced'
+        ? 0.65
+        : 0.5
+  const modelMultiplier = options?.model === 'large-v3-turbo' ? 1.25 : 1
+  const estimatedMs = baseAudioDurationMs * profileMultiplier * modelMultiplier + 6_000
+
+  return clampProgressValue(
+    estimatedMs,
+    SYNTHETIC_TRANSCRIPTION_MIN_MS,
+    SYNTHETIC_TRANSCRIPTION_MAX_MS
+  )
+}
+
+function scheduleSyntheticTranscriptionProgress(
+  status: MeetingTranscriptionStatus,
+  estimatedMs: number
+): void {
+  const key = getStatusKey(status)
+  const startedAt = Date.now()
+  const startProgress = clampProgressValue(
+    status.progress,
+    15,
+    SYNTHETIC_TRANSCRIPTION_PROGRESS_CAP
+  )
+  const timer = setInterval(() => {
+    const current = transcriptionStatuses.get(key)
+    if (!current || current.state !== 'transcribing') {
+      clearTranscriptionTimers(key)
+      return
+    }
+
+    const elapsedRatio = clampProgressValue((Date.now() - startedAt) / estimatedMs, 0, 1)
+    const nextProgress = Math.floor(
+      startProgress + (SYNTHETIC_TRANSCRIPTION_PROGRESS_CAP - startProgress) * elapsedRatio
+    )
+
+    if (nextProgress > current.progress) {
+      updateTranscriptionStatus({
+        ...current,
+        progress: nextProgress
+      })
+    }
+  }, 1000)
+
+  transcriptionTimers.set(key, [timer])
 }
 
 function formatTranscriptSegmentsForNote(segments: MeetingTranscriptionSegment[]): string {
@@ -999,6 +1098,11 @@ async function completeWhisperTranscription(
       state: 'transcribing',
       progress: Math.max(current.progress, 15)
     })
+    const estimatedProgressMs = await estimateSyntheticTranscriptionMs(
+      recordingStatus,
+      initialStatus.options
+    )
+    scheduleSyntheticTranscriptionProgress(running, estimatedProgressMs)
 
     const result = await meetingTranscriptionService.transcribeAudio({
       jobId: key,
@@ -1430,7 +1534,7 @@ function startNativeRecorder(status: MeetingRecordingStatus): NativeRecorderSess
 }
 
 function stopNativeRecorder(req: MeetingRecordingControlRequest): Promise<MeetingRecordingStatus> {
-  const session = nativeRecorderSessions.get(getStatusKey(req))
+  const session = findNativeRecorderSession(req)
   if (!session) {
     return Promise.reject(new Error('Native recorder session not found'))
   }
@@ -1439,12 +1543,26 @@ function stopNativeRecorder(req: MeetingRecordingControlRequest): Promise<Meetin
 }
 
 function cancelNativeRecorder(req: MeetingRecordingControlRequest): void {
-  const session = nativeRecorderSessions.get(getStatusKey(req))
+  const session = findNativeRecorderSession(req)
   if (!session) return
   writeNativeRecorderCommand(session, 'cancel')
   session.process.kill('SIGTERM')
   if (session.eventPollTimer) clearInterval(session.eventPollTimer)
   nativeRecorderSessions.delete(session.key)
+}
+
+function findNativeRecorderSession(
+  req: MeetingRecordingControlRequest
+): NativeRecorderSession | null {
+  const exact = nativeRecorderSessions.get(getStatusKey(req))
+  if (exact) return exact
+
+  if (req.recordFolderPath) return null
+  for (const session of nativeRecorderSessions.values()) {
+    const status = recordingStatuses.get(session.key)
+    if (status?.meetingFolderPath === req.meetingFolderPath) return session
+  }
+  return null
 }
 
 function bufferToArrayBuffer(buffer: Buffer): ArrayBuffer {

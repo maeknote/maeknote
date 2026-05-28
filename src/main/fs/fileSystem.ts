@@ -25,6 +25,7 @@ const IGNORED_PATTERNS = new Set([
   'node_modules',
   '.git',
   '.DS_Store',
+  '.maek-meeting.json',
   'dist',
   'build',
   '.vscode',
@@ -50,6 +51,7 @@ function shouldIgnore(name: string): boolean {
 }
 
 const MEETING_NOTE_HEADER_BYTES = 16 * 1024
+const MEETING_MARKER_FILE = '.maek-meeting.json'
 
 function readFileHeaderSync(filePath: string): string | null {
   let fd: number | null = null
@@ -78,14 +80,43 @@ function hasMeetingFrontmatter(notePath: string): boolean {
     .some((line) => /^type\s*:\s*['"]?meeting['"]?\s*(?:#.*)?$/i.test(line.trim()))
 }
 
+function hasMeetingMarker(folderPath: string): boolean {
+  const marker = readFileHeaderSync(join(folderPath, MEETING_MARKER_FILE))
+  if (!marker) return false
+
+  try {
+    const parsed = JSON.parse(marker) as { version?: unknown; type?: unknown }
+    return parsed.version === 1 && parsed.type === 'meeting'
+  } catch {
+    return false
+  }
+}
+
+function hasMeetingRecords(folderPath: string): boolean {
+  if (existsSync(join(folderPath, 'artifacts', 'transcript.raw.json'))) return true
+
+  const recordsPath = join(folderPath, 'records')
+  if (!existsSync(recordsPath)) return false
+
+  try {
+    return readdirSync(recordsPath).some((entry) =>
+      existsSync(join(recordsPath, entry, 'record.json'))
+    )
+  } catch {
+    return false
+  }
+}
+
 export function isMeetingFolderPath(
   folderPath: string,
-  folderName = basename(folderPath)
+  _folderName = basename(folderPath)
 ): boolean {
   const notePath = join(folderPath, 'note.md')
   if (!existsSync(notePath)) return false
 
-  return hasMeetingFrontmatter(notePath) || /^\d{4}-\d{2}-\d{2}\s+.+/.test(folderName)
+  return (
+    hasMeetingMarker(folderPath) || hasMeetingFrontmatter(notePath) || hasMeetingRecords(folderPath)
+  )
 }
 
 /**

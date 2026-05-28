@@ -10,6 +10,7 @@ interface MeetingNoteOperations {
 }
 
 const MAX_AUTO_INCREMENT = 99
+const MEETING_MARKER_FILE = '.maek-meeting.json'
 
 function formatLocalDate(date: Date): string {
   const year = date.getFullYear()
@@ -61,6 +62,7 @@ export function useMeetingNoteOperations(): MeetingNoteOperations {
         const title = counter === 1 ? baseTitle : `${baseTitle} ${counter}`
         const meetingFolderPath = join(parent, title)
         const notePath = join(meetingFolderPath, 'note.md')
+        const markerPath = join(meetingFolderPath, MEETING_MARKER_FILE)
 
         const folderResult = await window.api.createFolder(meetingFolderPath)
         if (!folderResult.success) {
@@ -75,6 +77,15 @@ export function useMeetingNoteOperations(): MeetingNoteOperations {
         )
         if (!writeResult.success) {
           showToast(writeResult.error, 'error')
+          return null
+        }
+
+        const markerResult = await window.api.writeFile(
+          markerPath,
+          `${JSON.stringify({ version: 1, type: 'meeting' }, null, 2)}\n`
+        )
+        if (!markerResult.success) {
+          showToast(markerResult.error, 'error')
           return null
         }
 
