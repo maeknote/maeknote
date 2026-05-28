@@ -180,6 +180,7 @@ function RecordingAppContent(): ReactElement {
   const [now, setNow] = useState(0)
   const meetingFolderPathRef = useRef<string | null>(null)
   const recordFolderPathRef = useRef<string | null>(null)
+  const isEditingRecordNameRef = useRef(false)
 
   const applyRecordingStatus = useCallback((nextStatus: MeetingRecordingStatus): void => {
     if (nextStatus.recordFolderPath) {
@@ -189,7 +190,9 @@ function RecordingAppContent(): ReactElement {
       )
     }
     setStatus(nextStatus)
-    setRecordNameDraft(nextStatus.recordName)
+    if (!isEditingRecordNameRef.current) {
+      setRecordNameDraft(nextStatus.recordName)
+    }
   }, [])
 
   const getCurrentContext = useCallback((): MeetingRecordingWindowContext | null => {
@@ -507,33 +510,41 @@ function RecordingAppContent(): ReactElement {
     setTranscriptionStatus(result.status)
   }
 
-  async function saveRecordName(): Promise<void> {
+  async function saveRecordName(nextName: string): Promise<void> {
     const currentContext = getCurrentContext()
-    if (!currentContext?.recordFolderPath) return
-    const result = await window.api.meetingNotes.updateRecordName({
-      meetingFolderPath: currentContext.meetingFolderPath,
-      recordFolderPath: currentContext.recordFolderPath,
-      name: recordNameDraft
-    })
-    if (!result.success) {
-      showToast(result.error, 'error')
+    if (!currentContext?.recordFolderPath) {
+      isEditingRecordNameRef.current = false
       return
     }
-    setRecordNameDraft(result.record.name)
-    recordFolderPathRef.current = result.record.folderPath
-    setContext((current) =>
-      current ? { ...current, recordFolderPath: result.record.folderPath } : current
-    )
-    setStatus((current) =>
-      current
-        ? {
-            ...current,
-            recordFolderPath: result.record.folderPath,
-            recordName: result.record.name,
-            recordingPath: result.record.audioPath ?? current.recordingPath
-          }
-        : current
-    )
+
+    try {
+      const result = await window.api.meetingNotes.updateRecordName({
+        meetingFolderPath: currentContext.meetingFolderPath,
+        recordFolderPath: currentContext.recordFolderPath,
+        name: nextName
+      })
+      if (!result.success) {
+        showToast(result.error, 'error')
+        return
+      }
+      setRecordNameDraft(result.record.name)
+      recordFolderPathRef.current = result.record.folderPath
+      setContext((current) =>
+        current ? { ...current, recordFolderPath: result.record.folderPath } : current
+      )
+      setStatus((current) =>
+        current
+          ? {
+              ...current,
+              recordFolderPath: result.record.folderPath,
+              recordName: result.record.name,
+              recordingPath: result.record.audioPath ?? current.recordingPath
+            }
+          : current
+      )
+    } finally {
+      isEditingRecordNameRef.current = false
+    }
   }
 
   async function cancelTranscription(): Promise<void> {
@@ -681,7 +692,10 @@ function RecordingAppContent(): ReactElement {
             <input
               value={recordNameDraft}
               onChange={(event) => setRecordNameDraft(event.target.value)}
-              onBlur={() => void saveRecordName()}
+              onFocus={() => {
+                isEditingRecordNameRef.current = true
+              }}
+              onBlur={(event) => void saveRecordName(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.currentTarget.blur()
