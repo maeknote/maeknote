@@ -132,7 +132,7 @@ function pruneTabGroups(groups: TabGroup[], validTabIds: Set<string>): TabGroup[
       ...group,
       tabIds: group.tabIds.filter((tabId) => validTabIds.has(tabId))
     }))
-    .filter((group) => group.tabIds.length > 1)
+    .filter((group) => group.tabIds.length > 0)
 }
 
 function removeTabIdsFromGroups(groups: TabGroup[], tabIds: Set<string>): TabGroup[] {
@@ -141,7 +141,7 @@ function removeTabIdsFromGroups(groups: TabGroup[], tabIds: Set<string>): TabGro
       ...group,
       tabIds: group.tabIds.filter((tabId) => !tabIds.has(tabId))
     }))
-    .filter((group) => group.tabIds.length > 1)
+    .filter((group) => group.tabIds.length > 0)
 }
 
 type TabBarItemSnapshot =
@@ -848,8 +848,10 @@ export const useTabStore = create<TabState>()(
 
     createTabGroup: (tabIds) => {
       const state = get()
-      const validIds = tabIds.filter((tabId) => state.tabs.some((tab) => tab.id === tabId))
-      if (validIds.length < 2) return null
+      const validIds = Array.from(
+        new Set(tabIds.filter((tabId) => state.tabs.some((tab) => tab.id === tabId)))
+      )
+      if (validIds.length < 1) return null
 
       const groupId = `group-${Date.now().toString(36)}`
       const color = TAB_GROUP_COLORS[state.tabGroups.length % TAB_GROUP_COLORS.length]

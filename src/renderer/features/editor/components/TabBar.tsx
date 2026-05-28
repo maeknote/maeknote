@@ -791,17 +791,8 @@ function TabGroupMenu({
   currentGroup,
   onClose
 }: TabGroupMenuProps): ReactElement {
-  const allTabs = useTabs()
-  const visibleTabs = useMemo(() => allTabs.filter((tab) => !tab.isPopup), [allTabs])
-  const fallbackGroupTabId = useMemo(() => {
-    const index = visibleTabs.findIndex((tab) => tab.id === tabId)
-    if (index === -1) return null
-    return visibleTabs[index + 1]?.id ?? visibleTabs[index - 1]?.id ?? null
-  }, [tabId, visibleTabs])
-
   const handleCreateGroup = (): void => {
-    if (!fallbackGroupTabId) return
-    useTabStore.getState().createTabGroup([tabId, fallbackGroupTabId])
+    useTabStore.getState().createTabGroup([tabId])
     onClose()
   }
 
@@ -829,7 +820,6 @@ function TabGroupMenu({
         <MenuItem
           icon={<FolderKanban className="h-4 w-4" />}
           label="Create Group"
-          disabled={!fallbackGroupTabId}
           onClick={handleCreateGroup}
         />
       )}
