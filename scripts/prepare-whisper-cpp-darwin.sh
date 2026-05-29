@@ -37,7 +37,8 @@ cp "${GGML_PREFIX}/lib/libggml.0.dylib" "${LIB_DIR}/libggml.0.dylib"
 cp "${GGML_PREFIX}/lib/libggml-base.0.dylib" "${LIB_DIR}/libggml-base.0.dylib"
 cp "${LIBOMP_PREFIX}/lib/libomp.dylib" "${LIB_DIR}/libomp.dylib"
 cp "${GGML_PREFIX}/libexec"/libggml-* "${LIBEXEC_DIR}/"
-chmod +x "${BIN_DIR}/whisper-cli"
+chmod u+rw,go+r "${LIB_DIR}"/*.dylib "${LIBEXEC_DIR}"/libggml-*
+chmod u+rwx,go+rx "${BIN_DIR}/whisper-cli"
 
 install_name_tool -add_rpath "@executable_path/../lib" "${BIN_DIR}/whisper-cli" 2>/dev/null || true
 install_name_tool -change "${WHISPER_PREFIX}/lib/libwhisper.1.dylib" "@rpath/libwhisper.1.dylib" "${BIN_DIR}/whisper-cli" 2>/dev/null || true
@@ -66,12 +67,17 @@ for backend in "${LIBEXEC_DIR}"/libggml-*; do
 done
 
 codesign --force --sign - "${BIN_DIR}/whisper-cli" "${LIB_DIR}"/*.dylib "${LIBEXEC_DIR}"/libggml-* >/dev/null 2>&1 || true
+chmod u+rw,go+r "${LIB_DIR}"/*.dylib "${LIBEXEC_DIR}"/libggml-*
+chmod u+rwx,go+rx "${BIN_DIR}/whisper-cli"
+xattr -cr "${TARGET_DIR}" 2>/dev/null || true
 
 if [[ -x "${FFMPEG_SOURCE}" ]]; then
   mkdir -p "${FFMPEG_TARGET_DIR}"
   cp "${FFMPEG_SOURCE}" "${FFMPEG_TARGET_DIR}/ffmpeg"
-  chmod +x "${FFMPEG_TARGET_DIR}/ffmpeg"
+  chmod u+rwx,go+rx "${FFMPEG_TARGET_DIR}/ffmpeg"
   codesign --force --sign - "${FFMPEG_TARGET_DIR}/ffmpeg" >/dev/null 2>&1 || true
+  chmod u+rwx,go+rx "${FFMPEG_TARGET_DIR}/ffmpeg"
+  xattr -cr "${FFMPEG_TARGET_DIR}" 2>/dev/null || true
   echo "Prepared ffmpeg runtime at ${FFMPEG_TARGET_DIR}/ffmpeg"
 else
   echo "Missing ffmpeg-static binary at ${FFMPEG_SOURCE}. Run npm install before release preparation or set FFMPEG_STATIC_PATH." >&2
