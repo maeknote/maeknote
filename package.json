@@ -1,6 +1,6 @@
 {
   "name": "maeknote-app",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "productName": "Maek Note",
   "description": "AI-Native Context Engine - Local-first productivity tool",
   "main": "./out/main/index.js",
