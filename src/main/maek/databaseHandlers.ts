@@ -132,8 +132,11 @@ async function repairDatabaseRegistryFromManifests(
       await writeDatabaseManifest(folder, nextManifest)
     }
 
-    hydrateDatabaseRecordFromManifest(db, relativeFolder, nextManifest)
-    seenManifestIds.add(nextManifest.id)
+    const hydrated = hydrateDatabaseRecordFromManifest(db, relativeFolder, nextManifest)
+    if (hydrated.id !== nextManifest.id) {
+      await writeDatabaseManifestForMeta(workspacePath, hydrated)
+    }
+    seenManifestIds.add(hydrated.id)
   }
 }
 

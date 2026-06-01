@@ -493,33 +493,25 @@ export function hydrateDatabaseRecordFromManifest(
   const existingByFolder = getDatabaseByFolderPath(db, folderPath)
 
   if (existingByFolder) {
-    const previousId = existingByFolder.id
-    const tx = db.transaction(() => {
-      db.prepare(
-        `UPDATE databases
-         SET id = ?, name = ?, schema_json = ?, view_type = ?, view_config_json = ?,
-             views_json = ?, active_view_id = ?, created_at = ?, updated_at = ?
-         WHERE folder_path = ?`
-      ).run(
-        manifest.id,
-        manifest.name,
-        JSON.stringify(manifest.schema),
-        viewType,
-        viewConfig,
-        serializeViews(manifest.views),
-        manifest.activeViewId,
-        manifest.createdAt,
-        manifest.updatedAt,
-        folderPath
-      )
-      if (previousId !== manifest.id) {
-        db.prepare(`UPDATE database_rows SET database_id = ? WHERE database_id = ?`).run(
-          manifest.id,
-          previousId
-        )
-      }
-    })
-    tx()
+    // Preserve the local primary key when the folder is already registered.
+    // Existing rows reference this id, and changing it during registry repair can
+    // trip immediate foreign-key checks and make `database:getAll` fail entirely.
+    db.prepare(
+      `UPDATE databases
+       SET name = ?, schema_json = ?, view_type = ?, view_config_json = ?,
+           views_json = ?, active_view_id = ?, created_at = ?, updated_at = ?
+       WHERE folder_path = ?`
+    ).run(
+      manifest.name,
+      JSON.stringify(manifest.schema),
+      viewType,
+      viewConfig,
+      serializeViews(manifest.views),
+      manifest.activeViewId,
+      manifest.createdAt,
+      manifest.updatedAt,
+      folderPath
+    )
     const updated = getDatabaseByFolderPath(db, folderPath)
     if (!updated) throw new Error('Failed to hydrate database manifest')
     return updated
