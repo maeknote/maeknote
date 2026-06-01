@@ -382,7 +382,7 @@ function RecordingAppContent(): ReactElement {
     void refreshRecordingPermissions()
   }, [context, refreshRecordingPermissions, source])
 
-  async function requestRecordingPermissions(): Promise<void> {
+  async function requestRecordingPermissions(showErrorToast = true): Promise<void> {
     const result = await window.api.meetingNotes.requestRecordingPermissions({
       includeScreen: sourceNeedsScreen()
     })
@@ -392,7 +392,7 @@ function RecordingAppContent(): ReactElement {
     }
 
     setPermissions(result.permissions)
-    if (result.permissions.microphone !== 'granted') {
+    if (showErrorToast && result.permissions.microphone !== 'granted') {
       showToast('Microphone permission is required for microphone recording', 'error')
     }
   }
@@ -408,16 +408,17 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function allowMicrophonePermission(): Promise<void> {
-    await requestRecordingPermissions()
+    await requestRecordingPermissions(false)
     const nextPermissions = await refreshRecordingPermissions()
-    if (
-      nextPermissions &&
-      nextPermissions.microphone !== 'granted' &&
-      nextPermissions.microphone !== 'not-determined' &&
-      nextPermissions.canOpenSystemSettings
-    ) {
+    if (!nextPermissions || nextPermissions.microphone === 'granted') return
+
+    if (nextPermissions.canOpenSystemSettings) {
       await openPermissionSettings('microphone')
+      showToast('Enable microphone access for Maek Note Recorder in System Settings', 'error')
+      return
     }
+
+    showToast('Microphone permission is required for microphone recording', 'error')
   }
 
   async function ensurePermissionsForSource(): Promise<boolean> {

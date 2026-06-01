@@ -228,13 +228,14 @@ The capture layer is deliberately split from transcription:
 
 - Import copies the chosen audio file into the meeting folder and marks it ready for a future
   manual transcription action.
-- Recording uses the recording window's browser media APIs and sends the finished audio blob to
-  the main process for local file storage.
-- Microphone capture uses `getUserMedia`.
-- System audio capture uses display/media capture and must fail with a clear user-facing error if
-  the selected source or platform does not expose an audio track.
-- Recording windows use a dedicated Electron session partition for media/display-capture permission
-  handling so unrelated app windows do not inherit recording permissions.
+- Recording uses the bundled macOS recorder bridge app. Electron launches
+  `MaekNoteRecorder.app` through LaunchServices, and the bridge delegates capture work to the
+  bundled `MaekNoteRecordingService.xpc` service.
+- Microphone capture uses AVFoundation inside the native recording service.
+- System audio capture uses CoreAudio process taps inside the native recording service and must
+  fail with a clear user-facing error if the selected platform does not expose a usable audio tap.
+- Recording windows use a dedicated Electron session partition for UI isolation; native capture
+  permission is owned by the bundled recorder app/service path.
 - Microphone plus system audio mixes available audio tracks into a single recorded artifact when
   both sources are available.
 - No Whisper runtime, transcript generation, diarization, or summary step may run during import or

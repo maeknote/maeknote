@@ -143,6 +143,7 @@ interface NativeRecorderSession {
   resolveStop: (status: MeetingRecordingStatus) => void
   rejectStop: (error: Error) => void
   stopped: boolean
+  launchedThroughAppBundle: boolean
 }
 
 function getRecordingLogPath(): string {
@@ -697,7 +698,7 @@ async function runNativeMicrophonePermissionCommand(
 ): Promise<MeetingRecordingPermissionStatus | null> {
   if (process.platform !== 'darwin') return 'granted'
 
-  const recorderPath = getNativeRecorderBinaryPath()
+  const recorderPath = getAvailableNativeRecorderBinaryPath()
   if (!existsSync(recorderPath)) return null
 
   const eventLogPath = join(
@@ -707,11 +708,24 @@ async function runNativeMicrophonePermissionCommand(
   writeFileSync(eventLogPath, '', 'utf-8')
 
   const exitCode = await new Promise<number | null>((resolveExit, rejectExit) => {
-    const child = spawn(
-      recorderPath,
-      ['--microphone-permission', action, '--event-log', eventLogPath],
-      { stdio: 'ignore' }
-    )
+    const launchRecorderThroughAppBundle = shouldLaunchNativeRecorderThroughAppBundle()
+    const child = launchRecorderThroughAppBundle
+      ? spawn(
+          '/usr/bin/open',
+          [
+            '-W',
+            getNativeRecorderAppBundlePath(),
+            '--args',
+            '--microphone-permission',
+            action,
+            '--event-log',
+            eventLogPath
+          ],
+          { stdio: 'ignore' }
+        )
+      : spawn(recorderPath, ['--microphone-permission', action, '--event-log', eventLogPath], {
+          stdio: 'ignore'
+        })
     child.on('error', rejectExit)
     child.on('exit', (code) => resolveExit(code))
   })
@@ -727,6 +741,10 @@ async function runNativeMicrophonePermissionCommand(
     }
   } catch {
     nativeStatus = null
+  }
+
+  if (nativeStatus) {
+    return mapNativeMicrophonePermissionStatus(nativeStatus)
   }
 
   if (exitCode !== 0 && action === 'request') {
@@ -751,6 +769,11 @@ async function getRecordingPermissionsAsync(
 
 async function requestMicrophonePermission(): Promise<void> {
   if (process.platform !== 'darwin') return
+  const electronStatus = getMediaPermissionStatus('microphone')
+  if (electronStatus === 'not-determined') {
+    await systemPreferences.askForMediaAccess('microphone')
+  }
+
   const nativeMicrophoneStatus = await runNativeMicrophonePermissionCommand('request').catch(
     () => null
   )
@@ -1195,21 +1218,31 @@ function assertNativeRecordingSupported(source: MeetingRecordingSource): void {
 }
 
 function getNativeRecorderBinaryPath(): string {
-  const appRelativePath = join(
-    'native',
-    'darwin',
-    'MaekNoteRecorder.app',
-    'Contents',
-    'MacOS',
-    'maeknote-recorder'
-  )
-  const legacyBinaryName = 'maeknote-recorder'
+  return join(getNativeRecorderAppBundlePath(), 'Contents', 'MacOS', 'maeknote-recorder')
+}
+
+function getNativeRecorderAppBundlePath(): string {
+  const appBundleRelativePath = join('native', 'darwin', 'MaekNoteRecorder.app')
+
   if (app.isPackaged) {
-    return join(process.resourcesPath, appRelativePath)
+    return join(process.resourcesPath, appBundleRelativePath)
   }
-  const appBundleBinaryPath = join(process.cwd(), 'resources', appRelativePath)
+
+  return join(process.cwd(), 'resources', appBundleRelativePath)
+}
+
+function getLegacyNativeRecorderBinaryPath(): string {
+  return join(process.cwd(), 'resources', 'native', 'darwin', 'maeknote-recorder')
+}
+
+function getAvailableNativeRecorderBinaryPath(): string {
+  const appBundleBinaryPath = getNativeRecorderBinaryPath()
   if (existsSync(appBundleBinaryPath)) return appBundleBinaryPath
-  return join(process.cwd(), 'resources', 'native', 'darwin', legacyBinaryName)
+  return getLegacyNativeRecorderBinaryPath()
+}
+
+function shouldLaunchNativeRecorderThroughAppBundle(): boolean {
+  return process.platform === 'darwin' && existsSync(getNativeRecorderAppBundlePath())
 }
 
 function writeNativeRecorderCommand(session: NativeRecorderSession, type: string): void {
@@ -1402,7 +1435,7 @@ function startNativeRecorder(status: MeetingRecordingStatus): NativeRecorderSess
     throw new Error('Native recorder is already running')
   }
 
-  const recorderPath = getNativeRecorderBinaryPath()
+  const recorderPath = getAvailableNativeRecorderBinaryPath()
   if (!existsSync(recorderPath)) {
     logRecordingDiagnostic('native recorder missing', { recorderPath, source: status.source })
     throw new Error(`Native recorder helper is missing at ${recorderPath}`)
@@ -1419,27 +1452,31 @@ function startNativeRecorder(status: MeetingRecordingStatus): NativeRecorderSess
   const eventLogPath = join(status.recordFolderPath, 'recorder.events.jsonl')
   writeFileSync(commandFilePath, '', 'utf-8')
   writeFileSync(eventLogPath, '', 'utf-8')
-  const child = spawn(
-    recorderPath,
-    [
-      '--record-folder',
-      status.recordFolderPath,
-      '--source',
-      status.source,
-      '--format',
-      'm4a',
-      '--event-log',
-      eventLogPath,
-      '--command-file',
-      commandFilePath
-    ],
-    { stdio: 'ignore' }
-  )
+  const recorderArgs = [
+    '--record-folder',
+    status.recordFolderPath,
+    '--source',
+    status.source,
+    '--format',
+    'm4a',
+    '--event-log',
+    eventLogPath,
+    '--command-file',
+    commandFilePath
+  ]
+  const launchRecorderThroughAppBundle = shouldLaunchNativeRecorderThroughAppBundle()
+  const child = launchRecorderThroughAppBundle
+    ? spawn('/usr/bin/open', ['-W', getNativeRecorderAppBundlePath(), '--args', ...recorderArgs], {
+        stdio: 'ignore'
+      })
+    : spawn(recorderPath, recorderArgs, { stdio: 'ignore' })
   logRecordingDiagnostic('native recorder spawned', {
     key,
     pid: child.pid,
     source: status.source,
     recorderPath,
+    appBundlePath: launchRecorderThroughAppBundle ? getNativeRecorderAppBundlePath() : null,
+    launchedThroughAppBundle: launchRecorderThroughAppBundle,
     recordFolderPath: status.recordFolderPath,
     commandFilePath,
     eventLogPath,
@@ -1461,7 +1498,8 @@ function startNativeRecorder(status: MeetingRecordingStatus): NativeRecorderSess
     stopPromise,
     resolveStop,
     rejectStop,
-    stopped: false
+    stopped: false,
+    launchedThroughAppBundle: launchRecorderThroughAppBundle
   }
   nativeRecorderSessions.set(key, session)
 
@@ -1546,7 +1584,9 @@ function cancelNativeRecorder(req: MeetingRecordingControlRequest): void {
   const session = findNativeRecorderSession(req)
   if (!session) return
   writeNativeRecorderCommand(session, 'cancel')
-  session.process.kill('SIGTERM')
+  if (!session.launchedThroughAppBundle) {
+    session.process.kill('SIGTERM')
+  }
   if (session.eventPollTimer) clearInterval(session.eventPollTimer)
   nativeRecorderSessions.delete(session.key)
 }
@@ -1972,8 +2012,8 @@ export function registerMeetingNotesHandlers(
           state: status.state,
           source: status.source,
           captureEngine: status.captureEngine,
-          recorderPath: getNativeRecorderBinaryPath(),
-          recorderExists: existsSync(getNativeRecorderBinaryPath())
+          recorderPath: getAvailableNativeRecorderBinaryPath(),
+          recorderExists: existsSync(getAvailableNativeRecorderBinaryPath())
         })
         startNativeRecorder(status)
         return { success: true, status }
