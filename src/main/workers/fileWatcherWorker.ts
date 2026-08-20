@@ -3,6 +3,7 @@ import type { Stats } from 'fs'
 import { sep } from 'path'
 import type { FileChangeType, RawFileEvent } from '../../shared/types'
 import type { WatchPolicy } from '../fs/watchPolicy'
+import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
 
 type ParentPort = {
   on: (event: 'message', listener: (event: ParentMessage | { data: ParentMessage }) => void) => void
@@ -30,21 +31,7 @@ interface WorkerSession {
   watchers: FSWatcher[]
 }
 
-const IGNORED_SEGMENTS = new Set([
-  'node_modules',
-  '.git',
-  '.DS_Store',
-  'dist',
-  'build',
-  '.vscode',
-  '.idea',
-  '__pycache__',
-  '.pytest_cache',
-  '.next',
-  '.nuxt',
-  'coverage',
-  '.turbo'
-])
+const IGNORED_SEGMENTS = new Set<string>([...HEAVY_DIRECTORY_NAMES, '.DS_Store'])
 
 const parentPort = (process as NodeJS.Process & { parentPort?: ParentPort }).parentPort
 const sessions = new Map<string, WorkerSession>()

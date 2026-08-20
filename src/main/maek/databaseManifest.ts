@@ -2,6 +2,7 @@ import { existsSync, type Dirent } from 'fs'
 import { readdir, readFile, writeFile } from 'fs/promises'
 import path from 'path'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseViewDefinition } from '../../shared/types'
+import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
 
 export const DATABASE_MANIFEST_FILE = '.maek-database.json'
 
@@ -17,19 +18,9 @@ export interface DatabaseManifestV1 {
   updatedAt: number
 }
 
-const IGNORED_SCAN_DIRS = new Set([
-  '.git',
-  '.maek',
-  '.codex',
-  '.claude',
-  'node_modules',
-  'dist',
-  'build',
-  '.next',
-  '.nuxt',
-  'coverage',
-  '.turbo'
-])
+// Workspace settings folders are excluded here (unlike the file-tree scanner,
+// which surfaces them as managed nodes) because they never hold user databases.
+const IGNORED_SCAN_DIRS = new Set<string>([...HEAVY_DIRECTORY_NAMES, '.maek', '.codex', '.claude'])
 
 const COLUMN_TYPES = new Set([
   'text',

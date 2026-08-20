@@ -5,6 +5,7 @@ import { closeSync, existsSync, openSync, readSync, readdirSync, statSync, type 
 import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
+import { HEAVY_DIRECTORY_NAMES } from './ignorePatterns'
 
 const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
 
@@ -18,25 +19,18 @@ function getWorkspaceSettingsKind(
 }
 
 /**
- * Patterns to ignore during scanning
- * These folders/files are excluded to prevent noise and performance issues
+ * Names to ignore during scanning.
+ *
+ * Heavy dependency/build/cache directories come from the shared list so the
+ * scanner, the watcher worker, and the database manifest scan stay in sync.
+ * The two entries below are workspace marker files that are managed metadata,
+ * not user content, and must never surface as tree nodes.
  */
-const IGNORED_PATTERNS = new Set([
-  'node_modules',
-  '.git',
+const IGNORED_PATTERNS = new Set<string>([
+  ...HEAVY_DIRECTORY_NAMES,
   '.DS_Store',
   '.maek-database.json',
-  '.maek-meeting.json',
-  'dist',
-  'build',
-  '.vscode',
-  '.idea',
-  '__pycache__',
-  '.pytest_cache',
-  '.next',
-  '.nuxt',
-  'coverage',
-  '.turbo'
+  '.maek-meeting.json'
 ])
 
 /**
