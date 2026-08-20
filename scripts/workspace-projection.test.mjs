@@ -75,7 +75,10 @@ test('sortTreeNodes matches the previous comparator exactly', () => {
     node('meeting', true, { isMeeting: true })
   ]
 
-  const expected = nodes.slice().sort(referenceCompare).map((n) => n.id)
+  const expected = nodes
+    .slice()
+    .sort(referenceCompare)
+    .map((n) => n.id)
   const actual = sortTreeNodes(nodes).map((n) => n.id)
   assert.deepEqual(actual, expected)
 })
@@ -92,7 +95,10 @@ test('sortTreeNodes does not mutate its input', () => {
   const nodes = [node('b.md'), node('a.md')]
   const before = nodes.map((n) => n.id)
   sortTreeNodes(nodes)
-  assert.deepEqual(nodes.map((n) => n.id), before)
+  assert.deepEqual(
+    nodes.map((n) => n.id),
+    before
+  )
 })
 
 test('deriveVisibleFiles hides descendants of collapsed note-like folders', () => {
@@ -114,7 +120,12 @@ test('deriveVisibleFiles hides descendants of collapsed note-like folders', () =
 })
 
 test('deriveVisibleFiles reveals descendants when browsing as folder', () => {
-  const raw = [node('db', true), node('db/row-a.md'), node('db/nested', true), node('db/nested/deep.md')]
+  const raw = [
+    node('db', true),
+    node('db/row-a.md'),
+    node('db/nested', true),
+    node('db/nested/deep.md')
+  ]
   const databases = [{ folderPath: 'db' }]
 
   const visible = deriveVisibleFiles(raw, ROOT, databases, new Set([`${ROOT}/db`])).map((n) => n.id)
