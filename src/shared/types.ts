@@ -249,9 +249,9 @@ export interface FileChangeList {
 export interface ApplyChangesResult {
   /** New file array after changes */
   files: FileNode[]
-  /** Number of nodes added */
+  /** Net number of nodes added by the batch (not intermediate churn) */
   added: number
-  /** Number of nodes deleted */
+  /** Net number of nodes removed by the batch (not intermediate churn) */
   deleted: number
   /**
    * Absolute paths of parent directories referenced by newly added nodes
