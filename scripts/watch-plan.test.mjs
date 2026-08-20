@@ -25,6 +25,15 @@ function expectNoMatch(source, pattern, message) {
   assert.equal(pattern.test(source), false, message ?? `expected source not to match ${pattern}`)
 }
 
+/** Slice a top-level function body so assertions cannot leak into neighbours. */
+function functionBody(source, signature) {
+  const start = source.indexOf(signature)
+  assert.notEqual(start, -1, `expected to find ${signature}`)
+  const end = source.indexOf('\n}\n', start)
+  assert.notEqual(end, -1, `expected ${signature} to be a top-level function`)
+  return source.slice(start, end)
+}
+
 test('watch policy defines reduced scope for large workspaces', () => {
   const policyPath = 'src/main/fs/watchPolicy.ts'
   assert.equal(exists(policyPath), true, 'expected src/main/fs/watchPolicy.ts to exist')
@@ -132,4 +141,54 @@ test('app-initiated file operations update the tree without relying only on watc
   expectMatch(source, /FILE_COPY/)
   expectMatch(source, /FILE_IMPORT/)
   expectMatch(source, /emitFileOperationChange|emitFileTreeChange|emitWorkspaceChange/)
+})
+
+test('watch scope does not follow editor content changes', () => {
+  const source = read('src/renderer/features/explorer/hooks/useFileWatcher.ts')
+
+  // Tab objects carry the editor body, so a `tabs` array dependency re-ran this
+  // effect on every keystroke and rebuilt the whole watcher.
+  expectNoMatch(
+    source,
+    /\}, \[[^\]]*\btabs\b[^\]]*\]\)/,
+    'useFileWatcher must not depend on the tabs array; key on tab ids instead'
+  )
+  expectMatch(
+    source,
+    /useTabStore\(\(s\) => s\.tabs\.map\(\(tab\) => tab\.id\)\.join\(/,
+    'expected the scope effect to subscribe to a value-stable tab id key'
+  )
+})
+
+test('a scope update that changes no roots does not restart watchers', () => {
+  const service = read('src/main/fs/watchService/index.ts')
+  expectMatch(service, /sameRoots\(/, 'expected updateScope to short-circuit on unchanged roots')
+  expectMatch(service, /appliedRoots/, 'expected the session to remember the roots it applied')
+
+  const worker = read('src/main/workers/fileWatcherWorker.ts')
+  // Closing every watcher on each scope update leaves the workspace unwatched
+  // in the gap; reconciliation keeps unchanged roots alive.
+  expectMatch(worker, /reconcileWatchers\(/, 'expected the worker to reconcile instead of restart')
+
+  const updateScopeBody = functionBody(worker, 'async function updateScope')
+  expectNoMatch(
+    updateScopeBody,
+    /closeSession\(/,
+    'updateScope must not tear down the whole session'
+  )
+})
+
+test('watcher lifecycle messages are serialized per session', () => {
+  const worker = read('src/main/workers/fileWatcherWorker.ts')
+
+  // closeSession deletes the session before its first await, so unserialized
+  // updates arriving in that window used to find no session and silently drop
+  // the newest policy.
+  expectMatch(worker, /sessionQueues/, 'expected a per-session queue')
+  expectMatch(worker, /enqueue\(sessionId, \(\) => updateScope\(/)
+  expectNoMatch(
+    worker,
+    /void updateScope\(/,
+    'updateScope must go through the queue, not a bare fire-and-forget call'
+  )
 })

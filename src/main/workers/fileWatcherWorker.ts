@@ -3,6 +3,7 @@ import type { Stats } from 'fs'
 import { sep } from 'path'
 import type { FileChangeType, RawFileEvent } from '../../shared/types'
 import type { WatchPolicy } from '../fs/watchPolicy'
+import { reconcileWatchers } from '../fs/watchRoots'
 import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
 
 type ParentPort = {
@@ -28,13 +29,39 @@ interface WorkerSession {
   sessionId: string
   rootPath: string
   policy: WatchPolicy
-  watchers: FSWatcher[]
+  /** Watchers keyed by root identity so unchanged roots survive a scope change. */
+  watchers: Map<string, FSWatcher>
 }
 
 const IGNORED_SEGMENTS = new Set<string>([...HEAVY_DIRECTORY_NAMES, '.DS_Store'])
 
 const parentPort = (process as NodeJS.Process & { parentPort?: ParentPort }).parentPort
 const sessions = new Map<string, WorkerSession>()
+
+/**
+ * Per-session serialization of watcher lifecycle work.
+ *
+ * Messages arrive as fire-and-forget `void` calls, so without a queue a burst
+ * of scope updates interleaved: `closeSession` removes the session from the map
+ * before its first `await`, and any update arriving in that window used to find
+ * no session and return silently, discarding the newest policy.
+ */
+const sessionQueues = new Map<string, Promise<unknown>>()
+
+function enqueue(sessionId: string, task: () => Promise<void>): void {
+  const previous = sessionQueues.get(sessionId) ?? Promise.resolve()
+  const next = previous.then(task, task)
+  sessionQueues.set(
+    sessionId,
+    next.catch((error) => {
+      post({
+        type: 'error',
+        sessionId,
+        error: error instanceof Error ? error.message : String(error)
+      })
+    })
+  )
+}
 
 if (!parentPort) {
   throw new Error('fileWatcherWorker requires process.parentPort')
@@ -113,14 +140,49 @@ async function closeSession(sessionId: string): Promise<void> {
   const startedAt = Date.now()
   let watchedDirectories = 0
   let watchedEntries = 0
-  for (const watcher of session.watchers) {
+  const watchers = Array.from(session.watchers.values())
+  for (const watcher of watchers) {
     const watched = watcher.getWatched()
     watchedDirectories += Object.keys(watched).length
     watchedEntries += Object.values(watched).reduce((total, entries) => total + entries.length, 0)
   }
   post({ type: 'metrics', sessionId, watchedDirectories, watchedEntries })
-  await Promise.all(session.watchers.map((watcher) => watcher.close()))
+  await Promise.all(watchers.map((watcher) => watcher.close()))
   post({ type: 'stopped', sessionId, closeMs: Date.now() - startedAt })
+}
+
+/**
+ * Bring the session's watchers in line with `policy`.
+ *
+ * Roots that are unchanged keep their existing watcher, so a scope update never
+ * leaves the workspace unwatched. The session is registered before any `await`
+ * so concurrent messages always observe a live session.
+ */
+async function applyPolicy(
+  sessionId: string,
+  rootPath: string,
+  policy: WatchPolicy
+): Promise<void> {
+  const existing = sessions.get(sessionId)
+  const { next, retired } = reconcileWatchers(
+    existing?.watchers ?? new Map<string, FSWatcher>(),
+    policy.roots,
+    (root) => createWatcher(sessionId, policy, root.path, root.maxDepth)
+  )
+
+  sessions.set(sessionId, { sessionId, rootPath, policy, watchers: next })
+
+  // Only roots that dropped out of the policy get closed.
+  if (retired.length > 0) {
+    await Promise.all(retired.map((watcher) => watcher.close()))
+  }
+
+  post({
+    type: 'metrics',
+    sessionId,
+    watchedDirectories: 0,
+    watchedEntries: next.size
+  })
 }
 
 async function startSession(
@@ -129,37 +191,33 @@ async function startSession(
   policy: WatchPolicy
 ): Promise<void> {
   await closeSession(sessionId)
-  const watchers = policy.roots.map((root) =>
-    createWatcher(sessionId, policy, root.path, root.maxDepth)
-  )
-  sessions.set(sessionId, { sessionId, rootPath, policy, watchers })
-  post({
-    type: 'metrics',
-    sessionId,
-    watchedDirectories: 0,
-    watchedEntries: policy.roots.length
-  })
+  await applyPolicy(sessionId, rootPath, policy)
 }
 
 async function updateScope(sessionId: string, policy: WatchPolicy): Promise<void> {
   const existing = sessions.get(sessionId)
   if (!existing) return
-  await closeSession(sessionId)
-  await startSession(sessionId, existing.rootPath, policy)
+  await applyPolicy(sessionId, existing.rootPath, policy)
 }
 
 parentPort.on('message', (event) => {
   const message = 'data' in event ? event.data : event
   if (message.type === 'start') {
-    void startSession(message.sessionId, message.rootPath, message.policy)
+    const { sessionId, rootPath, policy } = message
+    enqueue(sessionId, () => startSession(sessionId, rootPath, policy))
     return
   }
   if (message.type === 'updateScope') {
-    void updateScope(message.sessionId, message.policy)
+    const { sessionId, policy } = message
+    enqueue(sessionId, () => updateScope(sessionId, policy))
     return
   }
   if (message.type === 'stop') {
-    void closeSession(message.sessionId).then(() => process.exit(0))
+    const { sessionId } = message
+    enqueue(sessionId, async () => {
+      await closeSession(sessionId)
+      process.exit(0)
+    })
     return
   }
   if (message.type === 'shutdown') {

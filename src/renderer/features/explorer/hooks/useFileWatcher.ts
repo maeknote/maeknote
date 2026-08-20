@@ -11,9 +11,17 @@ import { useTabStore } from '@renderer/features/editor/stores/tabStore'
  */
 export function useFileWatcher(): void {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
-  const databases = useWorkspaceStore((s) => s.databases)
-  const tabs = useTabStore((s) => s.tabs)
   const expandedFolderPaths = useWatchScopeStore((s) => s.expandedFolderPaths)
+  // Watch scope depends on *which* files are open, not on their contents. Tab
+  // objects carry the editor body, so `tabs` gets a new identity on every
+  // keystroke; subscribing to it directly rebuilt the whole watcher per
+  // character typed. Selecting a joined id string instead keeps the
+  // subscription value-stable, because Zustand compares with Object.is and
+  // equal strings are Object.is-equal.
+  const openFilePathsKey = useTabStore((s) => s.tabs.map((tab) => tab.id).join('\n'))
+  const databaseFolderPathsKey = useWorkspaceStore((s) =>
+    s.databases.map((db) => db.folderPath).join('\n')
+  )
   const applyFileChanges = useWorkspaceStore((s) => s.applyFileChanges)
   const unsubscribeRef = useRef<(() => void) | null>(null)
 
@@ -62,15 +70,19 @@ export function useFileWatcher(): void {
 
   useEffect(() => {
     if (!rootPath) return
-    const openFilePaths = tabs.map((tab) => tab.id).filter((id) => id.startsWith(rootPath))
-    const databaseFolderPaths = databases.map((db) => {
-      const relative = db.folderPath.split('/').filter(Boolean).join('/')
-      return relative ? `${rootPath}/${relative}` : rootPath
-    })
+    const openFilePaths = openFilePathsKey
+      ? openFilePathsKey.split('\n').filter((id) => id.startsWith(rootPath))
+      : []
+    const databaseFolderPaths = databaseFolderPathsKey
+      ? databaseFolderPathsKey.split('\n').map((folderPath) => {
+          const relative = folderPath.split('/').filter(Boolean).join('/')
+          return relative ? `${rootPath}/${relative}` : rootPath
+        })
+      : []
     void window.api.updateWatchScope({
       openFilePaths,
       databaseFolderPaths,
       expandedFolderPaths
     })
-  }, [rootPath, tabs, databases, expandedFolderPaths])
+  }, [rootPath, openFilePathsKey, databaseFolderPathsKey, expandedFolderPaths])
 }

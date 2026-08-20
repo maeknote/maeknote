@@ -10,7 +10,13 @@ import type {
   RawFileEvent,
   WatchScope
 } from '../../../shared/types'
-import { buildWatchPolicy, DEFAULT_WATCH_SCOPE, type WatchWorkspaceMetrics } from '../watchPolicy'
+import {
+  buildWatchPolicy,
+  DEFAULT_WATCH_SCOPE,
+  type WatchRoot,
+  type WatchWorkspaceMetrics
+} from '../watchPolicy'
+import { sameRoots } from '../watchRoots'
 
 interface WatchCallbacks {
   onTreeChanges: (changes: FileChangeList) => void
@@ -35,6 +41,8 @@ interface WatchSession {
   callbacks: WatchCallbacks
   metrics: WatchWorkspaceMetrics
   scope: WatchScope
+  /** Roots last handed to the worker, used to skip no-op scope updates. */
+  appliedRoots: WatchRoot[]
   seq: number
   stopTimer: NodeJS.Timeout | null
 }
@@ -86,6 +94,7 @@ export class UtilityProcessWatchService {
       callbacks,
       metrics,
       scope,
+      appliedRoots: policy.roots,
       seq: 0,
       stopTimer: null
     }
@@ -114,6 +123,10 @@ export class UtilityProcessWatchService {
     if (!session) return false
     session.scope = scope
     const policy = buildWatchPolicy(session.rootPath, session.metrics, scope)
+    // Restarting watchers drops every event in the gap, so only pay that cost
+    // when the roots actually differ.
+    if (sameRoots(session.appliedRoots, policy.roots)) return true
+    session.appliedRoots = policy.roots
     session.child.postMessage({ type: 'updateScope', sessionId: session.sessionId, policy })
     return true
   }
