@@ -1,12 +1,12 @@
 import { dirname, resolvePath } from '@renderer/lib/pathUtils'
-import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
+import { getSearchableFilesSnapshot } from '../../explorer/stores/workspaceStore'
 import { useTabStore } from '../stores/tabStore'
 import { resolveTabOpenPayload } from './openFileTab'
 import { createDatabaseTabOpenPayload } from './readFileView'
 import type { FileNode } from '@shared/types'
 
 function findWorkspaceNode(absPath: string): FileNode | null {
-  return useWorkspaceStore.getState().searchableFiles.find((file) => file.id === absPath) ?? null
+  return getSearchableFilesSnapshot().find((file) => file.id === absPath) ?? null
 }
 
 export function getWorkspaceTargetDisplayName(absPath: string): string {

@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback, useDeferredVa
 import { createPortal } from 'react-dom'
 import { FileText, Search, Table } from 'lucide-react'
 import { computePosition, offset, flip, shift } from '@floating-ui/dom'
-import { useWorkspaceStore } from '../../../explorer/stores/workspaceStore'
+import { useSearchableFiles, useWorkspaceStore } from '../../../explorer/stores/workspaceStore'
 import { useNotePickerStore } from '../../stores/notePickerStore'
 import { useTabStore } from '../../stores/tabStore'
 import { getDisplayName } from '../../utils/displayName'
@@ -31,7 +31,7 @@ export function NotePicker(): React.ReactNode {
   const containerRef = useRef<HTMLDivElement>(null)
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 })
 
-  const files = useWorkspaceStore((s) => s.searchableFiles)
+  const files = useSearchableFiles()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
 
   const getRelativePath = useCallback(

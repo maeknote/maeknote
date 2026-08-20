@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import { Search, AudioLines, File, Folder, Table, X } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
-import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
+import { useSearchableFiles, useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { useTabStore } from '../stores/tabStore'
 import { getDisplayName } from '../utils/displayName'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
@@ -39,7 +39,7 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
   const [focusedIndex, setFocusedIndex] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const files = useWorkspaceStore((s) => s.searchableFiles)
+  const files = useSearchableFiles()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)

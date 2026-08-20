@@ -20,6 +20,7 @@
     "test:watch-plan": "node --test scripts/watch-plan.test.mjs",
     "test:ignore-patterns": "node --test scripts/ignore-patterns.test.mjs",
     "test:watch-roots": "node --test scripts/watch-roots.test.mjs",
+    "test:projection": "node --test scripts/workspace-projection.test.mjs",
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
     "build": "npm run typecheck && npm run native:recorder:build:mac && npm run native:whisper:prepare:mac && electron-vite build",

@@ -1,145 +1,57 @@
 // Workspace Store - Zustand store for file tree state management
 // Handles workspace data and surgical updates from file watcher
 
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { DatabaseMeta, FileNode, ScanResult, FileChangeList } from '@shared/types'
 import { applyChanges } from '../utils/surgicalUpdate'
+import { deriveSearchableFiles, deriveVisibleFiles } from '../utils/workspaceProjection'
 import { useBrowseAsFolderStore } from './browseAsFolderStore'
-import {
-  getWorkspaceSettingsDefinitionByDirName,
-  getWorkspaceSettingsRootPath,
-  isWorkspaceSettingsPath
-} from '../utils/workspaceSettings'
-
-/** Build the set of absolute paths for each registered database folder. */
-function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
-  const set = new Set<string>()
-  for (const db of databases) {
-    const normalized = db.folderPath.split('/').filter(Boolean).join('/')
-    set.add(normalized ? `${rootPath}/${normalized}` : rootPath)
-  }
-  return set
-}
-
-function meetingAbsolutePaths(rawFiles: FileNode[]): Set<string> {
-  const set = new Set<string>()
-  for (const node of rawFiles) {
-    if (node.isDir && node.isMeeting) {
-      set.add(node.id)
-    }
-  }
-  return set
-}
-
-// Tree display order: workspace settings → regular folders → note-like folders → files.
-function nodeTier(n: FileNode): 0 | 1 | 2 | 3 {
-  if (n.isWorkspaceSettings) return 0
-  if (!n.isDir) return 3
-  return n.isDatabase || n.isMeeting ? 2 : 1
-}
-
-function compareTreeNodes(a: FileNode, b: FileNode): number {
-  const ta = nodeTier(a)
-  const tb = nodeTier(b)
-  if (ta !== tb) return ta - tb
-  if (a.isWorkspaceSettings && b.isWorkspaceSettings) {
-    const aOrder = getWorkspaceSettingsDefinitionByDirName(a.name)?.order ?? Number.MAX_SAFE_INTEGER
-    const bOrder = getWorkspaceSettingsDefinitionByDirName(b.name)?.order ?? Number.MAX_SAFE_INTEGER
-    if (aOrder !== bOrder) return aOrder - bOrder
-  }
-  return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
-}
+import { isWorkspaceSettingsPath } from '../utils/workspaceSettings'
 
 /**
- * Search-facing projection of the raw file list.
- *   - Includes every node (note-like folder children are NOT filtered out).
- *   - Database and meeting folder nodes are tagged so pickers can render the
- *     correct icon and route them through the right open intent.
- *   - Browse-as-folder state is intentionally ignored: search always sees all files.
+ * One-entry memo for the search projection.
+ *
+ * Only the file pickers and wiki-link resolution ever read this list, and they
+ * are closed most of the time — computing it eagerly on every file change
+ * allocated a copy of the whole workspace for nobody. The memo keeps repeat
+ * reads free while the inputs hold still.
  */
-function deriveSearchableFiles(
+let searchableMemo: {
+  rawFiles: FileNode[]
+  rootPath: string | null
+  databases: DatabaseMeta[]
+  result: FileNode[]
+} | null = null
+
+function computeSearchableFiles(
   rawFiles: FileNode[],
   rootPath: string | null,
   databases: DatabaseMeta[]
 ): FileNode[] {
-  const dbAbsolutePaths = rootPath ? databaseAbsolutePaths(rootPath, databases) : new Set<string>()
-  const meetingPaths = meetingAbsolutePaths(rawFiles)
-  const result = rawFiles
-    .filter((node) => !isWorkspaceSettingsPath(node.id, rootPath))
-    .map((node) => ({
-      ...node,
-      isDatabase: dbAbsolutePaths.has(node.id),
-      isMeeting: meetingPaths.has(node.id)
-    }))
-  result.sort(compareTreeNodes)
+  if (
+    searchableMemo &&
+    searchableMemo.rawFiles === rawFiles &&
+    searchableMemo.rootPath === rootPath &&
+    searchableMemo.databases === databases
+  ) {
+    return searchableMemo.result
+  }
+  const result = deriveSearchableFiles(rawFiles, rootPath, databases)
+  searchableMemo = { rawFiles, rootPath, databases, result }
   return result
 }
 
 /**
- * Given raw scanner output + the list of registered databases,
- * produce the FileNode array that should be shown in the tree:
- *   - Folders whose paths match note-like folders get tagged.
- *   - Descendants of any collapsed note-like folder are filtered out.
+ * Search projection for callers outside React (wiki-link resolution).
+ *
+ * Components should use the `useSearchableFiles` hook instead so they
+ * re-render when the workspace changes.
  */
-function deriveVisibleFiles(
-  rawFiles: FileNode[],
-  rootPath: string | null,
-  databases: DatabaseMeta[],
-  browsingAsFolder: Set<string> = new Set()
-): FileNode[] {
-  const dbAbsolutePaths = rootPath ? databaseAbsolutePaths(rootPath, databases) : new Set<string>()
-  const meetingPaths = meetingAbsolutePaths(rawFiles)
-
-  // Determine which nodes should be hidden because an ancestor is a note-like folder.
-  const result: FileNode[] = []
-  for (const node of rawFiles) {
-    if (!rootPath) continue
-
-    const settingsPath = isWorkspaceSettingsPath(node.id, rootPath)
-    const isWorkspaceSettingsRoot = node.isWorkspaceSettings === true
-    if (settingsPath && !isWorkspaceSettingsRoot) {
-      const settingsRootId = getWorkspaceSettingsRootPath(node.id, rootPath)
-      if (!settingsRootId || !browsingAsFolder.has(settingsRootId)) continue
-    }
-
-    let isInsideCollapsedFolder = false
-    for (const dbPath of dbAbsolutePaths) {
-      if (node.id === dbPath) break // database folder itself stays visible
-      if (node.id.startsWith(`${dbPath}/`) && !browsingAsFolder.has(dbPath)) {
-        isInsideCollapsedFolder = true
-        break
-      }
-    }
-    if (!isInsideCollapsedFolder) {
-      for (const meetingPath of meetingPaths) {
-        if (node.id === meetingPath) break // meeting folder itself stays visible
-        if (node.id.startsWith(`${meetingPath}/`) && !browsingAsFolder.has(meetingPath)) {
-          isInsideCollapsedFolder = true
-          break
-        }
-      }
-    }
-    if (isInsideCollapsedFolder) continue
-
-    if (isWorkspaceSettingsRoot) {
-      result.push({ ...node, browseAsFolder: browsingAsFolder.has(node.id) })
-    } else if (dbAbsolutePaths.has(node.id) || meetingPaths.has(node.id)) {
-      result.push({
-        ...node,
-        isDatabase: dbAbsolutePaths.has(node.id),
-        isMeeting: meetingPaths.has(node.id),
-        browseAsFolder: browsingAsFolder.has(node.id)
-      })
-    } else if (node.isDatabase || node.isMeeting) {
-      // Node was previously marked but no longer in the note-like list — clear the flag.
-      result.push({ ...node, isDatabase: false, isMeeting: false })
-    } else {
-      result.push(node)
-    }
-  }
-  result.sort(compareTreeNodes)
-  return result
+export function getSearchableFilesSnapshot(): FileNode[] {
+  const { rawFiles, rootPath, databases } = useWorkspaceStore.getState()
+  return computeSearchableFiles(rawFiles, rootPath, databases)
 }
 
 export interface FileOpenIntent {
@@ -159,11 +71,6 @@ interface WorkspaceState {
   rawFiles: FileNode[]
   /** Derived tree data: `rawFiles` with database folders marked and their children hidden. */
   files: FileNode[]
-  /**
-   * Search-facing file list: every node including database folder descendants,
-   * with database folders tagged `isDatabase = true`. Used by FilePicker/NotePicker.
-   */
-  searchableFiles: FileNode[]
   /** List of registered database metadata for the current workspace. */
   databases: DatabaseMeta[]
   selectedFile: FileNode | null
@@ -223,7 +130,6 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     rootName: null,
     rawFiles: [],
     files: [],
-    searchableFiles: [],
     databases: [],
     selectedFile: null,
     createContextDir: null,
@@ -243,7 +149,6 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         rootName: result.rootName,
         rawFiles: result.files,
         files: deriveVisibleFiles(result.files, result.rootPath, databases),
-        searchableFiles: deriveSearchableFiles(result.files, result.rootPath, databases),
         databases,
         selectedFile: null,
         createContextDir: null,
@@ -258,7 +163,6 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         rootName: null,
         rawFiles: [],
         files: [],
-        searchableFiles: [],
         databases: [],
         selectedFile: null,
         createContextDir: null,
@@ -271,8 +175,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       const browsingIds = useBrowseAsFolderStore.getState().browsingIds
       set({
         databases,
-        files: deriveVisibleFiles(state.rawFiles, state.rootPath, databases, browsingIds),
-        searchableFiles: deriveSearchableFiles(state.rawFiles, state.rootPath, databases)
+        files: deriveVisibleFiles(state.rawFiles, state.rootPath, databases, browsingIds)
       })
     },
 
@@ -340,12 +243,6 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         state.databases,
         browsingIds
       )
-      const nextSearchableFiles = deriveSearchableFiles(
-        nextRawFiles,
-        state.rootPath,
-        state.databases
-      )
-
       // Check if selected file was deleted from the visible tree.
       let newSelectedFile = state.selectedFile
       if (state.selectedFile && !nextFiles.some((f) => f.id === state.selectedFile?.id)) {
@@ -364,7 +261,6 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       set({
         rawFiles: nextRawFiles,
         files: nextFiles,
-        searchableFiles: nextSearchableFiles,
         selectedFile: newSelectedFile,
         createContextDir,
         lastChangeSeq: changeList.seq
@@ -425,13 +321,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         const databases = get().databases
         const browsingIds = useBrowseAsFolderStore.getState().browsingIds
         const nextFiles = deriveVisibleFiles(files, rootPath, databases, browsingIds)
-        const nextSearchableFiles = deriveSearchableFiles(files, rootPath, databases)
         set({
           rootPath,
           rootName,
           rawFiles: files,
-          files: nextFiles,
-          searchableFiles: nextSearchableFiles
+          files: nextFiles
         })
         return { success: true, total: files.length }
       } catch (error) {
@@ -445,7 +339,15 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
 // Selector hooks for optimized re-renders
 export const useFiles = (): FileNode[] => useWorkspaceStore((s) => s.files)
-export const useSearchableFiles = (): FileNode[] => useWorkspaceStore((s) => s.searchableFiles)
+export const useSearchableFiles = (): FileNode[] => {
+  const rawFiles = useWorkspaceStore((s) => s.rawFiles)
+  const rootPath = useWorkspaceStore((s) => s.rootPath)
+  const databases = useWorkspaceStore((s) => s.databases)
+  return useMemo(
+    () => computeSearchableFiles(rawFiles, rootPath, databases),
+    [rawFiles, rootPath, databases]
+  )
+}
 export const useRootPath = (): string | null => useWorkspaceStore((s) => s.rootPath)
 export const useRootName = (): string | null => useWorkspaceStore((s) => s.rootName)
 export const useSelectedFile = (): FileNode | null => useWorkspaceStore((s) => s.selectedFile)
