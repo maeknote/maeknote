@@ -12,7 +12,7 @@ import { is } from '@electron-toolkit/utils'
 import { spawn, type ChildProcess } from 'child_process'
 import { release } from 'os'
 import { basename, extname, join, relative, resolve } from 'path'
-import { appendFileSync, existsSync, writeFileSync } from 'fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import {
   appendFile,
   copyFile,
@@ -44,7 +44,6 @@ import type {
   MeetingRecordingFailRequest,
   MeetingRecordingPermissionSettingsRequest,
   MeetingRecordingPermissions,
-  MeetingRecordingPermissionsRequest,
   MeetingRecordingPermissionStatus,
   MeetingRecordingRequest,
   MeetingRecordingAudioSourceRequest,
@@ -86,10 +85,25 @@ const transcriptionTimers = new Map<string, Array<ReturnType<typeof setTimeout>>
 const nativeRecorderSessions = new Map<string, NativeRecorderSession>()
 const mediaPermissionHandlerSessions = new WeakSet<Session>()
 let modelStatusListenerRegistered = false
+let nativePermissionQueue: Promise<unknown> = Promise.resolve()
+let cachedNativeMicrophoneStatus: {
+  status: MeetingRecordingPermissionStatus
+  readAt: number
+} | null = null
 const MICROPHONE_SETTINGS_URL =
   'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
-const SCREEN_SETTINGS_URL =
+// macOS 15 renamed this pane to "Screen & System Audio Recording"; the anchor
+// is unchanged and it is where CoreAudio process taps are authorized.
+const SYSTEM_AUDIO_SETTINGS_URL =
   'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
+const MICROPHONE_DENIED_MESSAGE =
+  'Microphone access is denied for Maek Note Recorder. Allow it under System Settings > Privacy & Security > Microphone, then try again.'
+const MICROPHONE_UNCONFIRMED_MESSAGE =
+  'Microphone access could not be confirmed for Maek Note Recorder. Allow microphone access, then try again.'
+const PERMISSION_EVENT_LOG_FOLDER = 'maeknote-meeting-notes'
+const NATIVE_PERMISSION_STATUS_CACHE_MS = 1_500
+const NATIVE_PERMISSION_STATUS_TIMEOUT_MS = 10_000
+const NATIVE_PERMISSION_REQUEST_TIMEOUT_MS = 120_000
 const RECORDING_EXTENSIONS = new Set(['.webm', '.mp4', '.m4a', '.ogg', '.wav', '.mp3', '.aac'])
 const TRANSCRIPT_EXTENSIONS = new Set(['.json', '.txt', '.md', '.srt', '.vtt'])
 const RECORDS_FOLDER_NAME = 'records'
@@ -653,26 +667,34 @@ function isRecordingPermission(permission: string): boolean {
   return permission === 'media' || permission === 'display-capture'
 }
 
-function getMediaPermissionStatus(
-  kind: MeetingRecordingPermissionSettingsRequest['kind']
-): MeetingRecordingPermissionStatus {
+function getMediaPermissionStatus(kind: 'microphone' | 'screen'): MeetingRecordingPermissionStatus {
   if (process.platform !== 'darwin' && process.platform !== 'win32') return 'granted'
 
   try {
-    return systemPreferences.getMediaAccessStatus(kind === 'screen' ? 'screen' : 'microphone')
+    return systemPreferences.getMediaAccessStatus(kind)
   } catch {
     return 'unknown'
   }
 }
 
-function getRecordingPermissions(
-  req?: MeetingRecordingPermissionsRequest
-): MeetingRecordingPermissions {
+function getRecordingPermissions(): MeetingRecordingPermissions {
+  if (process.platform !== 'darwin') {
+    return {
+      microphone: getMediaPermissionStatus('microphone'),
+      systemAudio: 'unknown',
+      canRequestMicrophone: false,
+      canOpenSystemSettings: false
+    }
+  }
+
+  // On macOS the recorder helper is the process that opens the microphone, so
+  // the Electron process status describes the wrong TCC subject. The real value
+  // is filled in by getRecordingPermissionsAsync from the helper itself.
   return {
-    microphone: getMediaPermissionStatus('microphone'),
-    screen: req?.includeScreen ? getMediaPermissionStatus('screen') : 'unknown',
-    canRequestMicrophone: process.platform === 'darwin',
-    canOpenSystemSettings: process.platform === 'darwin'
+    microphone: 'unknown',
+    systemAudio: 'unknown',
+    canRequestMicrophone: true,
+    canOpenSystemSettings: true
   }
 }
 
@@ -693,96 +715,170 @@ function mapNativeMicrophonePermissionStatus(
   }
 }
 
-async function runNativeMicrophonePermissionCommand(
-  action: 'status' | 'request'
-): Promise<MeetingRecordingPermissionStatus | null> {
-  if (process.platform !== 'darwin') return 'granted'
-
-  const recorderPath = getAvailableNativeRecorderBinaryPath()
-  if (!existsSync(recorderPath)) return null
-
-  const eventLogPath = join(
-    app.getPath('logs'),
-    `meeting-recorder-permission-${process.pid}-${Date.now()}-${action}.jsonl`
+/**
+ * Serializes recorder permission commands. Two overlapping launches make
+ * LaunchServices activate the already running instance and drop the new
+ * arguments, which leaves the caller with an empty event log and no status.
+ */
+function runNativePermissionCommandExclusively<T>(task: () => Promise<T>): Promise<T> {
+  const result = nativePermissionQueue.then(task, task)
+  nativePermissionQueue = result.then(
+    () => undefined,
+    () => undefined
   )
-  writeFileSync(eventLogPath, '', 'utf-8')
+  return result
+}
 
-  const exitCode = await new Promise<number | null>((resolveExit, rejectExit) => {
-    const launchRecorderThroughAppBundle = shouldLaunchNativeRecorderThroughAppBundle()
-    const child = launchRecorderThroughAppBundle
-      ? spawn(
-          '/usr/bin/open',
-          [
-            '-W',
-            getNativeRecorderAppBundlePath(),
-            '--args',
-            '--microphone-permission',
-            action,
-            '--event-log',
-            eventLogPath
-          ],
-          { stdio: 'ignore' }
-        )
-      : spawn(recorderPath, ['--microphone-permission', action, '--event-log', eventLogPath], {
-          stdio: 'ignore'
-        })
-    child.on('error', rejectExit)
-    child.on('exit', (code) => resolveExit(code))
-  })
+function getCachedNativeMicrophoneStatus(): MeetingRecordingPermissionStatus | null {
+  if (!cachedNativeMicrophoneStatus) return null
+  if (Date.now() - cachedNativeMicrophoneStatus.readAt > NATIVE_PERMISSION_STATUS_CACHE_MS) {
+    return null
+  }
+  return cachedNativeMicrophoneStatus.status
+}
 
-  let nativeStatus: string | null = null
+function createPermissionEventLogPath(action: string): string {
+  const directory = join(app.getPath('temp'), PERMISSION_EVENT_LOG_FOLDER)
+  mkdirSync(directory, { recursive: true })
+  return join(directory, `permission-${process.pid}-${Date.now()}-${action}.jsonl`)
+}
+
+/** Removes permission probe logs that older builds left in the logs folder. */
+function cleanupLegacyPermissionEventLogs(): void {
+  try {
+    const logsDirectory = app.getPath('logs')
+    for (const entry of readdirSync(logsDirectory)) {
+      if (entry.startsWith('meeting-recorder-permission-') && entry.endsWith('.jsonl')) {
+        rmSync(join(logsDirectory, entry), { force: true })
+      }
+    }
+  } catch {
+    // A missing or unreadable logs folder is not worth failing startup over.
+  }
+}
+
+async function readNativeMicrophonePermissionStatus(eventLogPath: string): Promise<string | null> {
   try {
     const content = await readFile(eventLogPath, 'utf-8')
+    let nativeStatus: string | null = null
     for (const line of content.split(/\r?\n/)) {
       const event = parseNativeRecorderEvent(line.trim())
       if (event?.type === 'diagnostic' && event.stage === 'microphone_permission_status') {
         nativeStatus = typeof event.status === 'string' ? event.status : null
       }
     }
+    return nativeStatus
   } catch {
-    nativeStatus = null
+    return null
   }
-
-  if (nativeStatus) {
-    return mapNativeMicrophonePermissionStatus(nativeStatus)
-  }
-
-  if (exitCode !== 0 && action === 'request') {
-    const statusAfterRequest = await runNativeMicrophonePermissionCommand('status')
-    return statusAfterRequest ?? mapNativeMicrophonePermissionStatus(nativeStatus)
-  }
-
-  return mapNativeMicrophonePermissionStatus(nativeStatus)
 }
 
-async function getRecordingPermissionsAsync(
-  req?: MeetingRecordingPermissionsRequest
-): Promise<MeetingRecordingPermissions> {
-  const permissions = getRecordingPermissions(req)
+function spawnNativePermissionProcess(
+  action: 'status' | 'request',
+  eventLogPath: string
+): Promise<number | null> {
+  const recorderArgs = ['--microphone-permission', action, '--event-log', eventLogPath]
+  // Reading the status never prompts, so the signed helper binary runs directly:
+  // no LaunchServices, no focus steal, and no reuse of a running instance.
+  // A request goes through the app bundle so macOS attributes the prompt to
+  // Maek Note Recorder instead of to the Electron process.
+  // A running recording already owns the bundle, and `open` would activate that
+  // instance instead of starting a new one with these arguments.
+  const launchThroughAppBundle =
+    action === 'request' &&
+    nativeRecorderSessions.size === 0 &&
+    shouldLaunchNativeRecorderThroughAppBundle()
+  const timeoutMs =
+    action === 'request'
+      ? NATIVE_PERMISSION_REQUEST_TIMEOUT_MS
+      : NATIVE_PERMISSION_STATUS_TIMEOUT_MS
+
+  return new Promise((resolveExit, rejectExit) => {
+    const child = launchThroughAppBundle
+      ? spawn(
+          '/usr/bin/open',
+          ['-W', getNativeRecorderAppBundlePath(), '--args', ...recorderArgs],
+          { stdio: 'ignore' }
+        )
+      : spawn(getAvailableNativeRecorderBinaryPath(), recorderArgs, { stdio: 'ignore' })
+
+    const timer = setTimeout(() => {
+      logRecordingDiagnostic('native recorder permission command timed out', { action, timeoutMs })
+      child.kill('SIGKILL')
+    }, timeoutMs)
+    timer.unref()
+
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      rejectExit(error)
+    })
+    child.on('exit', (code) => {
+      clearTimeout(timer)
+      resolveExit(code)
+    })
+  })
+}
+
+async function executeNativeMicrophonePermissionCommand(
+  action: 'status' | 'request'
+): Promise<MeetingRecordingPermissionStatus | null> {
+  if (!existsSync(getAvailableNativeRecorderBinaryPath())) return null
+
+  const eventLogPath = createPermissionEventLogPath(action)
+  writeFileSync(eventLogPath, '', 'utf-8')
+  try {
+    const exitCode = await spawnNativePermissionProcess(action, eventLogPath)
+    const nativeStatus = await readNativeMicrophonePermissionStatus(eventLogPath)
+    if (nativeStatus) return mapNativeMicrophonePermissionStatus(nativeStatus)
+    logRecordingDiagnostic('native recorder permission command reported no status', {
+      action,
+      exitCode
+    })
+    return 'unknown'
+  } finally {
+    rmSync(eventLogPath, { force: true })
+  }
+}
+
+/** Returns null when the recorder helper is not installed. */
+async function runNativeMicrophonePermissionCommand(
+  action: 'status' | 'request'
+): Promise<MeetingRecordingPermissionStatus | null> {
+  if (process.platform !== 'darwin') return 'granted'
+
+  if (action === 'status') {
+    const cached = getCachedNativeMicrophoneStatus()
+    if (cached) return cached
+  }
+
+  return runNativePermissionCommandExclusively(async () => {
+    if (action === 'status') {
+      const cached = getCachedNativeMicrophoneStatus()
+      if (cached) return cached
+    }
+
+    const status = await executeNativeMicrophonePermissionCommand(action)
+    cachedNativeMicrophoneStatus =
+      status && status !== 'unknown' ? { status, readAt: Date.now() } : null
+    return status
+  })
+}
+
+async function getRecordingPermissionsAsync(): Promise<MeetingRecordingPermissions> {
+  const permissions = getRecordingPermissions()
   const nativeMicrophoneStatus = await runNativeMicrophonePermissionCommand('status').catch(
     () => null
   )
-  return nativeMicrophoneStatus && nativeMicrophoneStatus !== 'unknown'
+  return nativeMicrophoneStatus
     ? { ...permissions, microphone: nativeMicrophoneStatus }
     : permissions
 }
 
 async function requestMicrophonePermission(): Promise<void> {
   if (process.platform !== 'darwin') return
-  const electronStatus = getMediaPermissionStatus('microphone')
-  if (electronStatus === 'not-determined') {
-    await systemPreferences.askForMediaAccess('microphone')
-  }
-
-  const nativeMicrophoneStatus = await runNativeMicrophonePermissionCommand('request').catch(
-    () => null
-  )
-  if (nativeMicrophoneStatus && nativeMicrophoneStatus !== 'unknown') return
-
-  const status = getMediaPermissionStatus('microphone')
-  if (status !== 'not-determined') return
-
-  await systemPreferences.askForMediaAccess('microphone')
+  // Deliberately avoids systemPreferences.askForMediaAccess: that prompts for
+  // the Electron app, while the recorder helper is the process that records.
+  await runNativeMicrophonePermissionCommand('request').catch(() => null)
 }
 
 async function ensureMicrophonePermissionForRecording(
@@ -790,31 +886,31 @@ async function ensureMicrophonePermissionForRecording(
 ): Promise<void> {
   if (!sourceNeedsMicrophone(source) || process.platform !== 'darwin') return
 
-  const before =
-    (await runNativeMicrophonePermissionCommand('status').catch(() => null)) ??
-    getMediaPermissionStatus('microphone')
-  logRecordingDiagnostic('parent microphone permission before start', {
-    source,
-    status: before,
-    appName: app.getName(),
-    appPath: app.getAppPath(),
-    execPath: process.execPath
-  })
-  const after = before
-  logRecordingDiagnostic('parent microphone permission after start', { source, status: after })
-  if (after !== 'granted') {
-    logRecordingDiagnostic('native recorder will request microphone permission during startup', {
-      source,
-      status: after
-    })
+  let status = await runNativeMicrophonePermissionCommand('status').catch(() => null)
+  logRecordingDiagnostic('recorder microphone permission before start', { source, status })
+
+  // A missing helper produces a clearer error when the recorder is spawned.
+  if (status === null) return
+
+  if (status === 'not-determined' || status === 'unknown') {
+    status = await runNativeMicrophonePermissionCommand('request').catch(() => null)
+    logRecordingDiagnostic('recorder microphone permission after request', { source, status })
   }
+
+  if (status === 'granted') return
+  if (status === 'denied' || status === 'restricted') {
+    throw new Error(MICROPHONE_DENIED_MESSAGE)
+  }
+  throw new Error(MICROPHONE_UNCONFIRMED_MESSAGE)
 }
 
 async function openPermissionSettings(
   kind: MeetingRecordingPermissionSettingsRequest['kind']
 ): Promise<void> {
   if (process.platform !== 'darwin') return
-  await shell.openExternal(kind === 'screen' ? SCREEN_SETTINGS_URL : MICROPHONE_SETTINGS_URL)
+  await shell.openExternal(
+    kind === 'system-audio' ? SYSTEM_AUDIO_SETTINGS_URL : MICROPHONE_SETTINGS_URL
+  )
 }
 
 function configureRecordingMediaPermissions(recordingWindow: BrowserWindow): void {
@@ -1743,6 +1839,7 @@ export function registerMeetingNotesHandlers(
   if (!modelStatusListenerRegistered) {
     meetingNotesModelManager.on('status-changed', broadcastModelStatus)
     modelStatusListenerRegistered = true
+    cleanupLegacyPermissionEventLogs()
   }
 
   ipcMain.handle(
@@ -1837,9 +1934,9 @@ export function registerMeetingNotesHandlers(
 
   ipcMain.handle(
     MEETING_NOTES_IPC_CHANNELS.GET_RECORDING_PERMISSIONS,
-    async (_, req?: MeetingRecordingPermissionsRequest): Promise<RecordingPermissionsResult> => {
+    async (): Promise<RecordingPermissionsResult> => {
       try {
-        return { success: true, permissions: await getRecordingPermissionsAsync(req) }
+        return { success: true, permissions: await getRecordingPermissionsAsync() }
       } catch (error) {
         return {
           success: false,
@@ -1851,10 +1948,10 @@ export function registerMeetingNotesHandlers(
 
   ipcMain.handle(
     MEETING_NOTES_IPC_CHANNELS.REQUEST_RECORDING_PERMISSIONS,
-    async (_, req?: MeetingRecordingPermissionsRequest): Promise<RecordingPermissionsResult> => {
+    async (): Promise<RecordingPermissionsResult> => {
       try {
         await requestMicrophonePermission()
-        return { success: true, permissions: await getRecordingPermissionsAsync(req) }
+        return { success: true, permissions: await getRecordingPermissionsAsync() }
       } catch (error) {
         return {
           success: false,

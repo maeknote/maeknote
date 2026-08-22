@@ -144,12 +144,16 @@ function sourceNeedsMicrophone(source: MeetingRecordingSource): boolean {
   return source === 'microphone' || source === 'microphone-system'
 }
 
-function sourceNeedsScreen(): boolean {
-  return false
+function sourceNeedsSystemAudio(source: MeetingRecordingSource): boolean {
+  return source === 'system' || source === 'microphone-system'
 }
 
-function requiresSettings(status: MeetingRecordingPermissions['microphone']): boolean {
-  return status === 'denied' || status === 'restricted' || status === 'unknown'
+// macOS cannot report Audio Capture authorization up front, so system audio
+// problems are only knowable from what the recorder reports while capturing.
+const SYSTEM_AUDIO_WARNING_CODES = new Set(['system_audio_unavailable', 'system_audio_silent'])
+
+function isSystemAudioWarning(code: string): boolean {
+  return SYSTEM_AUDIO_WARNING_CODES.has(code)
 }
 
 function RecordingAppContent(): ReactElement {
@@ -366,7 +370,7 @@ function RecordingAppContent(): ReactElement {
   const refreshRecordingPermissions =
     useCallback(async (): Promise<MeetingRecordingPermissions | null> => {
       const result = await window.api.meetingNotes.getRecordingPermissions({
-        includeScreen: sourceNeedsScreen()
+        includeSystemAudio: sourceNeedsSystemAudio(source)
       })
       if (!result.success) {
         showToast(result.error, 'error')
@@ -375,29 +379,32 @@ function RecordingAppContent(): ReactElement {
 
       setPermissions(result.permissions)
       return result.permissions
-    }, [showToast])
+    }, [showToast, source])
 
   useEffect(() => {
     if (!context) return
     void refreshRecordingPermissions()
   }, [context, refreshRecordingPermissions, source])
 
-  async function requestRecordingPermissions(showErrorToast = true): Promise<void> {
+  async function requestRecordingPermissions(
+    showErrorToast = true
+  ): Promise<MeetingRecordingPermissions | null> {
     const result = await window.api.meetingNotes.requestRecordingPermissions({
-      includeScreen: sourceNeedsScreen()
+      includeSystemAudio: sourceNeedsSystemAudio(source)
     })
     if (!result.success) {
       showToast(result.error, 'error')
-      return
+      return null
     }
 
     setPermissions(result.permissions)
     if (showErrorToast && result.permissions.microphone !== 'granted') {
       showToast('Microphone permission is required for microphone recording', 'error')
     }
+    return result.permissions
   }
 
-  async function openPermissionSettings(kind: 'microphone' | 'screen'): Promise<void> {
+  async function openPermissionSettings(kind: 'microphone' | 'system-audio'): Promise<void> {
     const result = await window.api.meetingNotes.openRecordingPermissionSettings({ kind })
     if (!result.success) {
       showToast(result.error, 'error')
@@ -408,8 +415,7 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function allowMicrophonePermission(): Promise<void> {
-    await requestRecordingPermissions(false)
-    const nextPermissions = await refreshRecordingPermissions()
+    const nextPermissions = await requestRecordingPermissions(false)
     if (!nextPermissions || nextPermissions.microphone === 'granted') return
 
     if (nextPermissions.canOpenSystemSettings) {
@@ -422,12 +428,32 @@ function RecordingAppContent(): ReactElement {
   }
 
   async function ensurePermissionsForSource(): Promise<boolean> {
-    const nextPermissions = await refreshRecordingPermissions()
-    if (!nextPermissions) return true
+    if (!sourceNeedsMicrophone(source)) return true
 
-    // Native recording permission is owned by the helper process. The Electron
-    // permission status can differ in dev mode, so do not block startup here.
-    return true
+    const current = await refreshRecordingPermissions()
+    if (!current) return false
+    if (current.microphone === 'granted') return true
+
+    // Only prompt while the grant is still undecided; a denial has to be undone
+    // in System Settings because macOS will not prompt for it a second time.
+    const canPrompt =
+      current.canRequestMicrophone &&
+      current.microphone !== 'denied' &&
+      current.microphone !== 'restricted'
+    const next = canPrompt ? await requestRecordingPermissions(false) : current
+    if (next?.microphone === 'granted') return true
+
+    if (next?.canOpenSystemSettings) {
+      await openPermissionSettings('microphone')
+      showToast(
+        'Allow microphone access for Maek Note Recorder in System Settings, then record again',
+        'error'
+      )
+      return false
+    }
+
+    showToast('Microphone permission is required for microphone recording', 'error')
+    return false
   }
 
   async function startRecording(): Promise<void> {
@@ -578,12 +604,12 @@ function RecordingAppContent(): ReactElement {
   const hasLiveRecording = isRecording || isPaused
   const microphoneNeedsAttention =
     sourceNeedsMicrophone(source) && Boolean(permissions) && permissions?.microphone !== 'granted'
-  const screenNeedsAttention =
-    sourceNeedsScreen() &&
-    Boolean(permissions) &&
-    requiresSettings(permissions?.screen ?? 'unknown')
+  const systemAudioWarning = (status?.warnings ?? []).find((warning) =>
+    isSystemAudioWarning(warning.code)
+  )
+  const systemAudioNeedsAttention = sourceNeedsSystemAudio(source) && Boolean(systemAudioWarning)
   const showPermissionPanel =
-    !hasLiveRecording && (microphoneNeedsAttention || screenNeedsAttention)
+    !hasLiveRecording && (microphoneNeedsAttention || systemAudioNeedsAttention)
   const savedFileName = status?.recordingPath ? fileNameFromPath(status.recordingPath) : null
   const activeTranscription = isActiveTranscription(transcriptionStatus)
   const transcriptionActivityMessage = activeTranscription
@@ -794,13 +820,13 @@ function RecordingAppContent(): ReactElement {
                       </button>
                     </div>
                   )}
-                  {screenNeedsAttention && (
+                  {systemAudioNeedsAttention && (
                     <div className="flex items-center justify-between gap-2">
-                      <span>Screen Recording: {permissionStatusLabel(permissions.screen)}</span>
+                      <span className="min-w-0 break-words">{systemAudioWarning?.message}</span>
                       <button
                         type="button"
                         className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-neutral-ink transition-colors hover:bg-neutral-ink/10"
-                        onClick={() => void openPermissionSettings('screen')}
+                        onClick={() => void openPermissionSettings('system-audio')}
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         Settings
@@ -904,9 +930,24 @@ function RecordingAppContent(): ReactElement {
                     </div>
                   )}
                   {(status?.warnings ?? []).map((warning) => (
-                    <div key={warning.code} className="flex items-start gap-2 text-amber-700">
-                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span className="min-w-0 break-words">{warning.message}</span>
+                    <div
+                      key={warning.code}
+                      className="flex items-start justify-between gap-2 text-amber-700"
+                    >
+                      <div className="flex min-w-0 items-start gap-2">
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span className="min-w-0 break-words">{warning.message}</span>
+                      </div>
+                      {isSystemAudioWarning(warning.code) && permissions?.canOpenSystemSettings && (
+                        <button
+                          type="button"
+                          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border-subtle/80 bg-surface-overlay/70 px-2 text-neutral-ink transition-colors hover:bg-neutral-ink/10"
+                          onClick={() => void openPermissionSettings('system-audio')}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Settings
+                        </button>
+                      )}
                     </div>
                   ))}
                   <div className="flex items-center gap-2 text-muted-text">

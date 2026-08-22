@@ -1,6 +1,6 @@
 export type MeetingRecordingSource = 'microphone' | 'system' | 'microphone-system'
 export type MeetingRecordingMode = 'expanded' | 'compact'
-export type MeetingRecordingPermissionKind = 'microphone' | 'screen'
+export type MeetingRecordingPermissionKind = 'microphone' | 'system-audio'
 export type MeetingRecordingPermissionStatus =
   | 'not-determined'
   | 'granted'
@@ -61,7 +61,13 @@ export interface MeetingRecordingWindowModeRequest {
 
 export interface MeetingRecordingPermissions {
   microphone: MeetingRecordingPermissionStatus
-  screen: MeetingRecordingPermissionStatus
+  /**
+   * macOS gates CoreAudio process taps on the Audio Capture TCC service, which
+   * has no public status API, so this stays `unknown` on darwin. Whether system
+   * audio actually works is reported by the recorder at capture time through
+   * `system_audio_unavailable` / `system_audio_silent` warnings.
+   */
+  systemAudio: MeetingRecordingPermissionStatus
   canRequestMicrophone: boolean
   canOpenSystemSettings: boolean
 }
@@ -71,7 +77,7 @@ export interface MeetingRecordingPermissionSettingsRequest {
 }
 
 export interface MeetingRecordingPermissionsRequest {
-  includeScreen?: boolean
+  includeSystemAudio?: boolean
 }
 
 export interface MeetingRecordingWindowContext {
