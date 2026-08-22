@@ -39,14 +39,17 @@ function normalizeSegments(result: WhisperTranscriptionResult): MeetingTranscrip
 function toWhisperOptions(
   options: MeetingTranscriptionOptions | undefined
 ): WhisperTranscriptionOptions {
-  return {
-    model: options?.model,
-    language: options?.language ?? undefined,
-    task: 'transcribe',
-    resourceProfile: options?.resourceProfile,
-    wordTimestamps: options?.wordTimestamps,
-    speakerDiarization: options?.speakerDiarization
+  // These are spread over the request defaults, so an unset field has to be
+  // absent rather than undefined or it would erase the default it sits on.
+  const whisperOptions: WhisperTranscriptionOptions = { task: 'transcribe' }
+  if (options?.model) whisperOptions.model = options.model
+  if (options?.language) whisperOptions.language = options.language
+  if (options?.resourceProfile) whisperOptions.resourceProfile = options.resourceProfile
+  if (options?.wordTimestamps !== undefined) whisperOptions.wordTimestamps = options.wordTimestamps
+  if (options?.speakerDiarization !== undefined) {
+    whisperOptions.speakerDiarization = options.speakerDiarization
   }
+  return whisperOptions
 }
 
 export class MeetingTranscriptionService {
