@@ -6,6 +6,7 @@ enum RecorderError: Error {
   case missingArgument(String)
   case invalidSource(String)
   case permissionDenied(String)
+  case systemAudioUnavailable(String)
 }
 
 extension RecorderError: LocalizedError {
@@ -16,6 +17,8 @@ extension RecorderError: LocalizedError {
     case .invalidSource(let source):
       return "Unsupported recording source: \(source)"
     case .permissionDenied(let message):
+      return message
+    case .systemAudioUnavailable(let message):
       return message
     }
   }
@@ -50,6 +53,14 @@ enum Command {
 
 var eventLogURL: URL?
 
+/// System audio is only reported as unavailable after this much wall clock time
+/// has passed without a single frame arriving from the process tap.
+let systemAudioStartupGraceMs = 3_000
+
+/// A tap that delivers frames but only digital silence is reported after this
+/// much wall clock time. Real silence is legitimate, so this stays a warning.
+let systemAudioSilenceGraceMs = 6_000
+
 final class AtomicFlag {
   private let lock = NSLock()
   private var value: Bool
@@ -71,6 +82,160 @@ final class AtomicFlag {
   }
 }
 
+final class AtomicCounter {
+  private let lock = NSLock()
+  private var value: Int = 0
+
+  func increment(by amount: Int = 1) {
+    lock.lock()
+    value += amount
+    lock.unlock()
+  }
+
+  func get() -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return value
+  }
+}
+
+/// Sums every capture source into a single timeline instead of appending each
+/// source's buffers to the output file one after another.
+///
+/// Each source owns a write cursor into a shared ring buffer and adds its
+/// samples on top of whatever is already there. The read cursor only advances
+/// past frames that every live source has had a chance to contribute to, so a
+/// microphone and a system tap running on independent clocks land on the same
+/// output frames rather than being concatenated.
+final class AudioMixer {
+  enum Source: Int, CaseIterable {
+    case microphone = 0
+    case system = 1
+  }
+
+  private let lock = NSLock()
+  private let format: AVAudioFormat
+  private let channelCount: Int
+  private let capacity: Int
+  private let stallNanoseconds: UInt64
+  private var ring: [[Float]]
+  private var flushFrame: Int64 = 0
+  private var writeFrame: [Int64]
+  private var enabled: [Bool]
+  private var produced: [Bool]
+  private var lastAppendAt: [UInt64]
+
+  init(
+    format: AVAudioFormat,
+    sources: [Source],
+    capacitySeconds: Double = 5,
+    stallSeconds: Double = 1.5
+  ) {
+    self.format = format
+    self.channelCount = Int(format.channelCount)
+    self.capacity = max(1, Int(format.sampleRate * capacitySeconds))
+    self.stallNanoseconds = UInt64(stallSeconds * 1_000_000_000)
+    self.ring = Array(
+      repeating: Array(repeating: 0, count: capacity),
+      count: max(1, Int(format.channelCount))
+    )
+    self.writeFrame = Array(repeating: 0, count: Source.allCases.count)
+    self.enabled = Array(repeating: false, count: Source.allCases.count)
+    self.produced = Array(repeating: false, count: Source.allCases.count)
+    self.lastAppendAt = Array(repeating: 0, count: Source.allCases.count)
+    for source in sources {
+      enabled[source.rawValue] = true
+    }
+  }
+
+  /// Stops waiting on a source. Frames it already contributed stay in the mix.
+  func disable(_ source: Source) {
+    lock.lock()
+    enabled[source.rawValue] = false
+    lock.unlock()
+  }
+
+  func append(_ buffer: AVAudioPCMBuffer, from source: Source) {
+    guard let data = buffer.floatChannelData else { return }
+    let frames = Int(buffer.frameLength)
+    guard frames > 0, frames < capacity else { return }
+    let bufferChannels = max(1, Int(buffer.format.channelCount))
+
+    lock.lock()
+    defer { lock.unlock() }
+
+    let index = source.rawValue
+    guard enabled[index] else { return }
+    produced[index] = true
+    lastAppendAt[index] = DispatchTime.now().uptimeNanoseconds
+
+    // Never write further ahead than the ring can hold. Slots at or beyond the
+    // flush cursor were zeroed on the previous lap, so this stays additive.
+    let maxLead = Int64(capacity - frames)
+    if writeFrame[index] - flushFrame > maxLead {
+      writeFrame[index] = flushFrame + maxLead
+    }
+    if writeFrame[index] < flushFrame {
+      writeFrame[index] = flushFrame
+    }
+
+    let start = writeFrame[index]
+    for channel in 0..<channelCount {
+      let samples = data[min(channel, bufferChannels - 1)]
+      for frame in 0..<frames {
+        let slot = Int((start + Int64(frame)) % Int64(capacity))
+        ring[channel][slot] += samples[frame]
+      }
+    }
+    writeFrame[index] = start + Int64(frames)
+  }
+
+  /// Returns every frame all live sources have finished writing.
+  /// `flushRemaining` drains everything, for use when the recording stops.
+  func drain(flushRemaining: Bool = false) -> AVAudioPCMBuffer? {
+    lock.lock()
+
+    let now = DispatchTime.now().uptimeNanoseconds
+    var target: Int64?
+    for index in 0..<writeFrame.count where produced[index] {
+      // A source that stopped delivering must not hold back the ones that did
+      // not: an unauthorized system tap would otherwise stall the whole file.
+      let stalled = now &- lastAppendAt[index] > stallNanoseconds
+      if !flushRemaining && (!enabled[index] || stalled) { continue }
+      target = flushRemaining
+        ? max(target ?? 0, writeFrame[index])
+        : min(target ?? Int64.max, writeFrame[index])
+    }
+
+    guard let resolved = target, resolved > flushFrame else {
+      lock.unlock()
+      return nil
+    }
+
+    let count = Int(min(resolved - flushFrame, Int64(capacity)))
+    guard count > 0,
+          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+          let output = buffer.floatChannelData
+    else {
+      lock.unlock()
+      return nil
+    }
+    buffer.frameLength = AVAudioFrameCount(count)
+
+    let start = flushFrame
+    for channel in 0..<channelCount {
+      for frame in 0..<count {
+        let slot = Int((start + Int64(frame)) % Int64(capacity))
+        output[channel][frame] = max(-1, min(1, ring[channel][slot]))
+        ring[channel][slot] = 0
+      }
+    }
+    flushFrame = start + Int64(count)
+    lock.unlock()
+    return buffer
+  }
+}
+
 final class Recorder {
   private let args: Arguments
   private let exitsOnCompletion: Bool
@@ -78,6 +243,7 @@ final class Recorder {
   private let engine = AVAudioEngine()
   private let writeQueue = DispatchQueue(label: "com.maeknote.recorder.write")
   private let stateQueue = DispatchQueue(label: "com.maeknote.recorder.state")
+  private let converterLock = NSLock()
   private let audioPath: URL
   private let outputFormat = AVAudioFormat(
     commonFormat: .pcmFormatFloat32,
@@ -86,14 +252,22 @@ final class Recorder {
     interleaved: false
   )!
   private var file: AVAudioFile?
+  private var mixer: AudioMixer?
+  private var converters: [Int: AVAudioConverter] = [:]
   private var startedAt = DispatchTime.now()
   private var pauseStartedAt: DispatchTime?
   private var pausedDurationNs: UInt64 = 0
-  private var silenceTimer: DispatchSourceTimer?
+  private var flushTimer: DispatchSourceTimer?
   private var levelTimer: DispatchSourceTimer?
   private var systemTap: SystemTapRecorder?
   private var micLevel: Double = 0
   private var systemLevel: Double = 0
+  private let writtenFrames = AtomicCounter()
+  private let micFrames = AtomicCounter()
+  private let systemFrames = AtomicCounter()
+  private let systemAudibleFrames = AtomicCounter()
+  private var systemStartupChecked = false
+  private var systemSilenceWarned = false
   private let isPaused = AtomicFlag(false)
   private let isStopped = AtomicFlag(false)
 
@@ -120,6 +294,12 @@ final class Recorder {
       interleaved: false
     )
 
+    var mixerSources: [AudioMixer.Source] = []
+    if args.source.needsMicrophone { mixerSources.append(.microphone) }
+    if args.source.needsSystemAudio { mixerSources.append(.system) }
+    let nextMixer = AudioMixer(format: outputFormat, sources: mixerSources)
+    mixer = nextMixer
+
     if args.source.needsMicrophone {
       try ensureMicrophonePermission()
       emit(["type": "diagnostic", "stage": "microphone_permission_granted"])
@@ -132,7 +312,7 @@ final class Recorder {
         "channels": inputFormat.channelCount
       ])
       input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
-        self?.writeMicrophoneBuffer(buffer)
+        self?.ingest(buffer, from: .microphone)
       }
       try engine.start()
       emit(["type": "diagnostic", "stage": "microphone_engine_started"])
@@ -140,12 +320,13 @@ final class Recorder {
 
     if args.source.needsSystemAudio {
       let tap = SystemTapRecorder { [weak self] buffer in
-        self?.writeSystemBuffer(buffer)
+        self?.ingest(buffer, from: .system)
       }
       try tap.start()
       systemTap = tap
     }
 
+    startFlushTimer()
     startLevelTimer()
     startedAt = DispatchTime.now()
     emit(["type": "ready", "sampleRate": 48_000, "channels": 2])
@@ -168,19 +349,33 @@ final class Recorder {
 
   func stop() {
     guard !isStopped.get() else { return }
-    isStopped.set(true)
-    silenceTimer?.cancel()
-    levelTimer?.cancel()
-    systemTap?.stop()
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
-    writeQueue.sync {}
-    file = nil
+    let wallClockMs = elapsedMs()
+    teardownCapture()
 
+    writeQueue.sync {
+      self.flushMixedAudio(flushRemaining: true)
+      self.file = nil
+    }
+
+    // Capture devices need a moment to spin up, so the wall clock runs ahead of
+    // the audio that was actually written. Transcript timestamps are relative to
+    // the file, so report what the file holds.
+    let writtenMs = Int(Double(writtenFrames.get()) / outputFormat.sampleRate * 1000)
+    let durationMs = writtenMs > 0 ? writtenMs : wallClockMs
+
+    emit([
+      "type": "diagnostic",
+      "stage": "capture_summary",
+      "microphoneFrames": micFrames.get(),
+      "systemFrames": systemFrames.get(),
+      "systemAudibleFrames": systemAudibleFrames.get(),
+      "writtenFrames": writtenFrames.get(),
+      "wallClockMs": wallClockMs
+    ])
     emit([
       "type": "stopped",
       "audioPath": audioPath.path,
-      "durationMs": elapsedMs(),
+      "durationMs": durationMs,
       "mimeType": "audio/wav"
     ])
     fflush(stdout)
@@ -188,14 +383,34 @@ final class Recorder {
   }
 
   func cancel() {
-    isStopped.set(true)
-    silenceTimer?.cancel()
-    levelTimer?.cancel()
-    systemTap?.stop()
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
+    guard !isStopped.get() else { return }
+    teardownCapture()
+    writeQueue.sync { self.file = nil }
     try? FileManager.default.removeItem(at: audioPath)
     complete(0)
+  }
+
+  /// Ends the recording because capture cannot produce a usable file.
+  private func fail(code: String, message: String) {
+    guard !isStopped.get() else { return }
+    teardownCapture()
+    writeQueue.sync { self.file = nil }
+    try? FileManager.default.removeItem(at: audioPath)
+    emit(["type": "error", "code": code, "message": message])
+    fflush(stdout)
+    complete(1)
+  }
+
+  private func teardownCapture() {
+    isStopped.set(true)
+    flushTimer?.cancel()
+    levelTimer?.cancel()
+    systemTap?.stop()
+    systemTap = nil
+    if args.source.needsMicrophone {
+      engine.inputNode.removeTap(onBus: 0)
+      engine.stop()
+    }
   }
 
   private func complete(_ exitCode: Int32) {
@@ -205,70 +420,55 @@ final class Recorder {
     onCompletion?(exitCode)
   }
 
-  private func writeMicrophoneBuffer(_ buffer: AVAudioPCMBuffer) {
-    guard !isPaused.get(), !isStopped.get() else { return }
-    micLevel = rms(buffer)
-    writeQueue.async { [weak self] in
-      guard let self, let file = self.file else { return }
-      do {
-        try self.writeConvertedBuffer(buffer, to: file)
-      } catch {
-        emit([
-          "type": "error",
-          "code": "audio_write_failed",
-          "message": error.localizedDescription
-        ])
-      }
-    }
-  }
+  private func ingest(_ buffer: AVAudioPCMBuffer, from source: AudioMixer.Source) {
+    guard !isStopped.get() else { return }
 
-  private func writeSystemBuffer(_ buffer: AVAudioPCMBuffer) {
-    guard !isPaused.get(), !isStopped.get() else { return }
-    systemLevel = rms(buffer)
-    writeQueue.async { [weak self] in
-      guard let self, let file = self.file else { return }
-      do {
-        try self.writeConvertedBuffer(buffer, to: file)
-      } catch {
-        emit([
-          "type": "error",
-          "code": "audio_write_failed",
-          "message": error.localizedDescription
-        ])
-      }
-    }
-  }
-
-  private func startSilenceWriter(format: AVAudioFormat) {
-    let timer = DispatchSource.makeTimerSource(queue: writeQueue)
-    timer.schedule(deadline: .now(), repeating: .milliseconds(100))
-    timer.setEventHandler { [weak self] in
-      guard let self, let file = self.file, !self.isPaused.get(), !self.isStopped.get() else {
-        return
-      }
-      guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800) else { return }
-      buffer.frameLength = 4_800
-      do {
-        try file.write(from: buffer)
-      } catch {
-        emit([
-          "type": "error",
-          "code": "audio_write_failed",
-          "message": error.localizedDescription
-        ])
-      }
-    }
-    silenceTimer = timer
-    timer.resume()
-  }
-
-  private func writeConvertedBuffer(_ buffer: AVAudioPCMBuffer, to file: AVAudioFile) throws {
-    if buffer.format == outputFormat {
-      try file.write(from: buffer)
+    let converted: AVAudioPCMBuffer
+    do {
+      converted = try convert(buffer, for: source)
+    } catch {
+      emit([
+        "type": "error",
+        "code": "audio_convert_failed",
+        "message": error.localizedDescription
+      ])
       return
     }
+    guard converted.frameLength > 0 else { return }
 
-    guard let converter = AVAudioConverter(from: buffer.format, to: outputFormat) else {
+    let level = rms(converted)
+    switch source {
+    case .microphone:
+      micLevel = level
+      micFrames.increment(by: Int(converted.frameLength))
+    case .system:
+      systemLevel = level
+      systemFrames.increment(by: Int(converted.frameLength))
+      if level > 0 { systemAudibleFrames.increment(by: Int(converted.frameLength)) }
+    }
+
+    // Paused recordings keep metering but contribute no frames to the mix.
+    guard !isPaused.get() else { return }
+    mixer?.append(converted, from: source)
+  }
+
+  private func convert(
+    _ buffer: AVAudioPCMBuffer,
+    for source: AudioMixer.Source
+  ) throws -> AVAudioPCMBuffer {
+    if buffer.format == outputFormat {
+      return buffer
+    }
+
+    converterLock.lock()
+    var converter = converters[source.rawValue]
+    if converter == nil || converter?.inputFormat != buffer.format {
+      converter = AVAudioConverter(from: buffer.format, to: outputFormat)
+      converters[source.rawValue] = converter
+    }
+    converterLock.unlock()
+
+    guard let converter else {
       throw NSError(
         domain: "MaeknoteRecorder",
         code: -1,
@@ -301,8 +501,35 @@ final class Recorder {
     if let conversionError {
       throw conversionError
     }
-    if converted.frameLength > 0 {
-      try file.write(from: converted)
+    return converted
+  }
+
+  private func startFlushTimer() {
+    let timer = DispatchSource.makeTimerSource(queue: writeQueue)
+    timer.schedule(deadline: .now() + .milliseconds(100), repeating: .milliseconds(100))
+    timer.setEventHandler { [weak self] in
+      self?.flushMixedAudio()
+    }
+    flushTimer = timer
+    timer.resume()
+  }
+
+  /// Must run on `writeQueue`.
+  private func flushMixedAudio(flushRemaining: Bool = false) {
+    guard let file, let mixer else { return }
+    while let buffer = mixer.drain(flushRemaining: flushRemaining) {
+      do {
+        try file.write(from: buffer)
+        writtenFrames.increment(by: Int(buffer.frameLength))
+      } catch {
+        emit([
+          "type": "error",
+          "code": "audio_write_failed",
+          "message": error.localizedDescription
+        ])
+        return
+      }
+      if !flushRemaining { break }
     }
   }
 
@@ -317,16 +544,53 @@ final class Recorder {
         "system": self.args.source.needsSystemAudio ? self.systemLevel : 0
       ])
       emit(["type": "recording", "elapsedMs": self.elapsedMs()])
-      if self.args.source.needsSystemAudio && self.elapsedMs() > 5_000 && self.systemLevel == 0 {
-        emit([
-          "type": "warning",
-          "code": "system_silent",
-          "message": "System audio is silent"
-        ])
-      }
+      self.checkSystemAudioHealth()
     }
     levelTimer = timer
     timer.resume()
+  }
+
+  /// A process tap that the user has not authorized still reports success and
+  /// then delivers nothing, so the only signal available is the frame counts.
+  private func checkSystemAudioHealth() {
+    guard args.source.needsSystemAudio, !isStopped.get() else { return }
+    let elapsed = elapsedMs()
+
+    if !systemStartupChecked, elapsed > systemAudioStartupGraceMs {
+      systemStartupChecked = true
+      if systemFrames.get() == 0 {
+        let message = [
+          "System audio capture produced no audio.",
+          "Allow Maek Note Recorder under System Settings >",
+          "Privacy & Security > Screen & System Audio Recording, then record again."
+        ].joined(separator: " ")
+        if args.source == .system {
+          fail(code: "system_audio_unavailable", message: message)
+          return
+        }
+        // Microphone is still usable, so keep recording without the tap.
+        emit(["type": "warning", "code": "system_audio_unavailable", "message": message])
+        mixer?.disable(.system)
+        systemTap?.stop()
+        systemTap = nil
+      }
+    }
+
+    if !systemSilenceWarned,
+       elapsed > systemAudioSilenceGraceMs,
+       systemFrames.get() > 0,
+       systemAudibleFrames.get() == 0 {
+      systemSilenceWarned = true
+      emit([
+        "type": "warning",
+        "code": "system_audio_silent",
+        "message": [
+          "System audio is running but silent.",
+          "Check that audio is playing and that Maek Note Recorder is allowed under",
+          "System Settings > Privacy & Security > Screen & System Audio Recording."
+        ].joined(separator: " ")
+      ])
+    }
   }
 
   private func elapsedMs() -> Int {
@@ -351,10 +615,8 @@ final class SystemTapRecorder {
 
   func start() throws {
     guard #available(macOS 14.2, *) else {
-      throw NSError(
-        domain: "MaeknoteRecorder",
-        code: -1,
-        userInfo: [NSLocalizedDescriptionKey: "System audio recording requires macOS 14.4 or later"]
+      throw RecorderError.systemAudioUnavailable(
+        "System audio recording requires macOS 14.4 or later"
       )
     }
 
@@ -362,6 +624,7 @@ final class SystemTapRecorder {
     let tapUUID = UUID()
     tapDescription.name = "Maek Note System Audio"
     tapDescription.setValue(tapUUID, forKey: "UUID")
+    // An empty process list combined with exclusive mode taps every process.
     tapDescription.processes = []
     tapDescription.isPrivate = true
     tapDescription.isMixdown = true
@@ -384,6 +647,15 @@ final class SystemTapRecorder {
       ])
     }
 
+    // The aggregate needs a real output device as its main sub-device to supply
+    // the clock. Without one the IO proc can run without ever delivering audio.
+    let outputDeviceUID = try defaultOutputDeviceUID()
+    emit([
+      "type": "diagnostic",
+      "stage": "system_aggregate_main_device",
+      "deviceUID": outputDeviceUID
+    ])
+
     let tapUID = tapUUID.uuidString
     let aggregateUID = "com.maeknote.recorder.aggregate.\(UUID().uuidString)"
     let tapList: [[String: Any]] = [
@@ -396,8 +668,11 @@ final class SystemTapRecorder {
     let aggregateDescription: [String: Any] = [
       kAudioAggregateDeviceNameKey: "Maek Note Recorder Aggregate",
       kAudioAggregateDeviceUIDKey: aggregateUID,
+      kAudioAggregateDeviceMainSubDeviceKey: outputDeviceUID,
       kAudioAggregateDeviceIsPrivateKey: true,
-      kAudioAggregateDeviceTapAutoStartKey: false,
+      kAudioAggregateDeviceIsStackedKey: false,
+      kAudioAggregateDeviceTapAutoStartKey: true,
+      kAudioAggregateDeviceSubDeviceListKey: [[String: Any]](),
       kAudioAggregateDeviceTapListKey: tapList
     ]
 
@@ -409,7 +684,6 @@ final class SystemTapRecorder {
     )
     aggregateDeviceID = aggregate
     emit(["type": "diagnostic", "stage": "system_aggregate_created", "deviceID": aggregateDeviceID])
-    emit(["type": "diagnostic", "stage": "system_aggregate_tap_list_configured"])
 
     var nextIOProcID: AudioDeviceIOProcID?
     try check(
@@ -429,6 +703,7 @@ final class SystemTapRecorder {
       if let ioProcID {
         AudioDeviceStop(aggregateDeviceID, ioProcID)
         AudioDeviceDestroyIOProcID(aggregateDeviceID, ioProcID)
+        self.ioProcID = nil
       }
       AudioHardwareDestroyAggregateDevice(aggregateDeviceID)
       aggregateDeviceID = AudioObjectID(kAudioObjectUnknown)
@@ -476,7 +751,12 @@ func ensureMicrophonePermission() throws {
     return
   }
   if status == .denied || status == .restricted {
-    throw RecorderError.permissionDenied("Microphone permission is denied for Maek Note Recorder")
+    throw RecorderError.permissionDenied(
+      [
+        "Microphone permission is denied for Maek Note Recorder.",
+        "Allow it under System Settings > Privacy & Security > Microphone."
+      ].joined(separator: " ")
+    )
   }
 
   let semaphore = DispatchSemaphore(value: 0)
@@ -486,6 +766,11 @@ func ensureMicrophonePermission() throws {
     semaphore.signal()
   }
   semaphore.wait()
+  emit([
+    "type": "diagnostic",
+    "stage": "microphone_permission_status",
+    "status": microphonePermissionStatusString(AVCaptureDevice.authorizationStatus(for: .audio))
+  ])
   if !granted {
     throw RecorderError.permissionDenied("Microphone permission is required for Maek Note Recorder")
   }
@@ -511,20 +796,6 @@ func microphonePermissionStatusString(_ status: AVAuthorizationStatus) -> String
   }
 }
 
-func setAggregateTapList(deviceID: AudioObjectID, tapUID: String) throws {
-  var tapList = [tapUID as CFString] as CFArray
-  var address = AudioObjectPropertyAddress(
-    mSelector: kAudioAggregateDevicePropertyTapList,
-    mScope: kAudioObjectPropertyScopeGlobal,
-    mElement: kAudioObjectPropertyElementMain
-  )
-  var size = UInt32(MemoryLayout<CFArray>.size)
-  try check(
-    AudioObjectSetPropertyData(deviceID, &address, 0, nil, size, &tapList),
-    "system_audio_tap_list_failed"
-  )
-}
-
 func check(_ status: OSStatus, _ code: String) throws {
   if status == noErr { return }
   throw NSError(
@@ -545,10 +816,52 @@ func readStringProperty(
     mScope: scope,
     mElement: element
   )
-  var value: CFString = "" as CFString
-  var size = UInt32(MemoryLayout<CFString>.size)
-  try check(AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, &value), "audio_property_failed")
-  return value as String
+  var value: Unmanaged<CFString>?
+  var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+  try withUnsafeMutablePointer(to: &value) { pointer in
+    try check(
+      AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, pointer),
+      "audio_property_failed"
+    )
+  }
+  guard let resolved = value?.takeRetainedValue() else {
+    throw NSError(
+      domain: "MaeknoteRecorder",
+      code: -1,
+      userInfo: [NSLocalizedDescriptionKey: "audio_property_empty"]
+    )
+  }
+  return resolved as String
+}
+
+func defaultOutputDeviceUID() throws -> String {
+  var address = AudioObjectPropertyAddress(
+    mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+    mScope: kAudioObjectPropertyScopeGlobal,
+    mElement: kAudioObjectPropertyElementMain
+  )
+  var deviceID = AudioObjectID(kAudioObjectUnknown)
+  var size = UInt32(MemoryLayout<AudioObjectID>.size)
+  try check(
+    AudioObjectGetPropertyData(
+      AudioObjectID(kAudioObjectSystemObject),
+      &address,
+      0,
+      nil,
+      &size,
+      &deviceID
+    ),
+    "system_audio_default_output_failed"
+  )
+  guard deviceID != kAudioObjectUnknown else {
+    throw RecorderError.systemAudioUnavailable("No default output device is available to tap")
+  }
+  return try readStringProperty(
+    objectID: deviceID,
+    selector: kAudioDevicePropertyDeviceUID,
+    scope: kAudioObjectPropertyScopeGlobal,
+    element: kAudioObjectPropertyElementMain
+  )
 }
 
 func readTapFormat(tapID: AudioObjectID) throws -> AVAudioFormat {
@@ -604,7 +917,7 @@ func emit(_ object: [String: Any]) {
     if let data = "\(line)\n".data(using: .utf8),
        let handle = try? FileHandle(forWritingTo: eventLogURL) {
       defer { try? handle.close() }
-      try? handle.seekToEnd()
+      _ = try? handle.seekToEnd()
       try? handle.write(contentsOf: data)
     }
   }
