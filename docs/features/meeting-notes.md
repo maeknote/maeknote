@@ -8,9 +8,10 @@
 
 Audio capture foundation in progress. The first implementation stage covers meeting-folder
 creation, audio import, microphone recording, system-audio capture attempts, and pre-transcription
-metadata. Recording controls expose microphone and screen-recording permission status before capture:
-microphone access can be requested from the app when the OS allows it, while screen/system-audio
-access opens the fixed system privacy settings location when the OS reports a blocked state.
+metadata. Recording controls expose the recorder helper's microphone permission before capture and
+block the start of a microphone recording until it is granted. System audio permission cannot be
+queried on macOS, so it is reported from what the recorder observes while capturing, with a shortcut
+to the system privacy settings location.
 Whisper/model execution remains behind an explicit manual Transcribe action. Product
 transcription is implemented behind the Meeting Notes engine boundary with a local `whisper.cpp`
 CLI runtime, so the renderer and IPC flow stay independent from the native STT implementation.
@@ -228,20 +229,57 @@ The capture layer is deliberately split from transcription:
 
 - Import copies the chosen audio file into the meeting folder and marks it ready for a future
   manual transcription action.
-- Recording uses the bundled macOS recorder bridge app. Electron launches
-  `MaekNoteRecorder.app` through LaunchServices, and the bridge delegates capture work to the
-  bundled `MaekNoteRecordingService.xpc` service.
-- Microphone capture uses AVFoundation inside the native recording service.
-- System audio capture uses CoreAudio process taps inside the native recording service and must
-  fail with a clear user-facing error if the selected platform does not expose a usable audio tap.
+- Recording uses the bundled `MaekNoteRecorder.app`. That one process both asks for permission
+  and captures audio, so macOS attributes every grant to a single TCC subject. Splitting capture
+  into a helper XPC service is what previously made the granted permission and the recording
+  process disagree.
+- Microphone capture uses AVFoundation inside the recorder process.
+- System audio capture uses CoreAudio process taps inside the recorder process and must fail with
+  a clear user-facing error if the selected platform does not expose a usable audio tap.
 - Recording windows use a dedicated Electron session partition for UI isolation; native capture
-  permission is owned by the bundled recorder app/service path.
-- Microphone plus system audio mixes available audio tracks into a single recorded artifact when
-  both sources are available.
+  permission is owned by the recorder app.
+- Microphone plus system audio are summed into one timeline by `AudioMixer`. Each source writes
+  into a shared ring buffer at its own cursor and the file only advances past frames every live
+  source has contributed to, so the two clocks land on the same output frames.
 - No Whisper runtime, transcript generation, diarization, or summary step may run during import or
   recording.
 - Transcription starts only when the user presses Transcribe after an audio file has been saved or
   imported.
+- The saved duration comes from the frames actually written, not from the wall clock. Capture
+  devices take up to a second to spin up, and transcript timestamps are relative to the file.
+
+## Permission Boundary
+
+macOS treats the recorder helper, not the Electron app, as the process that opens the microphone.
+Three rules follow from that:
+
+1. Never call `systemPreferences.askForMediaAccess`. It prompts for `com.maeknote.app` while
+   `com.maeknote.app.recorder` is the bundle that records, so the grant lands on the wrong subject.
+   Microphone status and requests both go through the recorder helper.
+2. Status reads run the signed helper binary directly and are serialized and cached
+   (`NATIVE_PERMISSION_STATUS_CACHE_MS`). Permission requests go through `open` so LaunchServices
+   attributes the prompt to Maek Note Recorder. Two overlapping `open` calls on one bundle make
+   LaunchServices activate the running instance and drop the new arguments, which is why every
+   recorder command is queued.
+3. `com.apple.security.device.audio-input` must stay in `build/entitlements.mac.plist`. The app is
+   signed with Hardened Runtime, and without that entitlement microphone access is denied no matter
+   what TCC says. `scripts/build-macos-recorder.sh` signs the helper with the same entitlement and
+   with a stable Developer ID identity; an ad-hoc signature changes cdhash on every rebuild and
+   silently resets the granted permission.
+
+System audio is different: CoreAudio process taps are gated on the Audio Capture TCC service, which
+has no public status API, and `AudioHardwareCreateProcessTap` returns success and then delivers
+silence when unauthorized. So system audio permission is never reported up front
+(`MeetingRecordingPermissions.systemAudio` stays `unknown`). Instead the recorder counts frames and
+reports what it observes:
+
+| Condition                               | Event                      | Behavior                                                                  |
+| --------------------------------------- | -------------------------- | ------------------------------------------------------------------------- |
+| No frames after 3s                      | `system_audio_unavailable` | Fatal for `system`, warning plus mic-only capture for `microphone-system` |
+| Frames but all digital silence after 6s | `system_audio_silent`      | Warning; real silence is legitimate                                       |
+
+Both surface in `MeetingRecordingStatus.warnings` with a shortcut to
+System Settings > Privacy & Security > Screen & System Audio Recording.
 
 ## Transcription UX Boundary
 
@@ -328,31 +366,26 @@ Use the engine smoke as a fast baseline when changing only whisper.cpp invocatio
 node /tmp/maeknote-whisper-cpp-smoke/src/main/extensions/meeting-notes/engines/whisperSmokeCli.js --audio "$AUDIO_PATH" --model small --language ko
 ```
 
-Use the workflow smoke when validating the actual app-side Meeting Notes path. It runs under
-Electron, imports the audio into a temporary Meeting Notes record folder, calls the same
-main-process transcription start helper used by IPC, and writes evidence with resolved
-`whisper-cli`, ffmpeg, model, ggml backend, stdio strategy, record metadata, transcript excerpt, and
-classified errors.
+To exercise capture itself, drive the recorder helper directly. It writes newline-delimited JSON
+events, so the frame counters in `capture_summary` show whether each source actually delivered
+audio:
 
 ```bash
-npm run meeting-notes:smoke:workflow -- --audio "$AUDIO_PATH" --model small --language ko --evidence /tmp/maeknote-meeting-notes-workflow-smoke.json
+RECORDER=resources/native/darwin/MaekNoteRecorder.app/Contents/MacOS/maeknote-recorder
+mkdir -p /tmp/maek-rec && : > /tmp/maek-rec/commands.jsonl && : > /tmp/maek-rec/events.jsonl
+"$RECORDER" --record-folder /tmp/maek-rec --source microphone-system --format m4a \
+  --event-log /tmp/maek-rec/events.jsonl --command-file /tmp/maek-rec/commands.jsonl &
+sleep 5 && echo '{"type":"stop"}' >> /tmp/maek-rec/commands.jsonl
+grep capture_summary /tmp/maek-rec/events.jsonl
 ```
 
-After `npm run build:unpack`, validate packaged resources without requiring a user-installed
-ffmpeg or whisper runtime:
+`writtenFrames` should be close to `max(microphoneFrames, systemFrames)` rather than their sum;
+a sum means the sources are being concatenated instead of mixed. Reading the microphone permission
+never prompts, so it is safe to run on its own:
 
 ```bash
-npm run meeting-notes:smoke:workflow:packaged -- --audio "$AUDIO_PATH" --model small --language ko --evidence /tmp/maeknote-meeting-notes-packaged-smoke.json
+"$RECORDER" --microphone-permission status --event-log /tmp/maek-perm.jsonl
 ```
-
-The optional live recording smoke is human-gated on macOS microphone or screen permissions. It
-should report permission gates clearly rather than as whisper runtime failures.
-
-```bash
-npm run meeting-notes:smoke:record-transcribe -- --seconds 5 --source microphone --model small --language ko
-```
-
----
 
 ## Related Integration Points
 
