@@ -10,8 +10,6 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-asarUnpack:
-  - node_modules/node-pty/**
 extraResources:
   - from: resources/native/darwin/MaekNoteRecorder.app
     to: native/darwin/MaekNoteRecorder.app
