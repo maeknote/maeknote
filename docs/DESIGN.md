@@ -99,7 +99,7 @@ uses another; nothing draws a border between them.
 
 | Area | Tailwind class | CSS Variable |
 |------|----------------|--------------|
-| Explorer (left), right panel, tab bar | `bg-warm-vellum` | `--color-warm-vellum` |
+| Sidebar (Explorer), tab bar | `bg-warm-vellum` | `--color-warm-vellum` |
 | Document area (center) | `bg-surface` | `--color-paper-white` |
 
 ### Opacity Variants of the Accent
@@ -154,37 +154,34 @@ Additional CSS variables for specific UI contexts (defined in `variables.css`, w
 | Toggle background | `--color-toggle-bg` |
 | Toggle knob | `--color-toggle-knob` |
 | Checkbox border | `--color-checkbox-border` |
-| Chat table header | `--color-chat-table-header-bg` |
-| Chat code background | `--color-chat-code-bg` |
 | Destructive hover | `--color-destructive-hover-bg` |
 
 ---
 
-## 5. Shell, Side Panels, and Tabs
+## 5. Shell, Sidebar, and Tabs
 
 ### Flat Shell
 
-`layouts/MainLayout.tsx` places the left panel, the document area, and the
-right panel edge to edge. There is no outer padding, card radius, or card
-border. Side panels are separated from the document area by color only.
+`layouts/MainLayout.tsx` has two columns: the sidebar and the document area,
+edge to edge. There is no right panel, outer padding, card radius, or card
+border. The sidebar is separated from the document area by color only.
 
-### Side Panel Widths
+### Sidebar Width
 
-Both side panels resize with `SidePanelResizer` (`shared/components`), a 12px
-invisible hit area on the panel's inner edge. Drag it, or focus it and press
-←/→ to move 16px.
+The sidebar resizes with `SidePanelResizer` (`shared/components`), a 12px
+invisible hit area on its right edge. Drag it, or focus it and press ←/→ to
+move 16px.
 
-| Panel | Default | Collapses when dragged below | Maximum |
-|-------|---------|------------------------------|---------|
-| Left | 300px | 150px | `min(70vw, window − right width − 400)` |
-| Right | 360px | 200px | `min(70vw, window − left width − 400)` |
+| Default | Collapses when dragged below | Maximum |
+|---------|------------------------------|---------|
+| 300px | 150px | `min(70vw, window − 400)` |
 
 - The document area keeps at least 400px. In a narrow window the rendered
-  widths shrink, but the saved widths do not change.
-- Widths and collapse states persist in `appSettings.layout`
-  (`leftWidth`, `rightWidth`, `isLeftCollapsed`, `isRightCollapsed`). Every
-  write sends all four fields because settings merge top-level keys only.
-- A panel collapsed by dragging reopens at the width it had before the drag.
+  width shrinks, but the saved width does not change.
+- Width and collapse state persist in `appSettings.layout` (`leftWidth`,
+  `isLeftCollapsed`). `layout` is always written whole because settings merge
+  top-level keys only.
+- A sidebar collapsed by dragging reopens at the width it had before the drag.
 
 ### Rows and Tabs
 

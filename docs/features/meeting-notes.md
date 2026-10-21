@@ -149,7 +149,7 @@ simple wiring, move it into a Meeting Notes module and import it.
 4. Settings should store extension state under a nested extension key, such as
    `appSettings.extensions.meetingNotes`, instead of scattering top-level settings.
 5. The feature must have a disabled state that avoids loading the Whisper runtime.
-6. The app must still start, edit notes, browse files, and use chat when the model is missing.
+6. The app must still start, edit notes, and browse files when the model is missing.
 7. Model files, audio files, and session artifacts must live in extension-owned storage paths.
 8. Keep PRs staged by boundary: scaffold, model manager, transcription service, renderer UI,
    note saving, then polish.
@@ -395,4 +395,4 @@ never prompts, so it is safe to run on its own:
 | IPC        | Add grouped `window.api.meetingNotes.*` methods                                  |
 | Layout     | Mount one panel or entry point that imports from `features/meeting-notes`        |
 | Notes      | Save final notes through existing filesystem IPC or extension-owned main service |
-| AI summary | Reuse existing chat/provider infrastructure only through an explicit adapter     |
+| AI summary | Not available: the app no longer ships an AI chat or provider layer             |

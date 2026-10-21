@@ -419,8 +419,7 @@ Editor.tsx (Orchestrator)
     ├── BubbleToolbar.tsx          # Floating toolbar on text selection
     │   ├── Bold / Italic / Strikethrough / Code buttons
     │   ├── Link button -> LinkInput.tsx (URL input)
-    │   ├── Heading selector (H1-H3)
-    │   └── "Add to Chat" button (⌘L) -> sends snippet + opens right panel
+    │   └── Heading selector (H1-H3)
     ├── LinkHoverMenu.tsx          # Link hover popup (URL + copy/edit/unlink)
     ├── CodeBlockView.tsx          # Custom code block (language selector + copy button)
     ├── MathInlineView.tsx         # Inline math node view
@@ -461,7 +460,7 @@ Editor.tsx (Orchestrator)
 | `components/preview/TextPreviewPane.tsx` | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action |
 | `components/preview/HtmlPreviewPane.tsx` | Sandboxed iframe preview for HTML pages on per-page `maek-preview://` origins, with the save permission banner and lock button |
 | `components/preview/useAnchoredPreviewZoom.ts` | Trackpad pinch / Ctrl+wheel anchored zoom for preview surfaces that opt into shared zoom state |
-| `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (opens right panel on "Add to Chat") |
+| `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (marks, link, link to note) |
 | `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
 | `components/code-block/CodeBlockView.tsx` | Custom code block with language selector dropdown and copy button |
 | `components/code-block/index.ts` | Barrel export for CodeBlockView |
@@ -480,11 +479,10 @@ Editor.tsx (Orchestrator)
 | `hooks/useAutoSave.ts` | Auto-save hook (debounce, tab switch, blur, beforeunload) + `useAutoSaveStore` |
 | `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
 | `hooks/useHeadingCollapseSync.ts` | Restores collapsed heading state on editor mount and syncs plugin state changes back to the heading collapse store |
-| `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9) |
+| `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘1-9) |
 | `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot, three-tier disk/saved/current content tracking (`diskFileContent` / `diskNormalizedBody` / `savedBodyContent`) with `rebaseSaved` and `setDiskFileContent` actions |
 | `stores/headingCollapseStore.ts` | Zustand - per-tab collapsed heading keys, synced to tab session persistence |
 | `stores/imageResizeStore.ts` | Zustand - session-scoped image resize widths keyed by `notePath::src` |
-| `stores/editorRuntimeStore.ts` | Active editor runtime bridge for inline insert operations |
 | `services/noteImageImport.ts` | Renderer-side note image import plumbing and placeholder-anchor helpers |
 | `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
 | `utils/frontmatter.ts` | Split/compose markdown frontmatter, validation, dirty detection helpers, `hasSemanticChangeFromDisk` (silent-dirty guard) |
@@ -515,7 +513,7 @@ Editor.tsx (Orchestrator)
 
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
-| `fs:file:read` | R->M | Read text/markdown content for editing, chat context, and diffing |
+| `fs:file:read` | R->M | Read text/markdown content for editing |
 | `fs:file:getViewKind` | R->M | Resolve whether a path opens as `editor`, `preview`, or `unsupported` |
 | `fs:file:readPreviewSource` | R->M | Read preview bytes plus resolved renderer metadata for supported preview formats |
 | `fs:file:write` | R->M | Write file content |
@@ -618,5 +616,4 @@ planned editor capabilities without exposing a broken entry point.
 | `src/shared/types.ts` | ReadFileResult, preview format/renderer contracts, note-image import types, TabSession, PersistedTab types |
 | `src/shared/constants.ts` | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels |
 | `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription |
-| `src/renderer/features/chat/stores/fileContextStore.ts` | Target store for "Add to Chat" snippet action |
 | `src/renderer/layouts/MainLayout.tsx` | Editor panel container |

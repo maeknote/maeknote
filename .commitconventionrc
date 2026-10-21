@@ -37,8 +37,8 @@
     }
   ],
   "scopes": {
-    "feature": ["editor", "explorer", "chat", "settings"],
-    "infrastructure": ["main", "preload", "shared", "ipc", "ai", "fs", "maek"],
+    "feature": ["editor", "explorer", "settings"],
+    "infrastructure": ["main", "preload", "shared", "ipc", "fs", "maek"],
     "ui": ["design", "components", "layout"],
     "other": ["deps"]
   },
@@ -55,9 +55,9 @@
   },
   "examples": [
     "feat(editor): add slash command menu",
-    "enhance(chat): improve streaming response rendering",
+    "enhance(editor): improve auto-save reliability",
     "fix(explorer): resolve drag-drop crash on nested folders",
-    "refactor(ai): extract provider factory from registry",
+    "refactor(fs): extract watch root selection",
     "style(design): update sidebar hover colors",
     "docs: add database schema guide",
     "chore(deps): bump electron to v39",

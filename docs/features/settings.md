@@ -19,7 +19,7 @@ features/settings/
 ├── hooks/
 │   └── useInitializeSettings.ts # Load settings on app start
 ├── stores/
-│   └── settingsStore.ts       # Modal state, API keys, app settings (Zustand)
+│   └── settingsStore.ts       # Modal state, app settings, workspaces (Zustand)
 ├── types.ts                   # SettingsPage, ProviderConfig, AppSettings, KeyColor
 └── index.ts                   # Public API
 ```
@@ -34,18 +34,15 @@ features/settings/
 | Data | Workspace folder management (.maek), GitHub connection, import options |
 | About | App version, website/GitHub links |
 
-### Intelligence Page Removed
+### Removed: Intelligence Page and AI Chat
 
 The Intelligence page (API keys, model toggles, default model, smoke tests) was
-removed ahead of removing chat. Until then:
+removed together with AI chat and the terminal.
 
-- Chat keeps working with the API keys and models saved before. They still
-  load at startup in `useInitializeSettings`, and `settingsStore` keeps
-  `apiKeys`, `defaultModel`, and `enabledModels`.
-- There is no UI to add or delete API keys, enable or disable models, or pick a
-  default model. The chat model menu shows only saved models, or
-  `No models available.`
-- The main-process `SETTINGS_*_API_KEY*` IPC handlers remain.
+- API keys saved by older versions stay in the electron-store file untouched.
+  The app no longer reads or writes them.
+- `defaultModel`, `enabledModels`, `layout.isRightCollapsed`, and
+  `layout.rightWidth` in older settings files are ignored.
 - Meeting transcription models can still be downloaded from the recording
   window's model menu.
 
@@ -62,12 +59,8 @@ removed ahead of removing chat. Until then:
 | `editor.fontFamily` | Editor font (coming soon) |
 | `editor.fontSize` | Editor font size (coming soon) |
 | `editor.lineSpacing` | Editor line height (coming soon) |
-| `defaultModel` | Default LLM model ID |
-| `enabledModels` | List of enabled model IDs |
-| `layout.isLeftCollapsed` | Explorer panel collapse state |
-| `layout.isRightCollapsed` | Chat panel collapse state |
-| `layout.leftWidth` | Explorer panel width in px (default 300) |
-| `layout.rightWidth` | Right panel width in px (default 360) |
+| `layout.isLeftCollapsed` | Sidebar collapse state |
+| `layout.leftWidth` | Sidebar width in px (default 300) |
 
 ### Workspace Management
 
@@ -85,10 +78,6 @@ The settings feature manages the registered workspace list shared with Explorer:
 
 | Channel | Purpose |
 |---------|---------|
-| `settings:getApiKeys` | Load all saved API keys |
-| `settings:setApiKey` | Save API key for provider |
-| `settings:deleteApiKey` | Remove API key for provider |
-| `settings:ai:smokeTest` | Run a lightweight provider/model smoke test |
 | `settings:getAppSettings` | Load app settings |
 | `settings:setAppSettings` | Save app settings (partial update) |
 | `workspace:getAll` | Get all registered workspaces |
@@ -107,27 +96,6 @@ The app supports dynamic accent colors via CSS variables:
 
 ---
 
-## LLM Providers
-
-The current catalog is defined in `src/shared/ai/catalog.ts` and exposes three providers:
-
-- Anthropic
-- OpenAI
-- Google
-
-## Available Models
-
-| Provider | Models |
-|----------|--------|
-| Anthropic | Claude Opus 4.6, Claude Sonnet 4.6, Claude Haiku 4.5 |
-| OpenAI | GPT 5.2 Pro, GPT 5.2, GPT 5 Mini, GPT 5 Nano |
-| Google | Gemini 3 Pro, Gemini 3 Flash |
-
-Smoke test behavior:
-- The provider card picks the recommended active model for the provider when available
-- The main process runs a short `generateText()` request with a provider-specific API key
-- The UI shows latency and a bounded preview or an actionable error
-
 ---
 
 ## Related Files (Outside Feature)
@@ -135,8 +103,6 @@ Smoke test behavior:
 | File | Purpose |
 |------|---------|
 | `src/main/index.ts` | IPC handlers for settings operations |
-| `src/main/ai/smokeTest.ts` | Shared provider smoke-test runner |
 | `src/preload/index.ts` | IPC bridge |
-| `src/shared/types.ts` | AppSettings and smoke-test IPC contracts |
-| `src/shared/ai/catalog.ts` | Provider/model catalog source of truth |
+| `src/shared/types.ts` | AppSettings IPC contracts |
 | `src/main/maek/maekManager.ts` | `.maek` folder initialization |

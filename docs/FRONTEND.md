@@ -32,7 +32,6 @@
 src/
 ├── main/                     # [Electron Main] Node.js process
 │                             # - Window management, IPC handlers
-│                             # - Direct LLM API communication
 │
 ├── preload/                  # [Bridge] Secure IPC bridge
 │                             # - contextBridge API exposure
@@ -41,7 +40,7 @@ src/
 ├── shared/                   # [Shared] Main + Renderer common code
 │   ├── types.ts              # - IPC interfaces, domain models
 │   ├── constants.ts          # - IPC channel names
-│   └── ai/                   # - Provider/model catalog + validators
+│   └── meeting-notes/        # - Meeting notes extension contracts
 │                             # Note: Electron-free shared contracts and logic only
 │
 └── renderer/                 # [Renderer] React UI
@@ -66,7 +65,7 @@ src/
     │                         # Note: No React, no feature imports
     │
     ├── layouts/              # [Layouts] Page-level templates
-    │   └── MainLayout.tsx    # - 3-column resizable layout
+    │   └── MainLayout.tsx    # - Sidebar + document area layout
     │                         # Note: Structural shell, no business logic
     │
     └── features/             # [Features] Business logic domains
@@ -101,7 +100,6 @@ features/<feature-name>/
 - Provide complete and explicit types; prefer **type aliases** & **interfaces** over `any`
 - Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`
 - **IPC communication types**: Always define in `src/shared/types.ts` (single source of truth)
-- **Shared AI metadata**: Keep provider/model catalog logic under `src/shared/ai/` and re-export compatibility APIs from `src/shared/ai-models.ts`
 - Type all IPC communication channels in preload scripts
 - No duplicate type definitions between Main and Renderer - use `src/shared`
 
@@ -133,7 +131,7 @@ features/<feature-name>/
 - Define IPC channel names in `src/shared/constants.ts` to avoid typos
 - Define all IPC channels with TypeScript types in preload scripts
 - Use `ipcMain.handle` / `ipcRenderer.invoke` for request-response patterns by default
-- Use `ipcMain.on` / `ipcRenderer.send` for one-way messages (preferred for high-frequency events like terminal input/resize)
+- Use `ipcMain.on` / `ipcRenderer.send` for one-way messages (preferred for high-frequency fire-and-forget events)
 - Use `ipcRenderer.sendSync` only for narrow, latency-sensitive reads that must finish inside the current event turn. The editor clipboard import probe is the current exception.
 - Always handle errors in IPC handlers and return structured error objects
 
