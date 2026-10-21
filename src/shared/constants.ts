@@ -51,11 +51,6 @@ export const IPC_CHANNELS = {
   EDITOR_OPEN_IMAGE_DIALOG: 'editor:openImageDialog',
   EDITOR_READ_CLIPBOARD_SOURCES: 'editor:readClipboardSources',
   EDITOR_IMPORT_NOTE_IMAGES: 'editor:importNoteImages',
-  // Settings - API Keys
-  SETTINGS_GET_API_KEYS: 'settings:getApiKeys',
-  SETTINGS_SET_API_KEY: 'settings:setApiKey',
-  SETTINGS_DELETE_API_KEY: 'settings:deleteApiKey',
-  SETTINGS_AI_SMOKE_TEST: 'settings:ai:smokeTest',
   // Settings - App Settings
   SETTINGS_GET_APP_SETTINGS: 'settings:getAppSettings',
   SETTINGS_SET_APP_SETTINGS: 'settings:setAppSettings',
@@ -70,21 +65,6 @@ export const IPC_CHANNELS = {
   WORKSPACE_GET_ALL: 'workspace:getAll',
   WORKSPACE_REGISTER: 'workspace:register',
   WORKSPACE_UNREGISTER: 'workspace:unregister',
-  // Chat
-  CHAT_OPEN_IMAGE_DIALOG: 'chat:openImageDialog',
-  CHAT_READ_ATTACHMENT: 'chat:readAttachment',
-  CHAT_SEND: 'chat:send',
-  CHAT_STOP: 'chat:stop',
-  CHAT_STREAM_DELTA: 'chat:stream:delta',
-  CHAT_STREAM_DONE: 'chat:stream:done',
-  CHAT_STREAM_ERROR: 'chat:stream:error',
-  // Chat sessions
-  CHAT_CREATE_SESSION: 'chat:session:create',
-  CHAT_GET_SESSIONS: 'chat:session:getAll',
-  CHAT_DELETE_SESSION: 'chat:session:delete',
-  CHAT_GET_MESSAGES: 'chat:session:getMessages',
-  CHAT_GET_ALL_MESSAGES: 'chat:messages:getAll',
-  CHAT_UPDATE_SESSION_TITLE: 'chat:session:updateTitle',
   // Tab session persistence
   TABS_SAVE_SESSION: 'tabs:session:save',
   TABS_LOAD_SESSION: 'tabs:session:load',
@@ -108,13 +88,6 @@ export const IPC_CHANNELS = {
   UPDATE_STATE_GET: 'update:state:get',
   UPDATE_STATE_SET: 'update:state:set',
   UPDATE_INSTALL_NOW: 'update:installNow',
-  // Terminal
-  TERMINAL_CREATE: 'terminal:create',
-  TERMINAL_INPUT: 'terminal:input',
-  TERMINAL_RESIZE: 'terminal:resize',
-  TERMINAL_CLOSE: 'terminal:close',
-  TERMINAL_OUTPUT: 'terminal:output',
-  TERMINAL_EXIT: 'terminal:exit',
   // Database feature
   DB_CREATE: 'database:create',
   DB_DELETE: 'database:delete',

@@ -1,15 +1,11 @@
 import { useState, useCallback, type ReactElement } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
-import { Bold, Italic, Strikethrough, Code, Link, FileText, MessageSquarePlus } from 'lucide-react'
+import { Bold, Italic, Strikethrough, Code, Link, FileText } from 'lucide-react'
 import { LinkInput } from './LinkInput'
-import { useTabStore } from '../../stores/tabStore'
 import { useNotePickerStore } from '../../stores/notePickerStore'
-import { useFileContextStore } from '../../../chat/stores/fileContextStore'
-import { getEditorSelectionContext } from '../../utils/editorSelection'
 import { getDisplayName } from '../../utils/displayName'
 import { workspaceHref } from '@renderer/lib/pathUtils'
-import { useLayout } from '@renderer/context'
 import type { FileNode } from '@shared/types'
 
 interface BubbleToolbarProps {
@@ -19,7 +15,6 @@ interface BubbleToolbarProps {
 
 export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactElement | null {
   const [showLinkInput, setShowLinkInput] = useState(false)
-  const { openRight } = useLayout()
 
   // Subscribe to editor state so active marks update reactively on selection change
   const activeStates = useEditorState({
@@ -91,27 +86,6 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
       })
   }, [editor, notePath])
 
-  const handleAddToChat = useCallback(() => {
-    const context = getEditorSelectionContext(editor)
-    if (!context) return
-
-    const activeTabId = useTabStore.getState().activeTabId
-    const activeTab = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
-    if (!activeTab) return
-
-    useFileContextStore
-      .getState()
-      .addSnippetAttachment(
-        activeTab.id,
-        activeTab.name,
-        context.text,
-        context.startLine,
-        context.endLine
-      )
-
-    openRight()
-  }, [editor, openRight])
-
   if (!activeStates) return null
 
   return (
@@ -173,16 +147,6 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
               aria-label="Link to Note"
             >
               <FileText />
-            </button>
-            <div className="maek-bubble-divider" />
-            <button
-              className="maek-bubble-btn maek-bubble-btn--wide"
-              onClick={handleAddToChat}
-              aria-label="Add to Chat"
-              title="Add selection to chat"
-            >
-              <MessageSquarePlus className="w-4 h-4" />
-              <span className="text-[10px] ml-0.5 opacity-70">⌘L</span>
             </button>
           </>
         )}

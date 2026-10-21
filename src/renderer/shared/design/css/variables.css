@@ -54,8 +54,6 @@
   --color-toggle-bg: rgba(0, 0, 0, 0.1);
   --color-toggle-knob: white;
   --color-checkbox-border: rgba(0, 0, 0, 0.2);
-  --color-chat-table-header-bg: rgba(0, 0, 0, 0.03);
-  --color-chat-code-bg: rgba(0, 0, 0, 0.06);
   --color-destructive-hover-bg: rgba(220, 38, 38, 0.08);
 
   /* Code Block (editor) */
@@ -194,8 +192,6 @@
   --color-toggle-bg: rgba(255, 255, 255, 0.10);
   --color-toggle-knob: #E8E6E3;
   --color-checkbox-border: rgba(255, 255, 255, 0.2);
-  --color-chat-table-header-bg: rgba(255, 255, 255, 0.04);
-  --color-chat-code-bg: rgba(255, 255, 255, 0.06);
   --color-destructive-hover-bg: rgba(239, 68, 68, 0.12);
 
   /* Code Block (editor) */

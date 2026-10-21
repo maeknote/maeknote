@@ -1,11 +1,8 @@
 import { useRef, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
-import { cn } from '../../lib/utils'
 
 const KEYBOARD_STEP = 16
 
 interface SidePanelResizerProps {
-  /** The panel this separator resizes. It sits on that panel's inner edge. */
-  side: 'left' | 'right'
   width: number
   minWidth: number
   /** Called with the largest allowed width at the time of the move. */
@@ -19,11 +16,10 @@ interface SidePanelResizerProps {
 }
 
 /**
- * Invisible 12px hit area on the boundary between a side panel and the
+ * Invisible 12px hit area on the boundary between the sidebar and the
  * document area. Drag or use ←/→ to resize; drag past the minimum to collapse.
  */
 export function SidePanelResizer({
-  side,
   width,
   minWidth,
   getMaxWidth,
@@ -36,7 +32,7 @@ export function SidePanelResizer({
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>): void => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-    const next = side === 'left' ? event.clientX : window.innerWidth - event.clientX
+    const next = event.clientX
     const max = getMaxWidth()
     if (next < minWidth || max < minWidth) {
       onResize(dragStartWidthRef.current)
@@ -55,9 +51,7 @@ export function SidePanelResizer({
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
-    // The right panel grows when its separator moves left.
-    const grows = (event.key === 'ArrowRight') === (side === 'left')
-    const next = width + (grows ? KEYBOARD_STEP : -KEYBOARD_STEP)
+    const next = width + (event.key === 'ArrowRight' ? KEYBOARD_STEP : -KEYBOARD_STEP)
     onResize(Math.max(minWidth, Math.min(getMaxWidth(), next)))
     onResizeEnd()
   }
@@ -66,13 +60,10 @@ export function SidePanelResizer({
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label={side === 'left' ? 'Resize sidebar' : 'Resize right panel'}
+      aria-label="Resize sidebar"
       aria-valuenow={width}
       tabIndex={0}
-      className={cn(
-        'no-drag absolute top-0 z-10 h-full w-3 cursor-col-resize touch-none',
-        side === 'left' ? '-right-1.5' : '-left-1.5'
-      )}
+      className="no-drag absolute -right-1.5 top-0 z-10 h-full w-3 cursor-col-resize touch-none"
       onPointerDown={(event) => {
         if (event.button !== 0) return
         event.preventDefault()

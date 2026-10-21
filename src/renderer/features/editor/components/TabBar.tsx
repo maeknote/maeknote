@@ -48,9 +48,7 @@ import { resolveCreateTargetDir } from '@renderer/features/explorer/utils/create
 
 interface TabBarProps {
   isLeftCollapsed: boolean
-  isRightCollapsed: boolean
   toggleLeft: () => void
-  toggleRight: () => void
 }
 
 const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
@@ -82,12 +80,7 @@ type TabBarItem =
       hasActive: boolean
     }
 
-export function TabBar({
-  isLeftCollapsed,
-  isRightCollapsed,
-  toggleLeft,
-  toggleRight
-}: TabBarProps): ReactElement {
+export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactElement {
   const allTabs = useTabs()
   const tabs = useMemo(() => allTabs.filter((t) => !t.isPopup), [allTabs])
   const activeTabId = useActiveTabId()
@@ -645,20 +638,6 @@ export function TabBar({
           onClick={handleToggleSplitMenu}
         />
         <SaveStatus />
-
-        {/* Right collapsed area: open toggle */}
-        {isRightCollapsed && (
-          <div className="flex items-center pl-1">
-            <button
-              onClick={toggleRight}
-              className="sidebar-toggle-button"
-              style={noDragStyle}
-              aria-label="Open right sidebar"
-            >
-              <PanelIcon side="right" isExpanded={false} size={16} />
-            </button>
-          </div>
-        )}
       </div>
 
       {/* File picker modal */}

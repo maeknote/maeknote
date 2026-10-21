@@ -43,11 +43,6 @@ import type {
   ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
-  GetApiKeysResult,
-  SetApiKeyResult,
-  DeleteApiKeyResult,
-  AISmokeTestRequest,
-  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -60,17 +55,6 @@ import type {
   GetWorkspacesResult,
   RegisterWorkspaceResult,
   UnregisterWorkspaceResult,
-  ChatSendRequest,
-  ChatSendResult,
-  ChatStreamDelta,
-  ChatStreamDone,
-  ChatStreamError,
-  CreateSessionResult,
-  GetSessionsResult,
-  DeleteSessionResult,
-  GetMessagesResult,
-  GetAllMessagesResult,
-  UpdateSessionTitleResult,
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
@@ -82,8 +66,6 @@ import type {
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
-  OpenImageDialogResult,
-  ChatReadAttachmentResult,
   UpdateEventPayload,
   CheckForUpdatesResult,
   UpdateStateChangedPayload,
@@ -91,10 +73,6 @@ import type {
   SetUpdateStateRequest,
   SetUpdateStateResult,
   InstallUpdateNowResult,
-  TerminalCreateRequest,
-  TerminalCreateResult,
-  TerminalOutputPayload,
-  TerminalExitPayload,
   DatabaseColumnSchema,
   DatabaseCreateResult,
   DatabaseDeleteResult,
@@ -558,19 +536,6 @@ const api = {
     }
   },
 
-  // Settings - API Keys
-  getApiKeys: (): Promise<GetApiKeysResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_API_KEYS),
-
-  setApiKey: (provider: string, apiKey: string): Promise<SetApiKeyResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SET_API_KEY, { provider, apiKey }),
-
-  deleteApiKey: (provider: string): Promise<DeleteApiKeyResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_DELETE_API_KEY, { provider }),
-
-  aiSmokeTest: (req: AISmokeTestRequest): Promise<AISmokeTestResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_AI_SMOKE_TEST, req),
-
   // Settings - App Settings
   getAppSettings: (): Promise<GetAppSettingsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_APP_SETTINGS),
@@ -603,56 +568,6 @@ const api = {
 
   unregisterWorkspace: (path: string): Promise<UnregisterWorkspaceResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_UNREGISTER, { path }),
-
-  // Chat
-  chatOpenImageDialog: (): Promise<OpenImageDialogResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_OPEN_IMAGE_DIALOG),
-
-  chatReadAttachment: (filePath: string): Promise<ChatReadAttachmentResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_READ_ATTACHMENT, { filePath }),
-
-  chatSend: (req: ChatSendRequest): Promise<ChatSendResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, req),
-
-  chatStop: (sessionId: string): Promise<{ success: boolean }> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_STOP, { sessionId }),
-
-  onChatStreamDelta: (callback: (data: ChatStreamDelta) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamDelta): void => callback(data)
-    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_DELTA, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_DELTA, handler)
-  },
-
-  onChatStreamDone: (callback: (data: ChatStreamDone) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamDone): void => callback(data)
-    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_DONE, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_DONE, handler)
-  },
-
-  onChatStreamError: (callback: (data: ChatStreamError) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamError): void => callback(data)
-    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_ERROR, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_ERROR, handler)
-  },
-
-  // Chat sessions
-  chatCreateSession: (title?: string, modelId?: string): Promise<CreateSessionResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_CREATE_SESSION, { title, modelId }),
-
-  chatGetSessions: (): Promise<GetSessionsResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_SESSIONS),
-
-  chatDeleteSession: (sessionId: string): Promise<DeleteSessionResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_DELETE_SESSION, { sessionId }),
-
-  chatGetMessages: (sessionId: string): Promise<GetMessagesResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_MESSAGES, { sessionId }),
-
-  chatGetAllMessages: (limit: number): Promise<GetAllMessagesResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_ALL_MESSAGES, { limit }),
-
-  chatUpdateSessionTitle: (sessionId: string, title: string): Promise<UpdateSessionTitleResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_UPDATE_SESSION_TITLE, { sessionId, title }),
 
   // Tab session persistence
   saveTabSession: (workspacePath: string, session: TabSession): Promise<SaveTabSessionResult> =>
@@ -728,36 +643,6 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL_NOW),
 
   getFilePathForDrop: (file: File): string => webUtils.getPathForFile(file),
-
-  // Terminal
-  terminalCreate: (req: TerminalCreateRequest): Promise<TerminalCreateResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_CREATE, req),
-
-  terminalInput: (terminalId: string, data: string): void => {
-    ipcRenderer.send(IPC_CHANNELS.TERMINAL_INPUT, { terminalId, data })
-  },
-
-  terminalResize: (terminalId: string, cols: number, rows: number): void => {
-    ipcRenderer.send(IPC_CHANNELS.TERMINAL_RESIZE, { terminalId, cols, rows })
-  },
-
-  terminalClose: (terminalId: string): void => {
-    ipcRenderer.send(IPC_CHANNELS.TERMINAL_CLOSE, { terminalId })
-  },
-
-  onTerminalOutput: (callback: (payload: TerminalOutputPayload) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, payload: TerminalOutputPayload): void =>
-      callback(payload)
-    ipcRenderer.on(IPC_CHANNELS.TERMINAL_OUTPUT, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.TERMINAL_OUTPUT, handler)
-  },
-
-  onTerminalExit: (callback: (payload: TerminalExitPayload) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, payload: TerminalExitPayload): void =>
-      callback(payload)
-    ipcRenderer.on(IPC_CHANNELS.TERMINAL_EXIT, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.TERMINAL_EXIT, handler)
-  },
 
   // Database feature
   databaseCreate: (

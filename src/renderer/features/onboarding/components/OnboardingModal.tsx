@@ -49,9 +49,9 @@ function MockupWorkspace(): ReactElement {
       <rect x="12" y="84" width="10" height="10" rx="2" fill="#C04E3E" opacity="0.2" />
       <rect x="26" y="86" width="44" height="6" rx="2" fill="#9ca3af" opacity="0.4" />
       {/* Editor area */}
-      <rect x="108" y="0" width="196" height="140" fill="#FFFFFF" />
+      <rect x="108" y="0" width="292" height="140" fill="#FFFFFF" />
       {/* Tab bar */}
-      <rect x="108" y="0" width="196" height="20" fill="#F9F9F8" />
+      <rect x="108" y="0" width="292" height="20" fill="#F8F7F2" />
       <rect x="114" y="5" width="44" height="10" rx="3" fill="#FFFFFF" />
       <rect x="118" y="8" width="36" height="4" rx="1" fill="#171717" opacity="0.3" />
       <rect x="162" y="8" width="28" height="4" rx="1" fill="#9ca3af" opacity="0.3" />
@@ -64,17 +64,6 @@ function MockupWorkspace(): ReactElement {
       <rect x="120" y="80" width="100" height="4" rx="1" fill="#6B7280" opacity="0.15" />
       <rect x="120" y="96" width="140" height="4" rx="1" fill="#6B7280" opacity="0.15" />
       <rect x="120" y="106" width="165" height="4" rx="1" fill="#6B7280" opacity="0.15" />
-      {/* Chat panel */}
-      <rect x="312" y="0" width="88" height="140" rx="0" fill="#F2F1EE" />
-      <rect x="320" y="10" width="32" height="6" rx="2" fill="#9ca3af" opacity="0.3" />
-      {/* Chat bubbles */}
-      <rect x="336" y="30" width="56" height="16" rx="6" fill="#C04E3E" opacity="0.15" />
-      <rect x="340" y="35" width="48" height="3" rx="1" fill="#C04E3E" opacity="0.2" />
-      <rect x="340" y="40" width="32" height="3" rx="1" fill="#C04E3E" opacity="0.2" />
-      <rect x="320" y="54" width="56" height="24" rx="6" fill="#FFFFFF" />
-      <rect x="324" y="59" width="48" height="3" rx="1" fill="#6B7280" opacity="0.2" />
-      <rect x="324" y="65" width="40" height="3" rx="1" fill="#6B7280" opacity="0.2" />
-      <rect x="324" y="71" width="44" height="3" rx="1" fill="#6B7280" opacity="0.2" />
       {/* Outer rounded border */}
       <rect
         x="0.5"
@@ -83,106 +72,6 @@ function MockupWorkspace(): ReactElement {
         height="139"
         rx="7.5"
         stroke="#E5E5E5"
-        strokeWidth="1"
-        fill="none"
-      />
-    </svg>
-  )
-}
-
-function MockupChat(): ReactElement {
-  return (
-    <svg
-      width="100%"
-      height="140"
-      viewBox="0 0 400 140"
-      fill="none"
-      className="rounded-lg overflow-hidden"
-    >
-      <rect width="400" height="140" rx="8" fill="#F2F1EE" />
-      {/* Header */}
-      <rect x="0" y="0" width="400" height="24" fill="#F2F1EE" />
-      <rect x="16" y="8" width="60" height="8" rx="3" fill="#171717" opacity="0.15" />
-      {/* Provider badges */}
-      <rect x="300" y="6" width="40" height="12" rx="4" fill="#C04E3E" opacity="0.12" />
-      <rect x="306" y="9" width="28" height="6" rx="2" fill="#C04E3E" opacity="0.3" />
-      {/* User message */}
-      <rect x="160" y="34" width="224" height="24" rx="10" fill="#C04E3E" opacity="0.12" />
-      <rect x="172" y="41" width="140" height="4" rx="1" fill="#C04E3E" opacity="0.25" />
-      <rect x="172" y="48" width="80" height="4" rx="1" fill="#C04E3E" opacity="0.25" />
-      {/* AI response */}
-      <rect x="16" y="66" width="280" height="40" rx="10" fill="#FFFFFF" />
-      <rect x="28" y="74" width="200" height="4" rx="1" fill="#6B7280" opacity="0.3" />
-      <rect x="28" y="82" width="240" height="4" rx="1" fill="#6B7280" opacity="0.3" />
-      <rect x="28" y="90" width="160" height="4" rx="1" fill="#6B7280" opacity="0.3" />
-      {/* Input area */}
-      <rect
-        x="16"
-        y="114"
-        width="368"
-        height="18"
-        rx="8"
-        fill="#FFFFFF"
-        stroke="#E5E5E5"
-        strokeWidth="1"
-      />
-      <rect x="28" y="120" width="100" height="5" rx="2" fill="#9ca3af" opacity="0.2" />
-      {/* Send button */}
-      <circle cx="370" cy="123" r="6" fill="#C04E3E" opacity="0.3" />
-      {/* Outer border */}
-      <rect
-        x="0.5"
-        y="0.5"
-        width="399"
-        height="139"
-        rx="7.5"
-        stroke="#E5E5E5"
-        strokeWidth="1"
-        fill="none"
-      />
-    </svg>
-  )
-}
-
-function MockupTerminal(): ReactElement {
-  return (
-    <svg
-      width="100%"
-      height="140"
-      viewBox="0 0 400 140"
-      fill="none"
-      className="rounded-lg overflow-hidden"
-    >
-      <rect width="400" height="140" rx="8" fill="#1a1a1a" />
-      {/* Terminal header */}
-      <rect x="0" y="0" width="400" height="22" fill="#252321" />
-      <circle cx="14" cy="11" r="4" fill="#FF5F56" opacity="0.6" />
-      <circle cx="26" cy="11" r="4" fill="#FFBD2E" opacity="0.6" />
-      <circle cx="38" cy="11" r="4" fill="#27C93F" opacity="0.6" />
-      <rect x="160" y="7" width="80" height="8" rx="3" fill="#FFFFFF" opacity="0.1" />
-      {/* Prompt line */}
-      <rect x="16" y="32" width="8" height="10" rx="1" fill="#27C93F" opacity="0.7" />
-      <rect x="28" y="34" width="120" height="6" rx="2" fill="#FFFFFF" opacity="0.5" />
-      {/* Agent output */}
-      <rect x="16" y="50" width="200" height="5" rx="1" fill="#C04E3E" opacity="0.5" />
-      <rect x="16" y="60" width="300" height="4" rx="1" fill="#FFFFFF" opacity="0.2" />
-      <rect x="16" y="68" width="260" height="4" rx="1" fill="#FFFFFF" opacity="0.2" />
-      <rect x="16" y="76" width="280" height="4" rx="1" fill="#FFFFFF" opacity="0.2" />
-      {/* Code block */}
-      <rect x="28" y="88" width="240" height="4" rx="1" fill="#7DD3FC" opacity="0.3" />
-      <rect x="28" y="96" width="180" height="4" rx="1" fill="#7DD3FC" opacity="0.3" />
-      <rect x="28" y="104" width="220" height="4" rx="1" fill="#7DD3FC" opacity="0.3" />
-      {/* Cursor blink */}
-      <rect x="16" y="118" width="8" height="10" rx="1" fill="#27C93F" opacity="0.7" />
-      <rect x="28" y="120" width="6" height="6" rx="1" fill="#FFFFFF" opacity="0.6" />
-      {/* Outer border */}
-      <rect
-        x="0.5"
-        y="0.5"
-        width="399"
-        height="139"
-        rx="7.5"
-        stroke="#333"
         strokeWidth="1"
         fill="none"
       />
@@ -259,25 +148,13 @@ const STEPS: StepContent[] = [
       </div>
     ),
     title: 'Welcome to MaekNote',
-    subtitle: 'AI-native, local-first productivity tool for your notes, files, and ideas.'
+    subtitle: 'A local-first productivity tool for your notes, files, and ideas.'
   },
   {
     mockup: <MockupWorkspace />,
     title: 'Workspace & Files',
     subtitle:
       'Organize notes in local workspaces with a markdown editor, file explorer, and database tables.'
-  },
-  {
-    mockup: <MockupChat />,
-    title: 'AI Chat',
-    subtitle:
-      'Chat with AI models inside the app. Bring your own keys for Anthropic, OpenAI, or Google.'
-  },
-  {
-    mockup: <MockupTerminal />,
-    title: 'AI Agent in Terminal',
-    subtitle:
-      'Run AI coding agents like Claude Code in the built-in terminal to generate code and manage files.'
   },
   {
     mockup: <MockupCommunity />,

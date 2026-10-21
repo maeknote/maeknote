@@ -3,15 +3,11 @@ import { useEffect, useCallback, useRef, type ReactElement } from 'react'
 import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
 import { BubbleToolbar } from './bubble-toolbar'
-import { getEditorSelectionContext } from '../utils/editorSelection'
 import { LinkHoverMenu } from './link-hover-menu'
 import { NotePicker } from './note-picker'
 import { HeadingRail } from './HeadingRail'
 import { useTabStore } from '../stores/tabStore'
 import { useNotePickerStore } from '../stores/notePickerStore'
-import { useEditorRuntimeStore } from '../stores/editorRuntimeStore'
-import { useFileContextStore } from '../../chat/stores/fileContextStore'
-import { useLayout } from '@renderer/context'
 import type { EditorPaneProps } from '../types'
 import type { Range } from '@tiptap/core'
 import type { NoteImageImportSource } from '@shared/types'
@@ -79,9 +75,7 @@ export function EditorPane({
   const pendingScrollTopRef = useRef<number | null>(null)
   const dropHandledByPmRef = useRef(false)
   const SCROLL_SAVE_INTERVAL_MS = 120
-  const { openRight } = useLayout()
   const { showToast } = useToast()
-  const openRightRef = useRef(openRight)
   const editorRef = useRef<TiptapEditor | null>(null)
   const onUpdateRef = useRef(onUpdate)
 
@@ -380,29 +374,6 @@ export function EditorPane({
   }, [editor])
 
   useEffect(() => {
-    openRightRef.current = openRight
-  }, [openRight])
-
-  useEffect(() => {
-    if (!editor || editor.isDestroyed) return
-
-    const insertText = (text: string): boolean => {
-      if (editor.isDestroyed) return false
-      editor.commands.focus()
-      const { state, view } = editor
-      const transaction = state.tr.insertText(text, state.selection.from, state.selection.to)
-      view.dispatch(transaction)
-      return true
-    }
-
-    useEditorRuntimeStore.getState().registerEditor(tabId, insertText)
-
-    return () => {
-      useEditorRuntimeStore.getState().clearEditor(tabId)
-    }
-  }, [editor, tabId])
-
-  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault()
@@ -417,29 +388,6 @@ export function EditorPane({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
         if (!editor || !editor.isFocused) return
         return
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'l') {
-        e.preventDefault()
-        if (!editor || !editor.isFocused || editor.state.selection.empty) return
-
-        const context = getEditorSelectionContext(editor)
-        if (!context) return
-
-        const activeTabId = useTabStore.getState().activeTabId
-        const activeTab = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
-        if (!activeTab) return
-
-        useFileContextStore
-          .getState()
-          .addSnippetAttachment(
-            activeTab.id,
-            activeTab.name,
-            context.text,
-            context.startLine,
-            context.endLine
-          )
-
-        openRightRef.current()
       }
     }
 

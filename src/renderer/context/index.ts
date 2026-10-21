@@ -1,7 +1,1 @@
-export {
-  LayoutProvider,
-  useLayout,
-  PANEL_WIDTH_RULES,
-  MIN_MAIN_WIDTH,
-  type PanelSide
-} from './LayoutContext'
+export { LayoutProvider, useLayout, SIDEBAR_WIDTH_RULES, MIN_MAIN_WIDTH } from './LayoutContext'

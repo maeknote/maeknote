@@ -40,11 +40,6 @@ import type {
   ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
-  GetApiKeysResult,
-  SetApiKeyResult,
-  DeleteApiKeyResult,
-  AISmokeTestRequest,
-  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -57,17 +52,6 @@ import type {
   GetWorkspacesResult,
   RegisterWorkspaceResult,
   UnregisterWorkspaceResult,
-  ChatSendRequest,
-  ChatSendResult,
-  ChatStreamDelta,
-  ChatStreamDone,
-  ChatStreamError,
-  CreateSessionResult,
-  GetSessionsResult,
-  DeleteSessionResult,
-  GetMessagesResult,
-  GetAllMessagesResult,
-  UpdateSessionTitleResult,
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
@@ -79,8 +63,6 @@ import type {
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
-  OpenImageDialogResult,
-  ChatReadAttachmentResult,
   UpdateEventPayload,
   CheckForUpdatesResult,
   UpdateStateChangedPayload,
@@ -88,10 +70,6 @@ import type {
   SetUpdateStateResult,
   PersistedUpdateState,
   InstallUpdateNowResult,
-  TerminalCreateRequest,
-  TerminalCreateResult,
-  TerminalOutputPayload,
-  TerminalExitPayload,
   DatabaseColumnSchema,
   DatabaseCreateResult,
   DatabaseDeleteResult,
@@ -383,12 +361,6 @@ export interface MaekAPI {
     onModelStatusChanged: (callback: (status: MeetingModelStatus) => void) => () => void
   }
 
-  // Settings - API Keys
-  getApiKeys: () => Promise<GetApiKeysResult>
-  setApiKey: (provider: string, apiKey: string) => Promise<SetApiKeyResult>
-  deleteApiKey: (provider: string) => Promise<DeleteApiKeyResult>
-  aiSmokeTest: (req: AISmokeTestRequest) => Promise<AISmokeTestResult>
-
   // Settings - App Settings
   getAppSettings: () => Promise<GetAppSettingsResult>
   setAppSettings: (settings: Partial<AppSettingsData>) => Promise<SetAppSettingsResult>
@@ -404,23 +376,6 @@ export interface MaekAPI {
   getWorkspaces: () => Promise<GetWorkspacesResult>
   registerWorkspace: (workspace: MaekWorkspace) => Promise<RegisterWorkspaceResult>
   unregisterWorkspace: (path: string) => Promise<UnregisterWorkspaceResult>
-
-  // Chat
-  chatOpenImageDialog: () => Promise<OpenImageDialogResult>
-  chatReadAttachment: (filePath: string) => Promise<ChatReadAttachmentResult>
-  chatSend: (req: ChatSendRequest) => Promise<ChatSendResult>
-  chatStop: (sessionId: string) => Promise<{ success: boolean }>
-  onChatStreamDelta: (callback: (data: ChatStreamDelta) => void) => () => void
-  onChatStreamDone: (callback: (data: ChatStreamDone) => void) => () => void
-  onChatStreamError: (callback: (data: ChatStreamError) => void) => () => void
-
-  // Chat sessions
-  chatCreateSession: (title?: string, modelId?: string) => Promise<CreateSessionResult>
-  chatGetSessions: () => Promise<GetSessionsResult>
-  chatDeleteSession: (sessionId: string) => Promise<DeleteSessionResult>
-  chatGetMessages: (sessionId: string) => Promise<GetMessagesResult>
-  chatGetAllMessages: (limit: number) => Promise<GetAllMessagesResult>
-  chatUpdateSessionTitle: (sessionId: string, title: string) => Promise<UpdateSessionTitleResult>
 
   // Tab session persistence
   saveTabSession: (workspacePath: string, session: TabSession) => Promise<SaveTabSessionResult>
@@ -452,14 +407,6 @@ export interface MaekAPI {
   installUpdateNow: () => Promise<InstallUpdateNowResult>
 
   getFilePathForDrop: (file: File) => string
-
-  // Terminal
-  terminalCreate: (req: TerminalCreateRequest) => Promise<TerminalCreateResult>
-  terminalInput: (terminalId: string, data: string) => void
-  terminalResize: (terminalId: string, cols: number, rows: number) => void
-  terminalClose: (terminalId: string) => void
-  onTerminalOutput: (callback: (payload: TerminalOutputPayload) => void) => () => void
-  onTerminalExit: (callback: (payload: TerminalExitPayload) => void) => () => void
 
   // Database feature
   databaseCreate: (

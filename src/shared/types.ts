@@ -1,5 +1,3 @@
-import type { AIProviderId } from './ai-models'
-
 // Shared Types for IPC Communication
 // Both Main and Renderer processes should import from here
 
@@ -619,31 +617,6 @@ export type ImportNoteImagesResult =
   | { success: false; error: string }
 
 // ========================================
-// Settings Types
-// ========================================
-
-export type LLMProvider = 'anthropic' | 'openai' | 'groq' | 'cohere' | 'mistral' | 'google'
-
-export type ApiKeyMap = Partial<Record<LLMProvider, string>>
-
-export type GetApiKeysResult =
-  | { success: true; keys: ApiKeyMap }
-  | { success: false; error: string }
-
-export interface SetApiKeyRequest {
-  provider: LLMProvider
-  apiKey: string
-}
-
-export type SetApiKeyResult = { success: true } | { success: false; error: string }
-
-export interface DeleteApiKeyRequest {
-  provider: LLMProvider
-}
-
-export type DeleteApiKeyResult = { success: true } | { success: false; error: string }
-
-// ========================================
 // App Settings Types
 // ========================================
 
@@ -655,13 +628,13 @@ export interface AppSettingsData {
     fontSize: number
     lineSpacing: number
   }
-  defaultModel: string | null
-  enabledModels: string[]
   layout: {
     isLeftCollapsed: boolean
-    isRightCollapsed: boolean
-    /** Side panel widths in px. Missing in settings saved before v1.2. */
+    /** Sidebar width in px. Missing in settings saved before v1.2. */
     leftWidth?: number
+    /** Unused since the right panel was removed; kept so older settings files still parse. */
+    isRightCollapsed?: boolean
+    /** Unused since the right panel was removed. */
     rightWidth?: number
   }
 }
@@ -694,27 +667,6 @@ export interface AgentSkill {
 export type GetAgentSkillsResult =
   | { success: true; skills: AgentSkill[] }
   | { success: false; error: string }
-
-export interface AISmokeTestRequest {
-  providerId: AIProviderId
-  modelId: string
-}
-
-export type AISmokeTestResult =
-  | {
-      success: true
-      providerId: AIProviderId
-      modelId: string
-      latencyMs: number
-      outputPreview: string
-    }
-  | {
-      success: false
-      providerId: AIProviderId
-      modelId: string
-      error: string
-      latencyMs?: number
-    }
 
 // ========================================
 // .maek Workspace Types
@@ -971,108 +923,6 @@ export type LoadFolderAppearanceResult =
   | { success: true; data: FolderAppearanceData }
   | { success: false; error: string }
 
-// ========================================
-// Chat Types
-// ========================================
-
-export interface ChatSendFileContext {
-  kind: 'file' | 'snippet'
-  filePath: string
-  fileName: string
-  content: string
-  startLine?: number
-  endLine?: number
-}
-
-export interface ChatSendImageAttachment {
-  dataUrl: string
-  mimeType: string
-  fileName: string
-}
-
-export interface ChatSendRequest {
-  sessionId: string
-  content: string
-  modelId: string
-  fileContexts?: ChatSendFileContext[]
-  images?: ChatSendImageAttachment[]
-}
-
-export type OpenImageDialogResult =
-  | { success: true; images: ChatSendImageAttachment[] }
-  | { success: false; error: string; cancelled?: boolean }
-
-export interface ChatReadAttachmentRequest {
-  filePath: string
-}
-
-export type ChatReadAttachmentErrorCode =
-  | 'UNSUPPORTED_FILE_TYPE'
-  | 'FILE_TOO_LARGE'
-  | 'BINARY_FILE'
-  | 'NOT_FOUND'
-  | 'READ_FAILED'
-
-export type ChatReadAttachmentResult =
-  | { success: true; filePath: string; fileName: string; content: string }
-  | { success: false; error: string; code: ChatReadAttachmentErrorCode }
-
-export interface ChatStreamDelta {
-  sessionId: string
-  delta: string
-}
-
-export interface ChatStreamDone {
-  sessionId: string
-  messageId: string
-  fullContent: string
-}
-
-export interface ChatStreamError {
-  sessionId: string
-  error: string
-}
-
-export interface ChatSession {
-  id: string
-  title: string
-  modelId: string | null
-  createdAt: number
-  updatedAt: number
-}
-
-export interface ChatMessageRecord {
-  id: string
-  sessionId: string
-  role: 'user' | 'assistant' | 'system'
-  content: string
-  fileContexts?: ChatSendFileContext[]
-  modelId: string | null
-  createdAt: number
-}
-
-export type CreateSessionResult =
-  | { success: true; session: ChatSession }
-  | { success: false; error: string }
-
-export type GetSessionsResult =
-  | { success: true; sessions: ChatSession[] }
-  | { success: false; error: string }
-
-export type GetMessagesResult =
-  | { success: true; messages: ChatMessageRecord[] }
-  | { success: false; error: string }
-
-export type GetAllMessagesResult =
-  | { success: true; messages: ChatMessageRecord[] }
-  | { success: false; error: string }
-
-export type DeleteSessionResult = { success: true } | { success: false; error: string }
-
-export type ChatSendResult = { success: true } | { success: false; error: string }
-
-export type UpdateSessionTitleResult = { success: true } | { success: false; error: string }
-
 // Legacy types (for migration compatibility)
 export type GetWorkspaceFoldersResult =
   | { success: true; folders: string[] }
@@ -1168,42 +1018,6 @@ export type SetUpdateStateResult =
   | { success: false; error: string }
 
 export type InstallUpdateNowResult = { success: true } | { success: false; error: string }
-
-// ── Terminal ──────────────────────────────────
-
-export interface TerminalCreateRequest {
-  cwd?: string
-}
-
-export type TerminalCreateResult =
-  | { success: true; terminalId: string; shell: string; pid: number }
-  | { success: false; error: string }
-
-export interface TerminalInputRequest {
-  terminalId: string
-  data: string
-}
-
-export interface TerminalResizeRequest {
-  terminalId: string
-  cols: number
-  rows: number
-}
-
-export interface TerminalCloseRequest {
-  terminalId: string
-}
-
-export interface TerminalOutputPayload {
-  terminalId: string
-  data: string
-}
-
-export interface TerminalExitPayload {
-  terminalId: string
-  exitCode: number
-  signal?: number
-}
 
 // ========================================
 // Database Feature Types

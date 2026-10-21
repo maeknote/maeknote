@@ -30,22 +30,9 @@ import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
 import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
-import {
-  CHAT_ATTACHMENT_MAX_BYTES,
-  getChatAttachmentValidationMessage,
-  isChatAttachmentExtensionAllowed
-} from '../shared/chat-attachment-policy'
 import { rescanDirectoryShallow, scanDirectoryAsync } from './fs/fileSystem'
 import { UtilityProcessWatchService } from './fs/watchService'
 import { validateMove } from './fs/moveValidation'
-import { initDatabase } from './ai/db'
-import { registerChatHandlers, cleanupChatStreams } from './ai/chatHandler'
-import {
-  registerTerminalHandlers,
-  cleanupTerminalsForWindow,
-  cleanupAllTerminals
-} from './terminal/ptyManager'
-import { runAISmokeTest } from './ai/smokeTest'
 import type {
   OpenDirectoryResult,
   FileNode,
@@ -101,13 +88,6 @@ import type {
   ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
-  GetApiKeysResult,
-  SetApiKeyRequest,
-  SetApiKeyResult,
-  DeleteApiKeyRequest,
-  DeleteApiKeyResult,
-  AISmokeTestRequest,
-  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -142,9 +122,6 @@ import type {
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
-  OpenImageDialogResult,
-  ChatReadAttachmentRequest,
-  ChatReadAttachmentResult,
   CheckForUpdatesResult,
   PersistedUpdateState,
   GetUpdateStateResult,
@@ -209,13 +186,9 @@ const DEFAULT_APP_SETTINGS: AppSettingsData = {
     fontSize: 14,
     lineSpacing: 1.5
   },
-  defaultModel: null,
-  enabledModels: [],
   layout: {
     isLeftCollapsed: false,
-    isRightCollapsed: false,
-    leftWidth: 300,
-    rightWidth: 360
+    leftWidth: 300
   }
 }
 
@@ -346,7 +319,6 @@ async function scanAgentSkills(): Promise<AgentSkill[]> {
 interface StoreSchema {
   lastWorkspacePath: string | null
   hasCompletedInitialWorkspaceSetup: boolean
-  apiKeys: Partial<Record<string, string>>
   appSettings: AppSettingsData
   workspaceFolders: string[] // Legacy, will be migrated
   maekWorkspaces: MaekWorkspace[]
@@ -1026,8 +998,6 @@ function cleanupRuntimeForQuit(
     forceKill: options.forceKillWatchers,
     reason: options.reason ?? 'app-quit'
   })
-  cleanupChatStreams()
-  cleanupAllTerminals()
   closeAllDatabaseDbs()
 }
 
@@ -1152,7 +1122,6 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
     const workspaceAtClose = windowWorkspaceContexts.get(windowId) ?? null
     releaseTabSessionRole(windowId, workspaceAtClose)
     stopWatcherForWindow(windowId)
-    cleanupTerminalsForWindow(windowId)
     windowLaunchContexts.delete(windowId)
     windowWorkspaceContexts.delete(windowId)
     if (lastFocusedWindowId === windowId) {
@@ -1202,7 +1171,6 @@ app.whenReady().then(async () => {
     defaults: {
       lastWorkspacePath: null,
       hasCompletedInitialWorkspaceSetup: false,
-      apiKeys: {},
       appSettings: DEFAULT_APP_SETTINGS,
       workspaceFolders: [],
       maekWorkspaces: [],
@@ -2423,64 +2391,6 @@ app.whenReady().then(async () => {
     }
   )
 
-  // IPC Handler: Get all stored API keys
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_GET_API_KEYS, (): GetApiKeysResult => {
-    try {
-      const keys = store.get('apiKeys', {})
-      return { success: true, keys }
-    } catch (err) {
-      console.error('[IPC] get API keys error:', err)
-      return { success: false, error: 'Failed to retrieve API keys' }
-    }
-  })
-
-  // IPC Handler: Set an API key for a provider
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_SET_API_KEY, (_, req: SetApiKeyRequest): SetApiKeyResult => {
-    try {
-      const keys = store.get('apiKeys', {})
-      keys[req.provider] = req.apiKey
-      store.set('apiKeys', keys)
-      return { success: true }
-    } catch (err) {
-      console.error('[IPC] set API key error:', err)
-      return { success: false, error: 'Failed to save API key' }
-    }
-  })
-
-  // IPC Handler: Delete an API key for a provider
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_DELETE_API_KEY,
-    (_, req: DeleteApiKeyRequest): DeleteApiKeyResult => {
-      try {
-        const keys = store.get('apiKeys', {})
-        delete keys[req.provider]
-        store.set('apiKeys', keys)
-        return { success: true }
-      } catch (err) {
-        console.error('[IPC] delete API key error:', err)
-        return { success: false, error: 'Failed to delete API key' }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_AI_SMOKE_TEST,
-    async (_, req: AISmokeTestRequest): Promise<AISmokeTestResult> => {
-      try {
-        const keys = store.get('apiKeys', {})
-        return await runAISmokeTest(req, keys)
-      } catch (err) {
-        console.error('[IPC] AI smoke test error:', err)
-        return {
-          success: false,
-          providerId: req.providerId,
-          modelId: req.modelId,
-          error: err instanceof Error ? err.message : 'Failed to run smoke test'
-        }
-      }
-    }
-  )
-
   // IPC Handler: Get app settings
   ipcMain.handle(IPC_CHANNELS.SETTINGS_GET_APP_SETTINGS, (): GetAppSettingsResult => {
     try {
@@ -2856,118 +2766,12 @@ app.whenReady().then(async () => {
     return result
   })
 
-  // Initialize chat database and register chat handlers
-  const chatDb = initDatabase()
-  registerChatHandlers(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null, chatDb, store)
   registerDatabaseHandlers(ipcMain)
   registerMeetingNotesHandlers(ipcMain, {
     rendererHtmlPath: join(__dirname, '../renderer/index.html'),
     rendererDevUrl: process.env['ELECTRON_RENDERER_URL'],
     preloadPath: join(__dirname, '../preload/index.js')
   })
-
-  // Register terminal PTY handlers
-  registerTerminalHandlers(ipcMain, windowWorkspaceContexts)
-
-  // IPC Handler: Open image file dialog for chat attachments
-  ipcMain.handle(IPC_CHANNELS.CHAT_OPEN_IMAGE_DIALOG, async (): Promise<OpenImageDialogResult> => {
-    try {
-      const result = await dialog.showOpenDialog({
-        properties: ['openFile', 'multiSelections'],
-        filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
-      })
-
-      if (result.canceled || result.filePaths.length === 0) {
-        return { success: false, error: 'cancelled', cancelled: true }
-      }
-
-      const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
-      const images: import('../shared/types').ChatSendImageAttachment[] = []
-
-      for (const filePath of result.filePaths) {
-        const buffer = await readFile(filePath)
-        if (buffer.length > MAX_FILE_SIZE) {
-          const fileName = basename(filePath)
-          return { success: false, error: `${fileName} exceeds 5MB limit` }
-        }
-        const ext = filePath.split('.').pop()?.toLowerCase() ?? 'png'
-        const mimeMap: Record<string, string> = {
-          png: 'image/png',
-          jpg: 'image/jpeg',
-          jpeg: 'image/jpeg',
-          gif: 'image/gif',
-          webp: 'image/webp'
-        }
-        const mimeType = mimeMap[ext] ?? 'image/png'
-        const dataUrl = `data:${mimeType};base64,${buffer.toString('base64')}`
-        images.push({ dataUrl, mimeType, fileName: basename(filePath) })
-      }
-
-      return { success: true, images }
-    } catch (err: unknown) {
-      return { success: false, error: err instanceof Error ? err.message : 'Failed to open images' }
-    }
-  })
-
-  ipcMain.handle(
-    IPC_CHANNELS.CHAT_READ_ATTACHMENT,
-    async (_, req: ChatReadAttachmentRequest): Promise<ChatReadAttachmentResult> => {
-      try {
-        const { filePath } = req
-
-        if (!isChatAttachmentExtensionAllowed(filePath)) {
-          return {
-            success: false,
-            code: 'UNSUPPORTED_FILE_TYPE',
-            error: getChatAttachmentValidationMessage('UNSUPPORTED_FILE_TYPE')
-          }
-        }
-
-        if (!existsSync(filePath)) {
-          return { success: false, code: 'NOT_FOUND', error: 'File not found' }
-        }
-
-        const fileStat = await stat(filePath)
-        if (!fileStat.isFile()) {
-          return { success: false, code: 'READ_FAILED', error: 'Not a file' }
-        }
-
-        if (fileStat.size > CHAT_ATTACHMENT_MAX_BYTES) {
-          return {
-            success: false,
-            code: 'FILE_TOO_LARGE',
-            error: getChatAttachmentValidationMessage('FILE_TOO_LARGE')
-          }
-        }
-
-        const fileBuffer = await readFile(filePath)
-        if (isLikelyBinary(fileBuffer)) {
-          return {
-            success: false,
-            code: 'BINARY_FILE',
-            error: getChatAttachmentValidationMessage('BINARY_FILE')
-          }
-        }
-
-        return {
-          success: true,
-          filePath,
-          fileName: basename(filePath),
-          content: fileBuffer.toString('utf-8')
-        }
-      } catch (err: unknown) {
-        const nodeError = err as NodeJS.ErrnoException
-        if (nodeError.code === 'ENOENT') {
-          return { success: false, code: 'NOT_FOUND', error: 'File not found' }
-        }
-        return {
-          success: false,
-          code: 'READ_FAILED',
-          error: err instanceof Error ? err.message : 'Failed to read attachment'
-        }
-      }
-    }
-  )
 
   // IPC Handler: Onboarding seen flag
   ipcMain.handle(IPC_CHANNELS.ONBOARDING_GET_SEEN, (): GetOnboardingSeenResult => {

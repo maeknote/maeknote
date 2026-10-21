@@ -38,7 +38,7 @@ import type { EditorSplitLayout, EditorSplitPane, TabItem } from './types'
 import { createNewNote } from './utils/createNewNote'
 
 export function Editor(): ReactElement {
-  const { isLeftCollapsed, isRightCollapsed, toggleLeft, toggleRight } = useLayout()
+  const { isLeftCollapsed, toggleLeft } = useLayout()
   const tabs = useTabs()
   const splitLayout = useSplitLayout()
   const splitPanes = useSplitPanes()
@@ -151,12 +151,7 @@ export function Editor(): ReactElement {
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       {/* Tab Bar */}
-      <TabBar
-        isLeftCollapsed={isLeftCollapsed}
-        isRightCollapsed={isRightCollapsed}
-        toggleLeft={toggleLeft}
-        toggleRight={toggleRight}
-      />
+      <TabBar isLeftCollapsed={isLeftCollapsed} toggleLeft={toggleLeft} />
 
       {/* Editor content */}
       <div

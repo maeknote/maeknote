@@ -80,13 +80,9 @@ export interface AppSettings {
   theme: ThemeMode
   keyColor: KeyColor
   editor: EditorSettings
-  defaultModel: string | null
-  enabledModels: string[]
   layout: {
     isLeftCollapsed: boolean
-    isRightCollapsed: boolean
     leftWidth?: number
-    rightWidth?: number
   }
 }
 
@@ -94,20 +90,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'system',
   keyColor: 'red',
   editor: DEFAULT_EDITOR_SETTINGS,
-  defaultModel: null,
-  enabledModels: [],
   layout: {
     isLeftCollapsed: false,
-    isRightCollapsed: false,
-    leftWidth: 300,
-    rightWidth: 360
+    leftWidth: 300
   }
 }
-
-// Re-export model registry from shared module
-export { AI_PROVIDERS, ALL_MODELS } from '@shared/ai-models'
-export type { AIModelDef as ModelConfig, AIProviderDef as ProviderConfig } from '@shared/ai-models'
-
-// Legacy alias for backwards compatibility
-import { ALL_MODELS as _ALL_MODELS } from '@shared/ai-models'
-export const AVAILABLE_MODELS = _ALL_MODELS

@@ -8,7 +8,7 @@ interface GlobalShortcutCallbacks {
 }
 
 export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks): void {
-  const { toggleLeft, toggleRight } = useLayout()
+  const { toggleLeft } = useLayout()
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -41,10 +41,6 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
           e.preventDefault()
           toggleLeft()
           break
-        case ']':
-          e.preventDefault()
-          toggleRight()
-          break
         default:
           // ⌘1-9: Switch to tab by index
           if (e.key >= '1' && e.key <= '9') {
@@ -57,7 +53,7 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
           }
       }
     },
-    [toggleLeft, toggleRight, onOpenFilePicker]
+    [toggleLeft, onOpenFilePicker]
   )
 
   useEffect(() => {
