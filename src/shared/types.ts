@@ -660,6 +660,9 @@ export interface AppSettingsData {
   layout: {
     isLeftCollapsed: boolean
     isRightCollapsed: boolean
+    /** Side panel widths in px. Missing in settings saved before v1.2. */
+    leftWidth?: number
+    rightWidth?: number
   }
 }
 

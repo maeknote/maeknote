@@ -10,6 +10,7 @@ export { Button, buttonVariants, type ButtonProps } from './Button'
 export { Header } from './Header'
 export { PanelIcon } from './PanelIcon'
 export { AiProviderLogo } from './AiProviderLogo'
+export { FileNameLabel } from './FileNameLabel'
 
 // Menu Components
 export { FloatingMenu, type FloatingMenuProps, type FloatingMenuPosition } from './FloatingMenu'
@@ -17,7 +18,7 @@ export { MenuItem, MenuSeparator, type MenuItemProps } from './MenuItem'
 
 // Layout Components
 export { ResizablePanelGroup, ResizablePanel, ResizableHandle } from './Resizable'
-export { ResizableSidebar } from './ResizableSidebar'
+export { SidePanelResizer } from './SidePanelResizer'
 
 // Toast System
 export { ToastProvider, useToast, ToastContainer, type Toast, type ToastAction } from './Toast'

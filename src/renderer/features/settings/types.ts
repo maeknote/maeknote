@@ -85,6 +85,8 @@ export interface AppSettings {
   layout: {
     isLeftCollapsed: boolean
     isRightCollapsed: boolean
+    leftWidth?: number
+    rightWidth?: number
   }
 }
 
@@ -96,7 +98,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   enabledModels: [],
   layout: {
     isLeftCollapsed: false,
-    isRightCollapsed: false
+    isRightCollapsed: false,
+    leftWidth: 300,
+    rightWidth: 360
   }
 }
 

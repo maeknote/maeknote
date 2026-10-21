@@ -213,7 +213,9 @@ const DEFAULT_APP_SETTINGS: AppSettingsData = {
   enabledModels: [],
   layout: {
     isLeftCollapsed: false,
-    isRightCollapsed: false
+    isRightCollapsed: false,
+    leftWidth: 300,
+    rightWidth: 360
   }
 }
 
@@ -1124,7 +1126,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
     autoHideMenuBar: true,
     title: 'MaekNote',
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 14, y: 19 },
+    trafficLightPosition: { x: 14, y: 13 },
     backgroundColor: isDark ? '#1C1B1A' : '#FFFFFF',
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {

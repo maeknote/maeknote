@@ -116,7 +116,7 @@ export function Header({ activeTab, onTabChange }: HeaderProps): ReactElement {
       {/* Right: Panel toggle — always visible */}
       <button
         onClick={toggleRight}
-        className="flex items-center justify-center w-7 h-7 rounded-full text-muted-text hover:text-neutral-ink hover:bg-black/5 transition-colors shrink-0"
+        className="sidebar-toggle-button"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         aria-label="Close right panel"
       >

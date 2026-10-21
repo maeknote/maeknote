@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
-import { ResizablePanelGroup, ResizablePanel, ResizableSidebar } from '../shared/components'
-import { LayoutProvider, useLayout } from '../context'
+import { SidePanelResizer } from '../shared/components'
+import { LayoutProvider, PANEL_WIDTH_RULES, useLayout } from '../context'
 import { useAutoUpdate } from '../features/updater'
 import { PersistentTerminalHost } from '../features/terminal'
 
@@ -11,43 +11,55 @@ interface MainLayoutProps {
 }
 
 function MainLayoutContent({ explorer, editor, chatPanel }: MainLayoutProps) {
-  const { isLeftCollapsed, isRightCollapsed } = useLayout()
+  const {
+    isLeftCollapsed,
+    isRightCollapsed,
+    leftWidth,
+    rightWidth,
+    getMaxPanelWidth,
+    setPanelWidth,
+    collapsePanel,
+    saveLayout
+  } = useLayout()
   useAutoUpdate()
 
+  // Flat shell: the side panels share the warm chrome surface and meet the
+  // document area without borders.
   return (
-    <div
-      className={`w-screen h-screen overflow-hidden bg-surface pt-[6px] pb-2 ${isLeftCollapsed ? 'pl-0' : 'pl-2'} ${isRightCollapsed ? 'pr-0' : 'pr-2'}`}
-    >
-      <ResizablePanelGroup orientation="horizontal" className="h-full w-full">
-        {/* Left: Explorer - conditionally rendered */}
-        {!isLeftCollapsed && (
-          <ResizableSidebar side="left" defaultSize={20} minSize="200px">
-            <div className="glass-panel glass-panel-inner h-full overflow-hidden bg-warm-vellum rounded-2xl border border-default">
-              {explorer}
-            </div>
-          </ResizableSidebar>
-        )}
+    <div className="w-screen h-screen overflow-hidden flex bg-surface">
+      {!isLeftCollapsed && (
+        <div className="relative h-full shrink-0" style={{ width: leftWidth }}>
+          <aside className="h-full w-full overflow-hidden bg-warm-vellum">{explorer}</aside>
+          <SidePanelResizer
+            side="left"
+            width={leftWidth}
+            minWidth={PANEL_WIDTH_RULES.left.collapseBelow}
+            getMaxWidth={() => getMaxPanelWidth('left')}
+            onResize={(width) => setPanelWidth('left', width)}
+            onCollapse={() => collapsePanel('left')}
+            onResizeEnd={saveLayout}
+          />
+        </div>
+      )}
 
-        {/* Center: Editor */}
-        <ResizablePanel
-          defaultSize={isLeftCollapsed && isRightCollapsed ? 100 : 52}
-          minSize="400px"
-          className="h-full"
-        >
-          <main className="h-full w-full bg-surface overflow-hidden text-neutral-ink">
-            {editor}
-          </main>
-        </ResizablePanel>
+      <main className="flex-1 min-w-0 h-full overflow-hidden bg-surface text-neutral-ink">
+        {editor}
+      </main>
 
-        {/* Right: ChatPanel - conditionally rendered */}
-        {!isRightCollapsed && (
-          <ResizableSidebar side="right" defaultSize={28} minSize="200px">
-            <div className="glass-panel glass-panel-inner h-full overflow-hidden bg-warm-stone rounded-2xl border border-default">
-              {chatPanel}
-            </div>
-          </ResizableSidebar>
-        )}
-      </ResizablePanelGroup>
+      {!isRightCollapsed && (
+        <div className="relative h-full shrink-0" style={{ width: rightWidth }}>
+          <SidePanelResizer
+            side="right"
+            width={rightWidth}
+            minWidth={PANEL_WIDTH_RULES.right.collapseBelow}
+            getMaxWidth={() => getMaxPanelWidth('right')}
+            onResize={(width) => setPanelWidth('right', width)}
+            onCollapse={() => collapsePanel('right')}
+            onResizeEnd={saveLayout}
+          />
+          <aside className="h-full w-full overflow-hidden bg-warm-vellum">{chatPanel}</aside>
+        </div>
+      )}
       <PersistentTerminalHost />
     </div>
   )

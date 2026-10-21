@@ -663,6 +663,17 @@
   cursor: not-allowed;
 }
 
+/* ========== Chrome Buttons ========== */
+/* Square icon button for sidebar rows, tab bar actions, and panel headers. */
+.icon-button {
+  @apply flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0;
+}
+
+/* Wider button that opens or closes a side panel. */
+.sidebar-toggle-button {
+  @apply flex items-center justify-center w-8 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0;
+}
+
 /* ========== Dark Theme Overrides ========== */
 [data-theme='dark'] .glass-panel {
   border-color: transparent;
