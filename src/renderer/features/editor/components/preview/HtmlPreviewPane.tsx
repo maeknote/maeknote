@@ -1,15 +1,109 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { ArrowLeft, ArrowRight, Code2, ExternalLink, RefreshCw } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Code2,
+  ExternalLink,
+  Lock,
+  LockOpen,
+  RefreshCw,
+  ShieldQuestion
+} from 'lucide-react'
+import type { CustomPagePermissionRequest } from '@shared/types'
+import { Button } from '@renderer/shared/components'
 import type { PreviewFormatProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
 import { useTabStore } from '../../stores/tabStore'
+import { useHtmlPageStore } from '../../stores/htmlPageStore'
+
+// Mount release is deferred so a StrictMode effect re-run can keep the mount.
+const MOUNT_RELEASE_DELAY_MS = 1000
+const pendingReleases = new Map<string, ReturnType<typeof setTimeout>>()
+
+function keepMount(mountId: string): void {
+  const timer = pendingReleases.get(mountId)
+  if (timer) clearTimeout(timer)
+  pendingReleases.delete(mountId)
+}
+
+function releaseMountLater(mountId: string): void {
+  keepMount(mountId)
+  pendingReleases.set(
+    mountId,
+    setTimeout(() => {
+      pendingReleases.delete(mountId)
+      void window.api.customPageUnmount(mountId)
+    }, MOUNT_RELEASE_DELAY_MS)
+  )
+}
+
+function describeScope(scope: string): string {
+  return scope ? `the “${scope}” folder` : 'this workspace'
+}
+
+function describeFiles(request: CustomPagePermissionRequest): string {
+  const prefix = request.scope ? `${request.scope}/` : ''
+  const names = request.files.map((file) =>
+    file.startsWith(prefix) ? file.slice(prefix.length) : file
+  )
+  if (names.length <= 3) return names.join(', ')
+  return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`
+}
+
+const BANNER_CLASS =
+  'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] px-[18px] py-2 text-xs text-[var(--color-neutral-ink)]'
+const BANNER_BUTTON_CLASS = 'h-7 px-3 text-xs'
 
 export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactElement {
   const invalidatePreview = useTabStore((state) => state.invalidatePreview)
   const setPreviewFormat = useTabStore((state) => state.setPreviewFormat)
+  const selfSaved = useHtmlPageStore((state) => Boolean(state.selfSavedTabs[tab.id]))
+  const clearSelfSaved = useHtmlPageStore((state) => state.clearSelfSaved)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const [openError, setOpenError] = useState<string | null>(null)
   const [navigationState, setNavigationState] = useState({ canGoBack: false, canGoForward: false })
+  const htmlPage = source.htmlPage
+  const mountId = htmlPage?.mountId ?? null
+  const pagePath = htmlPage?.page ?? null
+  const [granted, setGranted] = useState(htmlPage?.granted ?? false)
+  const [pending, setPending] = useState<CustomPagePermissionRequest | null>(null)
+
+  // The mount lives as long as this preview shows it.
+  useEffect(() => {
+    if (!mountId) return
+    keepMount(mountId)
+    clearSelfSaved(tab.id)
+    return () => releaseMountLater(mountId)
+  }, [clearSelfSaved, mountId, tab.id])
+
+  useEffect(() => {
+    if (!mountId) return
+    let cancelled = false
+
+    const offPermission = window.api.onCustomPagePermission((event) => {
+      if (event.mountId !== mountId) return
+      if (event.status === 'pending') {
+        setPending(event)
+      } else {
+        setPending((current) => (current?.requestId === event.requestId ? null : current))
+      }
+    })
+    const offGrant = window.api.onCustomPageGrant((event) => {
+      if (event.page === pagePath) setGranted(event.granted)
+    })
+
+    void window.api.customPageState(mountId).then((result) => {
+      if (cancelled || !result.success) return
+      setGranted(result.state.granted)
+      setPending(result.state.pending)
+    })
+
+    return () => {
+      cancelled = true
+      offPermission()
+      offGrant()
+    }
+  }, [mountId, pagePath])
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent): void => {
@@ -32,14 +126,15 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
     return () => {
       window.removeEventListener('message', handleMessage)
     }
-  }, [source.filePath, source.htmlPreviewUrl, tab.id, tab.name, tab.previewNonce])
+  }, [source.filePath, htmlPage?.pageUrl, tab.id, tab.name, tab.previewNonce])
 
-  if (!source.htmlPreviewUrl) {
+  if (!htmlPage) {
     return <PreviewErrorView message="Missing HTML preview URL." />
   }
 
   const handleReload = (): void => {
     setOpenError(null)
+    clearSelfSaved(tab.id)
     invalidatePreview(tab.id)
   }
 
@@ -60,13 +155,36 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
     }
   }
 
+  const handleDecide = async (allow: boolean): Promise<void> => {
+    if (!pending) return
+    setOpenError(null)
+    const result = await window.api.customPageDecide(pending.requestId, allow)
+    if (!result.success) setOpenError(result.error)
+    setPending(null)
+  }
+
+  const handleToggleGrant = async (): Promise<void> => {
+    setOpenError(null)
+    const result = await window.api.customPageSetGrant(htmlPage.mountId, !granted)
+    if (!result.success) setOpenError(result.error)
+  }
+
+  const canChangeGrant = htmlPage.mode === 'free' && htmlPage.writable
+  const statusLabel =
+    openError ??
+    (htmlPage.mode === 'manifest'
+      ? `${htmlPage.title ?? 'HTML page'} · saves declared files`
+      : !htmlPage.writable
+        ? 'HTML preview · outside workspace'
+        : granted
+          ? 'HTML page · saving allowed'
+          : 'HTML preview')
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
       <div className="preview-frame-toolbar shrink-0 flex-wrap gap-y-2">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="preview-frame-chip max-w-[360px] truncate text-xs">
-            {openError ?? 'HTML preview'}
-          </div>
+          <div className="preview-frame-chip max-w-[360px] truncate text-xs">{statusLabel}</div>
         </div>
         <div className="ml-auto flex items-center justify-end gap-2">
           <button
@@ -98,6 +216,20 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
           >
             <RefreshCw className="h-4 w-4" />
           </button>
+          {canChangeGrant && (
+            <button
+              type="button"
+              className="preview-frame-icon-button"
+              onClick={() => void handleToggleGrant()}
+              aria-label={
+                granted ? 'Stop this page from saving files' : 'Allow this page to save files'
+              }
+              aria-pressed={granted}
+              data-tooltip={granted ? 'Saving allowed · click to lock' : 'Allow saving'}
+            >
+              {granted ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+            </button>
+          )}
           <button
             type="button"
             className="preview-frame-icon-button"
@@ -118,19 +250,51 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
           </button>
         </div>
       </div>
+      {pending && (
+        <div className={BANNER_CLASS} role="alertdialog" aria-label="Page wants to save files">
+          <ShieldQuestion className="h-4 w-4 shrink-0 text-[var(--color-muted-text)]" />
+          <span className="min-w-0 flex-1">
+            This page wants to save files in {describeScope(pending.scope)}:{' '}
+            <span className="font-medium">{describeFiles(pending)}</span>. Allow it to edit text
+            files in this folder from now on?
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              className={BANNER_BUTTON_CLASS}
+              onClick={() => void handleDecide(false)}
+            >
+              Deny
+            </Button>
+            <Button className={BANNER_BUTTON_CLASS} onClick={() => void handleDecide(true)}>
+              Allow
+            </Button>
+          </div>
+        </div>
+      )}
+      {selfSaved && (
+        <div className={BANNER_CLASS} role="status">
+          <span className="min-w-0 flex-1">
+            This page saved a new version of itself. Reload to see it.
+          </span>
+          <Button variant="outline" className={BANNER_BUTTON_CLASS} onClick={handleReload}>
+            Reload
+          </Button>
+        </div>
+      )}
       <iframe
         ref={iframeRef}
         key={`${tab.id}:${tab.previewNonce}`}
         title={tab.name}
-        src={source.htmlPreviewUrl}
+        src={htmlPage.pageUrl}
         className="block min-h-0 w-full flex-1 border-0 bg-white"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups-to-escape-sandbox"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
         onError={() => {
           console.error('[HTML Preview] iframe error:', {
             tabId: tab.id,
             filePath: source.filePath,
-            htmlPreviewUrl: source.htmlPreviewUrl
+            pageUrl: htmlPage.pageUrl
           })
         }}
       />

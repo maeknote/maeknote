@@ -1,6 +1,10 @@
 import { basename, extname } from 'path'
 import { readFile, stat } from 'fs/promises'
-import type { PreviewFormat, ReadPreviewSourceResult } from '../../shared/types'
+import type {
+  CustomPageMountInfo,
+  PreviewFormat,
+  ReadPreviewSourceResult
+} from '../../shared/types'
 
 export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
   '.pdf': 'pdf',
@@ -81,10 +85,17 @@ function getRendererKind(
   return 'image'
 }
 
+/**
+ * Reads a preview source. HTML previews also mount the page (`mountHtmlPage`)
+ * so the iframe loads it from its own origin with the page API.
+ */
 export async function resolvePreviewSource(
   filePath: string,
   getMimeTypeFromPath: (filePath: string) => string | null,
-  options?: { htmlPreviewUrl?: string; preferredFormat?: PreviewFormat }
+  options?: {
+    mountHtmlPage?: () => Promise<CustomPageMountInfo>
+    preferredFormat?: PreviewFormat
+  }
 ): Promise<ReadPreviewSourceResult> {
   const format = options?.preferredFormat ?? getPreviewFormatFromPath(filePath)
   if (!format) {
@@ -101,6 +112,8 @@ export async function resolvePreviewSource(
   }
 
   const bytes = await readFile(filePath)
+  const htmlPage =
+    format === 'html' && options?.mountHtmlPage ? await options.mountHtmlPage() : undefined
   return {
     success: true,
     filePath,
@@ -112,8 +125,6 @@ export async function resolvePreviewSource(
     size: bytes.length,
     mime: getMimeTypeFromPath(filePath),
     bytes: bufferToArrayBuffer(bytes),
-    ...(format === 'html' && options?.htmlPreviewUrl
-      ? { htmlPreviewUrl: options.htmlPreviewUrl }
-      : {})
+    ...(htmlPage ? { htmlPage } : {})
   }
 }

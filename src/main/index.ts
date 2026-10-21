@@ -8,10 +8,10 @@ import {
   nativeTheme,
   Menu,
   protocol,
-  session
+  session,
+  webContents
 } from 'electron'
 import type { MenuItemConstructorOptions, OpenDialogOptions } from 'electron'
-import { randomUUID } from 'crypto'
 import { join, basename, dirname, extname, relative, resolve, sep } from 'path'
 import { existsSync, statSync } from 'fs'
 import {
@@ -23,8 +23,7 @@ import {
   copyFile as copyFileAsync,
   cp,
   stat,
-  realpath,
-  open
+  realpath
 } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
@@ -154,7 +153,12 @@ import type {
   UpdateStateChangedPayload,
   InstallUpdateNowResult,
   GetOnboardingSeenResult,
-  SetOnboardingSeenResult
+  SetOnboardingSeenResult,
+  CustomPageMountInfo,
+  CustomPageStateResult,
+  CustomPageDecideRequest,
+  CustomPageSetGrantRequest,
+  CustomPageActionResult
 } from '../shared/types'
 import {
   initMaek,
@@ -172,6 +176,8 @@ import { handleDatabaseFileEvent } from './maek/databaseSync'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
+import { CustomPageHost } from './preview/customPages/host'
+import { PageError } from './preview/customPages/errors'
 import { registerMeetingNotesHandlers } from './extensions/meeting-notes'
 
 const HTML_PREVIEW_PROTOCOL = 'maek-preview'
@@ -357,8 +363,6 @@ const watchService = new UtilityProcessWatchService((rootPath) => ({
 }))
 const windowLaunchContexts = new Map<number, WindowLaunchContext | null>()
 const windowWorkspaceContexts = new Map<number, string | null>()
-const htmlPreviewWorkspaceTokens = new Map<string, string>()
-const htmlPreviewTokenWorkspaces = new Map<string, string>()
 let lastFocusedWindowId: number | null = null
 
 function resetPageZoom(webContents: Electron.WebContents): void {
@@ -748,41 +752,6 @@ async function isRealPathWithinWorkspace(
   return isPathWithinWorkspace(workspaceRealPath, targetRealPath)
 }
 
-function getHtmlPreviewTokenForWorkspace(workspacePath: string): string {
-  const normalizedWorkspacePath = resolve(workspacePath)
-  const existing = htmlPreviewWorkspaceTokens.get(normalizedWorkspacePath)
-  if (existing) return existing
-
-  const token = randomUUID()
-  htmlPreviewWorkspaceTokens.set(normalizedWorkspacePath, token)
-  htmlPreviewTokenWorkspaces.set(token, normalizedWorkspacePath)
-  return token
-}
-
-function encodePreviewRelativePath(relativePath: string): string {
-  return relativePath.split(sep).filter(Boolean).map(encodeURIComponent).join('/')
-}
-
-async function createHtmlPreviewUrl(previewRootPath: string, filePath: string): Promise<string> {
-  const normalizedPreviewRootPath = resolve(previewRootPath)
-  const normalizedFilePath = resolve(filePath)
-  if (!isPathWithinWorkspace(normalizedPreviewRootPath, normalizedFilePath)) {
-    throw new Error('HTML preview can only open files inside the preview root')
-  }
-
-  const isInsideWorkspace = await isRealPathWithinWorkspace(
-    normalizedPreviewRootPath,
-    normalizedFilePath
-  )
-  if (!isInsideWorkspace) {
-    throw new Error('HTML preview can only open files inside the preview root')
-  }
-
-  const token = getHtmlPreviewTokenForWorkspace(normalizedPreviewRootPath)
-  const relativePath = relative(normalizedPreviewRootPath, normalizedFilePath)
-  return `${HTML_PREVIEW_PROTOCOL}://${token}/${encodePreviewRelativePath(relativePath)}`
-}
-
 async function resolveHtmlPreviewRoot(
   workspacePath: string | null | undefined,
   filePath: string
@@ -841,81 +810,6 @@ function isExternalAppUrl(value: string): boolean {
 function openExternalUrl(value: string): void {
   if (!isExternalAppUrl(value)) return
   void shell.openExternal(value)
-}
-
-function htmlPreviewResponse(status: number, body: string): Response {
-  return new Response(body, {
-    status,
-    headers: {
-      'content-type': 'text/plain; charset=utf-8',
-      'cache-control': 'no-store'
-    }
-  })
-}
-
-interface ByteRange {
-  start: number
-  end: number
-}
-
-function parseSingleByteRange(rangeHeader: string | null, size: number): ByteRange | null {
-  if (!rangeHeader) return null
-
-  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
-  if (!match) return null
-
-  const [, startRaw, endRaw] = match
-  if (!startRaw && !endRaw) return null
-
-  if (!startRaw) {
-    const suffixLength = Number(endRaw)
-    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) return null
-    return {
-      start: Math.max(size - suffixLength, 0),
-      end: size - 1
-    }
-  }
-
-  const start = Number(startRaw)
-  const end = endRaw ? Number(endRaw) : size - 1
-  if (
-    !Number.isSafeInteger(start) ||
-    !Number.isSafeInteger(end) ||
-    start < 0 ||
-    end < start ||
-    start >= size
-  ) {
-    return null
-  }
-
-  return { start, end: Math.min(end, size - 1) }
-}
-
-async function readFileRange(filePath: string, range: ByteRange): Promise<Uint8Array> {
-  const length = range.end - range.start + 1
-  const file = await open(filePath, 'r')
-  try {
-    const buffer = Buffer.alloc(length)
-    await file.read(buffer, 0, length, range.start)
-    return new Uint8Array(buffer)
-  } finally {
-    await file.close()
-  }
-}
-
-function bytesToResponseBody(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-}
-
-function htmlPreviewHeaders(mimeType: string): HeadersInit {
-  return {
-    'content-type': mimeType,
-    'cache-control': 'no-store',
-    'content-security-policy': htmlPreviewCspHeader(),
-    'access-control-allow-origin': '*',
-    'accept-ranges': 'bytes',
-    'x-content-type-options': 'nosniff'
-  }
 }
 
 function htmlPreviewNavigationBridge(): string {
@@ -1060,102 +954,31 @@ function injectHtmlPreviewNavigationBridge(html: string): string {
   return `${html}${bridge}`
 }
 
-async function resolveHtmlPreviewRequest(request: Request): Promise<Response> {
-  let url: URL
-  try {
-    url = new URL(request.url)
-  } catch {
-    return htmlPreviewResponse(400, 'Invalid preview URL')
-  }
+function sendToWebContents(ownerId: number, channel: string, payload: unknown): void {
+  const target = webContents.fromId(ownerId)
+  if (target && !target.isDestroyed()) target.send(channel, payload)
+}
 
-  const workspacePath = htmlPreviewTokenWorkspaces.get(url.host)
-  if (!workspacePath) {
-    return htmlPreviewResponse(404, 'Preview workspace not found')
-  }
+// HTML pages run on per-page origins under maek-preview://p-<hash>/_pages/…
+// See docs/design-docs/html-page-runtime.md.
+const customPageHost = new CustomPageHost({
+  notifyPermission: (ownerId, event) =>
+    sendToWebContents(ownerId, IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, event),
+  notifyGrant: (ownerId, event) =>
+    sendToWebContents(ownerId, IPC_CHANNELS.CUSTOM_PAGE_GRANT, event),
+  getMimeType: getMimeTypeFromPath,
+  assetHeaders: () => ({ 'content-security-policy': htmlPreviewCspHeader() }),
+  transformHtml: injectHtmlPreviewNavigationBridge
+})
+const customPageOwners = new Set<number>()
 
-  let relativePath: string
-  try {
-    relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
-  } catch {
-    return htmlPreviewResponse(400, 'Invalid preview path')
-  }
-
-  if (!relativePath || relativePath.includes('\0')) {
-    return htmlPreviewResponse(400, 'Invalid preview path')
-  }
-
-  let filePath = resolve(workspacePath, relativePath)
-  try {
-    if (!isPathWithinWorkspace(workspacePath, filePath)) {
-      return htmlPreviewResponse(403, 'Preview path is outside the workspace')
-    }
-
-    let fileStat = await stat(filePath)
-    if (fileStat.isDirectory()) {
-      filePath = join(filePath, 'index.html')
-      fileStat = await stat(filePath)
-    }
-
-    if (!fileStat.isFile()) {
-      return htmlPreviewResponse(404, 'Preview resource not found')
-    }
-
-    const isInsideWorkspace = await isRealPathWithinWorkspace(workspacePath, filePath)
-    if (!isInsideWorkspace) {
-      return htmlPreviewResponse(403, 'Preview path is outside the workspace')
-    }
-
-    const mimeType = getMimeTypeFromPath(filePath) ?? 'application/octet-stream'
-    const headers = htmlPreviewHeaders(mimeType)
-    if (request.method === 'HEAD') {
-      return new Response(null, {
-        status: 200,
-        headers: {
-          ...headers,
-          'content-length': String(fileStat.size)
-        }
-      })
-    }
-
-    const requestedRange = parseSingleByteRange(request.headers.get('range'), fileStat.size)
-
-    if (requestedRange) {
-      const bytes = await readFileRange(filePath, requestedRange)
-      return new Response(bytesToResponseBody(bytes), {
-        status: 206,
-        headers: {
-          ...headers,
-          'content-length': String(bytes.byteLength),
-          'content-range': `bytes ${requestedRange.start}-${requestedRange.end}/${fileStat.size}`
-        }
-      })
-    }
-
-    const bytes = await readFile(filePath)
-    const body =
-      mimeType === 'text/html'
-        ? injectHtmlPreviewNavigationBridge(bytes.toString('utf-8'))
-        : bytesToResponseBody(bytes)
-    const contentLength =
-      typeof body === 'string' ? Buffer.byteLength(body, 'utf-8') : bytes.byteLength
-    return new Response(body, {
-      status: 200,
-      headers: {
-        ...headers,
-        'content-length': String(contentLength)
-      }
-    })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return htmlPreviewResponse(404, 'Preview resource not found')
-    }
-    console.error('[HTML Preview] resource error:', error)
-    return htmlPreviewResponse(500, 'Failed to load preview resource')
-  }
+function customPageErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof PageError || error instanceof Error) return error.message
+  return fallback
 }
 
 function registerHtmlPreviewProtocol(): void {
-  protocol.handle(HTML_PREVIEW_PROTOCOL, (request) => resolveHtmlPreviewRequest(request))
+  protocol.handle(HTML_PREVIEW_PROTOCOL, (request) => customPageHost.handle(request))
 
   session.defaultSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] },
@@ -2019,6 +1842,10 @@ app.whenReady().then(async () => {
           const oldRel = toWorkspaceRelative(sourcePath)
           const newRel = toWorkspaceRelative(destPath)
           if (oldRel !== null && newRel !== null && oldRel !== newRel) {
+            // Saving grants for HTML pages follow the page and its folders.
+            await customPageHost.movePaths(rootPath, oldRel, newRel).catch((grantErr) => {
+              console.error('[IPC] file move: failed to move page grants:', grantErr)
+            })
             try {
               const db = await getDatabaseDb(rootPath)
               const changed = updateDatabaseFolderPrefix(db, oldRel, newRel)
@@ -2153,17 +1980,31 @@ app.whenReady().then(async () => {
           previewFormat === 'html' && req.preferredFormat === 'code'
             ? req.preferredFormat
             : undefined
-        let htmlPreviewUrl: string | undefined
-        if (previewFormat === 'html' && preferredFormat !== 'code') {
-          const previewRootPath = await resolveHtmlPreviewRoot(
-            windowWorkspaceContexts.get(event.sender.id),
-            filePath
-          )
-          htmlPreviewUrl = await createHtmlPreviewUrl(previewRootPath, filePath)
-        }
+        const workspacePath = windowWorkspaceContexts.get(event.sender.id)
+        const ownerId = event.sender.id
+        const mountHtmlPage =
+          previewFormat === 'html' && preferredFormat !== 'code'
+            ? async (): Promise<CustomPageMountInfo> => {
+                const previewRootPath = await resolveHtmlPreviewRoot(workspacePath, filePath)
+                if (!customPageOwners.has(ownerId)) {
+                  customPageOwners.add(ownerId)
+                  event.sender.once('destroyed', () => {
+                    customPageOwners.delete(ownerId)
+                    customPageHost.unmountOwner(ownerId)
+                  })
+                }
+                return customPageHost.mount({
+                  root: previewRootPath,
+                  entryPath: filePath,
+                  ownerId,
+                  // Files outside the workspace are only viewed.
+                  writable: workspacePath ? previewRootPath === resolve(workspacePath) : false
+                })
+              }
+            : undefined
 
         const result = await resolvePreviewSource(filePath, getMimeTypeFromPath, {
-          htmlPreviewUrl,
+          mountHtmlPage,
           preferredFormat
         })
         return result
@@ -2173,6 +2014,58 @@ app.whenReady().then(async () => {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to read preview source'
         }
+      }
+    }
+  )
+
+  // HTML page runtime: the renderer that shows a page manages its mount and
+  // answers its save requests. Pages themselves cannot reach IPC.
+  ipcMain.handle(IPC_CHANNELS.CUSTOM_PAGE_UNMOUNT, (event, req: { mountId: string }): void => {
+    customPageHost.unmount(event.sender.id, req.mountId)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_STATE,
+    async (event, req: { mountId: string }): Promise<CustomPageStateResult> => {
+      try {
+        return { success: true, state: await customPageHost.state(event.sender.id, req.mountId) }
+      } catch (err) {
+        return { success: false, error: customPageErrorMessage(err, 'Failed to read page state') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_DECIDE,
+    async (event, req: CustomPageDecideRequest): Promise<CustomPageActionResult> => {
+      try {
+        await customPageHost.decide(event.sender.id, req.requestId, req.allow === true)
+        return { success: true }
+      } catch (err) {
+        return { success: false, error: customPageErrorMessage(err, 'Failed to answer the page') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_SET_GRANT,
+    async (event, req: CustomPageSetGrantRequest): Promise<CustomPageActionResult> => {
+      try {
+        await customPageHost.setGrant(event.sender.id, req.mountId, req.granted === true)
+        return { success: true }
+      } catch (err) {
+        return { success: false, error: customPageErrorMessage(err, 'Failed to update saving') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_IS_SELF_SAVE,
+    async (event, req: { filePath: string }): Promise<boolean> => {
+      try {
+        return await customPageHost.isSelfSave(event.sender.id, req.filePath)
+      } catch {
+        return false
       }
     }
   )
@@ -2246,6 +2139,15 @@ app.whenReady().then(async () => {
         }
         const targetStat = statSync(filePath)
         await shell.trashItem(filePath)
+        const deleteRootPath = watchService.getRootPath(event.sender.id)
+        if (deleteRootPath && isPathWithinWorkspace(deleteRootPath, filePath)) {
+          const deletedRel = relative(deleteRootPath, filePath).split(sep).join('/')
+          if (deletedRel && !deletedRel.startsWith('..')) {
+            await customPageHost.removePaths(deleteRootPath, [deletedRel]).catch((grantErr) => {
+              console.error('[IPC] file delete: failed to remove page grants:', grantErr)
+            })
+          }
+        }
         emitDeletedFileOperationChange(
           event.sender.id,
           watchService.getRootPath(event.sender.id),

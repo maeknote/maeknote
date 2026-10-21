@@ -4,6 +4,7 @@
 
 import { useEffect } from 'react'
 import { useTabStore } from '../stores/tabStore'
+import { useHtmlPageStore } from '../stores/htmlPageStore'
 import { useToast } from '@renderer/shared/components'
 import {
   getTabFileContent,
@@ -23,6 +24,12 @@ export function useExternalFileSync(): void {
       if (!tab) return
 
       if (tab.viewKind === 'preview') {
+        // A page that saved its own HTML keeps its state; the pane offers a
+        // reload instead. Edits from other apps still reload right away.
+        if (tab.previewFormat === 'html' && (await window.api.customPageIsSelfSave(filePath))) {
+          useHtmlPageStore.getState().markSelfSaved(tab.id)
+          return
+        }
         invalidatePreview(tab.id)
         return
       }

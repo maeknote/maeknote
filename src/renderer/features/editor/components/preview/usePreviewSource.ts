@@ -56,7 +56,13 @@ export function usePreviewSource(
     void window.api
       .readPreviewSource(filePath, preferredFormat ?? undefined)
       .then((result) => {
-        if (cancelled) return
+        if (cancelled) {
+          // Nobody will show this page, so release its mount right away.
+          if (result.success && result.htmlPage) {
+            void window.api.customPageUnmount(result.htmlPage.mountId)
+          }
+          return
+        }
 
         if (!result.success) {
           setState({ source: null, loading: false, error: result.error })

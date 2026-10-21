@@ -3,6 +3,10 @@ import { electronAPI } from '@electron-toolkit/preload'
 import { IPC_CHANNELS } from '../shared/constants'
 import { MEETING_NOTES_IPC_CHANNELS } from '../shared/meeting-notes'
 import type {
+  CustomPageActionResult,
+  CustomPageGrantEvent,
+  CustomPagePermissionEvent,
+  CustomPageStateResult,
   OpenDirectoryResult,
   PickDirectoryRequest,
   PickDirectoryResult,
@@ -339,6 +343,44 @@ const api = {
     preferredFormat?: PreviewFormat
   ): Promise<ReadPreviewSourceResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE, { filePath, preferredFormat }),
+
+  /** Releases an HTML page mount when its preview closes or reloads. */
+  customPageUnmount: (mountId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_UNMOUNT, { mountId }),
+
+  customPageState: (mountId: string): Promise<CustomPageStateResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_STATE, { mountId }),
+
+  /** Answers a page's first save request. */
+  customPageDecide: (requestId: string, allow: boolean): Promise<CustomPageActionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_DECIDE, { requestId, allow }),
+
+  /** Allows or locks saving for the page shown by a mount. */
+  customPageSetGrant: (mountId: string, granted: boolean): Promise<CustomPageActionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_SET_GRANT, { mountId, granted }),
+
+  /** Whether an open page saved the current version of its own HTML file. */
+  customPageIsSelfSave: (filePath: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_IS_SELF_SAVE, { filePath }),
+
+  onCustomPagePermission: (callback: (event: CustomPagePermissionEvent) => void): (() => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      payload: CustomPagePermissionEvent
+    ): void => {
+      callback(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, handler)
+  },
+
+  onCustomPageGrant: (callback: (event: CustomPageGrantEvent) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: CustomPageGrantEvent): void => {
+      callback(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.CUSTOM_PAGE_GRANT, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.CUSTOM_PAGE_GRANT, handler)
+  },
 
   /**
    * Opens a file with the operating system's default application.

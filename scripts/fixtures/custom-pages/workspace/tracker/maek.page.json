@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "tracker",
+  "title": "Tracker",
+  "entry": "index.html",
+  "assetsRoot": ".",
+  "resources": {
+    "data": { "path": "data.json", "format": "json", "access": "read-write", "maxBytes": 10000, "backup": { "keep": 2 } },
+    "view": { "path": "view.md", "format": "text", "access": "read-write", "maxBytes": 10000, "backup": { "keep": 2 } },
+    "readonly": { "path": "readonly.json", "format": "json", "access": "read" }
+  }
+}

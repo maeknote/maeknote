@@ -1,5 +1,9 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
+  CustomPageActionResult,
+  CustomPageGrantEvent,
+  CustomPagePermissionEvent,
+  CustomPageStateResult,
   OpenDirectoryResult,
   PickDirectoryRequest,
   PickDirectoryResult,
@@ -284,6 +288,24 @@ export interface MaekAPI {
     filePath: string,
     preferredFormat?: PreviewFormat
   ) => Promise<ReadPreviewSourceResult>
+
+  /** Releases an HTML page mount when its preview closes or reloads. */
+  customPageUnmount: (mountId: string) => Promise<void>
+
+  customPageState: (mountId: string) => Promise<CustomPageStateResult>
+
+  /** Answers a page's first save request. */
+  customPageDecide: (requestId: string, allow: boolean) => Promise<CustomPageActionResult>
+
+  /** Allows or locks saving for the page shown by a mount. */
+  customPageSetGrant: (mountId: string, granted: boolean) => Promise<CustomPageActionResult>
+
+  /** Whether an open page saved the current version of its own HTML file. */
+  customPageIsSelfSave: (filePath: string) => Promise<boolean>
+
+  onCustomPagePermission: (callback: (event: CustomPagePermissionEvent) => void) => () => void
+
+  onCustomPageGrant: (callback: (event: CustomPageGrantEvent) => void) => () => void
 
   /**
    * Opens a file with the operating system's default application.
