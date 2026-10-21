@@ -94,11 +94,20 @@ Or use CSS class directly:
 
 ### Panel Backgrounds
 
-| Panel | Color | CSS Variable |
-|-------|-------|--------------|
-| Editor (center) | `#FFFFFF` | `--color-paper-white` |
-| Explorer (left) | `#F9F9F8` | `--color-fog-grey` |
-| ChatPanel (right) | `#F2F2F0` | `--color-warm-concrete` |
+The window shell is flat. Chrome surfaces share one color and the document area
+uses another; nothing draws a border between them.
+
+| Area | Tailwind class | CSS Variable |
+|------|----------------|--------------|
+| Explorer (left), right panel, tab bar | `bg-warm-vellum` | `--color-warm-vellum` |
+| Document area (center) | `bg-surface` | `--color-paper-white` |
+
+### Opacity Variants of the Accent
+
+`maek-red` is mapped in `tailwind.config.js` as a function, so opacity classes
+such as `bg-maek-red/10` or `border-maek-red/30` are generated. They render as
+`color-mix(in srgb, var(--color-maek-red) <n>%, transparent)` and follow the
+user's key color.
 
 ### Text Colors
 
@@ -151,7 +160,67 @@ Additional CSS variables for specific UI contexts (defined in `variables.css`, w
 
 ---
 
-## 5. Typography
+## 5. Shell, Side Panels, and Tabs
+
+### Flat Shell
+
+`layouts/MainLayout.tsx` places the left panel, the document area, and the
+right panel edge to edge. There is no outer padding, card radius, or card
+border. Side panels are separated from the document area by color only.
+
+### Side Panel Widths
+
+Both side panels resize with `SidePanelResizer` (`shared/components`), a 12px
+invisible hit area on the panel's inner edge. Drag it, or focus it and press
+←/→ to move 16px.
+
+| Panel | Default | Collapses when dragged below | Maximum |
+|-------|---------|------------------------------|---------|
+| Left | 300px | 150px | `min(70vw, window − right width − 400)` |
+| Right | 360px | 200px | `min(70vw, window − left width − 400)` |
+
+- The document area keeps at least 400px. In a narrow window the rendered
+  widths shrink, but the saved widths do not change.
+- Widths and collapse states persist in `appSettings.layout`
+  (`leftWidth`, `rightWidth`, `isLeftCollapsed`, `isRightCollapsed`). Every
+  write sends all four fields because settings merge top-level keys only.
+- A panel collapsed by dragging reopens at the width it had before the drag.
+
+### Rows and Tabs
+
+Sidebar tree rows and editor tabs use the same pill:
+`h-7 px-2 rounded-md text-sm`.
+
+| State | Classes |
+|-------|---------|
+| Active / selected | `bg-maek-red/10 text-maek-red` |
+| Inactive | `text-neutral-ink hover:bg-surface-overlay` |
+
+Tab groups have no border. They use the group color mixed at 8% into the bar
+(16% for a collapsed group that holds the active tab).
+
+### File Names
+
+`FileNameLabel` (`shared/components`) renders a file name with a muted
+extension (`note` + muted `.md`). With `typeLabel` it renders the name followed
+by a muted label, used for `Database` and `Meeting` folders. The tree and the
+tab bar show no file type icons.
+
+### Chrome Buttons
+
+Defined in `css/effects.css`:
+
+| Class | Size | Use |
+|-------|------|-----|
+| `.icon-button` | 28×28 | Icon actions in rows, tab bar, footer |
+| `.sidebar-toggle-button` | 32×28 | Opening or closing a side panel |
+
+Buttons inside an Electron drag region also need `-webkit-app-region: no-drag`
+(the `no-drag` class or an inline style).
+
+---
+
+## 6. Typography
 
 | Purpose | Font | CSS Variable |
 |---------|------|--------------|
@@ -161,7 +230,7 @@ Additional CSS variables for specific UI contexts (defined in `variables.css`, w
 
 ---
 
-## 6. Effects
+## 7. Effects
 
 ### Border Radius Scale
 
@@ -190,7 +259,7 @@ Additional CSS variables for specific UI contexts (defined in `variables.css`, w
 
 ---
 
-## 7. Focus States
+## 8. Focus States
 
 - **No focus ring** — all interactive elements use `outline: none` on focus
 - Do not use Tailwind `ring-*` or `focus-visible:ring-*` utilities
@@ -199,7 +268,7 @@ Additional CSS variables for specific UI contexts (defined in `variables.css`, w
 
 ---
 
-## 8. Adding New Tokens
+## 9. Adding New Tokens
 
 1. Add TypeScript token in appropriate file in `shared/design/tokens/`
 2. Add CSS variable in `shared/design/css/variables.css`

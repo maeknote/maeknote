@@ -154,7 +154,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/main/fs/eventDam.ts` | File watcher event batching, debouncing, and deduplication |
 | `src/main/terminal/ptyManager.ts` | PTY lifecycle management via node-pty (spawn, I/O batching, cleanup) |
 | `src/renderer/features/explorer/WorkspaceStartupGate.tsx` | First-launch workspace bootstrap and restore gate |
-| `src/renderer/layouts/MainLayout.tsx` | 3-column layout |
+| `src/renderer/layouts/MainLayout.tsx` | Flat 3-column shell with px-resizable side panels |
 | `src/renderer/shared/design/index.ts` | Design system tokens export |
 | `src/renderer/shared/components/index.ts` | Shared UI components export |
 

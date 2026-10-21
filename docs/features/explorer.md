@@ -59,6 +59,35 @@
 
 ---
 
+## Sidebar Layout
+
+The explorer fills the left side panel on the flat `warm-vellum` surface. From
+top to bottom:
+
+| Row | Content |
+|-----|---------|
+| Traffic light row | 38px drag region; `sidebar-toggle-button` closes the sidebar |
+| Folder selector | `FolderSelector`, full width |
+| Search | Opens the same file picker as ⌘P |
+| Add new | `ExplorerCreateButton`: a click opens New Note, New Database ▸, New Meeting Note, New Folder (the database submenu opens on hover). ⌘N still creates a note directly |
+| Files header | Section label with a Refresh `icon-button` (spins while rescanning, then shows a toast) |
+| Tree | `TreeContainer` + `FileTree` |
+| Footer | Settings `icon-button`; no divider above it |
+
+Search, Add new, and the Files header are hidden until a workspace is open.
+
+### Names in the Tree
+
+- Files use `FileNameLabel`: every file, including `.md`, shows its extension
+  as muted text. There are no file type icons.
+- Database and meeting folders show their name followed by a muted
+  `Database` / `Meeting` label.
+- Custom folder icons and the workspace settings rows (logo + badge) stay.
+- Depth guides stop at 10 levels so deep paths keep their names visible.
+- The selected row uses `bg-maek-red/10 text-maek-red`.
+
+---
+
 ## Data Flow Diagrams
 
 ### 1. Workspace Startup and Loading Flow
@@ -371,7 +400,9 @@ Explorer.tsx (Orchestrator)
 ├── WorkspaceStartupGate.tsx     # Launch-context restore + first-workspace setup gate
 │   └── FirstWorkspaceSetupModal # Review Desktop default or choose a parent folder
 ├── FolderSelector.tsx            # Folder selection dropdown
-├── Action Buttons                # Refresh/New File/New Database/New Folder
+├── Search row                    # Opens FilePicker (same as ⌘P)
+├── ExplorerCreateButton.tsx      # "Add new" row + create menu
+├── Files header                  # Section label + Refresh
 ├── TreeContainer.tsx             # Tree container + root drop highlight
 │   ├── FolderHighlight.tsx       # Drop target visual feedback overlay
 │   └── FileTree.tsx              # react-arborist tree
@@ -407,8 +438,9 @@ Explorer.tsx (Orchestrator)
 | `components/FileTree.tsx` | react-arborist wrapper, flat->nested, all handlers |
 | `components/FileNode.tsx` | Node renderer, context menu, inline rename |
 | `components/FolderSelector.tsx` | Workspace selection dropdown |
+| `components/ExplorerCreateButton.tsx` | "Add new" sidebar row and its create menu |
 | `components/FolderHighlight.tsx` | Drop target overlay |
-| `components/TreeContainer.tsx` | Adaptive container |
+| `components/TreeContainer.tsx` | Tree container with root drop highlight (no bottom fade) |
 | `components/context-menu/ExplorerContextMenu.tsx` | Right-click context menu (Liquid Glass) |
 | `hooks/useOpenDirectory.ts` | Directory picker IPC wrapper |
 | `hooks/useFileWatcher.ts` | File change subscription lifecycle |
