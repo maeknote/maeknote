@@ -61,6 +61,7 @@ npm run typecheck    # TypeScript type checking
 npm run lint         # ESLint
 npm run format       # Prettier formatting
 npm run test:watch-plan  # File watcher policy regression test
+npm run test:custom-pages  # HTML page runtime contract tests
 npm run ai:catalog:validate  # Validate shared AI catalog invariants
 npm run release:build:mac  # Local mac release build (no publish)
 npm run release:publish    # Upload release assets to maeknote-release
@@ -144,6 +145,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/main/fs/watchService/index.ts` | Utility-process file watcher session orchestration |
 | `src/main/workers/fileWatcherWorker.ts` | Chokidar worker process for file change events |
 | `src/main/preview/previewResolver.ts` | Preview source resolution (format -> renderer strategy + byte payload) |
+| `src/main/preview/customPages/host.ts` | HTML page runtime: per-page origins, mounts, page save API, first-save permission |
 | `src/main/maek/maekManager.ts` | .maek folder initialization, config management, and tab session persistence |
 | `src/main/maek/databaseDb.ts` | SQLite operations for database feature (`.maek/database.sqlite`) |
 | `src/main/maek/databaseHandlers.ts` | IPC handlers for `database:*` channels |
@@ -193,7 +195,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Feature | Document | Description |
 |---------|----------|-------------|
 | Editor | [docs/features/editor.md](./docs/features/editor.md) | Tiptap editor, preview tabs, math, frontmatter |
-| HTML Preview | [docs/features/html-preview.md](./docs/features/html-preview.md) | Interactive workspace-scoped HTML preview runtime |
+| HTML Preview | [docs/features/html-preview.md](./docs/features/html-preview.md) | Interactive HTML preview runtime with per-page origins and file saving |
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
 | Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings, AI provider keys, model catalog management |
 | Chat | [docs/features/chat.md](./docs/features/chat.md) | AI chat panel, file-aware context, apply-to-file flow |
