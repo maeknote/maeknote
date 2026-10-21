@@ -435,37 +435,33 @@ export function TabBar({
 
   return (
     <div
-      className="h-[38px] flex items-end shrink-0 bg-fog-grey/50 relative w-full"
+      className="h-[38px] flex items-center shrink-0 bg-warm-vellum relative w-full"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
-      {/* Bottom border line - absolutely positioned so active tab (z-10) paints over it */}
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-border-gray z-[1]" />
-
       {/* Left collapsed area: space for Mac traffic lights + open toggle */}
       {isLeftCollapsed && (
-        <div className="flex items-center pl-[82px] pr-[14px] h-full relative">
+        <div className="flex items-center pl-[82px] pr-1 h-full shrink-0">
           <button
             onClick={toggleLeft}
-            className="relative flex items-center justify-center w-8 h-8 rounded-full bg-input-bg hover:bg-surface-overlay-strong backdrop-blur-sm border border-input-border shadow-sm hover:shadow-md transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
+            className="sidebar-toggle-button"
             style={noDragStyle}
             aria-label="Open left sidebar"
           >
             <PanelIcon side="left" isExpanded={false} size={16} />
           </button>
-          <div className="absolute right-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
         </div>
       )}
 
       {/* Scrollable tab area - container owns drag-over/drop so empty edges accept drops */}
       <div
         ref={scrollRef}
-        className="flex items-end flex-1 h-full overflow-x-auto tab-scroll-hide px-[14px] gap-0 min-w-0"
+        className="flex items-center flex-1 h-full overflow-x-auto tab-scroll-hide px-2 gap-0.5 min-w-0"
         onDragOver={handleContainerDragOver}
         onDrop={handleContainerDrop}
       >
         {/* Drop indicator before first tab */}
         {dragItem !== null && dropPosition === 0 && dragTopLevelIndex !== 0 && (
-          <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+          <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
         )}
         {tabBarItems.map((item, index) => {
           const showDivider = shouldShowItemDivider(tabBarItems, index, activeTabId)
@@ -481,8 +477,8 @@ export function TabBar({
               className={cn(
                 'self-center mx-0 transition-all duration-150',
                 showDropIndicator
-                  ? 'w-[2px] h-[24px] bg-maek-red rounded-full'
-                  : 'w-px h-[16px] bg-border-gray',
+                  ? 'w-[2px] h-5 bg-maek-red rounded-full'
+                  : 'w-px h-3.5 bg-[var(--color-border-subtle)]',
                 !showDropIndicator && !showDivider && 'opacity-0'
               )}
             />
@@ -497,21 +493,23 @@ export function TabBar({
                 <div
                   key={group.id}
                   data-tab-bar-item={group.id}
-                  className="flex items-end shrink-0"
+                  className="flex items-center gap-0.5 shrink-0"
                 >
                   {leadingDivider}
                   <button
                     type="button"
                     className={cn(
-                      'mb-[3px] flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors',
+                      'flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition-colors',
                       item.hasActive
-                        ? 'border-border-gray bg-surface text-neutral-ink'
-                        : 'border-transparent text-muted-text hover:bg-surface-overlay hover:text-neutral-ink',
+                        ? 'text-neutral-ink'
+                        : 'text-muted-text hover:text-neutral-ink',
                       isGroupDropTarget && 'bg-surface-overlay-strong text-neutral-ink'
                     )}
                     style={{
                       ...noDragStyle,
-                      borderColor: item.hasActive ? group.color : undefined
+                      backgroundColor: isGroupDropTarget
+                        ? undefined
+                        : groupTint(group.color, item.hasActive ? 16 : 8)
                     }}
                     onClick={() => useTabStore.getState().toggleTabGroupCollapsed(group.id)}
                     onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
@@ -535,18 +533,26 @@ export function TabBar({
             }
 
             return (
-              <div key={group.id} data-tab-bar-item={group.id} className="flex items-end shrink-0">
+              <div
+                key={group.id}
+                data-tab-bar-item={group.id}
+                className="flex items-center gap-0.5 shrink-0"
+              >
                 {leadingDivider}
                 <div
                   className={cn(
-                    'mb-0 flex items-end rounded-t-md border-t border-x bg-surface-overlay/60 pl-1 transition-colors',
+                    'flex items-center gap-0.5 rounded-md px-0.5 py-0.5 transition-colors',
                     isGroupDropTarget && 'bg-surface-overlay-strong'
                   )}
-                  style={{ ...noDragStyle, borderColor: group.color }}
+                  style={{
+                    ...noDragStyle,
+                    backgroundColor: isGroupDropTarget ? undefined : groupTint(group.color, 8)
+                  }}
                 >
                   <button
                     type="button"
-                    className="mb-[5px] flex h-6 items-center gap-1 rounded px-1.5 text-[11px] text-muted-text hover:bg-surface-overlay hover:text-neutral-ink"
+                    className="flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium hover:bg-surface-overlay"
+                    style={{ color: group.color }}
                     onClick={() => useTabStore.getState().toggleTabGroupCollapsed(group.id)}
                     onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
                     draggable
@@ -562,7 +568,7 @@ export function TabBar({
                   {groupTabs.map((groupTab, groupTabIndex) => (
                     <div
                       key={groupTab.id}
-                      className="flex items-end"
+                      className="flex items-center gap-0.5"
                       onDragOver={(e) =>
                         handleGroupTabDragOver(e, group.id, groupTab.id, groupTabIndex)
                       }
@@ -570,14 +576,14 @@ export function TabBar({
                     >
                       {groupInsertIntent?.groupId === group.id &&
                         groupInsertIntent.index === groupTabIndex && (
-                          <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+                          <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
                         )}
                       {renderTab(groupTab)}
                     </div>
                   ))}
                   {groupInsertIntent?.groupId === group.id &&
                     groupInsertIntent.index === groupTabs.length && (
-                      <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+                      <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
                     )}
                 </div>
               </div>
@@ -589,7 +595,7 @@ export function TabBar({
               key={item.tab.id}
               data-tab-bar-item={item.tab.id}
               className={cn(
-                'flex items-end shrink-0 rounded-t-md transition-colors',
+                'flex items-center gap-0.5 shrink-0 rounded-md transition-colors',
                 dropTargetTabId === item.tab.id && 'bg-surface-overlay-strong'
               )}
               onDragOver={(e) => handleStandaloneTabDragOver(e, item.tab.id, index)}
@@ -605,54 +611,55 @@ export function TabBar({
         {dragItem !== null &&
           dropPosition === tabBarItems.length &&
           dropPosition !== dragTopLevelIndex + 1 && (
-            <div className="w-[2px] h-[24px] bg-maek-red rounded-full self-center shrink-0" />
+            <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
           )}
       </div>
 
       {/* Right fixed tab actions */}
-      {tabs.length > 0 && (
-        <div className="relative shrink-0 flex items-center self-end mb-[3px]" style={noDragStyle}>
-          <button
-            ref={plusButtonRef}
-            onClick={() => setShowMenu((v) => !v)}
-            className="w-7 h-7 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-            aria-label="New note"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-          {showMenu && (
-            <NewNoteMenu
-              onClose={() => setShowMenu(false)}
-              onCreateNote={handleCreateNote}
-              onCreateDatabase={handleCreateDatabase}
-              onCreateMeetingNote={handleCreateMeetingNote}
-              onOpenFilePicker={handleOpenFilePicker}
-              anchorRef={plusButtonRef}
-            />
-          )}
-        </div>
-      )}
-      <SplitLayoutButton
-        ref={splitButtonRef}
-        isOpen={splitMenuPosition !== null}
-        onClick={handleToggleSplitMenu}
-      />
-      <SaveStatus />
+      <div className="flex items-center gap-0.5 pr-2 shrink-0 h-full">
+        {tabs.length > 0 && (
+          <div className="relative shrink-0 flex items-center" style={noDragStyle}>
+            <button
+              ref={plusButtonRef}
+              onClick={() => setShowMenu((v) => !v)}
+              className="icon-button"
+              aria-label="New note"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+            {showMenu && (
+              <NewNoteMenu
+                onClose={() => setShowMenu(false)}
+                onCreateNote={handleCreateNote}
+                onCreateDatabase={handleCreateDatabase}
+                onCreateMeetingNote={handleCreateMeetingNote}
+                onOpenFilePicker={handleOpenFilePicker}
+                anchorRef={plusButtonRef}
+              />
+            )}
+          </div>
+        )}
+        <SplitLayoutButton
+          ref={splitButtonRef}
+          isOpen={splitMenuPosition !== null}
+          onClick={handleToggleSplitMenu}
+        />
+        <SaveStatus />
 
-      {/* Right collapsed area: open toggle */}
-      {isRightCollapsed && (
-        <div className="flex items-center pl-[14px] pr-[14px] h-full relative">
-          <div className="absolute left-0 top-[7px] bottom-[5px] w-px bg-border-gray" />
-          <button
-            onClick={toggleRight}
-            className="relative flex items-center justify-center w-8 h-8 rounded-full bg-input-bg hover:bg-surface-overlay-strong backdrop-blur-sm border border-input-border shadow-sm hover:shadow-md transition-all duration-300 ease-out text-muted-text hover:text-neutral-ink"
-            style={noDragStyle}
-            aria-label="Open right sidebar"
-          >
-            <PanelIcon side="right" isExpanded={false} size={16} />
-          </button>
-        </div>
-      )}
+        {/* Right collapsed area: open toggle */}
+        {isRightCollapsed && (
+          <div className="flex items-center pl-1">
+            <button
+              onClick={toggleRight}
+              className="sidebar-toggle-button"
+              style={noDragStyle}
+              aria-label="Open right sidebar"
+            >
+              <PanelIcon side="right" isExpanded={false} size={16} />
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* File picker modal */}
       {showFilePicker && <FilePicker onClose={() => setShowFilePicker(false)} />}
@@ -727,10 +734,7 @@ const SplitLayoutButton = forwardRef<HTMLButtonElement, SplitLayoutButtonProps>(
       <button
         ref={ref}
         type="button"
-        className={cn(
-          'mb-[3px] flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-text transition-colors hover:bg-surface-overlay hover:text-neutral-ink',
-          isOpen && 'bg-surface-overlay-strong text-neutral-ink'
-        )}
+        className={cn('icon-button', isOpen && 'bg-surface-overlay-strong text-neutral-ink')}
         style={noDragStyle}
         title="Editor split layout"
         aria-label="Editor split layout"
@@ -940,10 +944,15 @@ function SaveStatus(): ReactElement {
   const label = status === 'saving' ? 'Saving...' : status === 'saved' ? 'Saved' : '\u2318S to save'
 
   return (
-    <span className="text-[11px] text-muted-text whitespace-nowrap px-3 pb-1 self-end shrink-0 transition-colors">
+    <span className="text-[11px] text-muted-text whitespace-nowrap px-2 shrink-0 transition-colors">
       {label}
     </span>
   )
+}
+
+/** Tab group background: the group color mixed into the bar at `percent`. */
+function groupTint(color: string, percent: number): string {
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`
 }
 
 function shouldShowItemDivider(

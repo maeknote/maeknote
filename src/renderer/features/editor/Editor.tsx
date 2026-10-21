@@ -214,7 +214,8 @@ function SplitPaneLayout({
       key={pane.id}
       paneId={pane.id}
       tab={tab}
-      isActivePane={pane.id === activePaneId}
+      // A single pane needs no active outline; it would draw a line under the tab bar.
+      isActivePane={layout !== 'single' && pane.id === activePaneId}
       onUpdate={onUpdate}
       onSave={onSave}
       onRename={onRename}
