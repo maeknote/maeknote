@@ -12,7 +12,7 @@ import {
   Plus,
   Table
 } from 'lucide-react'
-import { MenuItem } from '@renderer/shared/components'
+import { MenuItem, useDismissible } from '@renderer/shared/components'
 import type { DatabaseViewType } from '@shared/types'
 
 interface ExplorerCreateButtonProps {
@@ -52,6 +52,10 @@ const DATABASE_TYPE_OPTIONS: DatabaseTypeOption[] = [
   { type: 'chart', label: 'Chart', icon: <BarChart3 className="w-3.5 h-3.5" />, enabled: false }
 ]
 
+/**
+ * "Add new" sidebar row. A click opens the create menu below the row; the
+ * database submenu opens on hover.
+ */
 export function ExplorerCreateButton({
   onCreateNote,
   onCreateDatabase,
@@ -59,38 +63,35 @@ export function ExplorerCreateButton({
   onCreateFolder
 }: ExplorerCreateButtonProps): ReactElement {
   const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const submenuRef = useRef<HTMLDivElement | null>(null)
   const databaseItemRef = useRef<HTMLDivElement | null>(null)
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
   const [databaseSubmenuPosition, setDatabaseSubmenuPosition] = useState<{
     x: number
     y: number
   } | null>(null)
 
-  const clearCloseTimer = useCallback(() => {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current)
-      closeTimerRef.current = null
-    }
-  }, [])
-
-  const openMenu = useCallback(() => {
-    clearCloseTimer()
-    const rect = buttonRef.current?.getBoundingClientRect()
-    if (!rect) return
-    setPosition({ x: rect.right - 180, y: rect.bottom + 4 })
-  }, [clearCloseTimer])
-
   const closeMenu = useCallback(() => {
-    clearCloseTimer()
     setPosition(null)
     setDatabaseSubmenuPosition(null)
-  }, [clearCloseTimer])
+  }, [])
 
-  const scheduleClose = useCallback(() => {
-    clearCloseTimer()
-    closeTimerRef.current = setTimeout(closeMenu, 120)
-  }, [clearCloseTimer, closeMenu])
+  const toggleMenu = useCallback(() => {
+    if (position) {
+      closeMenu()
+      return
+    }
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setPosition({ x: rect.left, y: rect.bottom + 4 })
+  }, [closeMenu, position])
+
+  useDismissible({
+    isOpen: position !== null,
+    onClose: closeMenu,
+    refs: [buttonRef, menuRef, submenuRef]
+  })
 
   const runAndClose = useCallback(
     (action: () => void) => {
@@ -101,11 +102,10 @@ export function ExplorerCreateButton({
   )
 
   const openDatabaseSubmenu = useCallback(() => {
-    clearCloseTimer()
     const rect = databaseItemRef.current?.getBoundingClientRect()
     if (!rect) return
     setDatabaseSubmenuPosition({ x: rect.right, y: rect.top })
-  }, [clearCloseTimer])
+  }, [])
 
   const closeDatabaseSubmenu = useCallback(() => {
     setDatabaseSubmenuPosition(null)
@@ -113,28 +113,25 @@ export function ExplorerCreateButton({
 
   return (
     <>
-      <div className="relative group" onMouseEnter={openMenu} onMouseLeave={scheduleClose}>
-        <button
-          ref={buttonRef}
-          onClick={() => runAndClose(onCreateNote)}
-          className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-          aria-label="Create"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-        <span className="absolute top-full right-0 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
-          Create
-        </span>
-      </div>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggleMenu}
+        className="w-full h-8 px-2 rounded-md flex items-center gap-2 text-sm text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+        aria-haspopup="menu"
+        aria-expanded={position !== null}
+      >
+        <Plus size={15} className="shrink-0" />
+        <span>Add new</span>
+      </button>
 
       {position &&
         createPortal(
           <div
+            ref={menuRef}
             className="fixed z-50 glass-surface menu-container animate-menu-in"
             style={{ left: position.x, top: position.y, minWidth: 180 }}
             role="menu"
-            onMouseEnter={clearCloseTimer}
-            onMouseLeave={scheduleClose}
           >
             <MenuItem
               icon={<FilePlus className="w-4 h-4" />}
@@ -172,9 +169,11 @@ export function ExplorerCreateButton({
           document.body
         )}
 
-      {databaseSubmenuPosition &&
+      {position &&
+        databaseSubmenuPosition &&
         createPortal(
           <div
+            ref={submenuRef}
             className="fixed z-50 glass-surface menu-container animate-menu-in"
             style={{
               left: databaseSubmenuPosition.x,
@@ -182,8 +181,6 @@ export function ExplorerCreateButton({
               minWidth: 160
             }}
             role="menu"
-            onMouseEnter={clearCloseTimer}
-            onMouseLeave={scheduleClose}
           >
             {DATABASE_TYPE_OPTIONS.map((option) => (
               <MenuItem

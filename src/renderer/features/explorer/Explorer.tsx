@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { FolderOpen, Loader2, RefreshCw, Settings } from 'lucide-react'
+import { FolderOpen, Loader2, RefreshCw, Search, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { basename } from '@renderer/lib/pathUtils'
@@ -9,6 +9,8 @@ import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
 import { ExplorerCreateButton } from './components/ExplorerCreateButton'
 import { ExplorerContextMenu, type ContextMenuActionId } from './components/context-menu'
+// File path import (not the editor barrel) keeps explorer free of an import cycle.
+import { FilePicker } from '../editor/components/FilePicker'
 import type { DatabaseViewType } from '@shared/types'
 import { useOpenDirectory } from './hooks/useOpenDirectory'
 import { useFileWatcher } from './hooks/useFileWatcher'
@@ -46,6 +48,7 @@ export function Explorer(): ReactElement {
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
   const rescanWorkspace = useWorkspaceStore((s) => s.rescanWorkspace)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [showFilePicker, setShowFilePicker] = useState(false)
   const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
   const removeMaekWorkspace = useSettingsStore((s) => s.removeMaekWorkspace)
   const { showToast } = useToast()
@@ -198,12 +201,12 @@ export function Explorer(): ReactElement {
     <div className="h-full flex flex-col">
       {/* Header - aligned with Mac traffic lights */}
       <div
-        className="h-[38px] pl-[78px] pr-4 flex items-center justify-end shrink-0"
+        className="h-[38px] pl-[78px] pr-2 flex items-center justify-end shrink-0"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <button
           onClick={toggleLeft}
-          className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+          className="sidebar-toggle-button"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           aria-label="Close sidebar"
         >
@@ -211,42 +214,53 @@ export function Explorer(): ReactElement {
         </button>
       </div>
 
-      {/* Folder Selector + Action Buttons */}
-      <div className="px-3 py-2 shrink-0 flex items-center gap-1 overflow-visible">
-        <div className="flex-1 min-w-0">
-          <FolderSelector
-            currentFolderName={rootName}
-            currentFolderPath={rootPath}
-            workspaces={maekWorkspaces}
-            onOpenFolder={handleOpenFolder}
-            onSelectWorkspace={handleSelectWorkspace}
-            isLoading={isLoading}
-          />
-        </div>
-        {hasWorkspace && (
-          <div className="flex items-center gap-0.5 shrink-0">
+      {/* Folder Selector */}
+      <div className="px-3 pb-1 shrink-0">
+        <FolderSelector
+          currentFolderName={rootName}
+          currentFolderPath={rootPath}
+          workspaces={maekWorkspaces}
+          onOpenFolder={handleOpenFolder}
+          onSelectWorkspace={handleSelectWorkspace}
+          isLoading={isLoading}
+        />
+      </div>
+
+      {hasWorkspace && (
+        <>
+          {/* Search + Add new */}
+          <div className="px-3 pb-2 space-y-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowFilePicker(true)}
+              className="w-full h-8 px-2 rounded-md flex items-center gap-2 text-sm text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+            >
+              <Search size={15} className="shrink-0" />
+              <span>Search</span>
+            </button>
             <ExplorerCreateButton
               onCreateNote={handleCreateFileFromContext}
               onCreateDatabase={handleCreateDatabaseFromHeader}
               onCreateMeetingNote={handleCreateMeetingNoteFromHeader}
               onCreateFolder={handleCreateFolderFromContext}
             />
-            <div className="relative group">
-              <button
-                onClick={() => void handleRefreshTree()}
-                disabled={isRefreshing}
-                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                aria-label="Refresh folder tree"
-              >
-                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              </button>
-              <span className="absolute top-full right-0 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
-                Refresh
-              </span>
-            </div>
           </div>
-        )}
-      </div>
+
+          {/* Files header */}
+          <div className="h-8 pl-5 pr-3 flex items-center justify-between shrink-0 text-sm font-semibold tracking-wide text-muted-text">
+            <span>Files</span>
+            <button
+              onClick={() => void handleRefreshTree()}
+              disabled={isRefreshing}
+              className="icon-button w-6 h-6 disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Refresh folder tree"
+              title="Refresh"
+            >
+              <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : undefined} />
+            </button>
+          </div>
+        </>
+      )}
 
       {/* Main Content Area - TreeContainer provides adaptive padding and sizing */}
       <TreeContainer>
@@ -315,15 +329,18 @@ export function Explorer(): ReactElement {
       </TreeContainer>
 
       {/* Footer - Settings */}
-      <div className="px-3 py-2 shrink-0 border-t border-default dark:border-white/[0.5] flex items-center gap-1">
+      <div className="px-3 py-2 shrink-0 flex items-center">
         <button
           onClick={() => useSettingsStore.getState().openSettings()}
-          className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+          className="icon-button"
           aria-label="Open settings"
+          title="Settings"
         >
-          <Settings className="w-4 h-4" />
+          <Settings size={16} />
         </button>
       </div>
+
+      {showFilePicker && <FilePicker onClose={() => setShowFilePicker(false)} />}
     </div>
   )
 }

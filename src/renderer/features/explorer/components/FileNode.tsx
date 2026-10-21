@@ -1,8 +1,8 @@
 import { useLayoutEffect, useCallback, useRef, type ReactElement } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
-import { AudioLines, ChevronRight, File, Table } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
-import { AiProviderLogo } from '@renderer/shared/components'
+import { AiProviderLogo, FileNameLabel } from '@renderer/shared/components'
 import type { FileNode as FileNodeType } from '../types'
 import { useDragStore } from '../stores/dragStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -15,7 +15,9 @@ import {
   WORKSPACE_SETTINGS_DISPLAY_NAME,
   WORKSPACE_SETTINGS_DIR_NAME
 } from '../utils/workspaceSettings'
-import { getDisplayName } from '../../editor/utils/displayName'
+
+// Deeper levels share the last guide so long paths keep their names visible.
+const MAX_DEPTH_GUIDES = 10
 
 /**
  * Calculate the number of visible descendants for an open folder
@@ -253,8 +255,8 @@ export function FileNode({
     [node, data, setSelectedFile]
   )
 
-  // Icon policy: only database folders and non-markdown files show an icon.
-  // Regular folders and .md notes render text-only for a lighter tree.
+  // Icon policy: only custom folder icons and workspace settings logos show an
+  // icon. Files show a muted extension; database and meeting folders a muted type.
   const folderAppearance = useFolderAppearanceStore((s) => s.getAppearance(data.id))
   const showCustomFolderIcon =
     isDir && !isDatabase && !isMeeting && !isWorkspaceSettings && folderAppearance !== null
@@ -262,14 +264,13 @@ export function FileNode({
   const customFolderIconColor = folderAppearance
     ? getFolderIconColorValue(folderAppearance.iconColor)
     : undefined
-  const showIcon = isDatabase || isMeeting || (!isDir && !name.toLowerCase().endsWith('.md'))
-  const Icon = isMeeting ? AudioLines : isDatabase ? Table : File
   const showFolderToggle =
     isDir && (!isWorkspaceSettings || isBrowsing) && (!(isDatabase || isMeeting) || isBrowsing)
   const workspaceSettingsLogoProvider = workspaceSettingsDefinition?.logoProviderId
   const hasWorkspaceSettingsLogo =
     isWorkspaceSettings && workspaceSettingsLogoProvider !== undefined
-  const hasLeadingIcon = showCustomFolderIcon || showIcon || hasWorkspaceSettingsLogo
+  const hasLeadingIcon = showCustomFolderIcon || hasWorkspaceSettingsLogo
+  const depthGuideCount = Math.min(node.level, MAX_DEPTH_GUIDES)
   const selectedFolder = node.tree.selectedNodes.find(
     (selectedNode) =>
       selectedNode.data.isDir &&
@@ -320,7 +321,7 @@ export function FileNode({
         data-file-node
         className="flex items-center h-7 px-2"
       >
-        {Array.from({ length: node.level }).map((_, i) => (
+        {Array.from({ length: depthGuideCount }).map((_, i) => (
           <span
             key={i}
             aria-hidden
@@ -341,7 +342,6 @@ export function FileNode({
             style={{ color: customFolderIconColor }}
           />
         )}
-        {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
         {workspaceSettingsLogoProvider && (
           <AiProviderLogo
             providerId={workspaceSettingsLogoProvider}
@@ -404,7 +404,7 @@ export function FileNode({
       onContextMenu={handleContextMenu}
     >
       {/* Depth guide lines: one vertical line per ancestor level */}
-      {Array.from({ length: node.level }).map((_, i) => (
+      {Array.from({ length: depthGuideCount }).map((_, i) => (
         <span
           key={i}
           aria-hidden
@@ -422,14 +422,13 @@ export function FileNode({
         )}
       </span>
 
-      {/* Icon only for databases and non-markdown files */}
+      {/* Custom folder icon */}
       {showCustomFolderIcon && CustomFolderIcon && (
         <CustomFolderIcon
           className="w-4 h-4 mr-2 shrink-0"
           style={{ color: customFolderIconColor }}
         />
       )}
-      {showIcon && <Icon className="w-4 h-4 mr-2 shrink-0" />}
       {workspaceSettingsLogoProvider && (
         <AiProviderLogo
           providerId={workspaceSettingsLogoProvider}
@@ -438,20 +437,22 @@ export function FileNode({
         />
       )}
 
-      {/* File name */}
-      <span
-        className={cn(
-          'truncate',
-          !hasLeadingIcon && 'ml-1',
-          isWorkspaceSettings && 'font-medium text-muted-text'
-        )}
-      >
-        {isWorkspaceSettings
-          ? (workspaceSettingsDefinition?.displayName ?? WORKSPACE_SETTINGS_DISPLAY_NAME)
-          : isDir || isDatabase || isMeeting
-            ? name
-            : getDisplayName(name)}
-      </span>
+      {/* Name */}
+      {isWorkspaceSettings ? (
+        <span className={cn('truncate font-medium text-muted-text', !hasLeadingIcon && 'ml-1')}>
+          {workspaceSettingsDefinition?.displayName ?? WORKSPACE_SETTINGS_DISPLAY_NAME}
+        </span>
+      ) : isDatabase || isMeeting ? (
+        <FileNameLabel
+          fileName={name}
+          typeLabel={isMeeting ? 'Meeting' : 'Database'}
+          className={cn(!hasLeadingIcon && 'ml-1')}
+        />
+      ) : isDir ? (
+        <span className={cn('truncate', !hasLeadingIcon && 'ml-1')}>{name}</span>
+      ) : (
+        <FileNameLabel fileName={name} className={cn(!hasLeadingIcon && 'ml-1')} />
+      )}
       {isWorkspaceSettings && (
         <span className="ml-1.5 shrink-0 rounded border border-border-subtle px-1 py-0 text-[10px] leading-4 text-muted-text">
           {workspaceSettingsDefinition?.dirName ?? WORKSPACE_SETTINGS_DIR_NAME}

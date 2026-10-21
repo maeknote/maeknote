@@ -674,6 +674,22 @@
   @apply flex items-center justify-center w-8 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0;
 }
 
+/* ========== Sidebar Scroll ========== */
+/* Thin scrollbar for the file tree on the flat sidebar surface. */
+.explorer-content-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-subtle) transparent;
+}
+
+.explorer-content-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.explorer-content-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-border-subtle);
+  border-radius: 999px;
+}
+
 /* ========== Dark Theme Overrides ========== */
 [data-theme='dark'] .glass-panel {
   border-color: transparent;

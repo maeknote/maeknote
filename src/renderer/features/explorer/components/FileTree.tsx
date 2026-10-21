@@ -627,6 +627,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
                 disableEdit={handleDisableEdit}
                 disableDrop={handleDisableDrop}
                 renderCursor={() => null}
+                className="explorer-content-scroll"
                 rowClassName="!outline-none !border-none"
                 onSelect={(nodes) => {
                   const selected = nodes[0]?.data ?? null
