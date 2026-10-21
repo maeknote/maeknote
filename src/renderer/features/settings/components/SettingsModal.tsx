@@ -2,16 +2,13 @@ import { useEffect, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useSettingsStore, useSettingsOpen, useActivePage } from '../stores/settingsStore'
-import { useApiKeys } from '../hooks/useApiKeys'
 import { SettingsSidebar } from './SettingsSidebar'
 import { GeneralPage } from './GeneralPage'
-import { IntelligencePage } from './IntelligencePage'
 import { DataPage } from './DataPage'
 import { AboutPage } from './AboutPage'
 
 const PAGE_TITLES: Record<string, string> = {
   general: 'General',
-  intelligence: 'Intelligence',
   data: 'Data',
   about: 'About'
 }
@@ -20,9 +17,6 @@ export function SettingsModal(): ReactElement | null {
   const isOpen = useSettingsOpen()
   const activePage = useActivePage()
   const closeSettings = useSettingsStore((s) => s.closeSettings)
-
-  // Load API keys when modal opens
-  useApiKeys()
 
   // Close on Escape key
   useEffect(() => {
@@ -68,7 +62,6 @@ export function SettingsModal(): ReactElement | null {
           {/* Page content */}
           <div className="flex-1 overflow-y-auto px-6 py-4">
             {activePage === 'general' && <GeneralPage />}
-            {activePage === 'intelligence' && <IntelligencePage />}
             {activePage === 'data' && <DataPage />}
             {activePage === 'about' && <AboutPage />}
           </div>

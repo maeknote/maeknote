@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Settings } from 'lucide-react'
 import { ALL_MODELS } from '@shared/ai-models'
-import { useSettingsStore, useAppSettings, useApiKeys } from '../../../settings'
-import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
+import { useAppSettings, useApiKeys } from '../../../settings'
+import { FloatingMenu, MenuItem } from '@renderer/shared/components'
 import { ProviderIcon } from '../ProviderIcon'
 
 interface ModelMenuProps {
@@ -42,9 +41,7 @@ export function ModelMenu({ anchorEl, selectedModel, onSelect, onClose }: ModelM
       offset={0}
     >
       {availableModels.length === 0 ? (
-        <div className="px-3 py-2 text-xs text-muted-text">
-          No models available. Add an API key and enable models in Settings.
-        </div>
+        <div className="px-3 py-2 text-xs text-muted-text">No models available.</div>
       ) : (
         availableModels.map((model) => (
           <MenuItem
@@ -56,15 +53,6 @@ export function ModelMenu({ anchorEl, selectedModel, onSelect, onClose }: ModelM
           />
         ))
       )}
-      <MenuSeparator />
-      <MenuItem
-        icon={<Settings className="w-3.5 h-3.5" />}
-        label="Settings..."
-        onClick={() => {
-          onClose()
-          useSettingsStore.getState().openSettings('intelligence')
-        }}
-      />
     </FloatingMenu>
   )
 }
