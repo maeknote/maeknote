@@ -668,6 +668,34 @@
   display: none;
 }
 
+/* Wide format toolbars (e.g. the CSV editor) scroll inside the header instead
+   of pushing the name out; the name keeps at least ~8rem. */
+.file-header-title {
+  min-width: min(8rem, 30%);
+}
+
+.file-header-actions {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.file-header-actions::-webkit-scrollbar {
+  display: none;
+}
+
+.file-header-actions .csv-toolbar {
+  flex-wrap: nowrap;
+  padding: 0;
+  border-bottom: 0;
+  white-space: nowrap;
+}
+
+.file-header-actions .csv-toolbar .h-9 {
+  height: 28px;
+}
+
 .file-header-actions .preview-frame-icon-button {
   width: 28px;
   height: 28px;
