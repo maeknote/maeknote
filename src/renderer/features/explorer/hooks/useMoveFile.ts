@@ -1,3 +1,4 @@
+import { flushCsv } from '@renderer/features/spreadsheet'
 // useMoveFile - Hook for moving files and folders via IPC
 
 import { useState, useCallback } from 'react'
@@ -34,6 +35,10 @@ export function useMoveFile(): UseMoveFileReturn {
       setIsMoving(true)
 
       try {
+        if (!(await flushCsv(sourcePath))) {
+          showToast('Save the CSV draft before moving.', 'error')
+          return false
+        }
         const result = await window.api.moveFile(sourcePath, destPath)
 
         if (!result.success) {
@@ -63,6 +68,10 @@ export function useMoveFile(): UseMoveFileReturn {
 
       try {
         for (const item of items) {
+          if (!(await flushCsv(item.sourcePath))) {
+            failed++
+            continue
+          }
           const result = await window.api.moveFile(item.sourcePath, item.destPath)
 
           if (result.success) {

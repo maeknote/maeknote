@@ -1,3 +1,4 @@
+import { flushCsv } from '@renderer/features/spreadsheet'
 // useFileOperations - Hook for file context menu operations via IPC
 
 import { useCallback } from 'react'
@@ -121,6 +122,10 @@ export function useFileOperations(): UseFileOperationsReturn {
       const newPath = join(dir, newName)
       if (oldPath === newPath) return true
       try {
+        if (!(await flushCsv(oldPath))) {
+          showToast('Save the CSV draft before renaming.', 'error')
+          return false
+        }
         const result = await window.api.moveFile(oldPath, newPath)
         if (!result.success) {
           showToast(result.error, 'error')

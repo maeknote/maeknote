@@ -77,6 +77,7 @@ function handleCardMove(
       databaseId: id.databaseId,
       rowMove: crossLane
         ? {
+            expectedRowHash: snapshot.rows.find((row) => row.id === cardId)?.fileHash,
             rowId: cardId,
             groupColumnName: snapshot.groupColumn.name,
             // null = remove the field from yaml (drop onto No Value lane).

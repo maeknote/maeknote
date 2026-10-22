@@ -9,28 +9,41 @@ import { Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 
 interface AddOptionRowProps {
-  onAdd: (newOption: string) => void
+  onAdd: (newOption: string) => Promise<boolean>
   existing: string[]
 }
 
 export function AddOptionRow({ onAdd, existing }: AddOptionRowProps): ReactElement {
   const [draft, setDraft] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const submit = (): void => {
+  const submit = async (): Promise<void> => {
+    if (busy) return
     const trimmed = draft.trim()
     if (trimmed === '' || existing.includes(trimmed)) {
       setDraft('')
       return
     }
-    onAdd(trimmed)
-    setDraft('')
+    setBusy(true)
+    try {
+      if (await onAdd(trimmed)) {
+        setDraft('')
+        setError(null)
+      } else setError('Could not save option. Retry.')
+    } catch {
+      setError('Could not save option. Retry.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
     <div className="mt-1 flex items-center gap-1 border-t border-[var(--glass-border)] pt-2">
       <input
         ref={inputRef}
+        disabled={busy}
         type="text"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
@@ -47,10 +60,15 @@ export function AddOptionRow({ onAdd, existing }: AddOptionRowProps): ReactEleme
         spellCheck={false}
         className="flex-1 min-w-0 rounded-md border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-2 py-1 text-xs text-neutral-ink placeholder:text-muted-text focus:border-[var(--color-input-border-focus)] focus:outline-none"
       />
+      {error && (
+        <span role="alert" className="text-xs text-maek-red">
+          {error}
+        </span>
+      )}
       <button
         type="button"
         onClick={submit}
-        disabled={draft.trim() === ''}
+        disabled={busy || draft.trim() === ''}
         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-text hover:bg-surface-overlay hover:text-neutral-ink disabled:opacity-30"
         aria-label="Add option"
       >
@@ -67,7 +85,7 @@ interface SelectOptionListProps {
   /** Called with the picked option, or '' to clear. */
   onPick: (value: string) => void
   /** Append a brand-new option to the column schema. */
-  onAddOption?: (newOption: string) => void
+  onAddOption?: (newOption: string) => Promise<boolean>
 }
 
 export function SelectOptionList({
@@ -106,9 +124,10 @@ export function SelectOptionList({
       {onAddOption && (
         <AddOptionRow
           existing={options}
-          onAdd={(newOption) => {
-            onAddOption(newOption)
+          onAdd={async (newOption) => {
+            if (!(await onAddOption(newOption))) return false
             onPick(newOption)
+            return true
           }}
         />
       )}
@@ -122,7 +141,7 @@ interface MultiSelectOptionListProps {
   setDraft: (next: string[]) => void
   onCommit: () => void
   onCancel: () => void
-  onAddOption?: (newOption: string) => void
+  onAddOption?: (newOption: string) => Promise<boolean>
 }
 
 interface EditorActionRowProps {
@@ -186,10 +205,11 @@ export function MultiSelectOptionList({
       {onAddOption && (
         <AddOptionRow
           existing={options}
-          onAdd={(newOption) => {
-            onAddOption(newOption)
+          onAdd={async (newOption) => {
+            if (!(await onAddOption(newOption))) return false
             // Auto-include the brand new option in the current selection.
             if (!draft.includes(newOption)) setDraft([...draft, newOption])
+            return true
           }}
         />
       )}

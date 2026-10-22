@@ -1,3 +1,4 @@
+import { closeCsv, hasCsvSession, rebaseCsv } from '@renderer/features/spreadsheet'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type {
@@ -379,6 +380,7 @@ export const useTabStore = create<TabState>()(
           const nextScrollPositions = { ...state.scrollPositionsByTabId }
           const nextPreviewScales = { ...state.previewScalesByTabId }
           if (replacedTabId !== id) {
+            void closeCsv(replacedTabId)
             delete nextScrollPositions[replacedTabId]
             delete nextPreviewScales[replacedTabId]
             useHeadingCollapseStore.getState().clearTab(replacedTabId)
@@ -414,6 +416,12 @@ export const useTabStore = create<TabState>()(
     },
 
     closeTab: (id, options) => {
+      if (hasCsvSession(id)) {
+        void closeCsv(id).then((ok) => {
+          if (ok) get().closeTab(id, options)
+        })
+        return
+      }
       const state = get()
       const index = state.tabs.findIndex((t) => t.id === id)
       if (index === -1) return
@@ -458,6 +466,13 @@ export const useTabStore = create<TabState>()(
     },
 
     closeTabs: (ids, options) => {
+      if (ids.some(hasCsvSession)) {
+        void (async () => {
+          for (const id of ids) if (!(await closeCsv(id))) return
+          get().closeTabs(ids, options)
+        })()
+        return
+      }
       const state = get()
       const idSet = new Set(ids)
       const newTabs = state.tabs.filter((t) => !idSet.has(t.id))
@@ -529,7 +544,7 @@ export const useTabStore = create<TabState>()(
     updateBodyContent: (id, content) => {
       const state = get()
       const tab = state.tabs.find((t) => t.id === id)
-      if (!tab || !isEditableMarkdownTab(tab)) return
+      if (!tab || (!isEditableMarkdownTab(tab) && tab.previewFormat !== 'csv')) return
 
       // Auto-pin: editing content converts preview to normal tab
       set({
@@ -651,7 +666,9 @@ export const useTabStore = create<TabState>()(
     setDiskFileContent: (id, raw) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
-          t.id === id && isEditableMarkdownTab(t) ? { ...t, diskFileContent: raw } : t
+          t.id === id && (isEditableMarkdownTab(t) || t.previewFormat === 'csv')
+            ? { ...t, diskFileContent: raw }
+            : t
         )
       }))
     },
@@ -688,6 +705,7 @@ export const useTabStore = create<TabState>()(
     },
 
     rebasePaths: (oldPrefix, newPrefix) => {
+      rebaseCsv(oldPrefix, newPrefix)
       const state = get()
       const newTabs = state.tabs.map((t) => {
         // Match exact path or children (oldPrefix + '/')
@@ -1095,6 +1113,16 @@ export const useTabStore = create<TabState>()(
     },
 
     closeAllTabs: (options) => {
+      const csvIds = get()
+        .tabs.filter((tab) => hasCsvSession(tab.id))
+        .map((tab) => tab.id)
+      if (csvIds.length) {
+        void (async () => {
+          for (const id of csvIds) if (!(await closeCsv(id))) return
+          get().closeAllTabs(options)
+        })()
+        return
+      }
       const state = get()
       const preserveInHistory = options?.preserveInHistory ?? false
       const closedTabs = state.tabs.map((tab) => ({

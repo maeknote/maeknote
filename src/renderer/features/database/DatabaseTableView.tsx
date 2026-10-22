@@ -493,7 +493,14 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
       const currentRow = rows.find((r) => r.fileName === currentFileName)
       if (!currentRow) throw new Error('Row not found for popup')
       const newTitle = newFileName.replace(/\.md$/i, '')
-      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      const result = await window.api.databaseRenameRow(
+        rootPath,
+        meta.id,
+        currentRow.id,
+        newTitle,
+        currentRow.fileHash,
+        meta.updatedAt
+      )
       if (!result.success) throw new Error(result.error)
       setPopupFilePath(`${databaseFolderPath}/${result.row.fileName}`)
       await reload()
@@ -518,8 +525,8 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
 
   const handleCellCommit =
     (rowId: string, columnName: string) =>
-    (value: unknown): void => {
-      void updateCell(rowId, columnName, value)
+    (value: unknown): Promise<boolean> => {
+      return updateCell(rowId, columnName, value)
     }
 
   const handleAggregationChange = async (
@@ -599,12 +606,17 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   }
 
   /** Add a single new option to a select / multi-select column. Used by cell editors. */
-  const handleAddOptionToColumn = (columnId: string, newOption: string): void => {
-    const target = columns.find((c) => c.id === columnId)
-    if (!target) return
-    const existing = target.options ?? []
-    if (existing.includes(newOption)) return
-    void handleColumnOptionsChange(columnId, [...existing, newOption])
+  const handleAddOptionToColumn = async (columnId: string, newOption: string): Promise<boolean> => {
+    const target = columns.find((column) => column.id === columnId)
+    if (!target) return false
+    if (target.options?.includes(newOption)) return true
+    return updateSchema(
+      columns.map((column) =>
+        column.id === columnId
+          ? { ...column, options: [...(column.options ?? []), newOption] }
+          : column
+      )
+    )
   }
 
   const handleColumnDelete = async (columnId: string): Promise<void> => {

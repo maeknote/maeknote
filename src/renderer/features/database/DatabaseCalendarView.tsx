@@ -103,6 +103,7 @@ export function DatabaseCalendarView({
   const {
     meta,
     rows,
+    error,
     addRow,
     deleteRow,
     updateCell,
@@ -317,7 +318,14 @@ export function DatabaseCalendarView({
       )
       if (!currentRow) throw new Error('Row not found for popup')
       const newTitle = newFileName.replace(/\.md$/i, '')
-      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      const result = await window.api.databaseRenameRow(
+        rootPath,
+        meta.id,
+        currentRow.id,
+        newTitle,
+        currentRow.fileHash,
+        meta.updatedAt
+      )
       if (!result.success) throw new Error(result.error)
       const newPath = resolveRowFilePath(rootPath, meta.folderPath, result.row.fileName)
       setPopupFilePath(newPath)
@@ -483,6 +491,11 @@ export function DatabaseCalendarView({
         </div>
       </div>
 
+      {error && (
+        <p role="alert" className="px-4 text-sm text-maek-red">
+          {error} <button onClick={() => void reload()}>Retry</button>
+        </p>
+      )}
       <ViewFilterSortToolbar
         columns={columns}
         viewState={viewState}

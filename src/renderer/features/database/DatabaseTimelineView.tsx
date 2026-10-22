@@ -1,3 +1,4 @@
+import { parseTimelineRowDate } from './utils/timelineDates'
 /**
  * DatabaseTimelineView - Horizontal Gantt-style timeline view.
  *
@@ -29,6 +30,7 @@ import {
   max as dateMax
 } from 'date-fns'
 import { GanttChart, Plus, ZoomIn, ZoomOut } from 'lucide-react'
+import { timelineHorizontalWheelDelta } from './utils/timelineScroll'
 import { cn } from '@renderer/lib/utils'
 import type {
   DatabaseColumnSchema,
@@ -73,7 +75,7 @@ const ZOOM_CONFIGS: Record<ZoomLevel, ZoomConfig> = {
 const ROW_HEIGHT = 32
 const ROW_GAP = 2
 const HEADER_HEIGHT = 48
-const TIMELINE_PADDING_DAYS = 7
+const TIMELINE_PADDING_DAYS = 365
 const EDGE_HANDLE_WIDTH = 6
 const DRAG_THRESHOLD_PX = 3
 const ROW_DRAG_MIME = 'application/x-maek-row-id'
@@ -93,36 +95,6 @@ interface ParsedRowDate {
   end: Date
 }
 
-function parseDateValue(
-  row: DatabaseRow,
-  column: DatabaseColumnSchema
-): { start: Date; end: Date } | null {
-  const raw = row.yamlData[column.name]
-  if (!raw) return null
-
-  if (column.type === 'date-range') {
-    const obj = raw as { start?: string | null; end?: string | null }
-    const s = obj?.start ? new Date(obj.start) : null
-    const e = obj?.end ? new Date(obj.end) : null
-    if (s && !isNaN(s.getTime())) {
-      return {
-        start: startOfDay(s),
-        end: e && !isNaN(e.getTime()) ? startOfDay(e) : startOfDay(s)
-      }
-    }
-    return null
-  }
-
-  // Single date column
-  if (typeof raw === 'string') {
-    const d = new Date(raw)
-    if (!isNaN(d.getTime())) {
-      return { start: startOfDay(d), end: startOfDay(d) }
-    }
-  }
-  return null
-}
-
 function resolveRowFilePath(rootPath: string, folderPath: string, fileName: string): string {
   return `${rootPath}/${folderPath}/${fileName}`
 }
@@ -134,6 +106,8 @@ export function DatabaseTimelineView({
   const {
     meta,
     rows,
+    isLoading,
+    error,
     addRow,
     deleteRow,
     reload,
@@ -151,6 +125,8 @@ export function DatabaseTimelineView({
   const [drag, setDrag] = useState<DragState | null>(null)
   const [unscheduledDragRowId, setUnscheduledDragRowId] = useState<string | null>(null)
   const [isTimelineDropActive, setIsTimelineDropActive] = useState(false)
+  const [dropDay, setDropDay] = useState<Date | null>(null)
+  const [timelineHeight, setTimelineHeight] = useState(0)
   const timelineRef = useRef<HTMLDivElement>(null)
   // Tracks whether the most recently completed pointer interaction was a drag,
   // so the synthetic click that follows pointerup can be ignored without
@@ -210,7 +186,7 @@ export function DatabaseTimelineView({
   const databaseIdRef = useRef<string | null>(null)
   useEffect(() => {
     databaseIdRef.current = meta?.id ?? null
-  }, [meta?.id])
+  }, [meta?.id, dateColumn?.id])
 
   const persistTimelineConfig = useCallback(
     async (patch: Partial<TimelineViewConfig>): Promise<void> => {
@@ -325,7 +301,7 @@ export function DatabaseTimelineView({
     if (!dateColumn) return { scheduled, unscheduled }
 
     for (const row of visibleRows) {
-      const parsed = parseDateValue(row, dateColumn)
+      const parsed = parseTimelineRowDate(row, dateColumn)
       if (parsed) {
         scheduled.push({ row, ...parsed })
       } else {
@@ -341,16 +317,16 @@ export function DatabaseTimelineView({
     if (scheduled.length === 0) {
       const today = startOfDay(new Date())
       return {
-        timelineStart: subDays(today, 14),
-        timelineEnd: addDays(today, 30),
-        totalDays: 44
+        timelineStart: subDays(today, 365),
+        timelineEnd: addDays(today, 365),
+        totalDays: 731
       }
     }
 
     const allStarts = scheduled.map((s) => s.start)
     const allEnds = scheduled.map((s) => s.end)
-    const earliest = dateMin(allStarts)
-    const latest = dateMax(allEnds)
+    const earliest = dateMin([...allStarts, startOfDay(new Date())])
+    const latest = dateMax([...allEnds, startOfDay(new Date())])
 
     const timelineStart = subDays(earliest, TIMELINE_PADDING_DAYS)
     const timelineEnd = addDays(latest, TIMELINE_PADDING_DAYS)
@@ -391,10 +367,60 @@ export function DatabaseTimelineView({
     el.scrollLeft = Math.max(0, scrollTarget)
   }, [timelineStart, zoomConfig.dayWidth])
 
-  // Scroll to today on mount
+  const centered = useRef<string | null>(null)
+  const previousStart = useRef(timelineStart)
   useEffect(() => {
-    scrollToToday()
-  }, [scrollToToday])
+    const key = `${meta?.id}:${meta?.activeViewId}:${zoom}`
+    if (isLoading) return
+    if (centered.current !== key) {
+      scrollToToday()
+      centered.current = key
+    } else if (timelineRef.current)
+      timelineRef.current.scrollLeft +=
+        differenceInCalendarDays(previousStart.current, timelineStart) * zoomConfig.dayWidth
+    previousStart.current = timelineStart
+  }, [
+    meta?.id,
+    meta?.activeViewId,
+    zoom,
+    isLoading,
+    scrollToToday,
+    timelineStart,
+    zoomConfig.dayWidth
+  ])
+  useEffect(() => {
+    const element = timelineRef.current
+    if (!element) return
+    const wheel = (event: WheelEvent): void => {
+      const delta = timelineHorizontalWheelDelta({
+        ...event,
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        deltaMode: event.deltaMode,
+        shiftKey: event.shiftKey,
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight
+      })
+      const next = Math.max(
+        0,
+        Math.min(element.scrollWidth - element.clientWidth, element.scrollLeft + delta)
+      )
+      if (delta && next !== element.scrollLeft) {
+        event.preventDefault()
+        element.scrollLeft = next
+      }
+    }
+    element.addEventListener('wheel', wheel, { passive: false })
+    return () => element.removeEventListener('wheel', wheel)
+  }, [meta?.id])
+
+  useEffect(() => {
+    const element = timelineRef.current
+    if (!element) return
+    const observer = new ResizeObserver(() => setTimelineHeight(element.clientHeight))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [meta?.id, dateColumn?.id])
 
   const handleRowClick = useCallback(
     (row: DatabaseRow) => {
@@ -413,7 +439,14 @@ export function DatabaseTimelineView({
       if (!currentRow) throw new Error('Row not found for popup')
       // newFileName arrives with `.md` already appended by the title bar.
       const newTitle = newFileName.replace(/\.md$/i, '')
-      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      const result = await window.api.databaseRenameRow(
+        rootPath,
+        meta.id,
+        currentRow.id,
+        newTitle,
+        currentRow.fileHash,
+        meta.updatedAt
+      )
       if (!result.success) throw new Error(result.error)
       const newPath = resolveRowFilePath(rootPath, meta.folderPath, result.row.fileName)
       // Drive the popup to reload from the new path. The modal's load effect
@@ -606,6 +639,7 @@ export function DatabaseTimelineView({
   const handleUnscheduledDragEnd = useCallback(() => {
     setUnscheduledDragRowId(null)
     setIsTimelineDropActive(false)
+    setDropDay(null)
     resumeWatcher()
   }, [resumeWatcher])
 
@@ -614,20 +648,30 @@ export function DatabaseTimelineView({
       if (unscheduledDragRowId === null) return
       e.preventDefault()
       e.dataTransfer.dropEffect = 'move'
+      const element = timelineRef.current
+      if (element) {
+        const day = Math.floor(
+          (e.clientX - element.getBoundingClientRect().left + element.scrollLeft) /
+            zoomConfig.dayWidth
+        )
+        setDropDay(day >= 0 && day < totalDays ? addDays(timelineStart, day) : null)
+      }
       setIsTimelineDropActive(true)
     },
-    [unscheduledDragRowId]
+    [unscheduledDragRowId, timelineStart, totalDays, zoomConfig.dayWidth]
   )
 
   const handleTimelineDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
     setIsTimelineDropActive(false)
+    setDropDay(null)
   }, [])
 
   const handleTimelineDrop = useCallback(
     async (e: DragEvent<HTMLDivElement>) => {
       e.preventDefault()
       setIsTimelineDropActive(false)
+      setDropDay(null)
       if (!dateColumn) return
 
       const rowId = unscheduledDragRowId ?? e.dataTransfer.getData(ROW_DRAG_MIME)
@@ -743,6 +787,11 @@ export function DatabaseTimelineView({
         onClearAll={clearAllViewState}
       />
 
+      {error && (
+        <p role="alert" className="px-4 text-sm text-maek-red">
+          {error} <button onClick={() => void reload()}>Retry</button>
+        </p>
+      )}
       {/* Scrollable timeline (full-width, no sidebar) */}
       <div
         ref={timelineRef}
@@ -796,8 +845,30 @@ export function DatabaseTimelineView({
             </div>
           </div>
 
+          {dropDay && (
+            <div
+              className="pointer-events-none absolute z-20 border-l-2 border-maek-red"
+              style={{
+                left: differenceInCalendarDays(dropDay, timelineStart) * zoomConfig.dayWidth,
+                top: HEADER_HEIGHT,
+                bottom: 0
+              }}
+            >
+              <span className="rounded bg-maek-red px-2 py-1 text-xs text-white">
+                {format(dropDay, 'MMM d, yyyy')}
+              </span>
+            </div>
+          )}
           {/* Bars */}
-          <div style={{ position: 'relative' }}>
+          <div
+            style={{
+              position: 'relative',
+              minHeight: Math.max(0, timelineHeight - HEADER_HEIGHT),
+              backgroundImage:
+                'linear-gradient(to right, var(--glass-border) 1px, transparent 1px)',
+              backgroundSize: `${zoomConfig.dayWidth}px 100%`
+            }}
+          >
             {/* Weekend column stripes (sit behind bars). */}
             {headerDays.map((day, i) => {
               const dow = day.getDay()
@@ -864,6 +935,11 @@ export function DatabaseTimelineView({
                       style={{ textShadow: '0 0 2px rgba(0,0,0,0.55), 0 1px 1px rgba(0,0,0,0.35)' }}
                     >
                       {title}
+                      {isDragging && drag?.preview && (
+                        <span className="ml-2">
+                          {format(renderStart, 'MMM d')} – {format(renderEnd, 'MMM d')}
+                        </span>
+                      )}
                     </span>
                   </div>
                   {isRange && (

@@ -2,18 +2,51 @@
 //
 // Flow:
 //   1. Resolve the DatabaseMeta by matching the folder path against workspaceStore.databases
-//   2. On mount (and when the meta changes), trigger `database:sync` which reconciles
-//      the SQLite index against the disk state (mtime comparison) and returns fresh rows
+//   2. Reuse the workspace/database snapshot; sync missing or invalidated entries
+//      against stable disk fingerprints and content hashes
 //   3. Expose mutation helpers that write to the markdown file first, then refresh
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '@shared/types'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 
+interface RowSnapshot {
+  rows: DatabaseRow[]
+  loaded: boolean
+  error?: string | null
+  refresh?: () => Promise<void>
+  pending?: Promise<void>
+  suspended: number
+  invalidated: boolean
+  listeners: Set<() => void>
+}
+const snapshots = new Map<string, RowSnapshot>()
+function snapshotFor(key: string): RowSnapshot {
+  let snapshot = snapshots.get(key)
+  if (!snapshot) {
+    snapshot = { rows: [], loaded: false, suspended: 0, invalidated: false, listeners: new Set() }
+    snapshots.set(key, snapshot)
+  }
+  return snapshot
+}
+
+let watcherInstalled = false
+function ensureRowsWatcher(): void {
+  if (watcherInstalled) return
+  watcherInstalled = true
+  window.api.onDatabaseRowsChanged((payload) => {
+    const snapshot = snapshots.get(JSON.stringify([payload.workspacePath, payload.databaseId]))
+    if (!snapshot) return
+    if (!snapshot.listeners.size || snapshot.suspended) snapshot.invalidated = true
+    else void snapshot.refresh?.()
+  })
+}
+
 interface DatabaseViewState {
   meta: DatabaseMeta | null
   rows: DatabaseRow[]
   isLoading: boolean
+  hasLoadedRows: boolean
   error: string | null
 }
 
@@ -24,8 +57,8 @@ interface DatabaseViewApi extends DatabaseViewState {
   /** Insert a row above or below a reference row. */
   insertRow: (referenceRowId: string, position: 'above' | 'below') => Promise<DatabaseRow | null>
   deleteRow: (rowId: string) => Promise<void>
-  updateCell: (rowId: string, columnName: string, value: unknown) => Promise<void>
-  updateSchema: (schema: DatabaseColumnSchema[]) => Promise<void>
+  updateCell: (rowId: string, columnName: string, value: unknown) => Promise<boolean>
+  updateSchema: (schema: DatabaseColumnSchema[]) => Promise<boolean>
   /** Rename a row's file (title edit). Returns true on success. */
   renameRow: (rowId: string, newTitle: string) => Promise<boolean>
   /** Bulk-reorder rows by id (drag-and-drop). */
@@ -67,53 +100,77 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     return registeredDatabases.find((d) => d.folderPath === relative) ?? null
   }, [rootPath, databaseFolderPath, registeredDatabases])
 
-  const [rows, setRows] = useState<DatabaseRow[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // Gate for onDatabaseRowsChanged — set to true during active kanban drag so
-  // watcher-triggered refetches don't clobber optimistic local state.
+  const key = JSON.stringify([rootPath, meta?.id])
+  const snapshot = snapshotFor(key)
+  const [, notify] = useState(0)
+  const rows = snapshot.rows
+  const setRows = useCallback(
+    (next: DatabaseRow[] | ((previous: DatabaseRow[]) => DatabaseRow[])) => {
+      snapshot.rows = typeof next === 'function' ? next(snapshot.rows) : next
+      snapshot.loaded = true
+      for (const listener of snapshot.listeners) listener()
+    },
+    [snapshot]
+  )
+  const [isLoading, setIsLoading] = useState(!snapshot.loaded)
+  const [mutationError, setError] = useState<string | null>(null)
+  const error = mutationError ?? snapshot.error ?? null
   const watcherSuspendedRef = useRef(false)
-
+  const observedMeta = useRef(meta)
+  observedMeta.current = meta
+  const databaseId = meta?.id
   const reload = useCallback(async () => {
-    if (!rootPath || !meta) return
-    setIsLoading(true)
-    setError(null)
-    try {
-      const syncResult = await window.api.databaseSync(rootPath, meta.id)
-      if (syncResult.success) {
-        setRows(syncResult.rows)
-      } else {
-        setError(syncResult.error)
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load database rows')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [rootPath, meta])
-
-  // Initial load + reload when the target database changes.
-  useEffect(() => {
-    if (!meta || !rootPath) {
-      setRows([])
+    if (!rootPath || !databaseId) return
+    if (snapshot.suspended) {
+      snapshot.invalidated = true
       return
     }
-    void reload()
-  }, [meta, rootPath, reload])
+    if (snapshot.pending) return snapshot.pending
+    setIsLoading(true)
+    setError(null)
+    snapshot.pending = (async () => {
+      try {
+        const result = await window.api.databaseSync(rootPath, databaseId)
+        if (!result.success) throw new Error(result.error)
+        if (snapshot.suspended) snapshot.invalidated = true
+        else {
+          snapshot.error = null
+          setRows(result.rows)
+        }
+      } catch (err) {
+        snapshot.error = err instanceof Error ? err.message : 'Failed to load database rows'
+        for (const listener of snapshot.listeners) listener()
+      } finally {
+        snapshot.pending = undefined
+        setIsLoading(false)
+      }
+    })()
+    return snapshot.pending
+  }, [rootPath, databaseId, snapshot, setRows])
 
-  // Auto-refresh when the file watcher bridge reports that this database's rows
-  // have been re-indexed by the main process (external edits, file adds/deletes, etc.).
   useEffect(() => {
-    if (!meta || !rootPath) return
-    const unsubscribe = window.api.onDatabaseRowsChanged((payload) => {
-      if (payload.workspacePath !== rootPath || payload.databaseId !== meta.id) return
-      if (watcherSuspendedRef.current) return
-      void window.api.databaseGetRows(rootPath, meta.id).then((result) => {
-        if (result.success) setRows(result.rows)
-      })
-    })
-    return unsubscribe
-  }, [meta, rootPath])
+    const listener = (): void => notify((value) => value + 1)
+    ensureRowsWatcher()
+    snapshot.refresh = reload
+    snapshot.listeners.add(listener)
+    if (!snapshot.loaded || snapshot.invalidated) {
+      snapshot.invalidated = false
+      void reload()
+    }
+    return () => {
+      snapshot.listeners.delete(listener)
+      if (!snapshot.listeners.size) snapshot.refresh = undefined
+      if (watcherSuspendedRef.current) {
+        watcherSuspendedRef.current = false
+        snapshot.suspended = Math.max(0, snapshot.suspended - 1)
+      }
+    }
+  }, [snapshot, reload])
+
+  const reloadWithRegistry = useCallback(async () => {
+    if (rootPath) await refreshRegistry(rootPath)
+    await reload()
+  }, [rootPath, reload])
 
   const addRow = useCallback(
     async (initialValues?: Record<string, unknown>): Promise<DatabaseRow | null> => {
@@ -146,45 +203,67 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
   const deleteRow = useCallback(
     async (rowId: string) => {
       if (!rootPath || !meta) return
-      const result = await window.api.databaseDeleteRow(rootPath, meta.id, rowId)
+      const result = await window.api.databaseDeleteRow(
+        rootPath,
+        meta.id,
+        rowId,
+        snapshot.rows.find((row) => row.id === rowId)?.fileHash,
+        meta.updatedAt
+      )
       if (!result.success) {
         setError(result.error)
         return
       }
       await reload()
     },
-    [rootPath, meta, reload]
+    [rootPath, meta, reload, snapshot]
   )
 
   const updateCell = useCallback(
-    async (rowId: string, columnName: string, value: unknown) => {
-      if (!rootPath || !meta) return
-      const result = await window.api.databaseUpdateCell(
-        rootPath,
-        meta.id,
-        rowId,
-        columnName,
-        value
-      )
-      if (!result.success) {
-        setError(result.error)
-        return
+    async (rowId: string, columnName: string, value: unknown): Promise<boolean> => {
+      if (!rootPath || !meta) return false
+      try {
+        const observed = snapshot.rows.find((row) => row.id === rowId)
+        const result = await window.api.databaseUpdateCell(
+          rootPath,
+          meta.id,
+          rowId,
+          columnName,
+          value,
+          observed?.fileHash,
+          observedMeta.current?.updatedAt
+        )
+        if (!result.success) throw new Error(result.error)
+        setRows((previous) => previous.map((row) => (row.id === result.row.id ? result.row : row)))
+        setError(null)
+        return true
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to save cell')
+        await refreshRegistry(rootPath).catch(() => undefined)
+        return false
       }
-      // Optimistic merge to avoid a full reload flicker.
-      setRows((prev) => prev.map((r) => (r.id === result.row.id ? result.row : r)))
     },
-    [rootPath, meta]
+    [rootPath, meta, snapshot, setRows]
   )
-
   const updateSchema = useCallback(
-    async (schema: DatabaseColumnSchema[]) => {
-      if (!rootPath || !meta) return
-      const result = await window.api.databaseUpdateSchema(rootPath, meta.id, schema)
-      if (!result.success) {
-        setError(result.error)
-        return
+    async (schema: DatabaseColumnSchema[]): Promise<boolean> => {
+      if (!rootPath || !meta) return false
+      try {
+        const result = await window.api.databaseUpdateSchema(
+          rootPath,
+          meta.id,
+          schema,
+          meta.updatedAt
+        )
+        if (!result.success) throw new Error(result.error)
+        observedMeta.current = result.database
+        await refreshRegistry(rootPath)
+        return true
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to save schema')
+        await refreshRegistry(rootPath).catch(() => undefined)
+        return false
       }
-      await refreshRegistry(rootPath)
     },
     [rootPath, meta]
   )
@@ -192,7 +271,14 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
   const renameRow = useCallback(
     async (rowId: string, newTitle: string): Promise<boolean> => {
       if (!rootPath || !meta) return false
-      const result = await window.api.databaseRenameRow(rootPath, meta.id, rowId, newTitle)
+      const result = await window.api.databaseRenameRow(
+        rootPath,
+        meta.id,
+        rowId,
+        newTitle,
+        snapshot.rows.find((row) => row.id === rowId)?.fileHash,
+        meta.updatedAt
+      )
       if (!result.success) {
         setError(result.error)
         return false
@@ -200,7 +286,7 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
       await reload()
       return true
     },
-    [rootPath, meta, reload]
+    [rootPath, meta, reload, snapshot]
   )
 
   const reorderRows = useCallback(
@@ -220,27 +306,37 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
         await reload()
       }
     },
-    [rootPath, meta, reload]
+    [rootPath, meta, reload, setRows]
   )
 
-  const applyAuthoritativeRows = useCallback((authoritative: DatabaseRow[]): void => {
-    setRows(authoritative)
-  }, [])
+  const applyAuthoritativeRows = useCallback(
+    (authoritative: DatabaseRow[]): void => {
+      setRows(authoritative)
+    },
+    [setRows]
+  )
 
   const suspendWatcher = useCallback((): void => {
+    if (!watcherSuspendedRef.current) snapshot.suspended++
     watcherSuspendedRef.current = true
-  }, [])
+  }, [snapshot])
 
   const resumeWatcher = useCallback((): void => {
+    if (watcherSuspendedRef.current) snapshot.suspended = Math.max(0, snapshot.suspended - 1)
     watcherSuspendedRef.current = false
-  }, [])
+    if (!snapshot.suspended && snapshot.invalidated) {
+      snapshot.invalidated = false
+      void (snapshot.pending ?? Promise.resolve()).then(() => reload())
+    }
+  }, [snapshot, reload])
 
   return {
     meta,
     rows,
     isLoading,
+    hasLoadedRows: snapshot.loaded,
     error,
-    reload,
+    reload: reloadWithRegistry,
     addRow,
     insertRow,
     deleteRow,

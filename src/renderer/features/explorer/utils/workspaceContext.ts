@@ -1,3 +1,4 @@
+import { closeCsv, flushCsv } from '@renderer/features/spreadsheet'
 import { useTabStore } from '../../editor/stores/tabStore'
 import { isTabSessionOwner } from '../../editor/hooks/tabSessionRole'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -21,8 +22,12 @@ export async function prepareWindowWorkspaceContext(nextRootPath: string): Promi
   const currentRootPath = useWorkspaceStore.getState().rootPath
   const isWorkspaceSwitch = Boolean(currentRootPath && currentRootPath !== nextRootPath)
 
+  if (isWorkspaceSwitch && !(await flushCsv()))
+    throw new Error('Save or resolve CSV drafts before switching workspace.')
   await saveCurrentWorkspaceTabsBeforeSwitch(nextRootPath)
   if (isWorkspaceSwitch) {
+    for (const tab of useTabStore.getState().tabs)
+      if (!(await closeCsv(tab.id))) throw new Error('Could not close CSV draft.')
     useTabStore.getState().closeAllTabs()
   }
   await window.api.setWindowWorkspaceContext({ workspacePath: nextRootPath })

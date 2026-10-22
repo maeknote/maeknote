@@ -1,3 +1,4 @@
+import { SpreadsheetEditor } from '@renderer/features/spreadsheet'
 import { useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import type { PreviewFormatProps, SheetTableData } from './types'
@@ -35,7 +36,15 @@ function parseSheets(bytes: ArrayBuffer): SheetTableData[] {
   })
 }
 
-export function SheetPreviewPane({ tab, source }: PreviewFormatProps) {
+export function SheetPreviewPane(props: PreviewFormatProps) {
+  return props.tab.previewFormat === 'csv' ? (
+    <SpreadsheetEditor {...props} />
+  ) : (
+    <ReadOnlySheetPreview {...props} />
+  )
+}
+
+function ReadOnlySheetPreview({ tab, source }: PreviewFormatProps) {
   const sheets = useMemo(() => parseSheets(source.bytes), [source.bytes])
   const [activeSheetName, setActiveSheetName] = useState<string>(sheets[0]?.name ?? '')
   const [scale, setScale] = useTabPreviewScale(tab.id)

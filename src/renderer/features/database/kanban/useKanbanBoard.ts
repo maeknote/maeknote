@@ -71,7 +71,12 @@ export function useKanbanBoard({
 
         void (async () => {
           try {
-            const res = await window.api.databaseApplyKanbanDrop(outcome.payload)
+            const res = await window.api.databaseApplyKanbanDrop({
+              ...outcome.payload,
+              expectedUpdatedAt: useWorkspaceStore
+                .getState()
+                .databases.find((database) => database.id === databaseId)?.updatedAt
+            })
             if (res.success) {
               applyAuthoritativeRows(res.rows)
               const store = useWorkspaceStore.getState()

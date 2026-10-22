@@ -1,3 +1,4 @@
+import { isCsvDirty } from '@renderer/features/spreadsheet'
 import { parseDocument } from 'yaml'
 import type { FrontmatterState, LineEnding, TabItem, TabOpenPayload } from '../types'
 
@@ -107,6 +108,7 @@ export function createEmptyTabOpenPayload(): TabOpenPayload {
 }
 
 export function isTabDirty(tab: TabItem): boolean {
+  if (tab.previewFormat === 'csv') return isCsvDirty(tab.id)
   if (!isEditableMarkdownTab(tab)) return false
   return (
     tab.bodyContent !== tab.savedBodyContent || tab.frontmatter.raw !== tab.frontmatter.savedRaw
