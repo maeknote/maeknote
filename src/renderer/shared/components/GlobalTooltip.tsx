@@ -32,7 +32,6 @@ function readTooltip(anchor: HTMLElement): ActiveTooltip | null {
   if (explicit) return { anchor, label: explicit }
   if (!(anchor instanceof HTMLButtonElement) || anchor.disabled) return null
   if (anchor.hasAttribute('title')) return null
-  if (hasLegacyInlineTooltip(anchor)) return null
 
   const hint = anchor.dataset.hoverHint
   if (hint) return { anchor, label: hint }
@@ -43,19 +42,6 @@ function readTooltip(anchor: HTMLElement): ActiveTooltip | null {
     [...anchor.children].every((child) => child instanceof SVGSVGElement) &&
     !anchor.textContent?.trim()
   return label && iconOnly ? { anchor, label } : null
-}
-
-/**
- * Database views still render a hover `<span>` next to some icon buttons.
- * Skip those buttons so the hint is not shown twice until they migrate.
- */
-function hasLegacyInlineTooltip(anchor: HTMLElement): boolean {
-  const sibling = anchor.nextElementSibling
-  return (
-    sibling instanceof HTMLSpanElement &&
-    sibling.classList.contains('pointer-events-none') &&
-    sibling.classList.contains('absolute')
-  )
 }
 
 function leavesAnchor(anchor: HTMLElement, related: EventTarget | null): boolean {

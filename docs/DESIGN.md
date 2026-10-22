@@ -235,8 +235,7 @@ Prefer real `<button type="button">` over clickable `div`s so they are focusable
 Hints show on hover and on keyboard focus (`:focus-visible`) and hide on leave,
 blur, pointer-down elsewhere, or Escape. Default placement is below the anchor;
 `data-tooltip-placement="top"` prefers above. `data-no-tooltip` opts out. Style:
-`.global-tooltip` in `effects.css`. Database views still have legacy hover
-spans; buttons with such a sibling span are skipped until they migrate.
+`.global-tooltip` in `effects.css`.
 
 ### Dialogs
 
