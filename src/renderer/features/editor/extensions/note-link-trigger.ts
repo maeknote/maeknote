@@ -23,6 +23,9 @@ function insertNoteLink(view: EditorView, targetFile: FileNode, notePath: string
   const endPos = from + textNode.nodeSize
   const tr = state.tr.insert(from, textNode)
   tr.setSelection(TextSelection.create(tr.doc, endPos))
+  // The link mark is inclusive (autolink); without this, text typed after the
+  // inserted link would extend it instead of continuing as plain text.
+  tr.removeStoredMark(linkMark.type)
   view.dispatch(tr)
   view.focus()
 }

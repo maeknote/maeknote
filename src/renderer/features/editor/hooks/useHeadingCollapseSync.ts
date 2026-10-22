@@ -10,6 +10,8 @@ import { HEADING_TOGGLE_PLUGIN_KEY } from '../extensions/heading'
 export function useHeadingCollapseSync(editor: TiptapEditor | null, tabId: string): void {
   const restoredRef = useRef(false)
   const prevPositionsRef = useRef<number[] | null>(null)
+  // Folds can arrive after the editor mounted (workspace state still loading).
+  const hydrationVersion = useHeadingCollapseStore((s) => s.hydrationVersion)
 
   // Restore collapsed state on editor ready
   useEffect(() => {
@@ -22,6 +24,9 @@ export function useHeadingCollapseSync(editor: TiptapEditor | null, tabId: strin
 
       const keys = useHeadingCollapseStore.getState().getCollapsed(tabId)
       if (keys.length === 0) return
+      // Never override folds the user already changed in this editor.
+      const current = HEADING_TOGGLE_PLUGIN_KEY.getState(editor.state)?.collapsedHeadingPositions
+      if (current && current.length > 0) return
 
       const positions = resolveKeysToPositions(editor.state.doc, keys)
       if (positions.length === 0) return
@@ -37,13 +42,16 @@ export function useHeadingCollapseSync(editor: TiptapEditor | null, tabId: strin
     // Restore after a frame to ensure editor is fully initialized
     const frameId = requestAnimationFrame(restore)
     return () => cancelAnimationFrame(frameId)
-  }, [editor, tabId])
+  }, [editor, tabId, hydrationVersion])
 
   // Sync plugin state changes to Zustand store
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
 
     const handleTransaction = (): void => {
+      // Until the persisted folds were applied, the editor's empty state is
+      // not a user choice and must not overwrite them.
+      if (!restoredRef.current) return
       const pluginState = HEADING_TOGGLE_PLUGIN_KEY.getState(editor.state)
       const positions = pluginState?.collapsedHeadingPositions ?? []
 

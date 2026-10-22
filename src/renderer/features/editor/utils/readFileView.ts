@@ -6,7 +6,7 @@ export function toTabOpenPayload(
   result: Extract<ReadFileResult, { success: true }>
 ): TabOpenPayload {
   if (result.kind === 'markdown') {
-    return splitFrontmatter(result.content)
+    return splitFrontmatter(result.content, result.baseline)
   }
 
   return createUnsupportedTabOpenPayload()

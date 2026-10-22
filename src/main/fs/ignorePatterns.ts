@@ -51,7 +51,14 @@ export const HEAVY_DIRECTORY_NAMES = [
   '.idea'
 ] as const
 
-/** Temporary siblings used while atomically replacing a document. */
-export function isAtomicTempFileName(name: string): boolean {
-  return name.startsWith('.') && name.endsWith('.maek-tmp')
+/**
+ * Suffix of the temporary file an atomic save writes next to its target before
+ * renaming it into place. A crash can leave one behind, and a live one exists
+ * for a few milliseconds, so neither should appear in the tree or reach the
+ * watcher.
+ */
+export const ATOMIC_TEMP_SUFFIX = '.maek-tmp'
+
+export function isAtomicTempName(name: string): boolean {
+  return name.startsWith('.') && name.endsWith(ATOMIC_TEMP_SUFFIX)
 }

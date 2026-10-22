@@ -1,77 +1,21 @@
 import { useEffect, useRef } from 'react'
-import { create } from 'zustand'
 import { useTabStore } from '../stores/tabStore'
-import {
-  getTabFileContent,
-  getTabSavePath,
-  hasSemanticChangeFromDisk,
-  isEditableMarkdownTab,
-  isTabDirty
-} from '../utils/frontmatter'
+import { getTabFileContent, isEditableMarkdownTab, isTabDirty } from '../utils/frontmatter'
+import { saveAllTabs, saveTabById, saveTabSession } from '../services/tabSaveService'
 
-type SaveStatus = 'idle' | 'saving' | 'saved'
-
-interface AutoSaveState {
-  status: SaveStatus
-  setStatus: (status: SaveStatus) => void
-}
-
-export const useAutoSaveStore = create<AutoSaveState>((set) => ({
-  status: 'idle',
-  setStatus: (status) => set({ status })
-}))
+export { useAutoSaveStore, SAVED_DISPLAY_DURATION } from '../services/tabSaveService'
 
 export const AUTOSAVE_DEBOUNCE_DELAY = 1500
-export const SAVED_DISPLAY_DURATION = 1500
 
-/** Save a single tab by id if it has unsaved changes. Returns true if saved. */
-async function saveTabIfDirty(tabId: string): Promise<boolean> {
-  const tab = useTabStore.getState().tabs.find((t) => t.id === tabId)
-  if (!tab || !isEditableMarkdownTab(tab) || !isTabDirty(tab)) return false
-
-  // Skip writing to disk when the dirty state is purely a Tiptap normalization artifact
-  // (no real user edit relative to the on-disk file). Re-aligning the baseline keeps the
-  // store consistent without rewriting the file.
-  if (!hasSemanticChangeFromDisk(tab)) {
-    useTabStore.getState().markSaved(tab.id)
-    return true
-  }
-
-  const contentToSave = getTabFileContent(tab)
-  const result = await window.api.writeFile(getTabSavePath(tab), contentToSave)
-  if (result.success) {
-    useTabStore.getState().markSaved(tab.id)
-    useTabStore.getState().setDiskFileContent(tab.id, contentToSave)
-    return true
-  }
-  return false
-}
-
-/** Save all dirty tabs (fire-and-forget, no status update). */
-function saveAllDirtyTabs(): void {
-  const { tabs } = useTabStore.getState()
-  for (const tab of tabs) {
-    if (!isEditableMarkdownTab(tab) || !isTabDirty(tab)) continue
-    if (!hasSemanticChangeFromDisk(tab)) {
-      useTabStore.getState().markSaved(tab.id)
-      continue
-    }
-    const contentToSave = getTabFileContent(tab)
-    window.api.writeFile(getTabSavePath(tab), contentToSave).then((result) => {
-      if (result.success) {
-        useTabStore.getState().markSaved(tab.id)
-        useTabStore.getState().setDiskFileContent(tab.id, contentToSave)
-      }
-    })
-  }
-}
-
+/**
+ * Autosave triggers. Every path goes through the shared save pipeline, so
+ * conflicts pause autosave and saves of one tab never overlap.
+ */
 export function useAutoSave(): void {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prevActiveTabIdRef = useRef<string | null>(null)
 
-  // 1. Debounced content change auto-save
+  // 1. Debounced save of the active tab after a content change
   useEffect(() => {
     const unsubscribe = useTabStore.subscribe(
       (state) => {
@@ -80,30 +24,12 @@ export function useAutoSave(): void {
         return getTabFileContent(activeTab)
       },
       () => {
-        // Content changed — reset debounce timer
         if (debounceRef.current) clearTimeout(debounceRef.current)
-
-        debounceRef.current = setTimeout(async () => {
-          const { activeTabId } = useTabStore.getState()
-          if (!activeTabId) return
-
-          // Re-check dirty state (Cmd+S may have already saved)
-          const tab = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
-          if (!tab || !isTabDirty(tab)) return
-
-          const { setStatus } = useAutoSaveStore.getState()
-          setStatus('saving')
-
-          const saved = await saveTabIfDirty(activeTabId)
-          if (saved) {
-            setStatus('saved')
-            if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
-            savedTimerRef.current = setTimeout(() => {
-              setStatus('idle')
-            }, SAVED_DISPLAY_DURATION)
-          } else {
-            setStatus('idle')
-          }
+        debounceRef.current = setTimeout(() => {
+          const { tabs, activeTabId } = useTabStore.getState()
+          const tab = tabs.find((t) => t.id === activeTabId)
+          if (!tab || !isTabDirty(tab) || tab.saveState?.status === 'conflict') return
+          void saveTabSession(tab.sessionId, { showStatus: true })
         }, AUTOSAVE_DEBOUNCE_DELAY)
       }
     )
@@ -111,13 +37,11 @@ export function useAutoSave(): void {
     return () => {
       unsubscribe()
       if (debounceRef.current) clearTimeout(debounceRef.current)
-      if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
     }
   }, [])
 
-  // 2. Tab switch — save previous tab silently
+  // 2. Tab switch — save the previous tab right away
   useEffect(() => {
-    // Initialize ref before subscribing
     prevActiveTabIdRef.current = useTabStore.getState().activeTabId
 
     const unsubscribe = useTabStore.subscribe(
@@ -125,13 +49,9 @@ export function useAutoSave(): void {
       (activeTabId) => {
         const prevId = prevActiveTabIdRef.current
         prevActiveTabIdRef.current = activeTabId
-
         if (prevId && prevId !== activeTabId) {
-          // Cancel pending timers for the old tab
           if (debounceRef.current) clearTimeout(debounceRef.current)
-          if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
-          useAutoSaveStore.getState().setStatus('idle')
-          saveTabIfDirty(prevId)
+          void saveTabById(prevId)
         }
       }
     )
@@ -139,23 +59,21 @@ export function useAutoSave(): void {
     return unsubscribe
   }, [])
 
-  // 3. Window blur — save active tab
+  // 3. Window blur — save the active tab
   useEffect(() => {
     const handleBlur = (): void => {
       const { activeTabId } = useTabStore.getState()
-      if (activeTabId) {
-        saveTabIfDirty(activeTabId)
-      }
+      if (activeTabId) void saveTabById(activeTabId)
     }
 
     window.addEventListener('blur', handleBlur)
     return () => window.removeEventListener('blur', handleBlur)
   }, [])
 
-  // 4. Before unload — save all dirty tabs (fire-and-forget; not guaranteed to complete)
+  // 4. Before unload — best effort; the renderer may be gone before it completes
   useEffect(() => {
     const handleBeforeUnload = (): void => {
-      saveAllDirtyTabs()
+      void saveAllTabs()
     }
 
     window.addEventListener('beforeunload', handleBeforeUnload)

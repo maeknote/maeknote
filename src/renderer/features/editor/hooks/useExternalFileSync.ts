@@ -1,11 +1,10 @@
 // useExternalFileSync - Detects external file modifications and syncs open tabs
 // Clean tabs: auto-reload silently
-// Dirty tabs: show toast with "Reload" action
+// Dirty tabs: flag a conflict; SaveProblemBanner offers the choices
 
 import { useEffect } from 'react'
 import { useTabStore } from '../stores/tabStore'
 import { useHtmlPageStore } from '../stores/htmlPageStore'
-import { useToast } from '@renderer/shared/components'
 import {
   getTabFileContent,
   getTabSavePath,
@@ -15,11 +14,9 @@ import {
 import { toTabOpenPayload } from '../utils/readFileView'
 
 export function useExternalFileSync(): void {
-  const { showToast } = useToast()
-
   useEffect(() => {
     const unsub = window.api.onFileContentChanged(async (filePath) => {
-      const { tabs, reloadContent, invalidatePreview, setDiskFileContent } = useTabStore.getState()
+      const { tabs, reloadContent, invalidatePreview, setTabSaveState } = useTabStore.getState()
       const tab = tabs.find((t) => getTabSavePath(t) === filePath)
       if (!tab) return
 
@@ -40,40 +37,39 @@ export function useExternalFileSync(): void {
       if (!result.success) return
       if (result.kind !== 'markdown') return
 
-      const diskContent = result.content
-      const diskPayload = toTabOpenPayload(result)
+      // Re-read the tab: it may have changed while the file was being read.
+      const current = useTabStore.getState().tabs.find((t) => t.sessionId === tab.sessionId)
+      if (!current || !isEditableMarkdownTab(current)) return
 
-      // Refresh the cached disk raw regardless of branch below — this keeps
-      // hasSemanticChangeFromDisk accurate for subsequent autosaves.
-      setDiskFileContent(tab.id, diskContent)
-
-      // Disk content matches what we last saved — duplicate event, ignore
+      // Same bytes we already know about (our own write echoed from another
+      // window, or a touch): nothing to do.
+      if (current.diskBaseline?.hash === result.baseline.hash) return
       if (
-        diskContent ===
+        result.content ===
         getTabFileContent({
-          ...tab,
-          bodyContent: tab.savedBodyContent,
-          frontmatter: { ...tab.frontmatter, raw: tab.frontmatter.savedRaw }
+          ...current,
+          bodyContent: current.savedBodyContent,
+          frontmatter: { ...current.frontmatter, raw: current.frontmatter.savedRaw }
         })
-      )
+      ) {
         return
-
-      const isDirty = isTabDirty(tab)
-
-      if (!isDirty) {
-        // Clean tab: silent reload
-        reloadContent(tab.id, diskPayload)
-      } else {
-        // Dirty tab: notify user with reload option
-        showToast(`${tab.name} modified externally`, 'info', {
-          label: 'Reload',
-          onClick: () => {
-            useTabStore.getState().reloadContent(tab.id, diskPayload)
-          }
-        })
       }
+
+      if (!isTabDirty(current)) {
+        // Clean tab: silent reload (also clears a stale save problem).
+        reloadContent(current.id, toTabOpenPayload(result))
+        return
+      }
+
+      // Dirty tab: keep the draft and the old baseline, pause autosave, and
+      // let the banner offer Reload / Save a copy / Overwrite.
+      setTabSaveState(current.sessionId, {
+        status: 'conflict',
+        conflict: 'changed',
+        message: 'This file was changed outside the app. Autosave is paused to keep both versions.'
+      })
     })
 
     return unsub
-  }, [showToast])
+  }, [])
 }

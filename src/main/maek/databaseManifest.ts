@@ -1,9 +1,9 @@
 import { existsSync, type Dirent } from 'fs'
-import { randomUUID } from 'crypto'
-import { readdir, readFile, writeFile, rename, unlink } from 'fs/promises'
+import { readdir, readFile } from 'fs/promises'
 import path from 'path'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseViewDefinition } from '../../shared/types'
 import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
+import { writeFileSafely } from '../fs/safeWrite'
 
 export const DATABASE_MANIFEST_FILE = '.maek-database.json'
 
@@ -121,16 +121,10 @@ export async function writeDatabaseManifest(
   folderPath: string,
   manifest: DatabaseManifestV1
 ): Promise<void> {
-  const temporary = path.join(folderPath, `.${randomUUID()}.maek-tmp`)
-  try {
-    await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`, {
-      encoding: 'utf8',
-      flag: 'wx'
-    })
-    await rename(temporary, path.join(folderPath, DATABASE_MANIFEST_FILE))
-  } finally {
-    await unlink(temporary).catch(() => undefined)
-  }
+  await writeFileSafely(
+    path.join(folderPath, DATABASE_MANIFEST_FILE),
+    `${JSON.stringify(manifest, null, 2)}\n`
+  )
 }
 
 export async function writeDatabaseManifestForMeta(

@@ -484,6 +484,18 @@ export interface OpenFileInDefaultAppRequest {
 export type OpenFileInDefaultAppResult = { success: true } | { success: false; error: string }
 
 /**
+ * What a save expects to find on disk: the bytes the editor last read or
+ * wrote. A save whose baseline no longer matches the file is a conflict.
+ */
+export interface FileBaseline {
+  /** sha256 of the file bytes. The conflict check compares this. */
+  hash: string
+  /** Floored mtime. Informational; mtime-only changes are not conflicts. */
+  mtimeMs: number
+  size: number
+}
+
+/**
  * Result of reading a file
  */
 export type ReadFileResult =
@@ -495,6 +507,7 @@ export type ReadFileResult =
       size: number
       mime: 'text/markdown'
       isBinary: false
+      baseline: FileBaseline
     }
   | {
       success: true
@@ -504,6 +517,7 @@ export type ReadFileResult =
       size: number
       mime: string | null
       isBinary: false
+      baseline: FileBaseline
     }
   | {
       success: true
@@ -521,12 +535,41 @@ export type ReadFileResult =
 export interface WriteFileRequest {
   filePath: string
   content: string
+  /**
+   * The disk state this content was edited against. When given, the write is
+   * refused with a conflict if the file changed or disappeared since then.
+   * Omit for files the caller creates or owns outright (settings, templates).
+   */
+  base?: FileBaseline | null
+  /** Write even when `base` no longer matches or the file is gone. */
+  force?: boolean
+  /** Fail with `EXISTS` instead of replacing an existing file. */
+  createOnly?: boolean
 }
 
+export type WriteFileOptions = Omit<WriteFileRequest, 'filePath' | 'content'>
+
+export type WriteFileErrorCode =
+  | 'CONFLICT_CHANGED'
+  | 'CONFLICT_DELETED'
+  | 'PERMISSION'
+  | 'NO_SPACE'
+  | 'NOT_FOUND'
+  | 'IS_DIRECTORY'
+  | 'EXISTS'
+  | 'UNKNOWN'
+
 /**
- * Result of writing a file
+ * Result of writing a file. A successful write returns the new baseline so the
+ * next save can be checked against it.
  */
-export type WriteFileResult = { success: true } | { success: false; error: string }
+export type WriteFileResult =
+  | { success: true; baseline: FileBaseline }
+  | { success: false; error: string; code: WriteFileErrorCode }
+
+export function isWriteConflict(code: WriteFileErrorCode): boolean {
+  return code === 'CONFLICT_CHANGED' || code === 'CONFLICT_DELETED'
+}
 
 // ========================================
 // File Delete Types
@@ -817,6 +860,9 @@ export interface RecentFilesData {
 }
 
 export type SaveRecentFilesResult = { success: true } | { success: false; error: string }
+export type ApplyRecentFilesResult =
+  | { success: true; data: RecentFilesData }
+  | { success: false; error: string }
 export type LoadRecentFilesResult =
   | { success: true; data: RecentFilesData }
   | { success: false; error: string }

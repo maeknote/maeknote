@@ -127,95 +127,111 @@
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3. Save Flow (Manual + Auto-Save)
+### 3. Save Pipeline (`services/tabSaveService.ts`)
+
+Every save path — Cmd+S, autosave, tab switch, window blur, close, title
+rename, explorer rename/move, workspace switch and the database note popup —
+goes through `saveTabSession(sessionId)`.
 
 ```
-┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   User   │     │  EditorPane  │     │  Editor.tsx  │     │     IPC      │
-└────┬─────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
-     │                  │                    │                    │
-     │  Cmd+S           │                    │                    │
-     │─────────────────>│                    │                    │
-     │                  │                    │                    │
-     │                  │ getMarkdown()      │                    │
-     │                  │────────────────────│                    │
-     │                  │                    │                    │
-     │                  │ onSave(markdown)   │                    │
-     │                  │───────────────────>│                    │
-     │                  │                    │                    │
-     │                  │                    │ setStatus('saving')│
-     │                  │                    │──────────>         │
-     │                  │                    │                    │
-     │                  │                    │ composeMarkdownFile│
-     │                  │                    │ (frontmatter+body) │
-     │                  │                    │ writeFile()        │
-     │                  │                    │───────────────────>│
-     │                  │                    │                    │
-     │                  │                    │ <─── success       │
-     │                  │                    │                    │
-     │                  │                    │ markSaved()        │
-     │                  │                    │ setStatus('saved') │
-     │                  │                    │──────────>         │
-     │                  │                    │                    │
-     │                  │                    │ (1.5s) status→idle │
+saveTabSession(sessionId)
+  │ wait for an in-flight save / rename of this session
+  │ flushEditBuffers(sessionId)      ← property key/number/list drafts
+  │ clean → 'clean'   conflict state → 'conflict' (autosave paused)
+  │ normalization-only diff → markSaved, no write
+  │ snapshot { body, frontmatter raw, composed file }
+  │ window.api.writeFile(path, content, { base: tab.diskBaseline })
+  │      main: hash check → temp file → re-check → rename (src/main/fs/safeWrite.ts)
+  ├─ success  → applySaveResult(snapshot, new baseline); still dirty? save again
+  ├─ CONFLICT_CHANGED / CONFLICT_DELETED → saveState 'conflict' + SaveProblemBanner
+  └─ PERMISSION / NO_SPACE / … → saveState 'error' + banner (Retry)
 ```
 
-### 3b. Auto-Save Flow (useAutoSave)
+- **Session id**: `TabItem.sessionId` is created per opened tab and survives
+  rename/move (`id` is the path and changes). Saves and edit buffers are keyed
+  by it, so a rename during a save updates the right tab.
+- **Serialization**: one write per session at a time; input typed during a
+  write stays dirty and is written by the follow-up save. Only the written
+  snapshot becomes `savedBodyContent` / `savedRaw`.
+- **Baseline**: `FILE_READ` returns `baseline { hash, mtimeMs, size }`; each
+  successful write returns the next one. Conflicts compare content hashes —
+  an mtime-only change (sync tools, `touch`) is not a conflict.
+- **Atomic write**: temp file `.<name>.<id>.maek-tmp` in the same folder,
+  `datasync`, rename. Symlinks are written through, the file mode is kept, and
+  a writable file in a read-only folder falls back to an in-place write. Temp
+  names are hidden from the tree and the watcher. Known limit: an external
+  write landing between the final re-check and the rename is overwritten
+  (milliseconds).
+- **Writers without a baseline** (workspace settings, templates) keep
+  unconditional (atomic) writes. New notes and meeting files use
+  `createOnly` and never replace an existing file.
+- **Close / rename / workspace switch** run only after a successful save
+  (`closeTabsAfterSave`, `runAfterSave`, `runPathChangeAfterSave`,
+  `saveTabsBeforeWorkspaceSwitch`). A failed save keeps the tab open with its
+  draft and shows why.
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│                       Auto-Save (useAutoSave hook)                        │
-│                                                                          │
-│   TRIGGERS:                                                              │
-│   1. Content change → 1.5s debounce → saveTabIfDirty(activeTab)         │
-│   2. Tab switch → immediately save previous tab (silently)              │
-│   3. Window blur → immediately save active tab (silently)               │
-│   4. beforeunload → save all dirty tabs (fire-and-forget)               │
-│                                                                          │
-│   STATUS DISPLAY (autoSaveStore → TabBar SaveStatus):                   │
-│   idle → "⌘S to save"                                                   │
-│   saving → "Saving..."                                                   │
-│   saved → "Saved" (reverts to idle after 1.5s)                          │
-│                                                                          │
-│   DEDUP: If Cmd+S already saved, debounce re-checks dirty state        │
-│          before writing → no duplicate writes.                           │
-│                                                                          │
-│   SEMANTIC-CHANGE GUARD (silent-dirty mitigation):                      │
-│   Tiptap's markdown round-trip can normalize whitespace, bullet glyphs, │
-│   and heading styles, leaving `bodyContent !== savedBodyContent` even   │
-│   when the user has not edited anything. saveTabIfDirty calls           │
-│   hasSemanticChangeFromDisk(tab) and, when there is no semantic delta   │
-│   vs the on-disk file, calls markSaved(id) WITHOUT writing — preserving │
-│   the original formatting on disk and avoiding spurious "Saved" flashes.│
-└──────────────────────────────────────────────────────────────────────────┘
-```
+### 3a. Save Problems (`components/SaveProblemBanner.tsx`)
+
+Shown under the breadcrumb (and in the database popup) while
+`tab.saveState.status` is `conflict` or `error`. The tab bar shows a warning
+icon on the tab.
+
+| Action | Effect |
+|--------|--------|
+| Reload | Confirm if dirty, then load the disk version (hidden when the file was deleted) |
+| Save a copy | Flush input, write `<name> copy.md` (create-only) and open it; the original tab keeps its draft |
+| Overwrite / Recreate | Confirm, then write the tab's version with `force` |
+| Retry | Error state only: run the save again |
+| Close | Confirm if dirty, close without saving; the draft stays in Cmd+Shift+T history |
+
+### 3b. Auto-Save Triggers (`hooks/useAutoSave.ts`)
+
+1. Content change → 1.5s debounce → save the active tab (skipped while in conflict)
+2. Tab switch → save the previous tab
+3. Window blur → save the active tab
+4. beforeunload → `saveAllTabs()` (best effort)
+
+The tab bar indicator (`useAutoSaveStore`: idle / saving / saved) is updated
+by user-visible saves.
 
 ### 3c. External File Sync Flow (useExternalFileSync)
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│                  External File Sync (useExternalFileSync hook)            │
-│                                                                          │
-│   TRIGGER: Main process detects file content change (chokidar 'change') │
-│   IPC: fs:file:contentChanged → Renderer                                │
-│                                                                          │
-│   SELF-WRITE FILTER (Main):                                             │
-│   App's own writes are tracked in recentSelfWrites set (2s TTL)         │
-│   → chokidar change events for self-writes are suppressed               │
-│                                                                          │
-│   DISK CACHE REFRESH:                                                    │
-│   Every change event calls setDiskFileContent(id, rawDisk) so the       │
-│   semantic-change guard (hasSemanticChangeFromDisk) keeps comparing      │
-│   against current disk bytes for subsequent autosaves.                  │
-│                                                                          │
-│   CLEAN TAB (composed markdown === last saved file):                    │
-│   → Silent reload: reloadContent(id, parsedPayload)                     │
-│                                                                          │
-│   DIRTY TAB (body or frontmatter changed):                              │
-│   → Toast: "{name} modified externally" with [Reload] action button    │
-│   → User clicks Reload → reloadContent(id, parsedPayload)              │
-└──────────────────────────────────────────────────────────────────────────┘
-```
+- Main suppresses the watcher change only for the **window that wrote** the
+  file (2s); other windows with the same note open are notified.
+- Same hash as the tab's baseline, or same content as the last save → ignored.
+- **Clean tab** → silent reload (new baseline, save problem cleared).
+- **Dirty tab** → `saveState: conflict (changed)`; the draft and the old
+  baseline are kept and autosave pauses until the user picks a banner action.
+
+### 3d. Edit Buffers (`services/editBuffers.ts`, `hooks/useEditBuffer.ts`)
+
+Input that lives in component state before reaching the store registers a
+buffer `{ hasPending, flush, discard }` under the tab's session id. Saving,
+closing, renaming, copying the markdown and saving a copy flush them first.
+
+| Input | Pending when | Escape |
+|-------|--------------|--------|
+| Property key | trimmed draft differs and is a valid, unused key | reverts, blur does not commit, popup stays open |
+| Number value | draft parses to a different number | reverts, blur does not commit |
+| List item | non-empty text not yet entered | — |
+| Note title | — | reverts, blur does not rename |
+
+### 3e. Frontmatter Contract (`src/shared/frontmatter.ts`)
+
+- `splitMarkdownFile` records `bodySeparator` (exact text between the closing
+  fence and the body); `composeMarkdownFile(..., bodySeparator)` restores it, so
+  an unedited note re-composes byte-identically for LF/CRLF, 0/1/many blank
+  lines and frontmatter-only files. A frontmatter-only file that gains a body
+  gets the canonical blank line.
+- A UTF-8 byte order mark before the opening fence is reported as `bom` and
+  put back by compose; a BOM file without frontmatter is all body.
+- The properties panel (`utils/yamlProperties.ts`) edits the parsed YAML
+  document in place: untouched values, nested maps, mixed-type lists,
+  comments, quoting and key order stay as they were; renames keep the pair;
+  CRLF YAML stays CRLF. Byte identity of the whole YAML is not promised.
+- The database row writer uses the same split/compose and
+  `patchYamlFields`, writes atomically against the baseline it just read, and
+  refuses to rewrite YAML it cannot parse.
 
 ### 4. Dirty Detection Flow
 
@@ -247,23 +263,34 @@
 │                       Tab Persistence (useTabPersistence)                  │
 │                                                                          │
 │   SAVE (debounced 1s + beforeunload flush):                              │
-│   tabStore change → 1s debounce → getSessionSnapshot()                   │
-│   (includes collapsed heading keys per tab) → saveTabSession             │
+│   tabStore change → 1s debounce → getSessionSnapshot() → saveTabSession  │
 │                                   → .maek/tabs.json                      │
 │                                                                          │
 │   RESTORE (on workspace load):                                           │
-│   workspaceStore rootPath change → loadTabSession() → resolveTabOpenPayload() │
-│   for each persisted tab → openTab() + restore collapsed headings        │
-│   in original order → setActiveTab()                                     │
+│   loadHeadingCollapseState(root) → loadTabSession() →                    │
+│   resolveTabOpenPayload() for each persisted tab → openTab() in order    │
+│   → setActiveTab(). Legacy per-tab collapsedHeadings are migrated once.  │
 │                                                                          │
-│   WORKSPACE SWITCH (useTabBridge):                                       │
-│   rootPath change → save current tabs → closeAllTabs() → restore new    │
+│   WORKSPACE SWITCH:                                                      │
+│   saveTabsBeforeWorkspaceSwitch() (abort on failure) → save session →    │
+│   closeAllTabs() → restore new                                           │
 │                                                                          │
 │   RECENTLY CLOSED HISTORY:                                               │
 │   closeTab() snapshots tab + scrollTop in-memory (max 20)               │
-│   → ⌘⇧T calls reopenLastClosedTab()                                      │
+│   → ⌘⇧T reopens it; unsaved edits come back still unsaved               │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
+
+### 6. Collapsed Headings (`stores/headingCollapseStore.ts`)
+
+Folds belong to the note, not the tab: they survive closing the tab and
+reopening the file, follow rename/move (`movePath`), are dropped on delete
+(`forgetPath`), and are stored in `.maek/editor-state.json` keyed by the
+workspace-relative path. Changes are sent as patches (300ms debounce, flushed
+on unload) that main merges under a per-file queue and forwards to other
+windows on the same workspace (`onEditorStateChanged`). An editor applies
+persisted folds once after mount (or when they arrive later) and never
+overrides folds the user already changed in that editor.
 
 ---
 
@@ -286,7 +313,7 @@
 │                                 │  updateBodyContent(id, content)      │
 │                                 │  updateFrontmatterRaw(id, raw)       │
 │                                 │  toggleFrontmatterExpanded(id)       │
-│                                 │  markSaved(id)                       │
+│                                 │  markSaved(id) / applySaveResult()   │
 │                                 │  rebaseSaved(id, normalizedBody)     │
 │                                 │  setDiskFileContent(id, raw)         │
 │                                 │  reloadContent(id, payload)          │

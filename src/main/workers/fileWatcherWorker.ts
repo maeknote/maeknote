@@ -4,7 +4,7 @@ import { sep } from 'path'
 import type { FileChangeType, RawFileEvent } from '../../shared/types'
 import type { WatchPolicy } from '../fs/watchPolicy'
 import { reconcileWatchers } from '../fs/watchRoots'
-import { HEAVY_DIRECTORY_NAMES, isAtomicTempFileName } from '../fs/ignorePatterns'
+import { HEAVY_DIRECTORY_NAMES, isAtomicTempName } from '../fs/ignorePatterns'
 import { isHiddenWorkspacePath } from '../fs/explorerSettings'
 
 type ParentPort = {
@@ -75,7 +75,7 @@ function post(message: WorkerMessage): void {
 function pathHasIgnoredSegment(path: string): boolean {
   const segments = sep === '/' ? path.split('/') : path.split(/[\\/]/)
   for (const seg of segments) {
-    if (IGNORED_SEGMENTS.has(seg) || isAtomicTempFileName(seg)) return true
+    if (IGNORED_SEGMENTS.has(seg) || isAtomicTempName(seg)) return true
   }
   return false
 }
@@ -230,11 +230,11 @@ parentPort.on('message', (event) => {
     return
   }
   if (message.type === 'stop') {
+    // One worker serves every window on the same root, so stopping a session
+    // only closes its watchers. The main process sends `shutdown` once the
+    // last session is gone.
     const { sessionId } = message
-    enqueue(sessionId, async () => {
-      await closeSession(sessionId)
-      process.exit(0)
-    })
+    enqueue(sessionId, () => closeSession(sessionId))
     return
   }
   if (message.type === 'shutdown') {

@@ -1,9 +1,8 @@
 import { create } from 'zustand'
 import type { RecentFileEntry, RecentFilesData } from '@shared/types'
+import { applyRecentFileOps, type RecentFileOp } from '@shared/workspaceMetadata'
 
-const RECENT_FILES_VERSION = 1
 const SAVE_DEBOUNCE_MS = 500
-const OPEN_COUNT_CAP = 50
 const HALF_LIFE_DAYS = 30
 const LN2 = Math.log(2)
 const MS_PER_DAY = 24 * 60 * 60 * 1000
@@ -40,19 +39,37 @@ interface RecentFilesState {
   pruneMissing: (existingIds: Set<string>) => void
 }
 
+// Operations not yet sent. The main process merges them into the shared file
+// and returns the result, so opens recorded by other windows are kept.
+let pendingOps: RecentFileOp[] = []
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 
 function scheduleSave(): void {
   if (saveTimer) clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => {
-    saveTimer = null
-    const { workspacePath, entries } = useRecentFilesStore.getState()
-    if (!workspacePath) return
-    const data: RecentFilesData = { version: RECENT_FILES_VERSION, entries }
-    void window.api.saveRecentFiles(workspacePath, data).catch((err) => {
-      console.error('[recentFiles] save failed', err)
-    })
-  }, SAVE_DEBOUNCE_MS)
+  saveTimer = setTimeout(() => void flushRecentFileOps(), SAVE_DEBOUNCE_MS)
+}
+
+async function flushRecentFileOps(): Promise<void> {
+  saveTimer = null
+  const { workspacePath } = useRecentFilesStore.getState()
+  const ops = pendingOps
+  pendingOps = []
+  if (!workspacePath || ops.length === 0) return
+  try {
+    const result = await window.api.applyRecentFileOps(workspacePath, ops)
+    if (!result.success) throw new Error(result.error)
+    const state = useRecentFilesStore.getState()
+    if (state.workspacePath !== workspacePath) return
+    // Merged file + anything recorded while the request was in flight.
+    useRecentFilesStore.setState({ entries: applyRecentFileOps(result.data, pendingOps).entries })
+  } catch (err) {
+    console.error('[recentFiles] save failed', err)
+  }
+}
+
+function enqueue(op: RecentFileOp): void {
+  pendingOps.push(op)
+  scheduleSave()
 }
 
 export const useRecentFilesStore = create<RecentFilesState>((set, get) => ({
@@ -67,42 +84,28 @@ export const useRecentFilesStore = create<RecentFilesState>((set, get) => ({
   },
 
   clear: () => {
-    if (saveTimer) {
-      clearTimeout(saveTimer)
-      saveTimer = null
-    }
+    if (saveTimer) clearTimeout(saveTimer)
+    // Send what the old workspace still owes before forgetting it; the flush
+    // captures the workspace path and ops synchronously.
+    void flushRecentFileOps()
     set({ workspacePath: null, entries: {} })
   },
 
   recordOpen: (fileId) => {
-    const now = Date.now()
-    set((state) => {
-      const prev = state.entries[fileId]
-      const openCount = Math.min((prev?.openCount ?? 0) + 1, OPEN_COUNT_CAP)
-      return {
-        entries: {
-          ...state.entries,
-          [fileId]: { lastOpenedAt: now, openCount }
-        }
-      }
-    })
-    scheduleSave()
+    const op: RecentFileOp = { type: 'open', fileId, at: Date.now() }
+    set((state) => ({
+      entries: applyRecentFileOps({ version: 1, entries: state.entries }, [op]).entries
+    }))
+    if (get().workspacePath) enqueue(op)
   },
 
   pruneMissing: (existingIds) => {
-    set((state) => {
-      let changed = false
-      const next: Record<string, RecentFileEntry> = {}
-      for (const [id, entry] of Object.entries(state.entries)) {
-        if (existingIds.has(id)) {
-          next[id] = entry
-        } else {
-          changed = true
-        }
-      }
-      if (!changed) return state
-      return { entries: next }
-    })
-    if (get().workspacePath) scheduleSave()
+    const missing = Object.keys(get().entries).filter((id) => !existingIds.has(id))
+    if (missing.length === 0) return
+    const op: RecentFileOp = { type: 'remove', fileIds: missing }
+    set((state) => ({
+      entries: applyRecentFileOps({ version: 1, entries: state.entries }, [op]).entries
+    }))
+    if (get().workspacePath) enqueue(op)
   }
 }))

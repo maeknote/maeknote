@@ -35,6 +35,12 @@ import { rescanDirectoryShallow, scanDirectoryAsync } from './fs/fileSystem'
 import { readExplorerSettings, writeExplorerSettings } from './fs/explorerSettings'
 import { UtilityProcessWatchService } from './fs/watchService'
 import { validateMove } from './fs/moveValidation'
+import { createBaseline, toSafeWriteError, writeFileSafely } from './fs/safeWrite'
+import type {
+  CollapsedHeadingsPatch,
+  EditorStateData,
+  RecentFileOp
+} from '../shared/workspaceMetadata'
 import type {
   OpenDirectoryResult,
   FileNode,
@@ -122,6 +128,7 @@ import type {
   GetTabSessionRoleResult,
   TabSessionRoleChangedPayload,
   RecentFilesData,
+  ApplyRecentFilesResult,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
   FolderAppearanceData,
@@ -148,6 +155,9 @@ import {
   loadTabSession,
   saveRecentFiles,
   loadRecentFiles,
+  applyRecentFilesOps,
+  loadEditorState,
+  patchEditorState,
   saveFolderAppearance,
   loadFolderAppearance
 } from './maek/maekManager'
@@ -418,8 +428,25 @@ function releaseTabSessionRole(windowId: number, workspacePath: string | null): 
   }
 }
 
-// Self-write tracking: paths recently written by this app (to ignore chokidar change events)
-const recentSelfWrites = new Set<string>()
+// Self-write tracking: the window that saved a file already holds its content,
+// so only that window skips the next watcher change event. Other windows with
+// the same file open still hear about it and can reload or flag a conflict.
+const SELF_WRITE_WINDOW_MS = 2000
+const recentSelfWrites = new Map<
+  string,
+  { writerId: number; timer: ReturnType<typeof setTimeout> }
+>()
+
+function markSelfWrite(filePath: string, writerId: number): void {
+  const previous = recentSelfWrites.get(filePath)
+  if (previous) clearTimeout(previous.timer)
+  const timer = setTimeout(() => recentSelfWrites.delete(filePath), SELF_WRITE_WINDOW_MS)
+  recentSelfWrites.set(filePath, { writerId, timer })
+}
+
+function isSelfWriteFor(filePath: string, windowId: number): boolean {
+  return recentSelfWrites.get(filePath)?.writerId === windowId
+}
 
 function isLikelyBinary(buffer: Buffer): boolean {
   const sample = buffer.subarray(0, 2048)
@@ -1766,11 +1793,8 @@ app.whenReady().then(async () => {
           if (touched) notifyDatabaseRowsChanged(touched)
         })
 
-        if (recentSelfWrites.has(filePath)) return
-
-        if (!webContents.isDestroyed()) {
-          webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
-        }
+        if (webContents.isDestroyed() || isSelfWriteFor(filePath, webContents.id)) return
+        webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
       }
     })
 
@@ -1943,6 +1967,7 @@ app.whenReady().then(async () => {
         const size = fileBuffer.length
         const extension = extname(filePath).toLowerCase()
         const mime = getMimeTypeFromPath(filePath)
+        const baseline = createBaseline(fileBuffer, fileStat)
 
         if (isLikelyBinary(fileBuffer)) {
           return {
@@ -1963,7 +1988,8 @@ app.whenReady().then(async () => {
             content: fileBuffer.toString('utf-8'),
             size,
             mime,
-            isBinary: false
+            isBinary: false,
+            baseline
           }
         }
 
@@ -1974,7 +2000,8 @@ app.whenReady().then(async () => {
           content: fileBuffer.toString('utf-8'),
           size,
           mime: 'text/markdown',
-          isBinary: false
+          isBinary: false,
+          baseline
         }
       } catch (err) {
         console.error('[IPC] file read error:', err)
@@ -2158,22 +2185,20 @@ app.whenReady().then(async () => {
   // IPC Handler: Write file content
   ipcMain.handle(
     IPC_CHANNELS.FILE_WRITE,
-    async (_, req: WriteFileRequest): Promise<WriteFileResult> => {
+    async (event, req: WriteFileRequest): Promise<WriteFileResult> => {
+      const { filePath, content, base, force, createOnly } = req
+      // Mark before writing: the watcher can report the change before the
+      // rename call returns.
+      markSelfWrite(filePath, event.sender.id)
       try {
-        const { filePath, content } = req
-        await writeFile(filePath, content, 'utf-8')
-
-        // Track self-write to suppress chokidar change event
-        recentSelfWrites.add(filePath)
-        setTimeout(() => recentSelfWrites.delete(filePath), 2000)
-
-        return { success: true }
+        const baseline = await writeFileSafely(filePath, content, { base, force, createOnly })
+        return { success: true, baseline }
       } catch (err) {
-        console.error('[IPC] file write error:', err)
-        return {
-          success: false,
-          error: err instanceof Error ? err.message : 'Failed to write file'
+        const failure = toSafeWriteError(err, filePath)
+        if (failure.code !== 'CONFLICT_CHANGED' && failure.code !== 'CONFLICT_DELETED') {
+          console.error('[IPC] file write error:', err)
         }
+        return { success: false, error: failure.message, code: failure.code }
       }
     }
   )
@@ -2698,6 +2723,69 @@ app.whenReady().then(async () => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to save recent files'
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Merge recent-file operations into .maek/recentFiles.json
+  ipcMain.handle(
+    IPC_CHANNELS.RECENT_FILES_APPLY,
+    async (
+      _,
+      req: { workspacePath: string; ops: RecentFileOp[] }
+    ): Promise<ApplyRecentFilesResult> => {
+      try {
+        return { success: true, data: await applyRecentFilesOps(req.workspacePath, req.ops) }
+      } catch (err) {
+        console.error('[IPC] apply recent files error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to update recent files'
+        }
+      }
+    }
+  )
+
+  // IPC Handlers: per-note editor UI state (.maek/editor-state.json)
+  ipcMain.handle(
+    IPC_CHANNELS.EDITOR_STATE_LOAD,
+    async (_, req: { workspacePath: string }): Promise<EditorStateData | null> => {
+      try {
+        return await loadEditorState(req.workspacePath)
+      } catch (err) {
+        console.error('[IPC] load editor state error:', err)
+        return null
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EDITOR_STATE_PATCH,
+    async (
+      event,
+      req: { workspacePath: string; patch: CollapsedHeadingsPatch }
+    ): Promise<{ success: true } | { success: false; error: string }> => {
+      try {
+        await patchEditorState(req.workspacePath, req.patch)
+        // Other windows on the same workspace update their copy; their open
+        // editors keep their own folds until the note is reopened.
+        for (const [windowId, workspacePath] of windowWorkspaceContexts.entries()) {
+          if (windowId === event.sender.id || workspacePath !== req.workspacePath) continue
+          const target = webContents.fromId(windowId)
+          if (target && !target.isDestroyed()) {
+            target.send(IPC_CHANNELS.EDITOR_STATE_CHANGED, {
+              workspacePath: req.workspacePath,
+              patch: req.patch
+            })
+          }
+        }
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] patch editor state error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to save editor state'
         }
       }
     }

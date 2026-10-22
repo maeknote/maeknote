@@ -35,7 +35,7 @@ MAEK adopts a **local-first** architecture. All data and logic run on the user's
 | Layer | Component | Role |
 |-------|-----------|------|
 | **Shell** | Electron Main | FS I/O, watch session orchestration, local indexing, preview serving |
-| **Shell Worker** | File Watcher utility process | Chokidar event capture outside the main event loop |
+| **Shell Worker** | File Watcher utility process | Chokidar event capture outside the main event loop. One process per workspace root, shared by every window on that root (each window keeps its own session and focused scope); it exits with its last session |
 | **Face** | Renderer | React + Tiptap, pure presentation. Two columns: sidebar and document area |
 
 ---
@@ -69,7 +69,10 @@ last_modified: 2024-05-20
 | `config.json` | Workspace metadata (version, name, creation date). Managed by `maekManager.ts` |
 | `tabs.json` | Tab session persistence (open tabs, active tab). Saved/loaded by `maekManager.ts` |
 | `database.sqlite` | Per-workspace SQLite index for the database feature (rows, schema, view config). Managed by `databaseDb.ts` |
-| `recentFiles.json` | Per-workspace recency stats (open count, last-opened time) consumed by file/note pickers |
+| `recentFiles.json` | Per-workspace recency stats (open count, last-opened time) consumed by file/note pickers. Windows send open/remove/clear operations that main merges |
+| `editor-state.json` | Per-note editor UI state (collapsed headings), keyed by workspace-relative path and merged from patches |
+
+All `.maek` JSON files are written through a per-file queue in `maekManager.ts` and replaced atomically (temp file + rename), so concurrent windows and crashes never leave a half-written or lost update.
 | `structure.json` | Knowledge graph mapping connections between files (backlinks, folder hierarchy) - Planned |
 | `maek.vec` | Local embeddings (sqlite-vec), for fast and cheap search - Planned |
 

@@ -2,6 +2,8 @@ import { useEffect, useCallback } from 'react'
 import { useLayout } from '@renderer/context'
 import { useTabStore } from '../stores/tabStore'
 import { createNewNote } from '../utils/createNewNote'
+import { closeTabAfterSave, describeUnsavedOutcome } from '../services/tabSaveService'
+import { useToast } from '@renderer/shared/components'
 
 interface GlobalShortcutCallbacks {
   onOpenFilePicker: () => void
@@ -9,6 +11,7 @@ interface GlobalShortcutCallbacks {
 
 export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks): void {
   const { toggleLeft } = useLayout()
+  const { showToast } = useToast()
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -27,8 +30,18 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
         case 'w':
           e.preventDefault()
           {
-            const { activeTabId, closeTab } = useTabStore.getState()
-            if (activeTabId) closeTab(activeTabId)
+            const { activeTabId } = useTabStore.getState()
+            if (activeTabId) {
+              void closeTabAfterSave(activeTabId).then((closed) => {
+                if (closed) return
+                const status = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
+                  ?.saveState?.status
+                showToast(
+                  describeUnsavedOutcome(status === 'conflict' ? 'conflict' : 'error'),
+                  'error'
+                )
+              })
+            }
           }
           break
         case 'T':
@@ -53,7 +66,7 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
           }
       }
     },
-    [toggleLeft, onOpenFilePicker]
+    [toggleLeft, onOpenFilePicker, showToast]
   )
 
   useEffect(() => {

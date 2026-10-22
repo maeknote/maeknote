@@ -8,6 +8,7 @@ import {
   getTabFileContent,
   isEditableMarkdownTab
 } from '../utils/frontmatter'
+import { flushEditBuffers } from '../services/editBuffers'
 import { useTabStore } from '../stores/tabStore'
 import { Breadcrumb } from './Breadcrumb'
 import { useFileRename } from './file-header/useFileRename'
@@ -44,6 +45,7 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
   })
   const [copied, setCopied] = useState(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Escape reverts, then blurs; the blur must not submit the reverted draft.
   const { showToast } = useToast()
   const toggleFrontmatterExpanded = useTabStore((s) => s.toggleFrontmatterExpanded)
   const setFrontmatterViewMode = useTabStore((s) => s.setFrontmatterViewMode)
@@ -63,7 +65,10 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
   const handleCopyMarkdown = useCallback(async () => {
     if (!isEditableMarkdownTab(tab)) return
     try {
-      await navigator.clipboard.writeText(getTabFileContent(tab))
+      // Copy what the user sees, including a property value still being typed.
+      await flushEditBuffers(tab.sessionId)
+      const latest = useTabStore.getState().tabs.find((t) => t.sessionId === tab.sessionId) ?? tab
+      await navigator.clipboard.writeText(getTabFileContent(latest))
       setCopied(true)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
       copyTimerRef.current = setTimeout(() => setCopied(false), 2000)

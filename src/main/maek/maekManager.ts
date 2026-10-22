@@ -1,6 +1,6 @@
 import { existsSync } from 'fs'
-import { mkdir, readFile, writeFile } from 'fs/promises'
-import { join, basename } from 'path'
+import { mkdir, readFile } from 'fs/promises'
+import { join, basename, dirname } from 'path'
 import type {
   FolderAppearanceData,
   MaekWorkspaceConfig,
@@ -8,14 +8,79 @@ import type {
   TabSession
 } from '../../shared/types'
 import { MAEK_CONFIG_VERSION } from '../../shared/types'
+import {
+  applyCollapsedHeadingsPatch,
+  applyRecentFileOps,
+  parseEditorState,
+  type CollapsedHeadingsPatch,
+  type EditorStateData,
+  type RecentFileOp
+} from '../../shared/workspaceMetadata'
+import { writeFileSafely } from '../fs/safeWrite'
 
 export const MAEK_FOLDER = '.maek'
 export const CONFIG_FILE = 'config.json'
 export const TABS_FILE = 'tabs.json'
 export const RECENT_FILES_FILE = 'recentFiles.json'
 export const FOLDER_APPEARANCE_FILE = 'folder-appearance.json'
+export const EDITOR_STATE_FILE = 'editor-state.json'
 export const RECENT_FILES_VERSION = 1
 export const FOLDER_APPEARANCE_VERSION = 1
+
+// ----------------------------------------------------------------------------
+// Metadata writes
+//
+// Several windows can write the same .maek file. Each file has a queue so a
+// read-modify-write never interleaves with another, and every write replaces
+// the file atomically (temp file + rename), so a crash never leaves half a
+// JSON document that the next load would discard.
+// ----------------------------------------------------------------------------
+
+const fileQueues = new Map<string, Promise<unknown>>()
+
+export function withMetadataFileLock<T>(filePath: string, task: () => Promise<T>): Promise<T> {
+  const previous = fileQueues.get(filePath) ?? Promise.resolve()
+  const next = previous.then(task, task)
+  const settled = next.catch(() => {})
+  fileQueues.set(filePath, settled)
+  void settled.then(() => {
+    if (fileQueues.get(filePath) === settled) fileQueues.delete(filePath)
+  })
+  return next
+}
+
+async function writeJsonUnlocked(filePath: string, data: unknown): Promise<void> {
+  await mkdir(dirname(filePath), { recursive: true })
+  await writeFileSafely(filePath, `${JSON.stringify(data, null, 2)}\n`)
+}
+
+/** Replace a metadata JSON file atomically, after any queued write to it. */
+export function writeMetadataJson(filePath: string, data: unknown): Promise<void> {
+  return withMetadataFileLock(filePath, () => writeJsonUnlocked(filePath, data))
+}
+
+async function readJsonOrNull(filePath: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(filePath, 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Read, transform and write a metadata file as one queued step, so updates
+ * from different windows are merged instead of the last snapshot winning.
+ */
+export function updateMetadataJson<T>(
+  filePath: string,
+  update: (current: unknown) => T
+): Promise<T> {
+  return withMetadataFileLock(filePath, async () => {
+    const next = update(await readJsonOrNull(filePath))
+    await writeJsonUnlocked(filePath, next)
+    return next
+  })
+}
 
 /** Get .maek folder path for a workspace */
 export function getMaekPath(workspacePath: string): string {
@@ -59,7 +124,7 @@ export async function initMaek(
     createdAt: Date.now()
   }
 
-  await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8')
+  await writeMetadataJson(configPath, config)
   return { config, created: true }
 }
 
@@ -78,18 +143,12 @@ export async function writeMaekConfig(
   workspacePath: string,
   config: MaekWorkspaceConfig
 ): Promise<void> {
-  const configPath = getConfigPath(workspacePath)
-  await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8')
+  await writeMetadataJson(getConfigPath(workspacePath), config)
 }
 
 /** Save tab session to .maek/tabs.json */
 export async function saveTabSession(workspacePath: string, session: TabSession): Promise<void> {
-  const maekPath = getMaekPath(workspacePath)
-  if (!existsSync(maekPath)) {
-    await mkdir(maekPath, { recursive: true })
-  }
-  const tabsPath = join(workspacePath, MAEK_FOLDER, TABS_FILE)
-  await writeFile(tabsPath, JSON.stringify(session, null, 2), 'utf-8')
+  await writeMetadataJson(join(workspacePath, MAEK_FOLDER, TABS_FILE), session)
 }
 
 /** Load tab session from .maek/tabs.json */
@@ -118,12 +177,49 @@ export async function loadTabSession(workspacePath: string): Promise<TabSession 
 
 /** Save recent files (search recency) to .maek/recentFiles.json */
 export async function saveRecentFiles(workspacePath: string, data: RecentFilesData): Promise<void> {
-  const maekPath = getMaekPath(workspacePath)
-  if (!existsSync(maekPath)) {
-    await mkdir(maekPath, { recursive: true })
+  await writeMetadataJson(join(workspacePath, MAEK_FOLDER, RECENT_FILES_FILE), data)
+}
+
+function parseRecentFiles(parsed: unknown): RecentFilesData | null {
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    (parsed as RecentFilesData).version !== RECENT_FILES_VERSION ||
+    typeof (parsed as RecentFilesData).entries !== 'object' ||
+    (parsed as RecentFilesData).entries === null
+  ) {
+    return null
   }
-  const filePath = join(workspacePath, MAEK_FOLDER, RECENT_FILES_FILE)
-  await writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8')
+  return parsed as RecentFilesData
+}
+
+/**
+ * Apply open/remove/clear operations to .maek/recentFiles.json and return the
+ * merged result. Windows send operations, never whole snapshots, so an open
+ * recorded in one window is not erased by another window's save.
+ */
+export function applyRecentFilesOps(
+  workspacePath: string,
+  ops: RecentFileOp[]
+): Promise<RecentFilesData> {
+  return updateMetadataJson(join(workspacePath, MAEK_FOLDER, RECENT_FILES_FILE), (current) =>
+    applyRecentFileOps(parseRecentFiles(current), ops)
+  )
+}
+
+/** Load .maek/editor-state.json (per-note editor UI state). */
+export async function loadEditorState(workspacePath: string): Promise<EditorStateData | null> {
+  return parseEditorState(await readJsonOrNull(join(workspacePath, MAEK_FOLDER, EDITOR_STATE_FILE)))
+}
+
+/** Merge a collapsed-heading patch into .maek/editor-state.json. */
+export function patchEditorState(
+  workspacePath: string,
+  patch: CollapsedHeadingsPatch
+): Promise<EditorStateData> {
+  return updateMetadataJson(join(workspacePath, MAEK_FOLDER, EDITOR_STATE_FILE), (current) =>
+    applyCollapsedHeadingsPatch(parseEditorState(current), patch)
+  )
 }
 
 /** Load recent files from .maek/recentFiles.json */
@@ -156,12 +252,7 @@ export async function saveFolderAppearance(
   workspacePath: string,
   data: FolderAppearanceData
 ): Promise<void> {
-  const maekPath = getMaekPath(workspacePath)
-  if (!existsSync(maekPath)) {
-    await mkdir(maekPath, { recursive: true })
-  }
-  const filePath = join(workspacePath, MAEK_FOLDER, FOLDER_APPEARANCE_FILE)
-  await writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8')
+  await writeMetadataJson(join(workspacePath, MAEK_FOLDER, FOLDER_APPEARANCE_FILE), data)
 }
 
 /** Load folder appearance metadata from .maek/folder-appearance.json */

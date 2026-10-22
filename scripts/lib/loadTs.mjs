@@ -30,7 +30,7 @@ export async function loadTs(entryPath, { alias = {} } = {}) {
     platform: 'neutral',
     target: 'node20',
     alias,
-    external: ['node:*', 'fs', 'path', 'os', 'crypto', 'electron', 'chokidar']
+    external: ['node:*', 'fs', 'fs/promises', 'path', 'os', 'crypto', 'electron', 'chokidar']
   })
 
   const code = result.outputFiles[0].text

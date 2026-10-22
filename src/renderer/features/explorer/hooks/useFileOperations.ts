@@ -1,9 +1,13 @@
-import { flushCsv } from '@renderer/features/spreadsheet'
 // useFileOperations - Hook for file context menu operations via IPC
 
 import { useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
+import { useHeadingCollapseStore } from '../../editor/stores/headingCollapseStore'
+import {
+  describeUnsavedOutcome,
+  runPathChangeAfterSave
+} from '../../editor/services/tabSaveService'
 import { isTabDirty } from '@renderer/features/editor/utils/frontmatter'
 import { useClipboardStore, type ClipboardItem } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -53,6 +57,7 @@ export function useFileOperations(): UseFileOperationsReturn {
         }
 
         await useFolderAppearanceStore.getState().removePath(filePath)
+        useHeadingCollapseStore.getState().forgetPath(filePath)
         if (hadOpenTabs) {
           showToast('Moved to Trash', 'info')
         }
@@ -122,16 +127,20 @@ export function useFileOperations(): UseFileOperationsReturn {
       const newPath = join(dir, newName)
       if (oldPath === newPath) return true
       try {
-        if (!(await flushCsv(oldPath))) {
-          showToast('Save the CSV draft before renaming.', 'error')
+        // Open notes under the path are saved first and wait during the move.
+        const moved = await runPathChangeAfterSave(oldPath, async () => {
+          const result = await window.api.moveFile(oldPath, newPath)
+          if (result.success) useTabStore.getState().rebasePaths(oldPath, newPath)
+          return result
+        })
+        if (!moved.ok) {
+          showToast(describeUnsavedOutcome(moved.outcome), 'error')
           return false
         }
-        const result = await window.api.moveFile(oldPath, newPath)
-        if (!result.success) {
-          showToast(result.error, 'error')
+        if (!moved.value.success) {
+          showToast(moved.value.error, 'error')
           return false
         }
-        useTabStore.getState().rebasePaths(oldPath, newPath)
         await useFolderAppearanceStore.getState().rebasePath(oldPath, newPath)
         return true
       } catch {

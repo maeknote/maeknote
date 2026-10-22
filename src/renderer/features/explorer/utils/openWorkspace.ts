@@ -6,7 +6,7 @@ import { useSettingsStore } from '../../settings'
 import { useRecentFilesStore } from '../../search'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useWorkspaceOpenStore } from '../stores/workspaceOpenStore'
-import { prepareWindowWorkspaceContext } from './workspaceContext'
+import { prepareWindowWorkspaceContext, saveTabsBeforeWorkspaceSwitch } from './workspaceContext'
 
 /** Tab restore normally reports completion; this caps a stuck restoring stage. */
 const RESTORE_STAGE_TIMEOUT_MS = 20_000
@@ -70,6 +70,22 @@ export async function openWorkspace(
       useWorkspaceOpenStore.getState().fail(epoch, result.error, retry)
       return null
     }
+
+    // Leaving a workspace closes its tabs; never do that over unsaved edits.
+    // A failed save keeps the current workspace so the draft and its banner stay.
+    if (!(await saveTabsBeforeWorkspaceSwitch(result.data.rootPath))) {
+      if (isCurrent()) {
+        useWorkspaceOpenStore
+          .getState()
+          .fail(
+            epoch,
+            'Some notes could not be saved. Resolve them before switching workspaces.',
+            retry
+          )
+      }
+      return null
+    }
+    if (!isCurrent()) return null
 
     // From here the previous workspace is saved and closed: no more cancel.
     useWorkspaceOpenStore.getState().setStage(epoch, 'preparing')

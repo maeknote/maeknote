@@ -35,6 +35,7 @@ import type {
   PreviewFormat,
   ReadPreviewSourceResult,
   OpenFileInDefaultAppResult,
+  WriteFileOptions,
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
@@ -65,6 +66,7 @@ import type {
   GetTabSessionRoleResult,
   TabSessionRoleChangedPayload,
   RecentFilesData,
+  ApplyRecentFilesResult,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
   FolderAppearanceData,
@@ -106,6 +108,11 @@ import type {
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
+import type {
+  CollapsedHeadingsPatch,
+  EditorStateData,
+  RecentFileOp
+} from '../shared/workspaceMetadata'
 import type {
   GetRecordingWindowContextResult,
   ImportAudioResult,
@@ -392,12 +399,17 @@ const api = {
    * Write content to a file (UTF-8)
    * @param filePath - Absolute path to the file
    * @param content - Text content to write
-   * @returns Promise with success or error result
+   * @param options - Conflict baseline / force / create-only flags
+   * @returns Promise with the new disk baseline or a coded error
    */
   writeCsv: (request: CsvWriteRequest): Promise<CsvWriteResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.CSV_WRITE, request),
-  writeFile: (filePath: string, content: string): Promise<WriteFileResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, { filePath, content }),
+  writeFile: (
+    filePath: string,
+    content: string,
+    options: WriteFileOptions = {}
+  ): Promise<WriteFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, { filePath, content, ...options }),
 
   deleteFile: (filePath: string): Promise<DeleteFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_DELETE, { filePath }),
@@ -618,6 +630,33 @@ const api = {
 
   loadRecentFiles: (workspacePath: string): Promise<LoadRecentFilesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_LOAD, { workspacePath }),
+
+  applyRecentFileOps: (
+    workspacePath: string,
+    ops: RecentFileOp[]
+  ): Promise<ApplyRecentFilesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_APPLY, { workspacePath, ops }),
+
+  // Per-note editor UI state (.maek/editor-state.json)
+  loadEditorState: (workspacePath: string): Promise<EditorStateData | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EDITOR_STATE_LOAD, { workspacePath }),
+
+  patchEditorState: (
+    workspacePath: string,
+    patch: CollapsedHeadingsPatch
+  ): Promise<{ success: true } | { success: false; error: string }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EDITOR_STATE_PATCH, { workspacePath, patch }),
+
+  onEditorStateChanged: (
+    callback: (payload: { workspacePath: string; patch: CollapsedHeadingsPatch }) => void
+  ): (() => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      payload: { workspacePath: string; patch: CollapsedHeadingsPatch }
+    ): void => callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.EDITOR_STATE_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.EDITOR_STATE_CHANGED, handler)
+  },
 
   // Folder appearance (.maek/folder-appearance.json)
   saveFolderAppearance: (

@@ -1,9 +1,12 @@
-import { flushCsv } from '@renderer/features/spreadsheet'
 // useMoveFile - Hook for moving files and folders via IPC
 
 import { useState, useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
+import {
+  describeUnsavedOutcome,
+  runPathChangeAfterSave
+} from '../../editor/services/tabSaveService'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 
 interface MoveItem {
@@ -35,18 +38,22 @@ export function useMoveFile(): UseMoveFileReturn {
       setIsMoving(true)
 
       try {
-        if (!(await flushCsv(sourcePath))) {
-          showToast('Save the CSV draft before moving.', 'error')
+        const moved = await runPathChangeAfterSave(sourcePath, async () => {
+          const result = await window.api.moveFile(sourcePath, destPath)
+          if (result.success) useTabStore.getState().rebasePaths(sourcePath, destPath)
+          return result
+        })
+        if (!moved.ok) {
+          showToast(describeUnsavedOutcome(moved.outcome), 'error')
           return false
         }
-        const result = await window.api.moveFile(sourcePath, destPath)
+        const result = moved.value
 
         if (!result.success) {
           showToast(result.error, 'error')
           return false
         }
 
-        useTabStore.getState().rebasePaths(sourcePath, destPath)
         await useFolderAppearanceStore.getState().rebasePath(sourcePath, destPath)
         return true
       } catch {
@@ -68,14 +75,18 @@ export function useMoveFile(): UseMoveFileReturn {
 
       try {
         for (const item of items) {
-          if (!(await flushCsv(item.sourcePath))) {
-            failed++
-            continue
-          }
-          const result = await window.api.moveFile(item.sourcePath, item.destPath)
+          const moved = await runPathChangeAfterSave(item.sourcePath, async () => {
+            const moveResult = await window.api.moveFile(item.sourcePath, item.destPath)
+            if (moveResult.success) {
+              useTabStore.getState().rebasePaths(item.sourcePath, item.destPath)
+            }
+            return moveResult
+          })
+          const result = moved.ok
+            ? moved.value
+            : { success: false as const, error: describeUnsavedOutcome(moved.outcome) }
 
           if (result.success) {
-            useTabStore.getState().rebasePaths(item.sourcePath, item.destPath)
             await useFolderAppearanceStore.getState().rebasePath(item.sourcePath, item.destPath)
             success++
           } else {

@@ -77,6 +77,11 @@ export const IPC_CHANNELS = {
   // Recent files (search recency)
   RECENT_FILES_SAVE: 'search:recentFiles:save',
   RECENT_FILES_LOAD: 'search:recentFiles:load',
+  RECENT_FILES_APPLY: 'search:recentFiles:apply',
+  // Per-note editor UI state (.maek/editor-state.json)
+  EDITOR_STATE_LOAD: 'maek:editorState:load',
+  EDITOR_STATE_PATCH: 'maek:editorState:patch',
+  EDITOR_STATE_CHANGED: 'maek:editorState:changed',
   // Folder appearance (.maek/folder-appearance.json)
   FOLDER_APPEARANCE_SAVE: 'explorer:folderAppearance:save',
   FOLDER_APPEARANCE_LOAD: 'explorer:folderAppearance:load',

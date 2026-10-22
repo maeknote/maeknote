@@ -1,10 +1,11 @@
 import { useCallback, type DragEvent, type MouseEvent, type ReactElement } from 'react'
-import { X } from 'lucide-react'
+import { AlertTriangle, X } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
-import { AiProviderLogo, FileNameLabel } from '@renderer/shared/components'
+import { AiProviderLogo, FileNameLabel, useToast } from '@renderer/shared/components'
 import { useTabStore } from '../stores/tabStore'
 import type { TabItem } from '../types'
 import { isTabDirty } from '../utils/frontmatter'
+import { closeTabAfterSave, describeUnsavedOutcome } from '../services/tabSaveService'
 import { getWorkspaceSettingsDefinitionByDirName } from '../../explorer/utils/workspaceSettings'
 
 interface TabProps {
@@ -26,8 +27,22 @@ export function Tab({
   onDragEnd,
   onContextMenu
 }: TabProps): ReactElement {
-  const { setActiveTab, closeTab, pinTab } = useTabStore()
+  const { setActiveTab, pinTab } = useTabStore()
+  const { showToast } = useToast()
   const isDirty = isTabDirty(tab)
+  const saveProblem =
+    tab.saveState?.status === 'conflict' || tab.saveState?.status === 'error' ? tab.saveState : null
+
+  const closeTab = useCallback(
+    (id: string) => {
+      void closeTabAfterSave(id).then((closed) => {
+        if (closed) return
+        const status = useTabStore.getState().tabs.find((t) => t.id === id)?.saveState?.status
+        showToast(describeUnsavedOutcome(status === 'conflict' ? 'conflict' : 'error'), 'error')
+      })
+    },
+    [showToast]
+  )
   const isDatabase = tab.viewKind === 'database'
   const isMeeting = tab.viewKind === 'meeting'
   const isWorkspaceSettings = tab.viewKind === 'workspace-settings'
@@ -76,7 +91,7 @@ export function Tab({
         isActive ? 'bg-maek-red/10 text-maek-red' : 'text-neutral-ink hover:bg-surface-overlay'
       )}
       style={noDragStyle}
-      title={tab.name}
+      title={saveProblem?.message ? `${tab.name} — ${saveProblem.message}` : tab.name}
       onClick={handleClick}
       onAuxClick={handleAuxClick}
       onContextMenu={(e) => onContextMenu?.(e, tab.id)}
@@ -87,6 +102,14 @@ export function Tab({
     >
       {isWorkspaceSettings && workspaceSettingsLogoProvider && (
         <AiProviderLogo providerId={workspaceSettingsLogoProvider} size={14} className="shrink-0" />
+      )}
+
+      {saveProblem && (
+        <AlertTriangle
+          size={12}
+          aria-label={saveProblem.status === 'conflict' ? 'Save conflict' : 'Save failed'}
+          className="shrink-0 text-amber-600 dark:text-amber-400"
+        />
       )}
 
       {/* File name */}

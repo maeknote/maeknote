@@ -1,11 +1,19 @@
 import { DatabaseFileSnapshots, type FileSnapshot } from './fileSnapshots'
 import { runDatabaseOperation } from './databaseQueue'
-import { createHash, randomUUID } from 'crypto'
+import { createHash } from 'crypto'
 import type Database from 'better-sqlite3'
 import { existsSync } from 'fs'
-import { readdir, readFile, rename, stat, unlink, writeFile, realpath, link } from 'fs/promises'
+import { readdir, readFile, rename, stat, unlink } from 'fs/promises'
 import path from 'path'
-import { parse as parseYaml, parseDocument, isMap, stringify as stringifyYaml } from 'yaml'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import {
+  composeMarkdownFile,
+  patchYamlFields,
+  splitMarkdownFile,
+  type LineEnding
+} from '../../shared/frontmatter'
+import type { FileBaseline } from '../../shared/types'
+import { createBaseline, writeFileSafely } from '../fs/safeWrite'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '../../shared/types'
 import {
   deleteRowByFileName,
@@ -20,61 +28,18 @@ import {
   upsertRow
 } from './databaseDb'
 
-const FRONTMATTER_FENCE = '---'
 const MD_EXTENSION = '.md'
 const fileSnapshots = new DatabaseFileSnapshots((raw) =>
-  parseYamlData(splitFrontmatterFile(raw).frontmatterRaw)
+  parseYamlData(splitMarkdownFile(raw).frontmatterRaw)
 )
 
 // ========================================
 // Frontmatter parsing / serialization (main-side)
 // ========================================
 
-interface SplitFile {
-  frontmatterRaw: string | null
-  body: string
-  lineEnding: '\n' | '\r\n'
-}
-
-function detectLineEnding(raw: string): '\n' | '\r\n' {
-  return raw.includes('\r\n') ? '\r\n' : '\n'
-}
-
-function trimSingleLeadingBlankLine(raw: string): string {
-  if (raw.startsWith('\r\n')) return raw.slice(2)
-  if (raw.startsWith('\n')) return raw.slice(1)
-  return raw
-}
-
-export function splitFrontmatterFile(rawFile: string): SplitFile {
-  const lineEnding = detectLineEnding(rawFile)
-  const content = rawFile.startsWith('\uFEFF') ? rawFile.slice(1) : rawFile
-  if (
-    !content.startsWith(`${FRONTMATTER_FENCE}\n`) &&
-    !content.startsWith(`${FRONTMATTER_FENCE}\r\n`)
-  ) {
-    return { frontmatterRaw: null, body: rawFile, lineEnding }
-  }
-  const match = content.match(/^---(?:\r\n|\n)([\s\S]*?)(?:\r\n|\n)---(?:(?:\r\n|\n)([\s\S]*))?$/)
-  if (!match) return { frontmatterRaw: null, body: rawFile, lineEnding }
-  return {
-    frontmatterRaw: match[1] ?? '',
-    body: trimSingleLeadingBlankLine(match[2] ?? ''),
-    lineEnding
-  }
-}
-
-export function composeMarkdownFile(
-  frontmatterRaw: string | null,
-  body: string,
-  lineEnding: '\n' | '\r\n' = '\n'
-): string {
-  if (frontmatterRaw === null) return body
-  const normalizedBody = body.replace(/^\r?\n+/, '')
-  const block = `${FRONTMATTER_FENCE}${lineEnding}${frontmatterRaw}${lineEnding}${FRONTMATTER_FENCE}`
-  if (!normalizedBody) return block
-  return `${block}${lineEnding}${lineEnding}${normalizedBody}`
-}
+// Split/compose and in-place field patching come from the shared frontmatter
+// contract, so a DB edit and an editor edit treat the same file the same way.
+export { splitMarkdownFile as splitFrontmatterFile, composeMarkdownFile }
 
 /** Parse YAML frontmatter text into a flat key/value map (best-effort). */
 export function parseYamlData(frontmatterRaw: string | null): Record<string, unknown> {
@@ -104,93 +69,92 @@ interface ReadFileResult {
   rawFile: string
   frontmatterRaw: string | null
   body: string
-  lineEnding: '\n' | '\r\n'
+  lineEnding: LineEnding
+  bodySeparator: string
+  bom: string
   yamlData: Record<string, unknown>
   mtimeMs: number
+  /** sha256 of the bytes read; same value as `baseline.hash`. */
   hash: string
+  /** Disk state read; a patch write is refused if the file changes meanwhile. */
+  baseline: FileBaseline
+}
+
+/** What a row write leaves on disk, for re-indexing without a re-read. */
+interface RowWriteResult {
+  mtimeMs: number
+  hash: string
+  yamlData: Record<string, unknown>
 }
 
 async function readMarkdownWithFrontmatter(absolutePath: string): Promise<ReadFileResult | null> {
   try {
-    const [content, stats] = await Promise.all([
-      readFile(absolutePath, 'utf-8'),
-      stat(absolutePath)
-    ])
-    const { frontmatterRaw, body, lineEnding } = splitFrontmatterFile(content)
+    const [bytes, stats] = await Promise.all([readFile(absolutePath), stat(absolutePath)])
+    const rawFile = bytes.toString('utf-8')
+    const { frontmatterRaw, body, lineEnding, bodySeparator, bom } = splitMarkdownFile(rawFile)
+    const baseline = createBaseline(bytes, stats)
     return {
-      rawFile: content,
-      hash: createHash('sha256').update(content).digest('hex'),
+      rawFile,
+      hash: baseline.hash,
+      bom,
       frontmatterRaw,
       body,
       lineEnding,
+      bodySeparator,
       yamlData: parseYamlData(frontmatterRaw),
-      mtimeMs: Math.floor(stats.mtimeMs)
+      mtimeMs: baseline.mtimeMs,
+      baseline
     }
   } catch {
     return null
   }
 }
 
+/** Write a brand-new row file in the canonical layout. */
 async function writeMarkdownWithFrontmatter(
   absolutePath: string,
   yamlData: Record<string, unknown>,
   body: string,
-  lineEnding: '\n' | '\r\n',
-  expectedHash?: string,
-  source?: ReadFileResult
-): Promise<{ mtimeMs: number; hash: string; yamlData: Record<string, unknown> }> {
+  lineEnding: LineEnding
+): Promise<RowWriteResult> {
   const frontmatterRaw = serializeYamlData(yamlData)
-  if (source && /^\uFEFF?---(?:\r\n|\n)/.test(source.rawFile) && source.frontmatterRaw === null)
-    throw new Error('Invalid row frontmatter boundary')
-  let content = composeMarkdownFile(frontmatterRaw, body, lineEnding)
-  if (source?.frontmatterRaw === null) {
-    const bom = source.rawFile.startsWith('\uFEFF') ? '\uFEFF' : ''
-    content = `${bom}---${lineEnding}${frontmatterRaw}${lineEnding}---${lineEnding}${lineEnding}${source.rawFile.slice(bom.length)}`
+  const content = composeMarkdownFile(frontmatterRaw, body, lineEnding)
+  // Never replace an existing note: the unique-name pick can race a new file.
+  const baseline = await writeFileSafely(absolutePath, content, { createOnly: true })
+  return { mtimeMs: baseline.mtimeMs, hash: baseline.hash, yamlData }
+}
+
+/**
+ * Change some frontmatter fields of an existing row file. Only those YAML
+ * pairs change: comments, nested values, quoting, the body and the bytes
+ * between the fence and the body stay as they were. `undefined` removes a key.
+ */
+async function patchRowFrontmatter(
+  absolutePath: string,
+  current: ReadFileResult,
+  updates: Record<string, unknown>
+): Promise<RowWriteResult> {
+  // An opening fence that never closes is not "no frontmatter": adding a new
+  // block above it would leave the broken YAML in the body.
+  if (current.frontmatterRaw === null && /^\uFEFF?---(?:\r\n|\n)/.test(current.rawFile)) {
+    throw new Error('Invalid row frontmatter boundary. Repair the YAML before editing.')
   }
-  if (source?.frontmatterRaw !== null && source?.frontmatterRaw !== undefined) {
-    const document = parseDocument(source.frontmatterRaw)
-    if (document.errors.length || (document.contents && !isMap(document.contents)))
-      throw new Error('Invalid row frontmatter. Repair the YAML before editing.')
-    for (const key of Object.keys(source.yamlData))
-      if (!Object.prototype.hasOwnProperty.call(yamlData, key)) document.delete(key)
-    for (const [key, value] of Object.entries(yamlData))
-      if (JSON.stringify(source.yamlData[key]) !== JSON.stringify(value)) document.set(key, value)
-    const originalFence = /^\uFEFF?---(?:\r\n|\n)[\s\S]*?(?:\r\n|\n)---/.exec(source.rawFile)
-    if (!originalFence) throw new Error('Invalid frontmatter boundary')
-    const yaml = document.toString().replace(/\n$/, '').replace(/\r?\n/g, lineEnding)
-    const bom = source.rawFile.startsWith('\uFEFF') ? '\uFEFF' : ''
-    content = `${bom}---${lineEnding}${yaml}${lineEnding}---${source.rawFile.slice(originalFence[0].length)}`
-  }
-  const writtenFrontmatter = splitFrontmatterFile(content).frontmatterRaw
-  if (writtenFrontmatter !== null && parseDocument(writtenFrontmatter).errors.length)
-    throw new Error('The row update would produce invalid YAML')
-  if (expectedHash === undefined) {
-    const temporary = path.join(path.dirname(absolutePath), `.${randomUUID()}.maek-tmp`)
-    try {
-      await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx' })
-      await link(temporary, absolutePath)
-    } finally {
-      await unlink(temporary).catch(() => undefined)
-    }
-  } else {
-    const target = await realpath(absolutePath)
-    const temporary = path.join(path.dirname(target), `.${randomUUID()}.maek-tmp`)
-    try {
-      const info = await stat(target)
-      await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx', mode: info.mode })
-      const current = await readFile(target)
-      if (createHash('sha256').update(current).digest('hex') !== expectedHash)
-        throw new Error('Row changed during save. Refresh before saving.')
-      await rename(temporary, target)
-    } finally {
-      await unlink(temporary).catch(() => undefined)
-    }
-  }
-  const stats = await stat(absolutePath)
+  const frontmatterRaw = patchYamlFields(current.frontmatterRaw, updates)
+  const hasFrontmatter = current.frontmatterRaw !== null
+  // A file without frontmatter keeps its BOM in front of the new block.
+  const bom = hasFrontmatter ? current.bom : current.rawFile.startsWith('\uFEFF') ? '\uFEFF' : ''
+  const content = composeMarkdownFile(
+    frontmatterRaw,
+    hasFrontmatter ? current.body : current.body.slice(bom.length),
+    current.lineEnding,
+    hasFrontmatter ? current.bodySeparator : undefined,
+    bom
+  )
+  const baseline = await writeFileSafely(absolutePath, content, { base: current.baseline })
   return {
-    mtimeMs: Math.floor(stats.mtimeMs),
-    hash: createHash('sha256').update(content).digest('hex'),
-    yamlData: parseYamlData(writtenFrontmatter)
+    mtimeMs: baseline.mtimeMs,
+    hash: baseline.hash,
+    yamlData: parseYamlData(frontmatterRaw)
   }
 }
 
@@ -381,15 +345,7 @@ export async function updateRowCell(
 
   if (current.hash !== (expectedRowHash ?? target.fileHash))
     throw new Error('Row changed on disk. Refresh before saving.')
-  const nextYamlData: Record<string, unknown> = { ...current.yamlData, [columnName]: value }
-  const mtime = await writeMarkdownWithFrontmatter(
-    absolutePath,
-    nextYamlData,
-    current.body,
-    current.lineEnding,
-    current.hash,
-    current
-  )
+  const mtime = await patchRowFrontmatter(absolutePath, current, { [columnName]: value })
 
   return upsertRow(db, {
     databaseId: database.id,
@@ -431,17 +387,7 @@ export async function removeRowCell(
     return target
   }
 
-  const nextYamlData: Record<string, unknown> = { ...current.yamlData }
-  delete nextYamlData[columnName]
-
-  const mtime = await writeMarkdownWithFrontmatter(
-    absolutePath,
-    nextYamlData,
-    current.body,
-    current.lineEnding,
-    current.hash,
-    current
-  )
+  const mtime = await patchRowFrontmatter(absolutePath, current, { [columnName]: undefined })
 
   return upsertRow(db, {
     databaseId: database.id,

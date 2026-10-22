@@ -1,13 +1,12 @@
 import type { IpcMain } from 'electron'
-import { createHash, randomUUID } from 'crypto'
-import { readFile, writeFile, rename, unlink, stat, realpath } from 'fs/promises'
-import { basename, dirname, extname, join } from 'path'
+import { realpath } from 'fs/promises'
+import { extname } from 'path'
+import { SafeWriteError, writeFileSafely } from '../fs/safeWrite'
 import { decodeCsv } from '../../shared/csvCodec'
 import { CSV_EDIT_LIMITS } from '../../shared/csv'
 import type { CsvWriteRequest, CsvWriteResult } from '../../shared/types'
 import { IPC_CHANNELS } from '../../shared/constants'
 
-const hash = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 export function registerCsvHandlers(ipc: IpcMain): void {
   const queues = new Map<string, Promise<CsvWriteResult>>()
   ipc.handle(
@@ -27,7 +26,6 @@ export function registerCsvHandlers(ipc: IpcMain): void {
       }
       const pending = (queues.get(targetPath) ?? Promise.resolve()).then(
         async (): Promise<CsvWriteResult> => {
-          let temporary: string | undefined
           try {
             if (
               typeof request.filePath !== 'string' ||
@@ -40,38 +38,29 @@ export function registerCsvHandlers(ipc: IpcMain): void {
               throw new Error('CSV files must be 5 MiB or smaller')
             const validation = decodeCsv(request.content)
             if (validation.readonlyReason) throw new Error(validation.readonlyReason)
-            const current = await readFile(targetPath)
-            if (hash(current) !== request.expectedHash)
+            // Same atomic, conflict-checked write as notes (hash checked before
+            // and again right before the rename).
+            const written = await writeFileSafely(targetPath, request.content, {
+              base: { hash: request.expectedHash }
+            })
+            return { success: true, hash: written.hash }
+          } catch (error) {
+            if (error instanceof SafeWriteError && error.code === 'CONFLICT_CHANGED')
               return {
                 success: false,
                 error: 'The CSV changed on disk. Reload the file before saving.',
                 conflict: true
               }
-            const info = await stat(targetPath)
-            temporary = join(
-              dirname(targetPath),
-              `.${basename(request.filePath)}.${randomUUID()}.maek-tmp`
-            )
-            await writeFile(temporary, request.content, {
-              encoding: 'utf8',
-              flag: 'wx',
-              mode: info.mode
-            })
-            if (hash(await readFile(targetPath)) !== request.expectedHash)
+            if (error instanceof SafeWriteError && error.code === 'CONFLICT_DELETED')
               return {
                 success: false,
-                error: 'The CSV changed during save. Your draft is preserved.',
+                error: 'The CSV no longer exists. Your draft is preserved.',
                 conflict: true
               }
-            await rename(temporary, targetPath)
-            return { success: true, hash: hash(Buffer.from(request.content)) }
-          } catch (error) {
             return {
               success: false,
               error: error instanceof Error ? error.message : 'Failed to save CSV'
             }
-          } finally {
-            if (temporary) await unlink(temporary).catch(() => undefined)
           }
         }
       )

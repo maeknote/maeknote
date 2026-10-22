@@ -19,6 +19,9 @@ import {
 } from '../../utils/openWorkspaceTarget'
 import type { FileNode } from '@shared/types'
 
+/** Long enough to move the pointer from the link onto the menu. */
+const HIDE_DELAY_MS = 300
+
 interface LinkHoverMenuProps {
   editor: Editor
   notePath: string
@@ -67,7 +70,7 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
     hideTimerRef.current = setTimeout(() => {
       setLinkData(null)
       setIsEditing(false)
-    }, 200)
+    }, HIDE_DELAY_MS)
   }, [isEditing])
 
   const cancelHideTimer = useCallback(() => {
@@ -183,6 +186,13 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }, [linkData])
+
+  const handleOpenExternal = useCallback(async () => {
+    if (!linkData) return
+    // The main process allows only http(s)/mailto/tel and opens the browser.
+    const result = await window.api.openExternalUrl(linkData.href)
+    if (result.success) hide()
+  }, [linkData, hide])
 
   const handleEdit = useCallback(() => {
     if (!linkData) return
@@ -385,6 +395,13 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
               <>
                 <button
                   data-tooltip-placement="top"
+                  className="maek-link-hover-btn"
+                  onClick={handleOpenExternal}
+                  aria-label="Open link"
+                >
+                  <ExternalLink />
+                </button>
+                <button
                   className="maek-link-hover-btn"
                   onClick={handleCopy}
                   aria-label={copied ? 'Copied!' : 'Copy link'}

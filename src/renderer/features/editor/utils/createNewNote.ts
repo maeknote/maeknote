@@ -11,17 +11,32 @@ export async function createNewNote(): Promise<void> {
   const existingNames = new Set(
     files.filter((file) => !file.isDir && file.parent === targetDir).map((file) => file.name)
   )
-  let name = 'Untitled.md'
-  let counter = 1
-  while (existingNames.has(name)) {
-    name = `Untitled ${counter}.md`
-    counter++
-  }
-
-  const filePath = targetDir + '/' + name
   const parentName = targetDir === rootPath ? '' : (targetDir.split('/').pop() ?? '')
-  const result = await window.api.writeFile(filePath, '')
-  if (result.success) {
-    useTabStore.getState().openTab(filePath, name, parentName, createEmptyTabOpenPayload(), false)
+
+  // The tree snapshot can lag behind the disk; create-only never clobbers a
+  // file it did not know about, and the next free name is tried instead.
+  let counter = 0
+  for (let attempt = 0; attempt < 100; attempt++) {
+    let name = counter === 0 ? 'Untitled.md' : `Untitled ${counter}.md`
+    while (existingNames.has(name)) {
+      counter++
+      name = `Untitled ${counter}.md`
+    }
+    const filePath = targetDir + '/' + name
+    const result = await window.api.writeFile(filePath, '', { createOnly: true })
+    if (result.success) {
+      useTabStore
+        .getState()
+        .openTab(
+          filePath,
+          name,
+          parentName,
+          { ...createEmptyTabOpenPayload(), diskBaseline: result.baseline },
+          false
+        )
+      return
+    }
+    if (result.code !== 'EXISTS') return
+    existingNames.add(name)
   }
 }
