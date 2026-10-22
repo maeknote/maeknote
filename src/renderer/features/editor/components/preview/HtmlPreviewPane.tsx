@@ -14,7 +14,6 @@ import { Button } from '@renderer/shared/components'
 import type { PreviewFormatProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
 import { useTabStore } from '../../stores/tabStore'
-import { openBrowserPage } from '../../stores/browserPageStore'
 import { useHtmlPageStore } from '../../stores/htmlPageStore'
 import { FileHeaderActions } from '../file-header/FileHeaderSlot'
 
@@ -207,13 +206,11 @@ export function HtmlPreviewPane({
   // Shown only when it says more than "this is an HTML preview".
   const statusLabel =
     openError ??
-    (htmlPage.mode === 'manifest'
-      ? `${htmlPage.title ?? 'HTML page'} · saves declared files`
-      : !htmlPage.writable
-        ? 'Outside workspace'
-        : granted
-          ? 'Saving allowed'
-          : null)
+    (!htmlPage.writable
+      ? 'Outside workspace'
+      : canChangeGrant && granted
+        ? 'Saving allowed'
+        : null)
 
   const status: ReactNode = statusLabel ? (
     <div
@@ -228,7 +225,7 @@ export function HtmlPreviewPane({
     <>
       <button
         type="button"
-        className="preview-frame-icon-button"
+        className="icon-button disabled:opacity-50 disabled:pointer-events-none"
         onClick={() => handleNavigate('back')}
         disabled={!navigationState.canGoBack}
         aria-label="Go back"
@@ -238,7 +235,7 @@ export function HtmlPreviewPane({
       </button>
       <button
         type="button"
-        className="preview-frame-icon-button"
+        className="icon-button disabled:opacity-50 disabled:pointer-events-none"
         onClick={() => handleNavigate('forward')}
         disabled={!navigationState.canGoForward}
         aria-label="Go forward"
@@ -248,7 +245,7 @@ export function HtmlPreviewPane({
       </button>
       <button
         type="button"
-        className="preview-frame-icon-button"
+        className="icon-button disabled:opacity-50 disabled:pointer-events-none"
         onClick={handleReload}
         aria-label="Reload HTML preview"
         data-tooltip="Reload"
@@ -258,7 +255,7 @@ export function HtmlPreviewPane({
       {canChangeGrant && (
         <button
           type="button"
-          className="preview-frame-icon-button"
+          className="icon-button disabled:opacity-50 disabled:pointer-events-none"
           onClick={() => void handleToggleGrant()}
           aria-label={
             granted ? 'Stop this page from saving files' : 'Allow this page to save files'
@@ -271,7 +268,7 @@ export function HtmlPreviewPane({
       )}
       <button
         type="button"
-        className="preview-frame-icon-button"
+        className="icon-button disabled:opacity-50 disabled:pointer-events-none"
         onClick={handleOpenAsCode}
         aria-label="Open HTML as code"
         data-tooltip="Open as Code"
@@ -280,18 +277,7 @@ export function HtmlPreviewPane({
       </button>
       <button
         type="button"
-        className="preview-frame-icon-button"
-        aria-label="Run HTML in browser with page API"
-        data-tooltip="Run in Browser (Page API)"
-        onClick={() => {
-          void openBrowserPage(source.filePath).then((error) => setOpenError(error))
-        }}
-      >
-        <ExternalLink className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        className="preview-frame-icon-button"
+        className="icon-button disabled:opacity-50 disabled:pointer-events-none"
         onClick={() => void handleOpenInDefaultApp()}
         aria-label="Open HTML in default browser"
         data-tooltip="Open in Browser"

@@ -147,10 +147,11 @@ and blocked remote image loading.
 
 ## Header Actions and Activity
 
-- The HTML toolbar lives in the shared 48px file header (`FileHeaderActions`):
+- The HTML toolbar lives in the shared 32px file header (`FileHeaderActions`):
   Back, Forward, Reload, Allow saving (lock), Open as Code and Open in
-  Browser. A status chip appears only when it adds information (declared-file
-  manifest page, outside the workspace, saving allowed, or an error). The
+  Browser. These actions use borderless `icon-button` controls with transparent
+  backgrounds at rest. A status chip appears for pages outside the workspace, free pages
+  with saving allowed, or an error. Manifest pages have no routine status chip. The
   permission request and "saved a new version of itself" notices stay under
   the header and appear only when needed.
 - Activity prelude (`main/preview/customPages/activity.ts`) is injected at the
