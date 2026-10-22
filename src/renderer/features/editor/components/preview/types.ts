@@ -3,6 +3,7 @@ import type { ReadPreviewSourceResult } from '@shared/types'
 
 export interface PreviewPaneProps {
   tab: TabItem
+  onSourceSize?: (bytes: number) => void
   /**
    * False while the preview stays mounted but is not shown (e.g. a retained
    * background tab). HTML pages pause recurring timers while inactive.

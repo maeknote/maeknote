@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useEffect, useRef, type ReactElement } from 'react'
 import type { PreviewPaneProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
 import { PreviewLoadingView } from './PreviewLoadingView'
@@ -11,8 +11,18 @@ import { ImagePreviewPane } from './ImagePreviewPane'
 import { TextPreviewPane } from './TextPreviewPane'
 import { HtmlPreviewPane } from './HtmlPreviewPane'
 
-export function PreviewPane({ tab, isActive = true }: PreviewPaneProps): ReactElement {
+export function PreviewPane({
+  tab,
+  isActive = true,
+  onSourceSize
+}: PreviewPaneProps): ReactElement {
   const { source, loading, error } = usePreviewSource(tab.id, tab.previewNonce, tab.previewFormat)
+
+  const sizeCallback = useRef(onSourceSize)
+  sizeCallback.current = onSourceSize
+  useEffect(() => {
+    if (source) sizeCallback.current?.(source.bytes.byteLength)
+  }, [source])
 
   if (!tab.previewFormat) {
     return <PreviewErrorView message="Missing preview format metadata." />

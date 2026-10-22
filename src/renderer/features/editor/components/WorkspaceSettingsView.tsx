@@ -196,7 +196,7 @@ function defaultFolderAppearance(): FolderAppearanceData {
 
 function emptyTabSession(): TabSession {
   return {
-    version: 4,
+    version: 5,
     activeTabId: null,
     tabs: [],
     tabGroups: [],

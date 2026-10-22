@@ -14,6 +14,7 @@ import { Button } from '@renderer/shared/components'
 import type { PreviewFormatProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
 import { useTabStore } from '../../stores/tabStore'
+import { openBrowserPage } from '../../stores/browserPageStore'
 import { useHtmlPageStore } from '../../stores/htmlPageStore'
 import { FileHeaderActions } from '../file-header/FileHeaderSlot'
 
@@ -276,6 +277,17 @@ export function HtmlPreviewPane({
         data-tooltip="Open as Code"
       >
         <Code2 className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        className="preview-frame-icon-button"
+        aria-label="Run HTML in browser with page API"
+        data-tooltip="Run in Browser (Page API)"
+        onClick={() => {
+          void openBrowserPage(source.filePath).then((error) => setOpenError(error))
+        }}
+      >
+        <ExternalLink className="h-4 w-4" />
       </button>
       <button
         type="button"

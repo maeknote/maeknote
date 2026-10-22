@@ -75,7 +75,7 @@ export function useTabPersistence(): void {
       // Don't overwrite a valid session with empty tabs (workspace switch triggers closeAllTabs
       // which would fire before the new workspace's restore; useTabBridge saves explicitly first)
       if (snapshot.tabs.length === 0) return
-      window.api.saveTabSession(rootPath, { version: 4, ...snapshot })
+      window.api.saveTabSession(rootPath, { version: 5, ...snapshot })
     }
 
     function debouncedSave(): void {
@@ -91,6 +91,9 @@ export function useTabPersistence(): void {
         tabGroups: s.tabGroups,
         splitLayout: s.splitLayout,
         splitPanes: s.splitPanes,
+        viewGroups: s.viewGroups,
+        activeViewGroupId: s.activeViewGroupId,
+        splitSizes: s.splitSizes,
         activePaneId: s.activePaneId
       }),
       () => {
@@ -103,7 +106,10 @@ export function useTabPersistence(): void {
           a.tabGroups === b.tabGroups &&
           a.splitLayout === b.splitLayout &&
           a.splitPanes === b.splitPanes &&
-          a.activePaneId === b.activePaneId
+          a.activePaneId === b.activePaneId &&
+          a.viewGroups === b.viewGroups &&
+          a.activeViewGroupId === b.activeViewGroupId &&
+          a.splitSizes === b.splitSizes
       }
     )
 
@@ -241,6 +247,7 @@ export function useTabPersistence(): void {
 
         if (isStaleRestore()) return
         useTabStore.getState().setEditorSplitState(session.editorSplit)
+        useTabStore.getState().restoreViewGroups(session.viewGroups, session.activeViewGroupId)
       } finally {
         if (restoreSeq === restoreSeqRef.current) {
           isRestoringRef.current = false

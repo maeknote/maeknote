@@ -1,3 +1,4 @@
+import { getTreeIndex } from '@renderer/features/explorer'
 import {
   useState,
   useMemo,
@@ -17,10 +18,9 @@ import { resolveTabOpenPayload } from '../utils/openFileTab'
 import {
   HighlightMatch,
   SEARCH_TUNING,
-  createFuse,
   getNameMatchIndices,
   getPathMatchIndices,
-  indexFiles,
+  getWorkspaceSearchIndex,
   recencyScoreFor,
   scoreFiles,
   topRecentsFrom,
@@ -90,16 +90,13 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
   )
 
   // Build Fuse index once per `files` change
-  const fuse = useMemo(() => {
-    const indexed = indexFiles(files, getRelativePath)
-    return createFuse(indexed)
-  }, [files, getRelativePath])
+  const fuse = useMemo(() => getWorkspaceSearchIndex(files, rootPath), [files, rootPath])
 
   // Rank results against the current query (deferred to keep input responsive)
   const results = useMemo((): RankedResult[] => {
     if (!deferredQuery.trim()) {
       const topRecents = topRecentsFrom(recentEntries, SEARCH_TUNING.emptyStateRecentsLimit)
-      const byId = new Map(files.map((f) => [f.id, f]))
+      const byId = getTreeIndex(files)
       const recentResults: RankedResult[] = []
       const seen = new Set<string>()
       for (const r of topRecents) {

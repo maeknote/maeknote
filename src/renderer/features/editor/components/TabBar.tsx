@@ -1,3 +1,4 @@
+import { useLayout } from '@renderer/context'
 import {
   useCallback,
   useEffect,
@@ -25,7 +26,14 @@ import {
   Square,
   Ungroup
 } from 'lucide-react'
-import { FloatingMenu, MenuItem, MenuSeparator, PanelIcon } from '@renderer/shared/components'
+import { revealInTree } from '@renderer/features/explorer'
+import {
+  FloatingMenu,
+  MenuItem,
+  MenuSeparator,
+  PanelIcon,
+  useToast
+} from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
 import {
   useTabs,
@@ -773,6 +781,8 @@ function TabGroupMenu({
   currentGroup,
   onClose
 }: TabGroupMenuProps): ReactElement {
+  const { showToast } = useToast()
+  const { isLeftCollapsed, toggleLeft } = useLayout()
   const handleCreateGroup = (): void => {
     useTabStore.getState().createTabGroup([tabId])
     onClose()
@@ -798,6 +808,25 @@ function TabGroupMenu({
       minWidth={200}
       className={opaqueMenuClass}
     >
+      <MenuItem
+        label="Show in File Tree"
+        onClick={() => {
+          const error = revealInTree(tabId)
+          if (error) showToast(error, 'info')
+          else if (isLeftCollapsed) toggleLeft()
+          onClose()
+        }}
+      />
+      <MenuItem
+        label="Reveal in Finder"
+        onClick={() => {
+          void window.api.revealFile(tabId).then((result) => {
+            if (!result.success) showToast(result.error, 'error')
+          })
+          onClose()
+        }}
+      />
+      <MenuSeparator />
       {!currentGroup && (
         <MenuItem
           icon={<FolderKanban className="h-4 w-4" />}

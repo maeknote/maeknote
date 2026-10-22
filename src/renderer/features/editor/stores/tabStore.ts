@@ -13,6 +13,7 @@ import type {
 import type {
   FileBaseline,
   PersistedEditorSplitState,
+  PersistedViewGroup,
   PersistedTab,
   PersistedTabGroup
 } from '@shared/types'
@@ -39,6 +40,15 @@ interface TabState {
   scrollPositionsByTabId: Record<string, number>
   previewScalesByTabId: Record<string, number>
   recentlyClosedTabs: ClosedTabSnapshot[]
+
+  viewGroups: PersistedViewGroup[]
+  activeViewGroupId: string
+  splitSizes: Record<string, number[]>
+  saveViewGroup: () => void
+  activateViewGroup: (id: string) => void
+  closeViewGroup: (id: string) => void
+  restoreViewGroups: (groups: PersistedViewGroup[] | undefined, activeId?: string) => void
+  updateSplitSizes: (key: string, sizes: number[]) => void
 
   // Actions
   openTab: (
@@ -111,6 +121,8 @@ interface TabState {
     tabs: PersistedTab[]
     tabGroups: PersistedTabGroup[]
     editorSplit: PersistedEditorSplitState
+    viewGroups: PersistedViewGroup[]
+    activeViewGroupId: string
   }
 }
 
@@ -342,9 +354,149 @@ function removeTabIdFromAllPanes(panes: EditorSplitPane[], tabId: string): Edito
   })
 }
 
+function validSplitSizes(value: unknown): Record<string, number[]> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([key, sizes]) =>
+        key.length < 100 &&
+        Array.isArray(sizes) &&
+        sizes.length >= 2 &&
+        sizes.length <= 4 &&
+        sizes.every(
+          (size) => typeof size === 'number' && Number.isFinite(size) && size > 0 && size < 100
+        )
+    )
+  )
+}
+
+function remapViewGroup(
+  group: PersistedViewGroup,
+  oldPath: string,
+  newPath: string
+): PersistedViewGroup {
+  const remap = (id: string): string =>
+    id === oldPath || id.startsWith(`${oldPath}/`) ? newPath + id.slice(oldPath.length) : id
+  return {
+    ...group,
+    panes: group.panes.map((pane) => ({
+      ...pane,
+      tabIds: pane.tabIds.map(remap),
+      activeTabId: pane.activeTabId ? remap(pane.activeTabId) : null
+    }))
+  }
+}
+
 export const useTabStore = create<TabState>()(
   subscribeWithSelector((set, get) => ({
     tabs: [],
+    viewGroups: [],
+    activeViewGroupId: 'view-main',
+    splitSizes: {},
+    saveViewGroup: () => {
+      const state = get()
+      const saved = {
+        id: state.activeViewGroupId,
+        title: `View ${state.viewGroups.length + 1}`,
+        layout: state.splitLayout,
+        panes: state.splitPanes,
+        activePaneId: state.activePaneId,
+        sizes: state.splitSizes
+      }
+      const held = new Set(state.splitPanes.flatMap((pane) => pane.tabIds))
+      set({
+        tabs: state.tabs.map((tab) =>
+          held.has(tab.id) && tab.isEphemeral ? { ...tab, isEphemeral: false } : tab
+        )
+      })
+      const existing = state.viewGroups.find((group) => group.id === saved.id)
+      set({
+        viewGroups: existing
+          ? state.viewGroups.map((group) =>
+              group.id === saved.id ? { ...saved, title: group.title } : group
+            )
+          : [...state.viewGroups, saved]
+      })
+    },
+    activateViewGroup: (id) => {
+      get().saveViewGroup()
+      const group = get().viewGroups.find((candidate) => candidate.id === id)
+      if (!group) return
+      get().setEditorSplitState(group)
+      set({ activeViewGroupId: id, splitSizes: validSplitSizes(group.sizes) })
+    },
+    closeViewGroup: (id) => {
+      const state = get()
+      if (state.activeViewGroupId === id) {
+        const next = state.viewGroups.find((group) => group.id !== id)
+        if (next) state.activateViewGroup(next.id)
+        else {
+          get().setSplitLayout('single')
+          set({ activeViewGroupId: `view-${crypto.randomUUID()}` })
+        }
+      }
+      set((current) => ({ viewGroups: current.viewGroups.filter((group) => group.id !== id) }))
+    },
+    restoreViewGroups: (groups, activeId) => {
+      const state = get()
+      const valid = new Set(state.tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id))
+      const layouts = new Set(['single', 'columns-2', 'columns-3', 'rows-2', 'rows-3', 'grid-2x2'])
+      const groupIds = new Set<string>()
+      const cleaned = (Array.isArray(groups) ? groups : [])
+        .filter(
+          (group) =>
+            group &&
+            typeof group.id === 'string' &&
+            typeof group.title === 'string' &&
+            layouts.has(group.layout) &&
+            Array.isArray(group.panes)
+        )
+        .filter((group) => {
+          if (groupIds.has(group.id)) return false
+          groupIds.add(group.id)
+          return true
+        })
+        .slice(0, 50)
+        .map((group) => ({
+          ...group,
+          panes: group.panes
+            .filter((pane) => pane && typeof pane.id === 'string' && Array.isArray(pane.tabIds))
+            .map((pane) => {
+              const tabIds = [...new Set(pane.tabIds.filter((id) => valid.has(id)))]
+              return {
+                ...pane,
+                tabIds,
+                activeTabId:
+                  pane.activeTabId && tabIds.includes(pane.activeTabId)
+                    ? pane.activeTabId
+                    : (tabIds[0] ?? null)
+              }
+            })
+        }))
+      set({
+        viewGroups: cleaned,
+        activeViewGroupId: cleaned.some((group) => group.id === activeId)
+          ? activeId!
+          : (cleaned[0]?.id ?? 'view-main')
+      })
+      const active = cleaned.find((group) => group.id === get().activeViewGroupId)
+      if (active) {
+        get().setEditorSplitState(active)
+        set({ splitSizes: validSplitSizes(active.sizes) })
+      }
+    },
+    updateSplitSizes: (key, sizes) => {
+      if (!sizes.length || sizes.some((size) => !Number.isFinite(size) || size <= 0)) return
+      set((state) => {
+        const current = state.splitSizes[key]
+        if (
+          current?.length === sizes.length &&
+          current.every((value, index) => Math.abs(value - sizes[index]) < 0.01)
+        )
+          return state
+        return { splitSizes: { ...state.splitSizes, [key]: sizes } }
+      })
+    },
     tabGroups: [],
     splitLayout: 'single',
     splitPanes: [{ id: MAIN_PANE_ID, tabIds: [], activeTabId: null }],
@@ -478,6 +630,17 @@ export const useTabStore = create<TabState>()(
 
       set({
         tabs: newTabs,
+        viewGroups: state.viewGroups.map((group) => ({
+          ...group,
+          panes: removeTabIdsFromPanes(
+            group.panes,
+            new Set(
+              state.tabs
+                .filter((tab) => !newTabs.some((next) => next.id === tab.id))
+                .map((tab) => tab.id)
+            )
+          )
+        })),
         activeTabId: nextActiveId,
         activePaneId,
         splitPanes: nextSplitPanes,
@@ -535,6 +698,17 @@ export const useTabStore = create<TabState>()(
 
       set({
         tabs: newTabs,
+        viewGroups: state.viewGroups.map((group) => ({
+          ...group,
+          panes: removeTabIdsFromPanes(
+            group.panes,
+            new Set(
+              state.tabs
+                .filter((tab) => !newTabs.some((next) => next.id === tab.id))
+                .map((tab) => tab.id)
+            )
+          )
+        })),
         activeTabId: nextActiveId,
         activePaneId,
         splitPanes: nextSplitPanes,
@@ -743,6 +917,7 @@ export const useTabStore = create<TabState>()(
       set({
         tabs: state.tabs.map((t) => (t.id === oldId ? { ...t, id: newId, name: newName } : t)),
         activeTabId: state.activeTabId === oldId ? newId : state.activeTabId,
+        viewGroups: state.viewGroups.map((group) => remapViewGroup(group, oldId, newId)),
         splitPanes: state.splitPanes.map((pane) => ({
           ...pane,
           tabIds: pane.tabIds.map((tabId) => (tabId === oldId ? newId : tabId)),
@@ -817,6 +992,7 @@ export const useTabStore = create<TabState>()(
 
       set({
         tabs: newTabs,
+        viewGroups: state.viewGroups.map((group) => remapViewGroup(group, oldPrefix, newPrefix)),
         activeTabId: newActiveTabId,
         splitPanes: state.splitPanes.map((pane) => ({
           ...pane,
@@ -1122,11 +1298,18 @@ export const useTabStore = create<TabState>()(
       }
 
       const validTabIds = new Set(state.tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id))
-      const paneCount = paneCountForLayout(splitState.layout)
+      const paneCount = paneCountForLayout(splitState.layout) ?? 1
+      const usedPaneIds = new Set<string>()
       const panes: EditorSplitPane[] = splitState.panes.slice(0, paneCount).map((pane, index) => {
         const tabIds = pane.tabIds.filter((tabId) => validTabIds.has(tabId))
+        let id =
+          typeof pane.id === 'string' && pane.id && !usedPaneIds.has(pane.id)
+            ? pane.id
+            : createPaneId(index)
+        while (usedPaneIds.has(id)) id += '-restored'
+        usedPaneIds.add(id)
         return {
-          id: pane.id || createPaneId(index),
+          id,
           tabIds,
           activeTabId:
             pane.activeTabId && tabIds.includes(pane.activeTabId)
@@ -1140,7 +1323,8 @@ export const useTabStore = create<TabState>()(
       }
 
       const usedTabIds = new Set(panes.flatMap((pane) => pane.tabIds))
-      const unusedTabIds = [...validTabIds].filter((tabId) => !usedTabIds.has(tabId))
+      const unusedTabIds =
+        'id' in splitState ? [] : [...validTabIds].filter((tabId) => !usedTabIds.has(tabId))
       for (const [index, tabId] of unusedTabIds.entries()) {
         panes[index % panes.length].tabIds.push(tabId)
       }
@@ -1154,6 +1338,7 @@ export const useTabStore = create<TabState>()(
 
       set({
         splitLayout: splitState.layout,
+        splitSizes: validSplitSizes(splitState.sizes),
         splitPanes: panes,
         activePaneId,
         activeTabId
@@ -1180,6 +1365,9 @@ export const useTabStore = create<TabState>()(
 
       set({
         tabs: [],
+        viewGroups: [],
+        activeViewGroupId: 'view-main',
+        splitSizes: {},
         tabGroups: [],
         splitLayout: 'single',
         splitPanes: [{ id: MAIN_PANE_ID, tabIds: [], activeTabId: null }],
@@ -1245,8 +1433,20 @@ export const useTabStore = create<TabState>()(
 
     getSessionSnapshot: () => {
       const state = get()
+      const current = {
+        id: state.activeViewGroupId,
+        title:
+          state.viewGroups.find((group) => group.id === state.activeViewGroupId)?.title ??
+          `View ${state.viewGroups.length + 1}`,
+        layout: state.splitLayout,
+        panes: state.splitPanes,
+        activePaneId: state.activePaneId,
+        sizes: state.splitSizes
+      }
       return {
         activeTabId: state.activeTabId,
+        viewGroups: [...state.viewGroups.filter((group) => group.id !== current.id), current],
+        activeViewGroupId: state.activeViewGroupId,
         tabGroups: pruneTabGroups(
           state.tabGroups,
           new Set(state.tabs.filter((t) => !t.isPopup).map((t) => t.id))
@@ -1254,7 +1454,8 @@ export const useTabStore = create<TabState>()(
         editorSplit: {
           layout: state.splitLayout,
           activePaneId: state.activePaneId,
-          panes: state.splitPanes
+          panes: state.splitPanes,
+          sizes: state.splitSizes
         },
         tabs: state.tabs
           .filter((t) => !t.isPopup)
