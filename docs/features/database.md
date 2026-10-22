@@ -6,12 +6,12 @@
 
 ## System Overview
 
-A "database" is a folder whose rows are markdown files with YAML frontmatter. The workspace's SQLite index (`.maek/database.sqlite`) caches row metadata (yaml values, sort order, mtime) so views can render without re-scanning disk on every interaction.
+A "database" is a folder whose rows are markdown files with YAML frontmatter. The workspace's SQLite index (`.maek/database.sqlite`) caches row metadata (yaml values, sort order, mtime and content hash) so views can render without re-scanning disk on every interaction.
 
 ```
 Workspace folder (source of truth: markdown + yaml frontmatter)
         │
-        │   databaseSync.ts — mtime-based reconciliation
+        │   databaseSync.ts — fingerprint/hash reconciliation
         ▼
 .maek/database.sqlite  (SQLite: databases, rows, schema)
         │
@@ -26,16 +26,17 @@ Each database owns one shared schema and row set, plus a list of named display v
 
 ## Supported Views
 
-| View | Component | Configuration |
-|------|-----------|---------------|
-| Table | `DatabaseTableView.tsx` | — |
-| Kanban | `DatabaseKanbanView.tsx` | `KanbanViewConfig` (groupColumnId, laneColors) |
-| Calendar | `DatabaseCalendarView.tsx` | `CalendarViewConfig` (dateColumnId) |
-| Timeline | `DatabaseTimelineView.tsx` | `TimelineViewConfig` (dateColumnId, zoom) |
+| View     | Component                  | Configuration                                  |
+| -------- | -------------------------- | ---------------------------------------------- |
+| Table    | `DatabaseTableView.tsx`    | —                                              |
+| Kanban   | `DatabaseKanbanView.tsx`   | `KanbanViewConfig` (groupColumnId, laneColors) |
+| Calendar | `DatabaseCalendarView.tsx` | `CalendarViewConfig` (dateColumnId)            |
+| Timeline | `DatabaseTimelineView.tsx` | `TimelineViewConfig` (dateColumnId, zoom)      |
 
 New databases are seeded with four default views: `Table`, `Kanban`, `Timeline`, and `Calendar`. Users can add multiple views of any supported type, rename them, delete them, and switch the active view through `DatabaseViewContainer.tsx` based on `DatabaseMeta.activeViewId`. `DatabaseMeta.viewType` and `DatabaseMeta.viewConfig` remain compatibility projections of the active named view.
 
 Calendar and Timeline both accept `date` or `date-range` columns:
+
 - **Calendar** renders multi-day `date-range` events as horizontal bars that span their full range across day cells (Google Calendar style). Bars are absolute-positioned in a per-week overlay so they cross cell boundaries; `layoutCalendarWeeks` greedily assigns lanes so overlapping events stack vertically.
 - **Timeline** renders a Gantt-style horizontal axis with zoom levels (`day` / `week` / `month`), a sticky header, and a "today" indicator line. Unscheduled rows live in a collapsible footer strip.
 
@@ -45,28 +46,28 @@ Calendar and Timeline both accept `date` or `date-range` columns:
 
 All channels live under the `database:` namespace in `src/shared/constants.ts`.
 
-| Channel | Direction | Purpose |
-|---------|-----------|---------|
-| `database:create` | R → M | Convert a folder into a database |
-| `database:delete` | R → M | Remove the database entry (folder preserved) |
-| `database:rename` | R → M | Rename the backing folder + DB entry |
-| `database:getAll` | R → M | List databases in the current workspace |
-| `database:updateSchema` | R → M | Replace column schema |
-| `database:updateViewType` | R → M | Legacy compatibility shim for switching by type |
-| `database:setActiveView` | R → M | Switch the active named view |
-| `database:createView` | R → M | Add a named view and make it active |
-| `database:updateView` | R → M | Rename a view or persist its display config |
-| `database:deleteView` | R → M | Delete a view without touching rows, columns, or files |
-| `database:getRows` | R → M | Return cached rows (reconciled with disk) |
-| `database:addRow` | R → M | Create a new markdown file + row |
-| `database:insertRow` | R → M | Create a row above/below a reference |
-| `database:updateCell` | R → M | Update a single yaml field and reindex |
-| `database:renameRow` | R → M | Rename the row's markdown file |
-| `database:reorderRows` | R → M | Bulk reorder by id list |
-| `database:applyKanbanDrop` | R → M | Atomic kanban drop: cell write + reorder + authoritative response |
-| `database:deleteRow` | R → M | Delete the markdown file + row |
-| `database:sync` | R → M | Force reconciliation of disk vs SQLite |
-| `database:rowsChanged` | M → R | File-watcher notification (debounced) |
+| Channel                    | Direction | Purpose                                                           |
+| -------------------------- | --------- | ----------------------------------------------------------------- |
+| `database:create`          | R → M     | Convert a folder into a database                                  |
+| `database:delete`          | R → M     | Remove the database entry (folder preserved)                      |
+| `database:rename`          | R → M     | Rename the backing folder + DB entry                              |
+| `database:getAll`          | R → M     | List databases in the current workspace                           |
+| `database:updateSchema`    | R → M     | Replace column schema                                             |
+| `database:updateViewType`  | R → M     | Legacy compatibility shim for switching by type                   |
+| `database:setActiveView`   | R → M     | Switch the active named view                                      |
+| `database:createView`      | R → M     | Add a named view and make it active                               |
+| `database:updateView`      | R → M     | Rename a view or persist its display config                       |
+| `database:deleteView`      | R → M     | Delete a view without touching rows, columns, or files            |
+| `database:getRows`         | R → M     | Return cached rows (reconciled with disk)                         |
+| `database:addRow`          | R → M     | Create a new markdown file + row                                  |
+| `database:insertRow`       | R → M     | Create a row above/below a reference                              |
+| `database:updateCell`      | R → M     | Update a single yaml field and reindex                            |
+| `database:renameRow`       | R → M     | Rename the row's markdown file                                    |
+| `database:reorderRows`     | R → M     | Bulk reorder by id list                                           |
+| `database:applyKanbanDrop` | R → M     | Atomic kanban drop: cell write + reorder + authoritative response |
+| `database:deleteRow`       | R → M     | Delete the markdown file + row                                    |
+| `database:sync`            | R → M     | Force reconciliation of disk vs SQLite                            |
+| `database:rowsChanged`     | M → R     | File-watcher notification (debounced)                             |
 
 ---
 
@@ -104,13 +105,14 @@ The reducer (`applyKanbanDrop.ts`) is pure: given a snapshot `{ rows, groupColum
 
 Calendar and Timeline implement drag-to-reschedule on top of the existing `updateCell` IPC. Drag math is isolated in pure helpers under `utils/` so the view components only handle pointer/DOM concerns:
 
-| Helper | View | Modes | Returns |
-|--------|------|-------|---------|
-| `utils/calendarDrag.ts` (`computeCalendarDropValue`) | Calendar | drop-on-day | Next YAML value (`string` for `date`, `{ start, end }` for `date-range` preserving original duration), or `null` when unchanged |
-| `utils/calendarLayout.ts` (`layoutCalendarWeeks`) | Calendar | — | Per-week segments with lane indices for the absolute-positioned bar overlay |
-| `utils/timelineDrag.ts` (`computeTimelineDragValue`) | Timeline | `move` / `resize-start` / `resize-end` | Next YAML value (`string` or `{ start, end }`), or `null`. Enforces min 1-day duration by clamping resize handles |
+| Helper                                               | View     | Modes                                  | Returns                                                                                                                         |
+| ---------------------------------------------------- | -------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `utils/calendarDrag.ts` (`computeCalendarDropValue`) | Calendar | drop-on-day                            | Next YAML value (`string` for `date`, `{ start, end }` for `date-range` preserving original duration), or `null` when unchanged |
+| `utils/calendarLayout.ts` (`layoutCalendarWeeks`)    | Calendar | —                                      | Per-week segments with lane indices for the absolute-positioned bar overlay                                                     |
+| `utils/timelineDrag.ts` (`computeTimelineDragValue`) | Timeline | `move` / `resize-start` / `resize-end` | Next YAML value (`string` or `{ start, end }`), or `null`. Enforces min 1-day duration by clamping resize handles               |
 
 Interaction patterns:
+
 - **Calendar** uses HTML5 drag-and-drop (`draggable` + `onDragStart/Over/Drop`). A hidden `application/x-maek-row-id` MIME carries the row id; the source bar stays `pointer-events:auto` during the drag while other bars flip to `pointer-events:none` so day cells underneath receive `dragover`.
 - **Timeline** uses Pointer Events with `setPointerCapture`. Drags below a 3px threshold are treated as clicks (opens the note popup). The hook debounces preview updates via `deltaDays = Math.round(deltaPx / dayWidth)`, escape cancels, and a `justDraggedRef` flag suppresses the synthetic click that follows `pointerup`.
 
@@ -135,7 +137,7 @@ Text cells use auto-growing textareas, preserve line breaks in read mode, and co
 ```
 src/main/maek/
 ├── databaseDb.ts          # SQLite connection + row/schema queries
-├── databaseSync.ts        # Disk ↔ SQLite reconciliation (mtime-based) + updateRowCell / removeRowCell
+├── databaseSync.ts        # Disk ↔ SQLite reconciliation (fingerprint/hash) + updateRowCell / removeRowCell
 ├── databaseHandlers.ts    # IPC handlers (all database:* channels)
 └── maekManager.ts         # .maek folder init + workspace config
 
@@ -169,8 +171,8 @@ src/renderer/features/database/
 
 ### Key Dependencies
 
-| Package | Purpose |
-|---------|---------|
+| Package             | Purpose                                                       |
+| ------------------- | ------------------------------------------------------------- |
 | `@hello-pangea/dnd` | Kanban drag-and-drop (maintained fork of react-beautiful-dnd) |
 
 ---
@@ -180,3 +182,17 @@ src/renderer/features/database/
 - [ARCHITECTURE.md](../../ARCHITECTURE.md) — `.maek` folder conventions and workspace registry
 - [docs/features/explorer.md](./explorer.md) — browse-as-folder mode for database folders
 - [docs/features/editor.md](./editor.md) — frontmatter editing (affects database cells)
+
+## Snapshot, conflict and recovery contracts
+
+Rows are shared by workspace/database key across view mounts. View changes render the last intent immediately while saves are serialized; failed view saves restore the persisted view. Watcher notifications invalidate only the matching database, including while no view is mounted. Drag suspends snapshot refreshes and replays invalidation afterward. Initial loading and refresh failures are distinct: a successful snapshot, including an empty one, stays visible with an error/retry message.
+
+`fileSnapshots.ts` caches stable `(mtimeNs, ctimeNs, size, ino, dev)` fingerprints and parsed YAML/content hashes. Sync has at most eight concurrent readers and commits the completed reconciliation in one SQLite transaction. Unreadable/changing files abort a refresh rather than remove their rows. `database_rows.file_hash TEXT NOT NULL DEFAULT ''` is an additive migration; initial sync fills it without replacing row IDs or manual order. A content hash is also returned as `DatabaseRow.fileHash`.
+
+Row edits/deletes/renames and kanban moves carry observed hashes; schema/cell commands also carry observed metadata versions. Commands reject changed file bytes or schema versions, and metadata versions advance monotonically. The main IPC and watcher bridge share one workspace queue. Editors await boolean save results: failed cell/card/option saves retain drafts, and a new option is persisted before its row value.
+
+Row and manifest writes use temporary siblings. Existing row writes retain YAML comments, untouched properties, BOM/CRLF and the exact body suffix; malformed frontmatter is refused. New row creation is exclusive. A failed manifest write restores SQLite metadata. File/index partial failures are logged and reconciled from markdown on refresh; they are not represented as a transaction across filesystem, manifest and SQLite.
+
+Timeline dates use local ISO calendar-day parsing, include today and 365-day margins, center once after initial hydration, and preserve pan when data changes. Wheel translation respects native horizontal gestures, vertical overflow, delta modes, Shift and scroll boundaries. Drag previews expose dates; the background grid fills the viewport, and unscheduled drops show the candidate date.
+
+See [CSV spreadsheet editor](./spreadsheet.md) for regression commands and the independent structured-data implementation record.
