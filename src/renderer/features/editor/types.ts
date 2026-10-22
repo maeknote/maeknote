@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/react'
 import type { JSONContent } from '@tiptap/core'
+import type { FileBaseline } from '@shared/types'
 
 export interface EditorContent {
   type: 'doc'
@@ -48,6 +49,11 @@ export interface FrontmatterState {
   expanded: boolean
   validationError: string | null
   lineEnding: LineEnding
+  /**
+   * Exact text between the closing fence and the body as read from disk.
+   * Undefined for frontmatter created in the app (canonical blank line).
+   */
+  bodySeparator?: string
   viewMode: FrontmatterViewMode
 }
 
@@ -58,6 +64,8 @@ export interface TabOpenPayload {
   previewFormat: PreviewFormat | null
   /** Raw file content as read from disk (frontmatter + body), preserved verbatim. */
   diskFileContent: string
+  /** Disk state the content was read from; saves are checked against it. */
+  diskBaseline: FileBaseline | null
   /** Absolute note.md path for folder-backed meeting tabs. */
   meetingNotePath?: string
 }
@@ -88,6 +96,15 @@ export interface TabItem {
   isPopup?: boolean
   /** Raw file content as read from disk (frontmatter + body). Source of truth for the on-disk file. */
   diskFileContent: string
+  /** Disk state of the last read/write. Null when unknown (save without a conflict check). */
+  diskBaseline: FileBaseline | null
+  /**
+   * Runtime editor session id. Stable across rename/move (unlike `id`, which is
+   * the path), so saves and input buffers follow the document, not the path.
+   */
+  sessionId: string
+  /** Per-tab save state; absent means idle. */
+  saveState?: TabSaveState
   /** Absolute note.md path for folder-backed meeting tabs. */
   meetingNotePath?: string
   /**
@@ -96,6 +113,16 @@ export interface TabItem {
    * Used to distinguish "user actually edited" from "Tiptap normalized the markdown".
    */
   diskNormalizedBody: string
+}
+
+export type TabSaveStatus = 'idle' | 'saving' | 'saved' | 'conflict' | 'error'
+
+export interface TabSaveState {
+  status: TabSaveStatus
+  /** Human-readable reason for `conflict` / `error`. */
+  message?: string
+  /** For conflicts: whether the file changed or disappeared on disk. */
+  conflict?: 'changed' | 'deleted'
 }
 
 export interface TabGroup {

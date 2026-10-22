@@ -300,6 +300,8 @@ export function EditorPane({
             marks: [{ type: 'link', attrs: { href } }],
             text: linkText
           })
+          // Continue typing as plain text, not inside the inclusive link mark.
+          .unsetMark('link')
           .run()
       })
     },
@@ -321,6 +323,16 @@ export function EditorPane({
       handleDrop: handleEditorDrop,
       handleClick: (_view, _pos, event) => {
         const target = event.target as HTMLElement
+        const anchor = target.closest('a.maek-link') as HTMLAnchorElement | null
+        if (anchor && !anchor.classList.contains('maek-note-link')) {
+          const externalHref = anchor.getAttribute('href')
+          if (!externalHref) return false
+          // External links open in the browser through the main process,
+          // which only accepts http(s)/mailto/tel URLs.
+          void window.api.openExternalUrl(externalHref)
+          return true
+        }
+
         const linkEl = target.closest('a.maek-note-link') as HTMLAnchorElement | null
         if (!linkEl) return false
 

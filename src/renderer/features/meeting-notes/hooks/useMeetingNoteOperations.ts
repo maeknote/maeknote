@@ -73,7 +73,8 @@ export function useMeetingNoteOperations(): MeetingNoteOperations {
 
         const writeResult = await window.api.writeFile(
           notePath,
-          buildMeetingNoteTemplate(title, createdAt)
+          buildMeetingNoteTemplate(title, createdAt),
+          { createOnly: true }
         )
         if (!writeResult.success) {
           showToast(writeResult.error, 'error')
@@ -82,7 +83,8 @@ export function useMeetingNoteOperations(): MeetingNoteOperations {
 
         const markerResult = await window.api.writeFile(
           markerPath,
-          `${JSON.stringify({ version: 1, type: 'meeting' }, null, 2)}\n`
+          `${JSON.stringify({ version: 1, type: 'meeting' }, null, 2)}\n`,
+          { createOnly: true }
         )
         if (!markerResult.success) {
           showToast(markerResult.error, 'error')

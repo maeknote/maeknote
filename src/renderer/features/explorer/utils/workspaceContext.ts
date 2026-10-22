@@ -1,4 +1,5 @@
 import { useTabStore } from '../../editor/stores/tabStore'
+import { saveAllTabs } from '../../editor/services/tabSaveService'
 import { isTabSessionOwner } from '../../editor/hooks/tabSessionRole'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 
@@ -15,6 +16,17 @@ async function saveCurrentWorkspaceTabsBeforeSwitch(nextRootPath: string): Promi
   if (!result.success && result.error !== 'not tab session owner') {
     console.error('[workspaceContext] Failed to save tab session before switch:', result.error)
   }
+}
+
+/**
+ * Save every open note before this window leaves its workspace. Returns false
+ * when a note could not be saved (conflict or write error); the caller must
+ * then stay in the current workspace so the draft and its banner survive.
+ */
+export async function saveTabsBeforeWorkspaceSwitch(nextRootPath: string): Promise<boolean> {
+  const currentRootPath = useWorkspaceStore.getState().rootPath
+  if (!currentRootPath || currentRootPath === nextRootPath) return true
+  return saveAllTabs()
 }
 
 export async function prepareWindowWorkspaceContext(nextRootPath: string): Promise<void> {

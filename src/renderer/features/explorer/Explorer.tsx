@@ -27,7 +27,10 @@ import {
 } from './stores/workspaceStore'
 import { useFolderAppearanceStore } from './stores/folderAppearanceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
-import { prepareWindowWorkspaceContext } from './utils/workspaceContext'
+import {
+  prepareWindowWorkspaceContext,
+  saveTabsBeforeWorkspaceSwitch
+} from './utils/workspaceContext'
 import { resolveCreateTargetDir } from './utils/createTargetDir'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
@@ -116,7 +119,17 @@ export function Explorer(): ReactElement {
     void useFolderAppearanceStore.getState().load(rootPath)
   }, [rootPath])
 
+  // Leaving a workspace closes its tabs; never do that over unsaved edits.
+  const confirmTabsSaved = async (nextRootPath: string | null): Promise<boolean> => {
+    const saved = await saveTabsBeforeWorkspaceSwitch(nextRootPath ?? '')
+    if (!saved) {
+      showToast('Some notes could not be saved. Resolve them before switching workspaces.', 'error')
+    }
+    return saved
+  }
+
   const handleOpenFolder = async (): Promise<void> => {
+    if (!(await confirmTabsSaved(null))) return
     const result = await openDirectory()
     if (result) {
       // Initialize .maek folder and register workspace
@@ -133,6 +146,7 @@ export function Explorer(): ReactElement {
 
   const handleSelectWorkspace = async (workspace: MaekWorkspace): Promise<void> => {
     try {
+      if (!(await confirmTabsSaved(workspace.path))) return
       const result = await window.api.openWorkspacePath(workspace.path)
       if (result.success) {
         // Initialize .maek folder if not exists

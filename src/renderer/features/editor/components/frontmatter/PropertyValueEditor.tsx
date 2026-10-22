@@ -1,7 +1,8 @@
-import { useCallback, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type { PropertyValueType } from '../../utils/yamlProperties'
+import { useEditBuffer } from '../../hooks/useEditBuffer'
 
 interface PropertyValueEditorProps {
   value: string | number | boolean | string[] | null
@@ -9,6 +10,7 @@ interface PropertyValueEditorProps {
   onChange: (value: string | number | boolean | string[] | null) => void
   onTypeChange?: (newType: PropertyValueType) => void
   onSwitchToRaw?: () => void
+  sessionId?: string
 }
 
 export function PropertyValueEditor({
@@ -16,17 +18,26 @@ export function PropertyValueEditor({
   valueType,
   onChange,
   onTypeChange,
-  onSwitchToRaw
+  onSwitchToRaw,
+  sessionId
 }: PropertyValueEditorProps) {
   switch (valueType) {
     case 'string':
       return <StringEditor value={(value as string) ?? ''} onChange={onChange} />
     case 'number':
-      return <NumberEditor value={(value as number) ?? 0} onChange={onChange} />
+      return (
+        <NumberEditor value={(value as number) ?? 0} onChange={onChange} sessionId={sessionId} />
+      )
     case 'boolean':
       return <BooleanEditor value={Boolean(value)} onChange={onChange} />
     case 'list':
-      return <ListEditor value={Array.isArray(value) ? value : []} onChange={onChange} />
+      return (
+        <ListEditor
+          value={Array.isArray(value) ? value : []}
+          onChange={onChange}
+          sessionId={sessionId}
+        />
+      )
     case 'null':
       return <NullEditor onConvert={() => onTypeChange?.('string')} />
     case 'unknown':
@@ -48,13 +59,50 @@ function StringEditor({ value, onChange }: { value: string; onChange: (v: string
   )
 }
 
-function NumberEditor({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function parseNumberDraft(draft: string): number {
+  const parsed = parseFloat(draft)
+  return isNaN(parsed) ? 0 : parsed
+}
+
+function NumberEditor({
+  value,
+  onChange,
+  sessionId
+}: {
+  value: number
+  onChange: (v: number) => void
+  sessionId?: string
+}) {
   const [localValue, setLocalValue] = useState(String(value))
+  // Escape restores the committed value; the following blur must not commit.
+  const cancelCommitRef = useRef(false)
+
+  // Follow the stored value when it changes underneath (reload, raw edit).
+  useEffect(() => {
+    setLocalValue(String(value))
+  }, [value])
+
+  const isPending = (): boolean =>
+    localValue !== String(value) && parseNumberDraft(localValue) !== value
+
+  // Cmd+S, close or rename right after typing a number still saves it.
+  useEditBuffer(sessionId, {
+    hasPending: isPending,
+    flush: () => {
+      if (isPending()) onChange(parseNumberDraft(localValue))
+    },
+    discard: () => setLocalValue(String(value))
+  })
 
   const handleBlur = useCallback(() => {
-    const parsed = parseFloat(localValue)
-    onChange(isNaN(parsed) ? 0 : parsed)
-  }, [localValue, onChange])
+    if (cancelCommitRef.current) {
+      cancelCommitRef.current = false
+      return
+    }
+    const parsed = parseNumberDraft(localValue)
+    if (parsed !== value) onChange(parsed)
+    else setLocalValue(String(value))
+  }, [localValue, onChange, value])
 
   return (
     <input
@@ -65,6 +113,12 @@ function NumberEditor({ value, onChange }: { value: number; onChange: (v: number
       onBlur={handleBlur}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur()
+        else if (e.key === 'Escape') {
+          e.stopPropagation()
+          cancelCommitRef.current = true
+          setLocalValue(String(value))
+          e.currentTarget.blur()
+        }
       }}
       className="h-7 w-full min-w-0 rounded border-0 bg-transparent px-2 font-mono text-[13px] text-neutral-ink outline-none transition-colors focus:bg-[var(--color-input-bg)]"
     />
@@ -85,8 +139,28 @@ function BooleanEditor({ value, onChange }: { value: boolean; onChange: (v: bool
   )
 }
 
-function ListEditor({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+function ListEditor({
+  value,
+  onChange,
+  sessionId
+}: {
+  value: string[]
+  onChange: (v: string[]) => void
+  sessionId?: string
+}) {
   const [inputValue, setInputValue] = useState('')
+
+  // An item typed but not yet entered is saved like an entered one.
+  useEditBuffer(sessionId, {
+    hasPending: () => inputValue.trim() !== '',
+    flush: () => {
+      const trimmed = inputValue.trim()
+      if (!trimmed) return
+      onChange([...value, trimmed])
+      setInputValue('')
+    },
+    discard: () => setInputValue('')
+  })
 
   const handleAdd = useCallback(() => {
     const trimmed = inputValue.trim()

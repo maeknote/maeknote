@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { FilePlus, FileText, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { EditorPane } from './components/EditorPane'
 import { Breadcrumb } from './components/Breadcrumb'
 import { FrontmatterPanel } from './components/FrontmatterPanel'
+import { SaveProblemBanner } from './components/SaveProblemBanner'
 import { TitleBar } from './components/TitleBar'
 import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
@@ -18,7 +19,8 @@ import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
-import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
+import { useAutoSave } from './hooks/useAutoSave'
+import { describeUnsavedOutcome, runAfterSave, saveTabSession } from './services/tabSaveService'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
 import {
   useActivePaneId,
@@ -27,12 +29,7 @@ import {
   useTabStore,
   useTabs
 } from './stores/tabStore'
-import {
-  composeMarkdownFile,
-  getTabSavePath,
-  hasSemanticChangeFromDisk,
-  isEditableMarkdownTab
-} from './utils/frontmatter'
+import { isEditableMarkdownTab } from './utils/frontmatter'
 import { cn } from '@renderer/lib/utils'
 import type { EditorSplitLayout, EditorSplitPane, TabItem } from './types'
 import { createNewNote } from './utils/createNewNote'
@@ -65,42 +62,13 @@ export function Editor(): ReactElement {
     useTabStore.getState().updateBodyContent(tabId, content)
   }, [])
 
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleSave = useCallback(async (tabId: string, content: string) => {
     const currentTab = useTabStore.getState().tabs.find((tab) => tab.id === tabId)
     if (!currentTab || !isEditableMarkdownTab(currentTab)) return
     if (currentTab.bodyContent !== content) {
       useTabStore.getState().updateBodyContent(tabId, content)
     }
-
-    // Re-read the tab after the potential body update so the semantic-change check sees
-    // the most recent state.
-    const tabForSave = useTabStore.getState().tabs.find((tab) => tab.id === tabId) ?? currentTab
-
-    // No semantic change vs disk → only re-align baseline, don't touch the file.
-    if (!hasSemanticChangeFromDisk(tabForSave)) {
-      useTabStore.getState().markSaved(tabId)
-      return
-    }
-
-    const nextContent = composeMarkdownFile(
-      tabForSave.frontmatter.raw,
-      content,
-      tabForSave.frontmatter.lineEnding
-    )
-
-    const { setStatus } = useAutoSaveStore.getState()
-    setStatus('saving')
-    const result = await window.api.writeFile(getTabSavePath(tabForSave), nextContent)
-    if (result.success) {
-      useTabStore.getState().markSaved(tabId)
-      useTabStore.getState().setDiskFileContent(tabId, nextContent)
-      setStatus('saved')
-      if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
-      savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_DURATION)
-    } else {
-      setStatus('idle')
-    }
+    await saveTabSession(currentTab.sessionId, { showStatus: true })
   }, [])
 
   const { renameDatabase } = useDatabaseOperations()
@@ -129,12 +97,14 @@ export function Editor(): ReactElement {
 
       if (oldPath === newPath) return
 
-      const result = await window.api.moveFile(oldPath, newPath)
-      if (result.success) {
+      // Save first and hold the session while the path changes, so no edit is
+      // written to the old path after the move or left unsaved by it.
+      const renamed = await runAfterSave(tab.sessionId, async () => {
+        const result = await window.api.moveFile(oldPath, newPath)
+        if (!result.success) throw new Error(result.error)
         useTabStore.getState().rebasePaths(oldPath, newPath)
-      } else {
-        throw new Error(result.error)
-      }
+      })
+      if (!renamed.ok) throw new Error(describeUnsavedOutcome(renamed.outcome))
     },
     [renameDatabase]
   )
@@ -342,6 +312,7 @@ function EditorPaneHost({
     >
       <TitleBar tab={tab} onRename={(newName) => onRename(tab, newName)} />
       <Breadcrumb tab={tab} />
+      {isEditableMarkdownTab(tab) && <SaveProblemBanner tab={tab} />}
       <div className="min-h-0 flex-1 overflow-hidden">
         {isEditableMarkdownTab(tab) ? (
           <div className="flex h-full min-h-0 flex-col overflow-hidden">

@@ -6,9 +6,15 @@ import type {
   FrontmatterViewMode,
   TabGroup,
   TabItem,
-  TabOpenPayload
+  TabOpenPayload,
+  TabSaveState
 } from '../types'
-import type { PersistedEditorSplitState, PersistedTab, PersistedTabGroup } from '@shared/types'
+import type {
+  FileBaseline,
+  PersistedEditorSplitState,
+  PersistedTab,
+  PersistedTabGroup
+} from '@shared/types'
 import { useHeadingCollapseStore } from './headingCollapseStore'
 import { isEditableMarkdownTab, validateFrontmatterYaml } from '../utils/frontmatter'
 import { useRecentFilesStore } from '../../search/stores/recentFilesStore'
@@ -49,7 +55,22 @@ interface TabState {
   updateFrontmatterRaw: (id: string, raw: string) => void
   toggleFrontmatterExpanded: (id: string) => void
   setFrontmatterViewMode: (id: string, mode: FrontmatterViewMode) => void
+  /** Re-align the dirty baseline to the current content without writing. */
   markSaved: (id: string) => void
+  /**
+   * Record a completed write. Uses the content snapshot that was written, not
+   * the tab's current content, so input typed during the write stays dirty.
+   */
+  applySaveResult: (
+    sessionId: string,
+    written: {
+      bodyContent: string
+      frontmatterRaw: string | null
+      fileContent: string
+      baseline: FileBaseline
+    }
+  ) => void
+  setTabSaveState: (sessionId: string, saveState: TabSaveState | undefined) => void
   reloadContent: (id: string, payload: TabOpenPayload) => void
   /**
    * Re-align the dirty baseline to a normalized snapshot (typically captured from
@@ -93,6 +114,10 @@ interface TabState {
 }
 
 const MAX_RECENTLY_CLOSED_TABS = 20
+
+export function createTabSessionId(): string {
+  return `session-${crypto.randomUUID()}`
+}
 const TAB_GROUP_COLORS = ['#C04E3E', '#6B7280', '#2563EB', '#059669', '#D97706', '#7C3AED']
 const MAIN_PANE_ID = 'pane-main'
 
@@ -354,6 +379,7 @@ export const useTabStore = create<TabState>()(
 
       const newTab: TabItem = {
         id,
+        sessionId: createTabSessionId(),
         name,
         parentName,
         bodyContent: payload.bodyContent,
@@ -364,6 +390,7 @@ export const useTabStore = create<TabState>()(
         previewNonce: 0,
         isEphemeral,
         diskFileContent: payload.diskFileContent,
+        diskBaseline: payload.diskBaseline,
         meetingNotePath: payload.meetingNotePath,
         diskNormalizedBody: ''
       }
@@ -381,7 +408,6 @@ export const useTabStore = create<TabState>()(
           if (replacedTabId !== id) {
             delete nextScrollPositions[replacedTabId]
             delete nextPreviewScales[replacedTabId]
-            useHeadingCollapseStore.getState().clearTab(replacedTabId)
           }
 
           set({
@@ -426,7 +452,6 @@ export const useTabStore = create<TabState>()(
       const scrollTop = state.scrollPositionsByTabId[id] ?? 0
       delete nextScrollPositions[id]
       delete nextPreviewScales[id]
-      useHeadingCollapseStore.getState().clearTab(id)
 
       // Determine next active tab
       let nextActiveId: string | null = null
@@ -474,7 +499,6 @@ export const useTabStore = create<TabState>()(
       for (const id of ids) {
         delete nextScrollPositions[id]
         delete nextPreviewScales[id]
-        useHeadingCollapseStore.getState().clearTab(id)
       }
 
       let nextActiveId: string | null = null
@@ -611,6 +635,29 @@ export const useTabStore = create<TabState>()(
       }))
     },
 
+    applySaveResult: (sessionId, written) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.sessionId === sessionId && isEditableMarkdownTab(t)
+            ? {
+                ...t,
+                savedBodyContent: written.bodyContent,
+                diskNormalizedBody: written.bodyContent,
+                diskFileContent: written.fileContent,
+                diskBaseline: written.baseline,
+                frontmatter: { ...t.frontmatter, savedRaw: written.frontmatterRaw }
+              }
+            : t
+        )
+      }))
+    },
+
+    setTabSaveState: (sessionId, saveState) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) => (t.sessionId === sessionId ? { ...t, saveState } : t))
+      }))
+    },
+
     reloadContent: (id, payload) => {
       set((state) => ({
         tabs: state.tabs.map((t) =>
@@ -620,6 +667,8 @@ export const useTabStore = create<TabState>()(
                 bodyContent: payload.bodyContent,
                 savedBodyContent: payload.bodyContent,
                 diskFileContent: payload.diskFileContent,
+                diskBaseline: payload.diskBaseline,
+                saveState: undefined,
                 // Invalidated; EditorPane's setContent effect will repopulate via rebaseSaved.
                 diskNormalizedBody: '',
                 frontmatter: {
@@ -635,16 +684,20 @@ export const useTabStore = create<TabState>()(
 
     rebaseSaved: (id, normalizedBody) => {
       set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && isEditableMarkdownTab(t)
-            ? {
-                ...t,
-                bodyContent: normalizedBody,
-                savedBodyContent: normalizedBody,
-                diskNormalizedBody: normalizedBody
-              }
-            : t
-        )
+        tabs: state.tabs.map((t) => {
+          if (t.id !== id || !isEditableMarkdownTab(t)) return t
+          // An editor remounting over unsaved edits (tab switch after a failed
+          // save, reopened tab) must not turn those edits into the baseline.
+          if (t.bodyContent !== t.savedBodyContent) {
+            return { ...t, bodyContent: normalizedBody }
+          }
+          return {
+            ...t,
+            bodyContent: normalizedBody,
+            savedBodyContent: normalizedBody,
+            diskNormalizedBody: normalizedBody
+          }
+        })
       }))
     },
 
@@ -668,7 +721,7 @@ export const useTabStore = create<TabState>()(
         nextPreviewScales[newId] = nextPreviewScales[oldId]
         delete nextPreviewScales[oldId]
       }
-      useHeadingCollapseStore.getState().renameTab(oldId, newId)
+      useHeadingCollapseStore.getState().movePath(oldId, newId)
 
       set({
         tabs: state.tabs.map((t) => (t.id === oldId ? { ...t, id: newId, name: newName } : t)),
@@ -741,13 +794,8 @@ export const useTabStore = create<TabState>()(
         }
       }
 
-      // Migrate heading collapse keys for rebased tabs
-      for (const t of state.tabs) {
-        if (t.id === oldPrefix || t.id.startsWith(oldPrefix + '/')) {
-          const newId = newPrefix + t.id.slice(oldPrefix.length)
-          useHeadingCollapseStore.getState().renameTab(t.id, newId)
-        }
-      }
+      // Folds belong to notes, open or not: move every one under the prefix.
+      useHeadingCollapseStore.getState().movePath(oldPrefix, newPrefix)
 
       set({
         tabs: newTabs,
@@ -1102,10 +1150,6 @@ export const useTabStore = create<TabState>()(
         scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0
       }))
 
-      for (const tab of state.tabs) {
-        useHeadingCollapseStore.getState().clearTab(tab.id)
-      }
-
       set({
         tabs: [],
         tabGroups: [],
@@ -1133,10 +1177,28 @@ export const useTabStore = create<TabState>()(
         viewKind: tab.viewKind,
         previewFormat: tab.previewFormat,
         diskFileContent: tab.diskFileContent,
+        diskBaseline: tab.diskBaseline,
         meetingNotePath: tab.meetingNotePath
       }
 
+      const wasOpen = get().tabs.some((candidate) => candidate.id === tab.id)
       get().openTab(tab.id, tab.name, tab.parentName, payload, false)
+      if (!wasOpen && isEditableMarkdownTab(tab)) {
+        // A tab closed with unsaved edits comes back with those edits still
+        // unsaved, so autosave picks them up instead of treating them as disk.
+        set((current) => ({
+          tabs: current.tabs.map((candidate) =>
+            candidate.id === tab.id
+              ? {
+                  ...candidate,
+                  savedBodyContent: tab.savedBodyContent,
+                  diskNormalizedBody: tab.diskNormalizedBody,
+                  frontmatter: { ...candidate.frontmatter, savedRaw: tab.frontmatter.savedRaw }
+                }
+              : candidate
+          )
+        }))
+      }
       if (scrollTop > 0) {
         get().updateScrollPosition(tab.id, scrollTop)
       }
@@ -1155,7 +1217,6 @@ export const useTabStore = create<TabState>()(
 
     getSessionSnapshot: () => {
       const state = get()
-      const headingCollapseState = useHeadingCollapseStore.getState()
       return {
         activeTabId: state.activeTabId,
         tabGroups: pruneTabGroups(
@@ -1169,18 +1230,15 @@ export const useTabStore = create<TabState>()(
         },
         tabs: state.tabs
           .filter((t) => !t.isPopup)
-          .map((t) => {
-            const collapsedHeadings = headingCollapseState.getCollapsed(t.id)
-            return {
-              id: t.id,
-              name: t.name,
-              parentName: t.parentName,
-              isEphemeral: t.isEphemeral,
-              viewKind: t.viewKind,
-              meetingNotePath: t.meetingNotePath,
-              ...(collapsedHeadings.length > 0 ? { collapsedHeadings } : {})
-            }
-          })
+          // Folds live in .maek/editor-state.json, not in the tab session.
+          .map((t) => ({
+            id: t.id,
+            name: t.name,
+            parentName: t.parentName,
+            isEphemeral: t.isEphemeral,
+            viewKind: t.viewKind,
+            meetingNotePath: t.meetingNotePath
+          }))
       }
     }
   }))

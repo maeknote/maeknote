@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
-import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
+import {
+  flushHeadingCollapseState,
+  loadHeadingCollapseState,
+  useHeadingCollapseStore
+} from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
 import {
   createDatabaseTabOpenPayload,
@@ -114,16 +118,23 @@ export function useTabPersistence(): void {
       }
     })
 
+    // Folds changed in another window on this workspace.
+    const unsubEditorState = window.api.onEditorStateChanged(({ workspacePath, patch }) => {
+      useHeadingCollapseStore.getState().applyRemotePatch(workspacePath, patch)
+    })
+
     // Flush on window close
     const handleBeforeUnload = (): void => {
       if (debounceTimer) clearTimeout(debounceTimer)
       saveNow()
+      flushHeadingCollapseState()
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
 
     return () => {
       unsubTabs()
       unsubRoleChange()
+      unsubEditorState()
       window.removeEventListener('beforeunload', handleBeforeUnload)
       if (debounceTimer) clearTimeout(debounceTimer)
     }
@@ -149,6 +160,12 @@ export function useTabPersistence(): void {
       if (roleResult.success) {
         setTabSessionRole(rootPath, roleResult.role)
       }
+
+      // Folds must be loaded before restored editors mount and read them.
+      await loadHeadingCollapseState(rootPath).catch((err) => {
+        console.error('[useTabPersistence] Failed to load editor state:', err)
+      })
+      if (isStaleRestore()) return
 
       const result = await window.api.loadTabSession(rootPath)
       if (!result.success || isStaleRestore()) return
@@ -197,8 +214,15 @@ export function useTabPersistence(): void {
             .getState()
             .openTab(tab.id, tab.name, tab.parentName, payload, persistedEphemeral)
 
-          if (tab.collapsedHeadings && tab.collapsedHeadings.length > 0) {
-            useHeadingCollapseStore.getState().setCollapsed(tab.id, tab.collapsedHeadings)
+          // Sessions saved before editor-state.json kept folds per tab:
+          // migrate them once unless the note already has persisted folds.
+          const headingState = useHeadingCollapseStore.getState()
+          if (
+            tab.collapsedHeadings &&
+            tab.collapsedHeadings.length > 0 &&
+            headingState.getCollapsed(tab.id).length === 0
+          ) {
+            headingState.setCollapsed(tab.id, tab.collapsedHeadings)
           }
         }
 

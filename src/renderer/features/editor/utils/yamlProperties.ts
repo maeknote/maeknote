@@ -1,4 +1,5 @@
-import { Document, isMap, isSeq, isScalar, parseDocument } from 'yaml'
+import { isMap, isSeq, isScalar, parseDocument, type YAMLMap } from 'yaml'
+import { detectLineEnding, withLineEnding } from '@shared/frontmatter'
 
 export type PropertyValueType = 'string' | 'number' | 'boolean' | 'list' | 'null' | 'unknown'
 
@@ -7,6 +8,10 @@ export interface PropertyItem {
   key: string
   value: string | number | boolean | string[] | null
   valueType: PropertyValueType
+  /** Key as it appears in the YAML; lets a rename update the existing pair in place. */
+  originalKey?: string
+  /** Editable value as parsed. An unchanged value leaves its YAML node untouched. */
+  originalValue?: unknown
 }
 
 export interface ParseResult {
@@ -57,7 +62,9 @@ export function parseYamlToProperties(raw: string | null): ParseResult {
         id: `prop_${key}`,
         key,
         value: val.value as string | number | boolean | null,
-        valueType
+        valueType,
+        originalKey: key,
+        originalValue: val.value
       })
     } else if (isSeq(val)) {
       const allScalar = val.items.every((item) => isScalar(item))
@@ -67,14 +74,19 @@ export function parseYamlToProperties(raw: string | null): ParseResult {
           id: `prop_${key}`,
           key,
           value: listValues,
-          valueType: 'list'
+          valueType: 'list',
+          originalKey: key,
+          // The list editor shows every scalar as text. Comparing against that
+          // projection detects real edits and leaves mixed-type lists as typed.
+          originalValue: listValues
         })
       } else {
         properties.push({
           id: `prop_${key}`,
           key,
           value: null,
-          valueType: 'unknown'
+          valueType: 'unknown',
+          originalKey: key
         })
       }
     } else if (isMap(val)) {
@@ -82,14 +94,16 @@ export function parseYamlToProperties(raw: string | null): ParseResult {
         id: `prop_${key}`,
         key,
         value: null,
-        valueType: 'unknown'
+        valueType: 'unknown',
+        originalKey: key
       })
     } else {
       properties.push({
         id: `prop_${key}`,
         key,
         value: null,
-        valueType: 'unknown'
+        valueType: 'unknown',
+        originalKey: key
       })
     }
   }
@@ -97,38 +111,100 @@ export function parseYamlToProperties(raw: string | null): ParseResult {
   return { properties, canEdit: true }
 }
 
-export function serializePropertiesToYaml(properties: PropertyItem[]): string {
-  const doc = new Document()
-  doc.contents = doc.createNode({})
+/**
+ * Apply the edited property list to the original YAML text.
+ *
+ * Edits the parsed document instead of building a new one, so nested maps,
+ * comments, scalar styles, mixed-type lists and every property the user did
+ * not touch keep their text and type. Only deleted keys are removed, renamed
+ * keys are renamed in place, and changed values are replaced.
+ */
+export function serializePropertiesToYaml(
+  properties: PropertyItem[],
+  originalRaw: string | null = null
+): string {
+  const doc = parseDocument(originalRaw ?? '')
+  if (doc.errors.length > 0 || (doc.contents !== null && !isMap(doc.contents))) {
+    // The UI only edits parseable maps; anything else is rebuilt from the list.
+    return serializePropertiesToYaml(properties, '')
+  }
+  if (!isMap(doc.contents)) doc.contents = doc.createNode({}) as unknown as typeof doc.contents
+  const map = doc.contents as unknown as YAMLMap
 
-  for (const prop of properties) {
-    if (prop.valueType === 'unknown') continue
+  const retainedKeys = new Set(
+    properties.map((property) => property.originalKey).filter((key) => key !== undefined)
+  )
+  map.items = map.items.filter((pair) => {
+    const key = isScalar(pair.key) ? String(pair.key.value) : String(pair.key)
+    return retainedKeys.has(key)
+  })
 
-    let value: unknown
-    switch (prop.valueType) {
-      case 'string':
-        value = prop.value ?? ''
-        break
-      case 'number':
-        value = typeof prop.value === 'number' ? prop.value : Number(prop.value) || 0
-        break
-      case 'boolean':
-        value = Boolean(prop.value)
-        break
-      case 'list':
-        value = Array.isArray(prop.value) ? prop.value : []
-        break
-      case 'null':
-        value = null
-        break
-      default:
-        value = prop.value
+  for (const property of properties) {
+    const pair =
+      property.originalKey !== undefined
+        ? map.items.find(
+            (item) => isScalar(item.key) && String(item.key.value) === property.originalKey
+          )
+        : undefined
+
+    if (!pair) {
+      if (property.valueType !== 'unknown') doc.set(property.key, propertyValue(property))
+      continue
     }
 
-    doc.set(prop.key, value)
+    if (property.key !== property.originalKey) {
+      const renamed = doc.createNode(property.key)
+      if (isScalar(pair.key)) {
+        // A comment above the pair is stored on its key node.
+        renamed.commentBefore = pair.key.commentBefore
+        renamed.spaceBefore = pair.key.spaceBefore
+      }
+      pair.key = renamed as typeof pair.key
+    }
+    if (property.valueType === 'unknown') continue
+
+    const nextValue = propertyValue(property)
+    if (sameValue(nextValue, property.originalValue)) continue
+
+    const node = doc.createNode(nextValue)
+    const oldNode = pair.value as {
+      comment?: string | null
+      commentBefore?: string | null
+      spaceBefore?: boolean
+    } | null
+    if (oldNode && typeof oldNode === 'object') {
+      node.comment = oldNode.comment
+      node.commentBefore = oldNode.commentBefore
+      node.spaceBefore = oldNode.spaceBefore
+    }
+    pair.value = node as typeof pair.value
   }
 
-  return doc.toString().trimEnd()
+  const text = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd()
+  return withLineEnding(text, detectLineEnding(originalRaw ?? ''))
+}
+
+function propertyValue(property: PropertyItem): unknown {
+  switch (property.valueType) {
+    case 'string':
+      return property.value ?? ''
+    case 'number':
+      return typeof property.value === 'number' ? property.value : Number(property.value) || 0
+    case 'boolean':
+      return Boolean(property.value)
+    case 'list':
+      return Array.isArray(property.value) ? property.value : []
+    case 'null':
+      return null
+    default:
+      return property.value
+  }
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
+  return JSON.stringify(left) === JSON.stringify(right)
 }
 
 export function createEmptyProperty(): PropertyItem {

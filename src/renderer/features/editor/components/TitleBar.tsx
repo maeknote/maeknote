@@ -11,6 +11,8 @@ import { getDisplayName, toFileName } from '../utils/displayName'
 import { useToast } from '@renderer/shared/components'
 import type { TabItem } from '../types'
 import { getTabFileContent, isEditableMarkdownTab } from '../utils/frontmatter'
+import { flushEditBuffers } from '../services/editBuffers'
+import { useTabStore } from '../stores/tabStore'
 
 interface TitleBarProps {
   tab: TabItem
@@ -26,6 +28,8 @@ export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
   const [copied, setCopied] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Escape reverts, then blurs; the blur must not submit the reverted draft.
+  const cancelSubmitRef = useRef(false)
   const { showToast } = useToast()
 
   // Sync local state when tab changes (e.g. switching tabs)
@@ -41,6 +45,12 @@ export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
 
   const handleSubmit = useCallback(async () => {
     const trimmed = title.trim()
+
+    if (cancelSubmitRef.current) {
+      cancelSubmitRef.current = false
+      setTitle(displayName)
+      return
+    }
 
     if (!isEditableTitle) {
       setTitle(displayName)
@@ -58,13 +68,13 @@ export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
     setIsSubmitting(true)
     try {
       await onRename(newFileName)
-    } catch {
-      // Revert on error
+    } catch (err) {
       setTitle(displayName)
+      showToast(err instanceof Error ? err.message : 'Failed to rename', 'error')
     } finally {
       setIsSubmitting(false)
     }
-  }, [title, displayName, tab.name, onRename, isEditableTitle])
+  }, [title, displayName, tab.name, onRename, isEditableTitle, showToast])
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -72,6 +82,9 @@ export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
         e.preventDefault()
         inputRef.current?.blur()
       } else if (e.key === 'Escape') {
+        // Revert the title only; do not also close a surrounding popup.
+        e.stopPropagation()
+        cancelSubmitRef.current = true
         setTitle(displayName)
         inputRef.current?.blur()
       }
@@ -82,7 +95,10 @@ export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
   const handleCopyMarkdown = useCallback(async () => {
     if (!isEditableMarkdownTab(tab)) return
     try {
-      await navigator.clipboard.writeText(getTabFileContent(tab))
+      // Copy what the user sees, including a property value still being typed.
+      await flushEditBuffers(tab.sessionId)
+      const latest = useTabStore.getState().tabs.find((t) => t.sessionId === tab.sessionId) ?? tab
+      await navigator.clipboard.writeText(getTabFileContent(latest))
       setCopied(true)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
       copyTimerRef.current = setTimeout(() => setCopied(false), 2000)
