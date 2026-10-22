@@ -12,6 +12,9 @@ interface TabProps {
   tab: TabItem
   isActive: boolean
   showParentName: boolean
+  /** Hide the right divider, e.g. on the active tab and the tab just before it. */
+  hideDivider?: boolean
+  selectionColor?: string
   onDragStart: (e: DragEvent, tabId: string) => void
   onDragEnd: () => void
   onContextMenu?: (e: MouseEvent, tabId: string) => void
@@ -23,6 +26,8 @@ export function Tab({
   tab,
   isActive,
   showParentName,
+  hideDivider = false,
+  selectionColor,
   onDragStart,
   onDragEnd,
   onContextMenu
@@ -81,15 +86,19 @@ export function Tab({
     }
   }, [pinTab, tab.id, tab.isEphemeral])
 
-  // Straight tab: full bar height with a divider on the right. The active tab
-  // takes the document color so it opens into the content below.
+  // Straight tab: full bar height with a short divider on the right, inset from
+  // the top and bottom. The divider is hidden next to the active tab, which
+  // takes the document background and a full-height border on the left, right,
+  // and top so it opens into the document below. The top edge meets the window
+  // edge, matching the group-colored border on grouped active tabs.
   return (
     <div
       data-tab-id={tab.id}
       className={cn(
         'group relative flex h-full items-center gap-1 pl-2.5 pr-1 max-w-[200px]',
-        'cursor-default select-none shrink-0 text-[13px] transition-colors',
-        'border-r border-[var(--color-border-subtle)]',
+        'cursor-default select-none shrink-0 text-xs transition-colors',
+        !hideDivider &&
+          'after:pointer-events-none after:absolute after:right-0 after:inset-y-[12px] after:w-[1.5px] after:bg-[var(--color-border-subtle)]',
         isActive
           ? 'bg-surface text-neutral-ink'
           : 'text-muted-text hover:bg-surface-overlay hover:text-neutral-ink'
@@ -104,6 +113,13 @@ export function Tab({
       onDragStart={(e) => onDragStart(e, tab.id)}
       onDragEnd={onDragEnd}
     >
+      {isActive && (
+        <span
+          aria-hidden="true"
+          className="tab-selection-outline"
+          style={{ borderColor: selectionColor }}
+        />
+      )}
       {isWorkspaceSettings && workspaceSettingsLogoProvider && (
         <AiProviderLogo providerId={workspaceSettingsLogoProvider} size={14} className="shrink-0" />
       )}

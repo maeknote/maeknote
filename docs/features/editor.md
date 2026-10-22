@@ -18,7 +18,7 @@
 │  │  │  └─────┘ └─────┘ └─────┘                                   ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
-│  │  │ TitleBar (48px file header: path, name, actions slot)       ││    │
+│  │  │ TitleBar (32px file header: path, name, actions slot)       ││    │
 │  │  │ FrontmatterPanel (optional YAML editor)                     ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
@@ -411,22 +411,30 @@ JSON Document (Tiptap)                    Markdown File (.md)
 The tab bar keeps its behavior (drag reordering, tab groups, split layout menu,
 save status) and matches the sidebar visually:
 
-- The bar is `h-[38px] bg-warm-vellum` with a 1px `border-subtle` line at the
+- The bar is `h-10 bg-warm-vellum` (40px) with a 1.5px `border-subtle` line at the
   bottom (an inset shadow, so tabs can paint over it).
-- Tabs are straight: full bar height, `pl-2.5 pr-1 text-[13px]`, max 200px, a
+- Tabs are straight: full bar height, `pl-2.5 pr-1 text-xs`, max 200px, a
   16px close slot, and a
-  `border-subtle` divider on the right. Active: `bg-surface text-neutral-ink`
-  with the close button always shown; it covers the bottom line and opens into
-  the document. Inactive: `text-muted-text`, `hover:bg-surface-overlay`. No
-  accent color or top highlight line. Ephemeral tabs are italic.
+  1.5px `border-subtle` divider on the right, inset 12px from the top and bottom (16px tall)
+  (an `::after` line), hidden on the active tab and the tab rendered just before
+  it (`hideDivider`). Active: `bg-surface text-neutral-ink`
+  with the close button always shown; it matches the document background, covers
+  the bottom line, and has a full-height 1.5px `border-subtle` border on its left,
+  right, and top (`tab-selection-outline`, flush with the window edge, with
+  rounded top corners and bottom corners that curve outward into adjacent lines).
+  Inactive: `text-muted-text`, `hover:bg-surface-overlay`. No accent color for
+  ungrouped tabs. Ephemeral tabs are italic.
 - Names use `FileNameLabel` (muted extension; `Database` / `Meeting` labels).
   There are no file type icons; workspace settings tabs keep their logo.
   Duplicate names still show the parent folder in small muted text.
 - A dirty tab shows a red dot that turns into the close button on hover.
 - Drag reordering shows a 2px `maek-red` drop indicator between items.
-- Tab groups are straight full-height blocks with no outline: the group color is
-  mixed at 8% into the bar (16% for a collapsed group holding the active tab). The group name uses the group
-  color.
+- Expanded tab groups have a 1.5px underline in the group color, interrupted under
+  the active tab, which has a 1.5px border in the group color on its left, right,
+  and top edges, flush with the window's top edge.
+  The left toggle has no right divider and
+  keeps the group color mixed at 8% into the bar; collapsed groups keep that
+  background (16% when holding the active tab). The group name uses the group color.
 - `+`, the split layout button, and the panel toggles use `icon-button` /
   `sidebar-toggle-button`.
 - In the single-pane layout the active pane has no outline, so the document
@@ -441,7 +449,7 @@ Editor.tsx (Orchestrator)
 ├── TabBar.tsx                     # Tab strip with drag-drop reordering
 │   ├── Tab.tsx                    # Individual straight tab (preview, pinned, dirty state)
 │   └── NewNoteMenu.tsx            # File create/open dropdown
-├── TitleBar.tsx                   # Shared 48px file header for every viewer
+├── TitleBar.tsx                   # Shared 32px file header for every viewer
 ├── Breadcrumb.tsx                 # Parent folders shown inside the header
 ├── file-header/                   # useFileRename + FileHeaderActions slot
 ├── FrontmatterPanel.tsx           # Properties / YAML body (toggle lives in header)
@@ -473,7 +481,7 @@ Editor.tsx (Orchestrator)
 | `Editor.tsx` | Main orchestrator, tab bridge, save/rename handlers |
 | `components/TabBar.tsx` | Tab strip, drag-drop reordering, sidebar toggle, context-aware new note |
 | `components/Tab.tsx` | Individual tab (ephemeral state, dirty indicator) |
-| `components/TitleBar.tsx` | Shared 48px file header: folder path, inline rename (fixed extension or Database/Meeting label), format action slot, Markdown copy and properties toggle, Source/Properties switch |
+| `components/TitleBar.tsx` | Shared 32px file header aligned with the sidebar workspace button: folder path, inline rename (fixed extension or Database/Meeting label), format action slot, Markdown copy and properties toggle, Source/Properties switch |
 | `components/Breadcrumb.tsx` | Parent folder buttons inside the header; click reveals the folder in the tree |
 | `components/file-header/useFileRename.ts` | Enter commits, Escape reverts without committing, blur commits, failure rolls back |
 | `components/file-header/FileHeaderSlot.tsx` | `FileHeaderActions` portals format actions (PDF page/zoom, text wrap/copy) into the header; renders inline when there is no header |

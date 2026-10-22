@@ -198,21 +198,33 @@ Sidebar tree rows use a pill: `h-7 px-2 rounded-md text-sm`.
 | Active / selected | `bg-maek-red/10 text-maek-red` |
 | Inactive | `text-neutral-ink hover:bg-surface-overlay` |
 
-Editor tabs are straight, not pills: each tab fills the 38px bar height with a
-`border-subtle` divider on its right, and the bar has a 1px `border-subtle`
+The tab bar and sidebar header are 40px tall. The document header is 32px tall
+to align with the sidebar workspace button and has no bottom divider.
+Its breadcrumbs and file name use 12px text, matching the editor tabs.
+Editor tabs are straight, not pills: each tab fills the 40px bar height with a
+`border-subtle` divider on its right, inset 12px from the top and bottom (16px tall; hidden on the active tab and the tab just
+before it), and the bar has a 1.5px `border-subtle`
 line at the bottom.
 
 | State | Classes |
 |-------|---------|
-| Active | `bg-surface text-neutral-ink`, close button always visible; covers the bottom line so it opens into the document |
+| Active | `bg-surface text-neutral-ink`, close button always visible; matches the document background, covers the bottom line, and has a 1.5px `border-subtle` border on its left, right, and top (`tab-selection-outline`) |
 | Inactive | `text-muted-text hover:bg-surface-overlay hover:text-neutral-ink` |
 
-The active tab has no accent color or top highlight line. Do not set
+Active tabs draw one outline, using the group color when grouped. The neutral
+outline uses an opaque color so overlapping corner pixels do not darken.
+Both borders meet the window edge with 4px rounded top corners.
+The bottom corners curve outward by 4px to meet the adjacent tab underlines,
+with the document background filling the area outside the curve.
+Do not set
 `aria-selected` on tabs: a global rule in `variables.css` paints
 `[aria-selected="true"]` borders `maek-red`.
 
-Tab groups are straight full-height blocks with no outline. They use the group color mixed at 8% into the bar
-(16% for a collapsed group that holds the active tab).
+Expanded tab groups use a 1.5px underline in the group color, with a gap under
+the active tab. Only the left
+collapse button has the group color mixed at 8% into the bar and has no right
+divider. Collapsed groups
+keep that background (16% when the group holds the active tab).
 
 ### File Names
 

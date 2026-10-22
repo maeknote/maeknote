@@ -29,7 +29,7 @@ function getTypeLabel(tab: TabItem): string | undefined {
 }
 
 /**
- * Shared 48px file header for every viewer (Markdown, previews, databases,
+ * Shared 32px file header for every viewer (Markdown, previews, databases,
  * meeting notes, settings folders). Shows the folder path, an inline-editable
  * name with a fixed extension or type label, the format's actions (slot), and
  * the Markdown-only copy / properties controls.
@@ -84,7 +84,7 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
         {/* The input width follows its content (invisible sizer) so the
             extension label sits right after the name. */}
         <span className="relative inline-flex min-w-[2ch] max-w-full shrink">
-          <span className="invisible whitespace-pre text-sm font-medium" aria-hidden="true">
+          <span className="invisible whitespace-pre text-xs font-medium" aria-hidden="true">
             {rename.value || 'Untitled'}
           </span>
           <input
@@ -98,16 +98,16 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
             readOnly={!canRename}
             spellCheck={false}
             aria-label={typeLabel ? `${typeLabel} name` : 'File name'}
-            className="absolute inset-0 m-0 h-full w-full border-none bg-transparent p-0 text-sm font-medium text-neutral-ink caret-neutral-ink placeholder:text-muted-text disabled:opacity-50"
+            className="absolute inset-0 m-0 h-full w-full border-none bg-transparent p-0 text-xs font-medium text-neutral-ink caret-neutral-ink placeholder:text-muted-text disabled:opacity-50"
             style={{ outline: 'none', boxShadow: 'none' }}
             placeholder="Untitled"
           />
         </span>
         {rename.extension && (
-          <span className="shrink-0 select-none text-sm text-muted-text">{rename.extension}</span>
+          <span className="shrink-0 select-none text-xs text-muted-text">{rename.extension}</span>
         )}
         {typeLabel && (
-          <span className="ml-2 shrink-0 select-none text-sm text-muted-text">{typeLabel}</span>
+          <span className="ml-2 shrink-0 select-none text-xs text-muted-text">{typeLabel}</span>
         )}
         {hasFrontmatter && isFrontmatterInvalid && (
           <span className="ml-2 shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-500/10 dark:text-red-300">

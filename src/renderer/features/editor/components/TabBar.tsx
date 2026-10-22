@@ -165,6 +165,23 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     return items
   }, [activeTabId, groupByTabId, tabById, tabs])
 
+  // The tab rendered directly left of the active tab. Its divider is hidden so
+  // the active tab has no short line on either side. Group header buttons sit
+  // between groups and tabs, so they break adjacency.
+  const tabBeforeActiveId = useMemo(() => {
+    const slots: (string | null)[] = []
+    for (const item of tabBarItems) {
+      if (item.type === 'tab') {
+        slots.push(item.tab.id)
+        continue
+      }
+      slots.push(null)
+      if (!item.group.collapsed) slots.push(...item.tabs.map((groupTab) => groupTab.id))
+    }
+    const activeIndex = activeTabId ? slots.indexOf(activeTabId) : -1
+    return activeIndex > 0 ? slots[activeIndex - 1] : null
+  }, [activeTabId, tabBarItems])
+
   const dragTopLevelIndex = useMemo(() => {
     if (dragItem === null) return -1
     return tabBarItems.findIndex((item) =>
@@ -425,24 +442,33 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
         key={tab.id}
         tab={tab}
         isActive={tab.id === activeTabId}
+        hideDivider={tab.id === activeTabId || tab.id === tabBeforeActiveId}
+        selectionColor={groupByTabId.get(tab.id)?.color}
         showParentName={duplicateNames.has(tab.name)}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onContextMenu={handleTabContextMenu}
       />
     ),
-    [activeTabId, duplicateNames, handleDragEnd, handleDragStart, handleTabContextMenu]
+    [
+      activeTabId,
+      duplicateNames,
+      groupByTabId,
+      handleDragEnd,
+      handleDragStart,
+      handleTabContextMenu,
+      tabBeforeActiveId
+    ]
   )
 
   return (
     <div
-      className="h-[38px] flex items-center shrink-0 bg-warm-vellum relative w-full"
-      // Bottom line drawn under the tabs; the active tab paints over it so it
-      // opens into the document area.
+      className="h-10 flex items-center shrink-0 bg-warm-vellum relative w-full"
+      // Bottom line drawn under the tabs; the active tab paints over it.
       style={
         {
           WebkitAppRegion: 'drag',
-          boxShadow: 'inset 0 -1px 0 var(--color-border-subtle)'
+          boxShadow: 'inset 0 -1.5px 0 var(--color-border-subtle)'
         } as React.CSSProperties
       }
     >
@@ -499,8 +525,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                   <button
                     type="button"
                     className={cn(
-                      'flex h-full items-center gap-1.5 px-3 text-xs transition-colors',
-                      'border-r border-[var(--color-border-subtle)]',
+                      'flex h-full items-center gap-1.5 px-3 text-[11px] transition-colors',
                       item.hasActive
                         ? 'text-neutral-ink'
                         : 'text-muted-text hover:text-neutral-ink',
@@ -545,15 +570,16 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                     'flex items-stretch transition-colors',
                     isGroupDropTarget && 'bg-surface-overlay-strong'
                   )}
-                  style={{
-                    ...noDragStyle,
-                    backgroundColor: isGroupDropTarget ? undefined : groupTint(group.color, 8)
-                  }}
+                  style={noDragStyle}
                 >
                   <button
                     type="button"
-                    className="flex h-full items-center gap-1 px-2 text-[11px] font-medium hover:bg-surface-overlay border-r border-[var(--color-border-subtle)]"
-                    style={{ color: group.color }}
+                    className="flex h-full items-center gap-1 px-2 text-[10px] font-medium hover:bg-surface-overlay"
+                    style={{
+                      color: group.color,
+                      backgroundColor: isGroupDropTarget ? undefined : groupTint(group.color, 8),
+                      boxShadow: `inset 0 -1.5px 0 ${group.color}`
+                    }}
                     onClick={() => useTabStore.getState().toggleTabGroupCollapsed(group.id)}
                     onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
                     draggable
@@ -569,7 +595,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                   {groupTabs.map((groupTab, groupTabIndex) => (
                     <div
                       key={groupTab.id}
-                      className="flex items-stretch"
+                      className="relative flex items-stretch"
                       onDragOver={(e) =>
                         handleGroupTabDragOver(e, group.id, groupTab.id, groupTabIndex)
                       }
@@ -580,6 +606,13 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                           <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
                         )}
                       {renderTab(groupTab)}
+                      {groupTab.id !== activeTabId && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px]"
+                          style={{ backgroundColor: group.color }}
+                        />
+                      )}
                     </div>
                   ))}
                   {groupInsertIntent?.groupId === group.id &&

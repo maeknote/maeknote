@@ -66,7 +66,7 @@ top to bottom:
 
 | Row | Content |
 |-----|---------|
-| Traffic light row | 38px drag region; `sidebar-toggle-button` closes the sidebar |
+| Traffic light row | 40px drag region; `sidebar-toggle-button` closes the sidebar |
 | Folder selector | `FolderSelector`, full width |
 | Search | Opens the same file picker as ⌘P |
 | Add new | `ExplorerCreateButton`: a click opens New Note, New Database ▸, New Meeting Note, New Folder (the database submenu opens on hover). ⌘N still creates a note directly |
