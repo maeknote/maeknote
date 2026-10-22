@@ -26,10 +26,9 @@
   box-shadow: var(--modal-shadow);
 }
 
-/* Opaque variant for compact dropdowns that should visually match modal surfaces
-   without allowing content behind the menu to show through. */
+/* Compact dropdowns share the menu background with modal borders and shadows. */
 .opaque-menu-surface {
-  background: var(--color-background);
+  background: var(--glass-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid var(--modal-border);

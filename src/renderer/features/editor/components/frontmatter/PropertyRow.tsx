@@ -183,7 +183,7 @@ export function PropertyRow({
         {showTypeMenu && (
           <>
             <div className="fixed inset-0 z-40" onClick={() => setShowTypeMenu(false)} />
-            <div className="absolute left-0 top-full z-50 mt-1 rounded-lg border border-input-border bg-surface py-1 shadow-md">
+            <div className="glass-surface absolute left-0 top-full z-50 mt-1 py-1">
               {CONVERTIBLE_TYPES.map((type) => (
                 <button
                   key={type}

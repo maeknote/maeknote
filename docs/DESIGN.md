@@ -65,6 +65,12 @@ const fontStack = typography.fontFamily.sans
 
 Use the predefined glass surface class for popover/menu backgrounds:
 
+Dropdowns, popovers, and modals share the sidebar's warm background in both
+themes. `--glass-bg` references `--color-warm-vellum`, and `--modal-bg` uses the
+same value. Use `glass-surface` for menus and popovers, `glass-modal` for dialogs,
+and `opaque-menu-surface` for compact menus with modal borders and shadows.
+Avoid overriding these surfaces with white or document backgrounds.
+
 ```css
 .my-popover {
   /* Applies backdrop blur, border, shadow */
