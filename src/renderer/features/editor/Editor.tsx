@@ -367,8 +367,8 @@ function EditorPaneHost({
     return (
       <div
         className={cn(
-          'flex h-full min-h-0 w-full min-w-0 overflow-hidden border border-transparent',
-          isActivePane && 'border-border-gray'
+          'flex h-full min-h-0 w-full min-w-0 overflow-hidden',
+          isActivePane && 'outline outline-1 -outline-offset-1 outline-border-gray'
         )}
         onPointerDownCapture={handleActivatePane}
         onFocusCapture={handleActivatePane}
@@ -382,8 +382,8 @@ function EditorPaneHost({
   return (
     <div
       className={cn(
-        'flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden border border-transparent bg-surface',
-        isActivePane && 'border-border-gray'
+        'flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-surface',
+        isActivePane && 'outline outline-1 -outline-offset-1 outline-border-gray'
       )}
       onPointerDownCapture={handleActivatePane}
       onFocusCapture={handleActivatePane}
