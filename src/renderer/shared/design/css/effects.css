@@ -603,6 +603,114 @@
   @apply flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0;
 }
 
+/* ========== File Header ========== */
+/* Shared 48px header above every viewer (editor/components/TitleBar.tsx). */
+.file-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  height: 48px;
+  padding: 0 12px 0 16px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-background);
+}
+
+.file-header-title {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Folder path shrinks and truncates first so the name stays visible. */
+.file-header-crumbs {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--color-muted-text);
+  mask-image: linear-gradient(to left, transparent 0, black 12px);
+}
+
+.file-header-crumb {
+  flex-shrink: 1;
+  min-width: 1.5ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 4px;
+  transition: color var(--transition-fast, 120ms) ease;
+}
+
+.file-header-crumb:hover {
+  color: var(--color-neutral-ink);
+}
+
+.file-header-crumb-sep {
+  flex-shrink: 0;
+  margin: 0 6px;
+  opacity: 0.7;
+}
+
+.file-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.file-header-actions:empty {
+  display: none;
+}
+
+.file-header-actions .preview-frame-icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+/* Source / Properties switch for Markdown frontmatter, shown in the header. */
+.frontmatter-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--color-muted-text);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 9999px;
+  box-shadow:
+    var(--glass-shadow-inset),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.frontmatter-mode-switch:hover:not(:disabled) {
+  color: var(--color-neutral-ink);
+  background: var(--color-overlay-bg);
+  border-color: var(--color-input-border);
+}
+
+.frontmatter-mode-switch--disabled,
+.frontmatter-mode-switch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* Wider button that opens or closes a side panel. */
 .sidebar-toggle-button {
   @apply flex items-center justify-center w-8 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0;

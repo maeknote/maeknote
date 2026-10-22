@@ -18,7 +18,7 @@
 │  │  │  └─────┘ └─────┘ └─────┘                                   ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
-│  │  │ TitleBar + Breadcrumb                                       ││    │
+│  │  │ TitleBar (48px file header: path, name, actions slot)       ││    │
 │  │  │ FrontmatterPanel (optional YAML editor)                     ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
@@ -411,9 +411,10 @@ Editor.tsx (Orchestrator)
 ├── TabBar.tsx                     # Tab strip with drag-drop reordering
 │   ├── Tab.tsx                    # Individual tab pill (preview, pinned, dirty state)
 │   └── NewNoteMenu.tsx            # File create/open dropdown
-├── TitleBar.tsx                   # Editable filename in editor header
-├── Breadcrumb.tsx                 # File path display
-├── FrontmatterPanel.tsx           # Collapsible raw YAML editor for markdown frontmatter
+├── TitleBar.tsx                   # Shared 48px file header for every viewer
+├── Breadcrumb.tsx                 # Parent folders shown inside the header
+├── file-header/                   # useFileRename + FileHeaderActions slot
+├── FrontmatterPanel.tsx           # Properties / YAML body (toggle lives in header)
 ├── FilePicker.tsx                 # Open existing file modal
 └── EditorPane.tsx                 # Tiptap editor wrapper (throttled scroll tracking)
     ├── BubbleToolbar.tsx          # Floating toolbar on text selection
@@ -442,9 +443,12 @@ Editor.tsx (Orchestrator)
 | `Editor.tsx` | Main orchestrator, tab bridge, save/rename handlers |
 | `components/TabBar.tsx` | Tab strip, drag-drop reordering, sidebar toggle, context-aware new note |
 | `components/Tab.tsx` | Individual tab (ephemeral state, dirty indicator) |
-| `components/TitleBar.tsx` | Editable filename for markdown tabs, read-only header for preview tabs |
-| `components/Breadcrumb.tsx` | File path breadcrumb display |
-| `components/FrontmatterPanel.tsx` | Collapsible raw YAML frontmatter editor with inline validation state |
+| `components/TitleBar.tsx` | Shared 48px file header: folder path, inline rename (fixed extension or Database/Meeting label), format action slot, Markdown copy and properties toggle, Source/Properties switch |
+| `components/Breadcrumb.tsx` | Parent folder buttons inside the header; click reveals the folder in the tree |
+| `components/file-header/useFileRename.ts` | Enter commits, Escape reverts without committing, blur commits, failure rolls back |
+| `components/file-header/FileHeaderSlot.tsx` | `FileHeaderActions` portals format actions (PDF page/zoom, text wrap/copy) into the header; renders inline when there is no header |
+| `components/FrontmatterPanel.tsx` | Properties or raw YAML body shown when expanded from the header; invalid YAML always shows raw source |
+| `components/HeadingRail.tsx` | 2rem marker rail that expands to a 12.5rem opaque H1–H3 outline on hover or keyboard focus; `aria-current` marks the active heading; reduced-motion disables transitions |
 | `components/NewNoteMenu.tsx` | File create/open dropdown menu |
 | `components/FilePicker.tsx` | Open existing file modal |
 | `components/EditorPane.tsx` | Tiptap initialization, markdown editing, keyboard shortcuts, throttled scroll tracking |

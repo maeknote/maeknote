@@ -1,5 +1,5 @@
 // NotePopupModal — renders a row's markdown file inside a modal-styled container
-// with the EXACT same editor infrastructure as a normal tab (TitleBar, Breadcrumb,
+// with the EXACT same editor infrastructure as a normal tab (TitleBar with breadcrumb,
 // FrontmatterPanel, EditorPane). A temporary TabItem is added to useTabStore so all
 // store-backed components work natively.
 
@@ -13,7 +13,6 @@ import {
   AUTOSAVE_DEBOUNCE_DELAY
 } from '../../editor/hooks/useAutoSave'
 import { TitleBar } from '../../editor/components/TitleBar'
-import { Breadcrumb } from '../../editor/components/Breadcrumb'
 import { FrontmatterPanel } from '../../editor/components/FrontmatterPanel'
 import { EditorPane } from '../../editor/components/EditorPane'
 import {
@@ -264,7 +263,6 @@ export function NotePopupModal({
         {ready && popupTab && (
           <>
             <TitleBar tab={popupTab} onRename={handleRename} />
-            <Breadcrumb tab={popupTab} />
             <div className="flex-1 overflow-hidden">
               <div className="flex h-full flex-col overflow-hidden">
                 {popupTab.frontmatter.hasFrontmatter && (

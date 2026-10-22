@@ -3,9 +3,9 @@ import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { FilePlus, FileText, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { EditorPane } from './components/EditorPane'
-import { Breadcrumb } from './components/Breadcrumb'
 import { FrontmatterPanel } from './components/FrontmatterPanel'
 import { TitleBar } from './components/TitleBar'
+import { FileHeaderSlotProvider } from './components/file-header/FileHeaderSlot'
 import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
@@ -13,7 +13,12 @@ import { PreviewPane } from './components/preview'
 import { WorkspaceSettingsView } from './components/WorkspaceSettingsView'
 import { DatabaseViewContainer } from '../database'
 import { MeetingNoteActions } from '../meeting-notes'
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renderer/shared/components'
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  useToast
+} from '@renderer/shared/components'
 import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { useTabBridge } from './hooks/useTabBridge'
@@ -104,6 +109,7 @@ export function Editor(): ReactElement {
   }, [])
 
   const { renameDatabase } = useDatabaseOperations()
+  const { showToast } = useToast()
 
   const handleRename = useCallback(
     async (tab: TabItem, newFileName: string) => {
@@ -133,10 +139,12 @@ export function Editor(): ReactElement {
       if (result.success) {
         useTabStore.getState().rebasePaths(oldPath, newPath)
       } else {
+        // The header rolls the name back when this throws.
+        showToast(result.error, 'error')
         throw new Error(result.error)
       }
     },
-    [renameDatabase]
+    [renameDatabase, showToast]
   )
 
   const paneTabs = useMemo(
@@ -313,6 +321,7 @@ function EditorPaneHost({
   const handleActivatePane = useCallback(() => {
     useTabStore.getState().setActivePane(paneId)
   }, [paneId])
+  const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null)
 
   if (!tab) {
     return (
@@ -340,49 +349,54 @@ function EditorPaneHost({
       onFocusCapture={handleActivatePane}
       onMouseDown={handleActivatePane}
     >
-      <TitleBar tab={tab} onRename={(newName) => onRename(tab, newName)} />
-      <Breadcrumb tab={tab} />
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {isEditableMarkdownTab(tab) ? (
-          <div className="flex h-full min-h-0 flex-col overflow-hidden">
-            {tab.viewKind === 'meeting' && <MeetingNoteActions tab={tab} />}
-            {tab.viewKind !== 'meeting' && tab.frontmatter.hasFrontmatter && (
-              <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
-            )}
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <EditorPane
-                key={tab.id}
-                tabId={tab.id}
-                initialContent={tab.bodyContent}
-                onUpdate={(content) => onUpdate(tab.id, content)}
-                onSave={(content) => onSave(tab.id, content)}
-              />
+      <FileHeaderSlotProvider actions={headerActions}>
+        <TitleBar
+          tab={tab}
+          onRename={(newName) => onRename(tab, newName)}
+          actionsRef={setHeaderActions}
+        />
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {isEditableMarkdownTab(tab) ? (
+            <div className="flex h-full min-h-0 flex-col overflow-hidden">
+              {tab.viewKind === 'meeting' && <MeetingNoteActions tab={tab} />}
+              {tab.viewKind !== 'meeting' && tab.frontmatter.hasFrontmatter && (
+                <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
+              )}
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <EditorPane
+                  key={tab.id}
+                  tabId={tab.id}
+                  initialContent={tab.bodyContent}
+                  onUpdate={(content) => onUpdate(tab.id, content)}
+                  onSave={(content) => onSave(tab.id, content)}
+                />
+              </div>
             </div>
-          </div>
-        ) : tab.viewKind === 'preview' ? (
-          <div
-            className={cn(
-              'flex h-full min-h-0 flex-col overflow-hidden',
-              tab.previewFormat !== 'html' && 'px-3 pb-3 pt-2'
-            )}
-          >
+          ) : tab.viewKind === 'preview' ? (
             <div
               className={cn(
-                'h-full min-h-0 overflow-hidden',
-                tab.previewFormat === 'html' ? 'bg-white' : 'glass-surface'
+                'flex h-full min-h-0 flex-col overflow-hidden',
+                tab.previewFormat !== 'html' && 'px-3 pb-3 pt-2'
               )}
             >
-              <PreviewPane tab={tab} />
+              <div
+                className={cn(
+                  'h-full min-h-0 overflow-hidden',
+                  tab.previewFormat === 'html' ? 'bg-white' : 'glass-surface'
+                )}
+              >
+                <PreviewPane tab={tab} />
+              </div>
             </div>
-          </div>
-        ) : tab.viewKind === 'database' ? (
-          <DatabaseViewContainer databaseFolderPath={tab.id} />
-        ) : tab.viewKind === 'workspace-settings' ? (
-          <WorkspaceSettingsView settingsPath={tab.id} settingsName={tab.name} />
-        ) : (
-          <UnsupportedFileView />
-        )}
-      </div>
+          ) : tab.viewKind === 'database' ? (
+            <DatabaseViewContainer databaseFolderPath={tab.id} />
+          ) : tab.viewKind === 'workspace-settings' ? (
+            <WorkspaceSettingsView settingsPath={tab.id} settingsName={tab.name} />
+          ) : (
+            <UnsupportedFileView />
+          )}
+        </div>
+      </FileHeaderSlotProvider>
     </div>
   )
 }
