@@ -163,3 +163,33 @@ and blocked remote image loading.
   `maek:preview-activity` window event. Top-level (standalone) pages are
   untouched. Tests: `scripts/preview-activity.test.mjs` (part of
   `npm run test:custom-pages`).
+
+## Standalone browser page API
+
+The HTML header now offers **Run in Browser (Page API)** alongside the original
+**Open in Browser**, which still opens the original file in its default app.
+
+The runtime action creates a dedicated `http://127.0.0.1:<ephemeral-port>` origin
+for that page and a random `/_pages/<mount>/...` URL. The existing `_api/page.js`,
+free/manifest document API, version conflicts, backups and workspace/page grants
+are reused. Embedded navigation/activity scripts are not injected into the
+standalone transport; the browser keeps its own navigation and timers.
+
+The loopback listener checks the exact Host, rejects cross-site/foreign Origin
+requests, requires its own Origin for writes and exposes no CORS. Pages get
+separate ports, so browser storage is isolated per external runtime. Reopening
+creates a new browser origin; persistent save grants remain keyed by the actual
+workspace/page. Files outside a workspace remain read-only.
+
+The app shows an External browser pages strip for first-save Allow/Deny,
+allow/lock saving and **Stop**. Closing the embedded preview does not stop the
+external page. Stop, workspace switch, owning app-window close or app exit
+cancels pending permissions, unmounts the page and closes all server connections.
+Closing a browser tab alone does not stop the server; use Stop in the app.
+There are at most eight external runtimes per app window. Addresses stop working
+when their owning runtime ends and are not permanent share links.
+
+Validation: `node --test scripts/browser-page-server.test.mjs` uses real HTTP
+requests to check API reads/writes, permission, stale versions, origin/Host
+isolation, owner isolation and server shutdown. The existing
+`npm run test:custom-pages` remains applicable to both transports' shared host.

@@ -573,3 +573,31 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 | `src/preload/index.ts` | IPC bridge |
 | `src/shared/types.ts` | Shared types |
 | `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete) |
+
+## Duplicate, reveal and shared indexes
+
+- File/folder context menus include Duplicate and Reveal in Finder. Cmd+D works
+  with a focused tree selection. Duplicate acts on the selected roots, removes
+  descendant duplicates, saves affected open buffers first, and leaves the
+  clipboard unchanged. Managed settings cannot be duplicated.
+- Copy/import naming is serialized per canonical destination directory. Files
+  use exclusive creation and folders reserve a fresh top-level directory.
+  Conflicts receive numbered names; existing destinations are never overwritten.
+  Directory copies keep nested relative paths and empty folders. Copying a
+  directory into itself, including a symlink alias, is rejected. A filesystem
+  error can leave a partial new copy; the original is retained.
+- Tab context menus include Show in File Tree and Reveal in Finder. Tree reveal
+  opens the sidebar, expands ancestors (including database/meeting folders),
+  scrolls and selects the target. Hidden paths explain the Show hidden files
+  setting; files outside the workspace are reported without changing it.
+- Content-only/idempotent batches retain raw/visible tree identity. Nested tree
+  construction reuses unchanged branches; lookup and Fuse indexes are shared
+  for an immutable projection, including across picker mounts.
+- Main scanning and database discovery reuse `directoryIndex.ts`. Listings are
+  checked by directory inode/device/mtime/ctime/size and bounded to 4096 entries.
+  Changes to a file body do not invalidate its directory listing; structural
+  changes are detected before a listing is reused. No file bodies are cached.
+
+`node --test scripts/workspace-experience.test.mjs` covers these data contracts,
+including structure batches, hidden-path guidance and database ancestor reveal.
+Finder UI and physical native directory drops remain manual integration checks.

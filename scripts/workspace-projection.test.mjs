@@ -221,10 +221,11 @@ test('hidden files toggle drops dot paths but keeps settings folders', () => {
     node('docs/a.md')
   ]
   const ids = (list) => list.map((n) => n.id.slice(ROOT.length + 1)).sort()
-  assert.deepEqual(
-    ids(deriveVisibleFiles(raw, ROOT, [], new Set(), { showHiddenFiles: false })),
-    ['.maek', 'docs', 'docs/a.md']
-  )
+  assert.deepEqual(ids(deriveVisibleFiles(raw, ROOT, [], new Set(), { showHiddenFiles: false })), [
+    '.maek',
+    'docs',
+    'docs/a.md'
+  ])
   assert.deepEqual(
     ids(deriveVisibleFiles(raw, ROOT, [], new Set(), { showHiddenFiles: true })),
     ids(deriveVisibleFiles(raw, ROOT, []))

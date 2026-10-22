@@ -648,3 +648,39 @@ planned editor capabilities without exposing a broken entry point.
 | `src/shared/constants.ts` | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels |
 | `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription |
 | `src/renderer/layouts/MainLayout.tsx` | Editor panel container |
+
+## View groups and retained previews
+
+View groups store the current split composition separately from color tab groups.
+The view strip saves and switches single, two/three columns, two/three rows and
+2×2 layouts. The plus button saves the current composition and starts another
+view; the split menu edits the current view. Each view remembers pane tab lists,
+active pane/file and panel sizes. Up to 50 views may be saved.
+
+Documents and save sessions remain shared: the same file may appear in several
+views without a second document buffer. Closing a view keeps its files open;
+closing a file removes its references from every view. Rename/move updates all
+view references. Session version 5 stores `viewGroups`, `activeViewGroupId` and
+split `sizes`; versions 1–4 still load their existing composition. Session
+ownership across windows continues to control who writes `.maek/tabs.json`.
+
+The global preview layer lazily creates each visited file/pane runtime. Switching
+tabs or split layouts changes its placement and visibility, preserving its DOM
+and iframe identity. Inactive previews are hidden and inert; HTML gets
+`isActive=false`, which pauses recurring function intervals while preserving
+save timeouts and requests. Closing a tab disposes its view and HTML mount.
+Markdown editors retain the existing single-active-editor behavior.
+
+Retention has an LRU limit of eight runtimes and a 128 MiB source-byte budget.
+Currently visible panes are protected; an oversized active preview may exceed
+the byte budget until it becomes inactive. Evicted HTML runtime state restarts
+when revisited. CSV drafts, selection and undo history continue to live in the
+shared CSV session even when a runtime is evicted. The separate source cache
+holds at most eight entries/128 MiB and drops closed paths. Decoded PDF canvases,
+DOM and application heap are not included in the source-byte accounting.
+
+SVG files use the image preview's inert `<img>` decoder/data URL, not inline SVG,
+`object` or the HTML runtime. Script in an SVG is not executed in the app origin.
+
+Regression commands: `node --test scripts/workspace-experience.test.mjs` and
+`node scripts/workspace-experience-ui.mjs` (isolated Electron fixture).

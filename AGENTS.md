@@ -183,6 +183,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 
 | Feature | Document | Description |
 |---------|----------|-------------|
+| Design Studio | [docs/features/design-studio.md](./docs/features/design-studio.md) | Development-only shared component gallery and experiment canvas |
 | Editor | [docs/features/editor.md](./docs/features/editor.md) | Tiptap editor, preview tabs, math, frontmatter |
 | HTML Preview | [docs/features/html-preview.md](./docs/features/html-preview.md) | Interactive HTML preview runtime with per-page origins and file saving |
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
