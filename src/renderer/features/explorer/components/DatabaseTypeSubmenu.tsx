@@ -196,9 +196,6 @@ export function DatabaseButtonWithSubmenu({
       >
         <Table className="w-4 h-4" />
       </button>
-      <span className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
-        New Database
-      </span>
       {isOpen && position && (
         <SubmenuPortal position={position} portalRef={portalRef} onSelect={handleSelect} />
       )}

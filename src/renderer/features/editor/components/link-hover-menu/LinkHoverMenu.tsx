@@ -338,10 +338,16 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
             />
           </div>
           <div className="maek-link-hover-edit-actions">
-            <button className="maek-link-hover-btn save" onClick={handleSave} aria-label="Save">
+            <button
+              data-tooltip-placement="top"
+              className="maek-link-hover-btn save"
+              onClick={handleSave}
+              aria-label="Save"
+            >
               <Check />
             </button>
             <button
+              data-tooltip-placement="top"
               className="maek-link-hover-btn cancel"
               onClick={handleCancel}
               aria-label="Cancel"
@@ -359,31 +365,48 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
             {linkData.isNoteLink ? (
               <>
                 <button
+                  data-tooltip-placement="top"
                   className="maek-link-hover-btn"
                   onClick={handleOpenWorkspaceTarget}
                   aria-label="Open"
                 >
                   <ExternalLink />
                 </button>
-                <button className="maek-link-hover-btn" onClick={handleEditNote} aria-label="Edit">
+                <button
+                  data-tooltip-placement="top"
+                  className="maek-link-hover-btn"
+                  onClick={handleEditNote}
+                  aria-label="Edit"
+                >
                   <Pencil />
                 </button>
               </>
             ) : (
               <>
                 <button
+                  data-tooltip-placement="top"
                   className="maek-link-hover-btn"
                   onClick={handleCopy}
                   aria-label={copied ? 'Copied!' : 'Copy link'}
                 >
                   {copied ? <Check /> : <Copy />}
                 </button>
-                <button className="maek-link-hover-btn" onClick={handleEdit} aria-label="Edit link">
+                <button
+                  data-tooltip-placement="top"
+                  className="maek-link-hover-btn"
+                  onClick={handleEdit}
+                  aria-label="Edit link"
+                >
                   <Pencil />
                 </button>
               </>
             )}
-            <button className="maek-link-hover-btn" onClick={handleUnlink} aria-label="Unlink">
+            <button
+              data-tooltip-placement="top"
+              className="maek-link-hover-btn"
+              onClick={handleUnlink}
+              aria-label="Unlink"
+            >
               <Unlink />
             </button>
           </div>

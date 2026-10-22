@@ -215,6 +215,40 @@ Defined in `css/effects.css`:
 Buttons inside an Electron drag region also need `-webkit-app-region: no-drag`
 (the `no-drag` class or an inline style).
 
+### Tooltips
+
+`GlobalTooltip` (mounted once in `App.tsx`) renders every hover/focus hint in a
+portal on `<body>` using Floating UI, so panel overflow never clips it and it
+flips/shifts to stay 8px inside the window. Do not add CSS `::before`/`::after`
+tooltips or hover `<span>` hints.
+
+| Source | Shown when |
+|--------|-----------|
+| `data-tooltip="…"` on any element | Always (also disabled buttons) |
+| `data-hover-hint="…"` on a button | Button is enabled |
+| `aria-label` on an icon-only button (only SVG children) | Button is enabled and has no `title` |
+
+Hints show on hover and on keyboard focus (`:focus-visible`) and hide on leave,
+blur, pointer-down elsewhere, or Escape. Default placement is below the anchor;
+`data-tooltip-placement="top"` prefers above. `data-no-tooltip` opts out. Style:
+`.global-tooltip` in `effects.css`. Database views still have legacy hover
+spans; buttons with such a sibling span are skipped until they migrate.
+
+### Dialogs
+
+Modal dialogs use `@radix-ui/react-dialog` for the focus trap, Escape and
+outside-click handling, and accessible name/description. Pass
+`useRestoreFocus(open)` from `shared/hooks` to `onCloseAutoFocus` so focus
+returns to the opener (Radix only restores to a `Dialog.Trigger`).
+
+- `ConfirmDialog` (`shared/components`): destructive confirmations. Lists up
+  to five target names for multi-item actions, and `busy` locks both buttons
+  and blocks Escape/outside-click until the action finishes.
+- `FloatingMenu` dropdowns inside a dialog keep working: the menu has
+  `pointer-events-auto`, and the dialog ignores outside interactions inside
+  `.menu-container[role="menu"]` and leaves Escape to an open menu (see
+  `SettingsModal`).
+
 ---
 
 ## 6. Typography
@@ -262,6 +296,7 @@ Buttons inside an Electron drag region also need `-webkit-app-region: no-drag`
 - Do not use Tailwind `ring-*` or `focus-visible:ring-*` utilities
 - Use subtle background for keyboard navigation: `bg-black/[0.06]`
 - Use maek-red outline for tree items: `outline: 2px solid var(--color-maek-red)`
+- Dialog buttons, settings cards/swatches and settings navigation use the existing `.focus-ring-red` class (key color outline on `:focus-visible` only)
 
 ---
 

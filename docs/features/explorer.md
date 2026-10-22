@@ -470,7 +470,7 @@ Explorer.tsx (Orchestrator)
 | Copy | O | O | X | `Cmd+C` | (in-memory clipboard) |
 | Paste | O | O | O | `Cmd+V` | `fs:file:copy` (internal) / `fs:file:import` (system clipboard) |
 | Rename | O | O | X | `Enter` | `fs:file:move` |
-| Move to Trash | O | O | X | `Cmd+Backspace` | `fs:file:delete` |
+| Move to Trash | O | O | X | `Cmd+Backspace` / `Backspace` (after confirmation) | `fs:file:delete` |
 
 Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show New File / New Database / New Folder / Paste actions. Paste is disabled when no copied path is available.
 
@@ -478,7 +478,7 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 
 **Tab sync behaviors:**
 - **Rename**: After successful `moveFile`, calls `tabStore.rebasePaths()` to update tab IDs, names, and parent names
-- **Move to Trash**: Before deletion, checks `tabStore.getTabsUnderPath()` for open tabs. Blocks with toast if any tab has unsaved changes. Closes affected tabs before proceeding.
+- **Move to Trash**: Every delete entry point (context menu, `Backspace`, `Cmd+Backspace`, Delete Database) opens the shared `ConfirmDialog` via `trashConfirmStore` / `TrashConfirmDialog`. Multi-selection lists the names. While trashing, buttons are locked and Escape/outside click are ignored; a new request is ignored while one is open. Targets that fail stay in the dialog for retry or cancel. Focus returns to the tree row afterwards. Managed workspace-settings folders are skipped with the existing info toast. Before deletion, `deleteFile` checks `tabStore.getTabsUnderPath()` for open tabs. Blocks with toast if any tab has unsaved changes. Closes affected tabs before proceeding.
 - **Drag-drop move**: After successful `moveFile`, calls `tabStore.rebasePaths()` for each moved item
 
 ---

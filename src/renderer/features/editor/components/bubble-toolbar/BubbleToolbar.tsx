@@ -106,6 +106,7 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
         ) : (
           <>
             <button
+              data-tooltip-placement="top"
               className={`maek-bubble-btn ${activeStates.bold ? 'active' : ''}`}
               onClick={() => editor.chain().focus().toggleBold().run()}
               aria-label="Bold"
@@ -113,6 +114,7 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
               <Bold />
             </button>
             <button
+              data-tooltip-placement="top"
               className={`maek-bubble-btn ${activeStates.italic ? 'active' : ''}`}
               onClick={() => editor.chain().focus().toggleItalic().run()}
               aria-label="Italic"
@@ -120,6 +122,7 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
               <Italic />
             </button>
             <button
+              data-tooltip-placement="top"
               className={`maek-bubble-btn ${activeStates.strike ? 'active' : ''}`}
               onClick={() => editor.chain().focus().toggleStrike().run()}
               aria-label="Strikethrough"
@@ -127,6 +130,7 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
               <Strikethrough />
             </button>
             <button
+              data-tooltip-placement="top"
               className={`maek-bubble-btn ${activeStates.code ? 'active' : ''}`}
               onClick={() => editor.chain().focus().toggleCode().run()}
               aria-label="Inline Code"
@@ -135,6 +139,7 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
             </button>
             <div className="maek-bubble-divider" />
             <button
+              data-tooltip-placement="top"
               className={`maek-bubble-btn ${activeStates.link ? 'active' : ''}`}
               onClick={handleLinkClick}
               aria-label="Link"
@@ -142,6 +147,7 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
               <Link />
             </button>
             <button
+              data-tooltip-placement="top"
               className="maek-bubble-btn"
               onClick={handleLinkToNote}
               aria-label="Link to Note"

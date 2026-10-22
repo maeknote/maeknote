@@ -6,3 +6,4 @@
  */
 
 export { useDismissible } from './useDismissible'
+export { useRestoreFocus } from './useRestoreFocus'

@@ -19,6 +19,9 @@ import { useExternalDrop } from '../hooks/useExternalDrop'
 import { useFileOperations } from '../hooks/useFileOperations'
 import { useExplorerShortcuts } from '../hooks/useExplorerShortcuts'
 import { useDatabaseOperations } from '../hooks/useDatabaseOperations'
+import { useRequestTrash } from '../hooks/useRequestTrash'
+import { useTrashConfirmStore } from '../stores/trashConfirmStore'
+import { TrashConfirmDialog } from './TrashConfirmDialog'
 import { useMeetingNoteOperations } from '../../meeting-notes'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
@@ -100,14 +103,14 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const { showToast } = useToast()
   const { moveFiles } = useMoveFile()
   const {
-    deleteFile,
     copyItemsToClipboard,
     pasteFile,
     renameFile,
     createNewFileInContext,
     createNewFolderInContext
   } = useFileOperations()
-  const { createDatabase, renameDatabase, deleteDatabase } = useDatabaseOperations()
+  const { createDatabase, renameDatabase } = useDatabaseOperations()
+  const requestTrash = useRequestTrash()
   const { createMeetingNote } = useMeetingNoteOperations()
   const databases = useWorkspaceStore((s) => s.databases)
   const onToggleWatchScope = useWatchScopeStore((s) => s.onToggle)
@@ -269,22 +272,12 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     [renameFile, renameDatabase, databases, rootPath, showToast]
   )
 
-  // Handle delete via react-arborist
+  // Handle delete via react-arborist (Backspace in the tree): confirm first
   const handleDelete: DeleteHandler<TreeNode> = useCallback(
-    async ({ ids }) => {
-      for (const id of ids) {
-        if (isWorkspaceSettingsPath(id, rootPath)) {
-          showToast(
-            getWorkspaceSettingsDefinitionForPath(id, rootPath)?.managedMessage ??
-              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
-            'info'
-          )
-          continue
-        }
-        await deleteFile(id)
-      }
+    ({ nodes }) => {
+      requestTrash(nodes.map((node) => node.data))
     },
-    [deleteFile, rootPath, showToast]
+    [requestTrash]
   )
 
   // Context menu state
@@ -394,9 +387,13 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           if (treeNode) treeNode.edit()
           break
         }
-        case 'delete':
-          await deleteFile(targetNode.id)
+        case 'delete': {
+          // Act on the whole selection when the clicked row is part of it.
+          const selectedNodes = treeRef.current?.selectedNodes ?? []
+          const useSelection = selectedNodes.some((node) => node.id === targetNode.id)
+          requestTrash(useSelection ? selectedNodes.map((node) => node.data) : [targetNode])
           break
+        }
         case 'newFile': {
           useWorkspaceStore.getState().setSelectedFile(targetNode)
           await createNewFileInContext()
@@ -445,9 +442,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
             showToast('Database record not found', 'error')
             break
           }
-          // Deletes the SQLite record, moves the folder to trash,
-          // and clears any browse-as-folder state.
-          await deleteDatabase(db.id)
+          // After confirmation: deletes the SQLite record, moves the folder
+          // to trash, and clears any browse-as-folder state.
+          useTrashConfirmStore
+            .getState()
+            .request([{ path: targetNode.id, name: targetNode.name, databaseId: db.id }])
           break
         }
       }
@@ -455,12 +454,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     [
       copyItemsToClipboard,
       pasteFile,
-      deleteFile,
+      requestTrash,
       createNewFileInContext,
       createNewFolderInContext,
       createDatabase,
       createMeetingNote,
-      deleteDatabase,
       databases,
       rootPath,
       showToast
@@ -689,6 +687,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           onClose={closeContextMenu}
         />
       )}
+
+      <TrashConfirmDialog />
     </div>
   )
 }

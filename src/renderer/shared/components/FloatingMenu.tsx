@@ -157,8 +157,9 @@ export function FloatingMenu({
     <div
       ref={menuRef}
       className={cn(
-        // Base positioning
-        'fixed z-50',
+        // Base positioning. pointer-events-auto keeps menus usable above a
+        // modal dialog, which disables pointer events on <body>.
+        'fixed z-50 pointer-events-auto',
         // Glass styling from effects.css
         'glass-surface',
         // Menu container from effects.css

@@ -112,8 +112,7 @@ export function TitleBar({ tab, onRename }: TitleBarProps): ReactElement {
             type="button"
             onClick={handleCopyMarkdown}
             className="maek-title-copy-btn h-8 w-8 rounded-md hover:bg-surface-overlay transition-colors text-muted-text hover:text-neutral-ink flex items-center justify-center shrink-0"
-            aria-label="Copy note"
-            title="Copy note"
+            aria-label={copied ? 'Copied' : 'Copy note'}
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
           </button>

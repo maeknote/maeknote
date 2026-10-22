@@ -28,7 +28,8 @@ interface DatabaseOperations {
   createDatabase: (parentDir: string | null, viewType?: DatabaseViewType) => Promise<void>
   /** Rename a database. Returns the updated meta on success, `null` on failure. */
   renameDatabase: (databaseId: string, newName: string) => Promise<DatabaseMeta | null>
-  deleteDatabase: (databaseId: string) => Promise<void>
+  /** Resolves false when the database record could not be removed. */
+  deleteDatabase: (databaseId: string) => Promise<boolean>
 }
 
 const DEFAULT_DB_NAME = 'New Database'
@@ -200,9 +201,9 @@ export function useDatabaseOperations(): DatabaseOperations {
   )
 
   const deleteDatabase = useCallback(
-    async (databaseId: string): Promise<void> => {
+    async (databaseId: string): Promise<boolean> => {
       const rootPath = useWorkspaceStore.getState().rootPath
-      if (!rootPath) return
+      if (!rootPath) return false
 
       // Look up the database meta before deleting so we can clean up
       // the folder on disk and any browse-as-folder state afterwards.
@@ -212,7 +213,7 @@ export function useDatabaseOperations(): DatabaseOperations {
       const result = await window.api.databaseDelete(rootPath, databaseId)
       if (!result.success) {
         showToast(result.error, 'error')
-        return
+        return false
       }
 
       // Clean up the folder on disk (move to trash) so that re-creating a
@@ -220,7 +221,13 @@ export function useDatabaseOperations(): DatabaseOperations {
       if (dbMeta) {
         const relative = dbMeta.folderPath.split('/').filter(Boolean).join('/')
         const absolutePath = relative ? `${rootPath}/${relative}` : rootPath
-        await window.api.deleteFile(absolutePath)
+        const trashResult = await window.api.deleteFile(absolutePath)
+        if (!trashResult.success && trashResult.code !== 'NOT_FOUND') {
+          showToast(
+            `Database removed, but its folder could not be moved to Trash: ${trashResult.error}`,
+            'error'
+          )
+        }
 
         // Remove from browse-as-folder set to prevent stale rendering.
         const browseStore = useBrowseAsFolderStore.getState()
@@ -231,6 +238,7 @@ export function useDatabaseOperations(): DatabaseOperations {
 
       await refreshRegistry(rootPath)
       showToast('Database deleted', 'success')
+      return true
     },
     [showToast]
   )

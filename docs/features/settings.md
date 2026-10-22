@@ -11,7 +11,7 @@ Access via the gear icon at the bottom of the Explorer sidebar.
 ```
 features/settings/
 ├── components/
-│   ├── SettingsModal.tsx      # Portal-based fullscreen overlay modal
+│   ├── SettingsModal.tsx      # Radix Dialog, min(760px,92vw) × min(560px,80vh), focus trap
 │   ├── SettingsSidebar.tsx    # Left sidebar navigation (3 pages)
 │   ├── GeneralPage.tsx        # Appearance, editor, keybindings
 │   ├── DataPage.tsx           # Workspace folders, GitHub, import
@@ -26,11 +26,18 @@ features/settings/
 
 ---
 
+## Modal Behavior
+
+- Size adapts to the window: `min(760px, 92vw)` × `min(560px, 80vh)`, centered. The sidebar is `min(200px, 30%)` wide; page content scrolls inside the right panel.
+- Radix Dialog traps focus, closes on Escape, outside click, or the close button, and returns focus to the element that opened it. The page title is the dialog name; a screen-reader description is included.
+- The Font dropdown (`FloatingMenu`) works inside the modal. Escape with the dropdown open closes only the dropdown.
+- Theme and key color apply immediately and persist through `window.api.setAppSettings` (electron-store `appSettings.theme` / `appSettings.keyColor`). Swatches expose `aria-pressed` and their label via the global tooltip.
+
 ## Pages
 
 | Page | Description |
 |------|-------------|
-| General | Appearance (theme, key color), editor settings (font, size, spacing), keybinding reference |
+| General | Appearance (theme as System/Light/Dark icon cards, key color as round swatches), editor settings (font, size, spacing), keybinding reference |
 | Data | Workspace folder management (.maek), GitHub connection, import options |
 | About | App version, website/GitHub links |
 

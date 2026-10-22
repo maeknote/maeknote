@@ -22,5 +22,9 @@ export { SidePanelResizer } from './SidePanelResizer'
 // Toast System
 export { ToastProvider, useToast, ToastContainer, type Toast, type ToastAction } from './Toast'
 
+// Overlays
+export { GlobalTooltip } from './GlobalTooltip'
+export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog'
+
 // Hooks (re-exported for convenience)
 export { useDismissible } from '../hooks'
