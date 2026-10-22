@@ -1,8 +1,8 @@
+import { readDirectoryIndexed } from './directoryIndex'
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
 import { closeSync, existsSync, openSync, readSync, readdirSync, statSync, type Dirent } from 'fs'
-import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
 import { HEAVY_DIRECTORY_NAMES, isAtomicTempName } from './ignorePatterns'
@@ -243,7 +243,7 @@ export async function scanDirectoryAsync(
     let entries: Dirent[]
 
     try {
-      entries = await readdir(currentPath, { withFileTypes: true })
+      entries = await readDirectoryIndexed(currentPath)
     } catch (error) {
       console.warn(`[FileSystem] Cannot read directory: ${currentPath}`, error)
       continue
@@ -323,7 +323,7 @@ export async function rescanDirectoryShallow(
 ): Promise<FileChangeList> {
   let entries: Dirent[]
   try {
-    entries = await readdir(absPath, { withFileTypes: true })
+    entries = await readDirectoryIndexed(absPath)
   } catch (error) {
     console.warn(`[FileSystem] rescanDirectoryShallow failed: ${absPath}`, error)
     return { rootPath: absPath, seq: nextRescanSeq(), changes: [] }

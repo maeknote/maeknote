@@ -37,6 +37,7 @@ export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
   '.jpg': 'image',
   '.jpeg': 'image',
   '.gif': 'image',
+  '.svg': 'image',
   '.webp': 'image'
 }
 

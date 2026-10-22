@@ -37,6 +37,8 @@ export const IPC_CHANNELS = {
   FILE_GET_VIEW_KIND: 'fs:file:getViewKind',
   FILE_READ_PREVIEW_SOURCE: 'fs:file:readPreviewSource',
   // HTML page runtime (mounts are created by FILE_READ_PREVIEW_SOURCE)
+  CUSTOM_PAGE_OPEN_BROWSER: 'customPage:openBrowser',
+  CUSTOM_PAGE_STOP_BROWSER: 'customPage:stopBrowser',
   CUSTOM_PAGE_UNMOUNT: 'customPage:unmount',
   CUSTOM_PAGE_STATE: 'customPage:state',
   CUSTOM_PAGE_DECIDE: 'customPage:decide',
@@ -48,6 +50,7 @@ export const IPC_CHANNELS = {
   FILE_WRITE: 'fs:file:write',
   FILE_DELETE: 'fs:file:delete',
   FILE_COPY: 'fs:file:copy',
+  FILE_REVEAL: 'fs:file:reveal',
   FILE_IMPORT: 'fs:file:import',
   CLIPBOARD_READ_FILE_PATHS: 'clipboard:readFilePaths',
   FILE_CREATE: 'fs:file:create',

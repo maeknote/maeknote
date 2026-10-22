@@ -834,7 +834,29 @@ export interface PersistedEditorSplitState {
   layout: PersistedEditorSplitLayout
   activePaneId: string
   panes: PersistedEditorSplitPane[]
+  sizes?: Record<string, number[]>
 }
+
+export interface PersistedViewGroup extends PersistedEditorSplitState {
+  id: string
+  title: string
+}
+
+export interface OpenBrowserPageRequest {
+  filePath: string
+}
+export interface StopBrowserPageRequest {
+  mountId: string
+}
+export interface RevealFileRequest {
+  filePath: string
+}
+
+export type OpenBrowserPageResult =
+  | { success: true; page: CustomPageMountInfo }
+  | { success: false; error: string }
+
+export type RevealFileResult = { success: true } | { success: false; error: string }
 
 export interface TabSession {
   version: number
@@ -842,6 +864,8 @@ export interface TabSession {
   tabs: PersistedTab[]
   tabGroups?: PersistedTabGroup[]
   editorSplit?: PersistedEditorSplitState
+  viewGroups?: PersistedViewGroup[]
+  activeViewGroupId?: string
 }
 
 export type SaveTabSessionResult = { success: true } | { success: false; error: string }

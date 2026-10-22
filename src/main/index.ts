@@ -1,3 +1,4 @@
+import { copyIntoDirectory } from './fs/copyIntoDirectory'
 import { registerCsvHandlers } from './maek/csvFiles'
 import {
   app,
@@ -15,17 +16,7 @@ import {
 import type { MenuItemConstructorOptions, OpenDialogOptions } from 'electron'
 import { join, basename, dirname, extname, relative, resolve, sep } from 'path'
 import { existsSync, statSync } from 'fs'
-import {
-  rename,
-  readFile,
-  writeFile,
-  readdir,
-  mkdir,
-  copyFile as copyFileAsync,
-  cp,
-  stat,
-  realpath
-} from 'fs/promises'
+import { rename, readFile, writeFile, readdir, mkdir, stat, realpath } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
@@ -144,6 +135,9 @@ import type {
   GetOnboardingSeenResult,
   SetOnboardingSeenResult,
   CustomPageMountInfo,
+  OpenBrowserPageRequest,
+  StopBrowserPageRequest,
+  RevealFileRequest,
   CustomPageStateResult,
   CustomPageDecideRequest,
   CustomPageSetGrantRequest,
@@ -168,6 +162,7 @@ import { handleDatabaseFileEvent } from './maek/databaseSync'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
+import { BrowserPageServers } from './preview/customPages/browserServer'
 import { CustomPageHost } from './preview/customPages/host'
 import { PageError } from './preview/customPages/errors'
 import { withPreviewActivity } from './preview/customPages/activity'
@@ -998,6 +993,8 @@ const customPageHost = new CustomPageHost({
   // Activity prelude first (in <head>, before page scripts), bridge at </body>.
   transformHtml: (html) => injectHtmlPreviewNavigationBridge(withPreviewActivity(html))
 })
+const browserPages = new BrowserPageServers(customPageHost)
+const browserPageOwners = new Set<number>()
 const customPageOwners = new Set<number>()
 
 function customPageErrorMessage(error: unknown, fallback: string): string {
@@ -1443,6 +1440,7 @@ app.whenReady().then(async () => {
       if (previousWorkspace && previousWorkspace !== workspacePath) {
         releaseTabSessionRole(windowId, previousWorkspace)
       }
+      if (previousWorkspace !== workspacePath) browserPages.closeOwner(windowId)
       windowWorkspaceContexts.set(windowId, workspacePath)
       if (workspacePath && workspacePath !== previousWorkspace) {
         const role = claimTabSessionRole(windowId, workspacePath)
@@ -2067,6 +2065,7 @@ app.whenReady().then(async () => {
                   customPageOwners.add(ownerId)
                   event.sender.once('destroyed', () => {
                     customPageOwners.delete(ownerId)
+                    browserPages.closeOwner(ownerId)
                     customPageHost.unmountOwner(ownerId)
                   })
                 }
@@ -2097,6 +2096,45 @@ app.whenReady().then(async () => {
 
   // HTML page runtime: the renderer that shows a page manages its mount and
   // answers its save requests. Pages themselves cannot reach IPC.
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_OPEN_BROWSER,
+    async (event, req: OpenBrowserPageRequest) => {
+      const ownerId = event.sender.id
+      let mounted: CustomPageMountInfo | undefined
+      try {
+        if (typeof req.filePath !== 'string') throw new Error('Invalid page path')
+        const workspace = windowWorkspaceContexts.get(ownerId)
+        const root = await resolveHtmlPreviewRoot(workspace, req.filePath)
+        mounted = await browserPages.open({
+          root,
+          entryPath: req.filePath,
+          ownerId,
+          writable: Boolean(workspace && root === resolve(workspace))
+        })
+        if (event.sender.isDestroyed() || windowWorkspaceContexts.get(ownerId) !== workspace) {
+          throw new Error('Workspace changed while opening the browser page')
+        }
+        if (!browserPageOwners.has(ownerId)) {
+          browserPageOwners.add(ownerId)
+          event.sender.once('destroyed', () => {
+            browserPageOwners.delete(ownerId)
+            browserPages.closeOwner(ownerId)
+          })
+        }
+        await shell.openExternal(mounted.pageUrl)
+        return { success: true, page: mounted }
+      } catch (error) {
+        if (mounted) browserPages.close(ownerId, mounted.mountId)
+        return {
+          success: false,
+          error: customPageErrorMessage(error, 'Failed to open browser page')
+        }
+      }
+    }
+  )
+  ipcMain.handle(IPC_CHANNELS.CUSTOM_PAGE_STOP_BROWSER, (event, req: StopBrowserPageRequest) =>
+    browserPages.close(event.sender.id, req.mountId)
+  )
   ipcMain.handle(IPC_CHANNELS.CUSTOM_PAGE_UNMOUNT, (event, req: { mountId: string }): void => {
     customPageHost.unmount(event.sender.id, req.mountId)
   })
@@ -2241,6 +2279,14 @@ app.whenReady().then(async () => {
     }
   )
 
+  ipcMain.handle(IPC_CHANNELS.FILE_REVEAL, async (_event, req: RevealFileRequest) => {
+    if (typeof req.filePath !== 'string' || !existsSync(req.filePath)) {
+      return { success: false, error: 'File not found' }
+    }
+    shell.showItemInFolder(req.filePath)
+    return { success: true }
+  })
+
   // IPC Handler: Copy file or folder (duplicate with auto-naming)
   ipcMain.handle(
     IPC_CHANNELS.FILE_COPY,
@@ -2251,32 +2297,23 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Source not found' }
         }
 
-        const sourceBase = basename(sourcePath)
-        const dotIndex = sourceBase.lastIndexOf('.')
-        const hasExt = dotIndex > 0
-        const nameWithoutExt = hasExt ? sourceBase.slice(0, dotIndex) : sourceBase
-        const ext = hasExt ? sourceBase.slice(dotIndex) : ''
-
-        // Generate unique name: "file copy.md", "file copy 2.md", etc.
-        let destPath = join(destDir, `${nameWithoutExt} copy${ext}`)
-        let counter = 2
-        while (existsSync(destPath)) {
-          destPath = join(destDir, `${nameWithoutExt} copy ${counter}${ext}`)
-          counter++
-        }
-
-        const stat = statSync(sourcePath)
-        if (stat.isDirectory()) {
-          await cp(sourcePath, destPath, { recursive: true })
-        } else {
-          await copyFileAsync(sourcePath, destPath)
-        }
+        const destPath = await copyIntoDirectory(sourcePath, destDir, true)
         emitAddedFileOperationChange(
           event.sender.id,
           watchService.getRootPath(event.sender.id),
           destPath
         )
 
+        if (statSync(destPath).isDirectory()) {
+          const workspace = windowWorkspaceContexts.get(event.sender.id)
+          if (workspace)
+            for (const [ownerId, root] of windowWorkspaceContexts) {
+              if (root === workspace)
+                sendToWebContents(ownerId, IPC_CHANNELS.DB_REGISTRY_CHANGED, {
+                  workspacePath: workspace
+                })
+            }
+        }
         return { success: true, destPath }
       } catch (err) {
         console.error('[IPC] file copy error:', err)
@@ -2305,32 +2342,19 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Source not found' }
         }
 
-        const sourceBase = basename(sourcePath)
-        const dotIndex = sourceBase.lastIndexOf('.')
-        const hasExt = dotIndex > 0
-        const nameWithoutExt = hasExt ? sourceBase.slice(0, dotIndex) : sourceBase
-        const ext = hasExt ? sourceBase.slice(dotIndex) : ''
-
-        // Preserve original name, resolve conflicts with "name 2.ext", "name 3.ext"
-        const MAX_CONFLICT_ATTEMPTS = 999
-        let destPath = join(destDir, sourceBase)
-        let counter = 2
-        while (existsSync(destPath) && counter <= MAX_CONFLICT_ATTEMPTS) {
-          destPath = join(destDir, `${nameWithoutExt} ${counter}${ext}`)
-          counter++
-        }
-        if (counter > MAX_CONFLICT_ATTEMPTS) {
-          return { success: false, error: 'Too many name conflicts in destination folder' }
-        }
-
-        const stat = statSync(sourcePath)
-        if (stat.isDirectory()) {
-          await cp(sourcePath, destPath, { recursive: true })
-        } else {
-          await copyFileAsync(sourcePath, destPath)
-        }
+        const destPath = await copyIntoDirectory(sourcePath, destDir, false)
         emitAddedFileOperationChange(event.sender.id, workspacePath, destPath)
 
+        if (statSync(destPath).isDirectory()) {
+          const workspace = windowWorkspaceContexts.get(event.sender.id)
+          if (workspace)
+            for (const [ownerId, root] of windowWorkspaceContexts) {
+              if (root === workspace)
+                sendToWebContents(ownerId, IPC_CHANNELS.DB_REGISTRY_CHANGED, {
+                  workspacePath: workspace
+                })
+            }
+        }
         return { success: true, destPath }
       } catch (err) {
         console.error('[IPC] file import error:', err)
@@ -3013,6 +3037,7 @@ app.whenReady().then(async () => {
   })
 
   app.on('before-quit', () => {
+    browserPages.closeAll()
     cleanupRuntimeForQuit({ forceKillWatchers: true, reason: 'before-quit' })
   })
 

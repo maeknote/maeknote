@@ -352,6 +352,10 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE, { filePath, preferredFormat }),
 
   /** Releases an HTML page mount when its preview closes or reloads. */
+  openBrowserPage: (filePath: string): Promise<import('../shared/types').OpenBrowserPageResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_OPEN_BROWSER, { filePath }),
+  stopBrowserPage: (mountId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_STOP_BROWSER, { mountId }),
   customPageUnmount: (mountId: string): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_UNMOUNT, { mountId }),
 
@@ -413,6 +417,9 @@ const api = {
 
   deleteFile: (filePath: string): Promise<DeleteFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_DELETE, { filePath }),
+
+  revealFile: (filePath: string): Promise<import('../shared/types').RevealFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_REVEAL, { filePath }),
 
   copyFile: (sourcePath: string, destDir: string): Promise<CopyFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_COPY, { sourcePath, destDir }),

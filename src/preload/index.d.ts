@@ -291,6 +291,8 @@ export interface MaekAPI {
   ) => Promise<ReadPreviewSourceResult>
 
   /** Releases an HTML page mount when its preview closes or reloads. */
+  openBrowserPage: (filePath: string) => Promise<import('../shared/types').OpenBrowserPageResult>
+  stopBrowserPage: (mountId: string) => Promise<void>
   customPageUnmount: (mountId: string) => Promise<void>
 
   customPageState: (mountId: string) => Promise<CustomPageStateResult>
@@ -326,6 +328,7 @@ export interface MaekAPI {
 
   deleteFile: (filePath: string) => Promise<DeleteFileResult>
 
+  revealFile: (filePath: string) => Promise<import('../shared/types').RevealFileResult>
   copyFile: (sourcePath: string, destDir: string) => Promise<CopyFileResult>
 
   importFile: (sourcePath: string, destDir: string) => Promise<ImportFileResult>

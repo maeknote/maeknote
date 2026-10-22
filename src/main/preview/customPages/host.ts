@@ -81,10 +81,13 @@ export interface MountRequest {
   ownerId: number
   /** False for files outside a workspace: viewable, never saved. */
   writable: boolean
+  /** Internal loopback transport origin; omitted for the app protocol. */
+  origin?: string
 }
 
 interface PageMount {
   mountId: string
+  origin: string
   ownerId: number
   host: string
   root: string
@@ -279,6 +282,7 @@ export class CustomPageHost {
       mountId: randomBytes(24).toString('base64url'),
       ownerId: request.ownerId,
       host: pageHost(root, page),
+      origin: request.origin ?? `${PAGE_PROTOCOL}://${pageHost(root, page)}`,
       root,
       pageAbsolute,
       mode: manifest ? 'manifest' : 'free',
@@ -292,7 +296,7 @@ export class CustomPageHost {
     this.mounts.set(mount.mountId, mount)
     return {
       mountId: mount.mountId,
-      pageUrl: `${PAGE_PROTOCOL}://${mount.host}/_pages/${mount.mountId}/${encodePathSegments(page)}`,
+      pageUrl: `${mount.origin}/_pages/${mount.mountId}/${encodePathSegments(page)}`,
       mode: mount.mode,
       page,
       scope: mount.scope,
@@ -419,7 +423,8 @@ export class CustomPageHost {
     if (!mount) throw pageError(404, 'mount_not_found', 'Page mount not found')
     // A mount answers only on its own page origin. Otherwise another page
     // could load this mount on its origin and read that origin's storage.
-    if (url.host !== mount.host) throw pageError(403, 'forbidden', 'Wrong origin for this page')
+    if (`${url.protocol}//${url.host}` !== mount.origin)
+      throw pageError(403, 'forbidden', 'Wrong origin for this page')
 
     const method = request.method.toUpperCase()
     if (method !== 'GET' && method !== 'HEAD') this.requireSameOrigin(request, mount)
@@ -443,7 +448,7 @@ export class CustomPageHost {
    */
   private requireSameOrigin(request: Request, mount: PageMount): void {
     const origin = request.headers.get('origin')
-    if (origin !== null && origin !== `${PAGE_PROTOCOL}://${mount.host}`)
+    if (origin !== null && origin !== mount.origin)
       throw pageError(403, 'forbidden', 'Saves must come from the page itself')
     const site = request.headers.get('sec-fetch-site')
     if (site !== null && site !== 'same-origin')
@@ -776,7 +781,9 @@ export class CustomPageHost {
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'no-referrer'
       },
-      transformHtml: this.options.transformHtml
+      transformHtml: mount.origin.startsWith(`${PAGE_PROTOCOL}:`)
+        ? this.options.transformHtml
+        : undefined
     })
   }
 }

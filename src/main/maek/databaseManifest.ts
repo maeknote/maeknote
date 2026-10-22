@@ -1,5 +1,6 @@
+import { readDirectoryIndexed } from '../fs/directoryIndex'
 import { existsSync, type Dirent } from 'fs'
-import { readdir, readFile } from 'fs/promises'
+import { readFile } from 'fs/promises'
 import path from 'path'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseViewDefinition } from '../../shared/types'
 import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
@@ -145,7 +146,7 @@ export async function findDatabaseManifestFolders(workspacePath: string): Promis
     const current = pending.pop()!
     let entries: Dirent[]
     try {
-      entries = await readdir(current, { withFileTypes: true })
+      entries = await readDirectoryIndexed(current)
     } catch {
       continue
     }
