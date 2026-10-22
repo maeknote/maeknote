@@ -22,7 +22,7 @@
     "test:projection": "node --test scripts/workspace-projection.test.mjs",
     "test:explorer-settings": "node --test scripts/explorer-settings.test.mjs",
     "test:surgical-update": "node --test scripts/surgical-update.test.mjs",
-    "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs",
+    "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs scripts/preview-activity.test.mjs",
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
     "build": "npm run typecheck && npm run native:recorder:build:mac && npm run native:whisper:prepare:mac && electron-vite build",

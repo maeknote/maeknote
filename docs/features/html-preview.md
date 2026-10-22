@@ -144,3 +144,22 @@ docs/references/html-preview-fixtures/index.html
 
 It exercises local CSS, classic JavaScript, module JavaScript, fetch, workers, workspace navigation,
 and blocked remote image loading.
+
+## Header Actions and Activity
+
+- The HTML toolbar lives in the shared 48px file header (`FileHeaderActions`):
+  Back, Forward, Reload, Allow saving (lock), Open as Code and Open in
+  Browser. A status chip appears only when it adds information (declared-file
+  manifest page, outside the workspace, saving allowed, or an error). The
+  permission request and "saved a new version of itself" notices stay under
+  the header and appear only when needed.
+- Activity prelude (`main/preview/customPages/activity.ts`) is injected at the
+  start of `<head>` of every served HTML document. The renderer posts
+  `{ type: 'maek:preview-activity', active }` on load, on ready, on window
+  visibility change and when `PreviewPane`'s `isActive` changes. While inactive
+  or while the window is hidden only recurring *function* `setInterval`
+  callbacks are skipped; `setTimeout`, string intervals, animation frames,
+  network, saving and permissions are unchanged. Pages receive a
+  `maek:preview-activity` window event. Top-level (standalone) pages are
+  untouched. Tests: `scripts/preview-activity.test.mjs` (part of
+  `npm run test:custom-pages`).

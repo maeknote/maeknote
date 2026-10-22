@@ -3,6 +3,11 @@ import type { ReadPreviewSourceResult } from '@shared/types'
 
 export interface PreviewPaneProps {
   tab: TabItem
+  /**
+   * False while the preview stays mounted but is not shown (e.g. a retained
+   * background tab). HTML pages pause recurring timers while inactive.
+   */
+  isActive?: boolean
 }
 
 export type PreviewSource = Extract<ReadPreviewSourceResult, { success: true }>
@@ -10,6 +15,7 @@ export type PreviewSource = Extract<ReadPreviewSourceResult, { success: true }>
 export interface PreviewFormatProps {
   tab: TabItem
   source: PreviewSource
+  isActive?: boolean
 }
 
 export interface SheetTableData {

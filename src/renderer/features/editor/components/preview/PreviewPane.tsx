@@ -11,7 +11,7 @@ import { ImagePreviewPane } from './ImagePreviewPane'
 import { TextPreviewPane } from './TextPreviewPane'
 import { HtmlPreviewPane } from './HtmlPreviewPane'
 
-export function PreviewPane({ tab }: PreviewPaneProps): ReactElement {
+export function PreviewPane({ tab, isActive = true }: PreviewPaneProps): ReactElement {
   const { source, loading, error } = usePreviewSource(tab.id, tab.previewNonce, tab.previewFormat)
 
   if (!tab.previewFormat) {
@@ -51,7 +51,7 @@ export function PreviewPane({ tab }: PreviewPaneProps): ReactElement {
   }
 
   if (source.rendererKind === 'html') {
-    return <HtmlPreviewPane tab={tab} source={source} />
+    return <HtmlPreviewPane tab={tab} source={source} isActive={isActive} />
   }
 
   return <PreviewErrorView message="This file format is not currently supported for preview." />

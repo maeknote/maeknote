@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +15,7 @@ import type { PreviewFormatProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
 import { useTabStore } from '../../stores/tabStore'
 import { useHtmlPageStore } from '../../stores/htmlPageStore'
+import { FileHeaderActions } from '../file-header/FileHeaderSlot'
 
 // Mount release is deferred so a StrictMode effect re-run can keep the mount.
 const MOUNT_RELEASE_DELAY_MS = 1000
@@ -54,7 +55,15 @@ const BANNER_CLASS =
   'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] px-[18px] py-2 text-xs text-[var(--color-neutral-ink)]'
 const BANNER_BUTTON_CLASS = 'h-7 px-3 text-xs'
 
-export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactElement {
+// Must match main/preview/customPages/activity.ts.
+const ACTIVITY_MESSAGE = 'maek:preview-activity'
+const READY_MESSAGE = 'maek:preview-ready'
+
+export function HtmlPreviewPane({
+  tab,
+  source,
+  isActive = true
+}: PreviewFormatProps): ReactElement {
   const invalidatePreview = useTabStore((state) => state.invalidatePreview)
   const setPreviewFormat = useTabStore((state) => state.setPreviewFormat)
   const selfSaved = useHtmlPageStore((state) => Boolean(state.selfSavedTabs[tab.id]))
@@ -67,6 +76,26 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
   const pagePath = htmlPage?.page ?? null
   const [granted, setGranted] = useState(htmlPage?.granted ?? false)
   const [pending, setPending] = useState<CustomPagePermissionRequest | null>(null)
+
+  // H03: tell the page whether it is the shown preview (and the window visible),
+  // so its activity prelude can pause recurring intervals while hidden.
+  const isActiveRef = useRef(isActive)
+  isActiveRef.current = isActive
+  const postActivity = useCallback(() => {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: ACTIVITY_MESSAGE, active: isActiveRef.current && !document.hidden },
+      '*'
+    )
+  }, [])
+
+  useEffect(() => {
+    postActivity()
+  }, [isActive, postActivity])
+
+  useEffect(() => {
+    document.addEventListener('visibilitychange', postActivity)
+    return () => document.removeEventListener('visibilitychange', postActivity)
+  }, [postActivity])
 
   // The mount lives as long as this preview shows it.
   useEffect(() => {
@@ -108,6 +137,10 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
   useEffect(() => {
     const handleMessage = (event: MessageEvent): void => {
       if (event.source !== iframeRef.current?.contentWindow) return
+      if (event.data?.type === READY_MESSAGE) {
+        postActivity()
+        return
+      }
       if (
         event.data?.type === 'maek-html-preview-open-external' &&
         typeof event.data.url === 'string'
@@ -126,7 +159,7 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
     return () => {
       window.removeEventListener('message', handleMessage)
     }
-  }, [source.filePath, htmlPage?.pageUrl, tab.id, tab.name, tab.previewNonce])
+  }, [source.filePath, htmlPage?.pageUrl, tab.id, tab.name, tab.previewNonce, postActivity])
 
   if (!htmlPage) {
     return <PreviewErrorView message="Missing HTML preview URL." />
@@ -170,86 +203,102 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
   }
 
   const canChangeGrant = htmlPage.mode === 'free' && htmlPage.writable
+  // Shown only when it says more than "this is an HTML preview".
   const statusLabel =
     openError ??
     (htmlPage.mode === 'manifest'
       ? `${htmlPage.title ?? 'HTML page'} · saves declared files`
       : !htmlPage.writable
-        ? 'HTML preview · outside workspace'
+        ? 'Outside workspace'
         : granted
-          ? 'HTML page · saving allowed'
-          : 'HTML preview')
+          ? 'Saving allowed'
+          : null)
+
+  const status: ReactNode = statusLabel ? (
+    <div
+      className={`preview-frame-chip max-w-[240px] truncate text-xs ${openError ? 'text-[var(--color-destructive)]' : ''}`}
+      role={openError ? 'alert' : undefined}
+    >
+      {statusLabel}
+    </div>
+  ) : null
+
+  const actions = (
+    <>
+      <button
+        type="button"
+        className="preview-frame-icon-button"
+        onClick={() => handleNavigate('back')}
+        disabled={!navigationState.canGoBack}
+        aria-label="Go back"
+        data-tooltip="Back"
+      >
+        <ArrowLeft className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        className="preview-frame-icon-button"
+        onClick={() => handleNavigate('forward')}
+        disabled={!navigationState.canGoForward}
+        aria-label="Go forward"
+        data-tooltip="Forward"
+      >
+        <ArrowRight className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        className="preview-frame-icon-button"
+        onClick={handleReload}
+        aria-label="Reload HTML preview"
+        data-tooltip="Reload"
+      >
+        <RefreshCw className="h-4 w-4" />
+      </button>
+      {canChangeGrant && (
+        <button
+          type="button"
+          className="preview-frame-icon-button"
+          onClick={() => void handleToggleGrant()}
+          aria-label={
+            granted ? 'Stop this page from saving files' : 'Allow this page to save files'
+          }
+          aria-pressed={granted}
+          data-tooltip={granted ? 'Saving allowed · click to lock' : 'Allow saving'}
+        >
+          {granted ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+        </button>
+      )}
+      <button
+        type="button"
+        className="preview-frame-icon-button"
+        onClick={handleOpenAsCode}
+        aria-label="Open HTML as code"
+        data-tooltip="Open as Code"
+      >
+        <Code2 className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        className="preview-frame-icon-button"
+        onClick={() => void handleOpenInDefaultApp()}
+        aria-label="Open HTML in default browser"
+        data-tooltip="Open in Browser"
+      >
+        <ExternalLink className="h-4 w-4" />
+      </button>
+    </>
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
-      <div className="preview-frame-toolbar shrink-0 flex-wrap gap-y-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="preview-frame-chip max-w-[360px] truncate text-xs">{statusLabel}</div>
-        </div>
-        <div className="ml-auto flex items-center justify-end gap-2">
-          <button
-            type="button"
-            className="preview-frame-icon-button"
-            onClick={() => handleNavigate('back')}
-            disabled={!navigationState.canGoBack}
-            aria-label="Go back"
-            data-tooltip="Back"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            className="preview-frame-icon-button"
-            onClick={() => handleNavigate('forward')}
-            disabled={!navigationState.canGoForward}
-            aria-label="Go forward"
-            data-tooltip="Forward"
-          >
-            <ArrowRight className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            className="preview-frame-icon-button"
-            onClick={handleReload}
-            aria-label="Reload HTML preview"
-            data-tooltip="Reload"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </button>
-          {canChangeGrant && (
-            <button
-              type="button"
-              className="preview-frame-icon-button"
-              onClick={() => void handleToggleGrant()}
-              aria-label={
-                granted ? 'Stop this page from saving files' : 'Allow this page to save files'
-              }
-              aria-pressed={granted}
-              data-tooltip={granted ? 'Saving allowed · click to lock' : 'Allow saving'}
-            >
-              {granted ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-            </button>
-          )}
-          <button
-            type="button"
-            className="preview-frame-icon-button"
-            onClick={handleOpenAsCode}
-            aria-label="Open HTML as code"
-            data-tooltip="Open as Code"
-          >
-            <Code2 className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            className="preview-frame-icon-button"
-            onClick={() => void handleOpenInDefaultApp()}
-            aria-label="Open HTML in default browser"
-            data-tooltip="Open in Browser"
-          >
-            <ExternalLink className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
+      <FileHeaderActions
+        fallback={(children) => (
+          <div className="preview-frame-toolbar shrink-0 flex-wrap gap-y-2">{children}</div>
+        )}
+      >
+        {status}
+        {actions}
+      </FileHeaderActions>
       {pending && (
         <div className={BANNER_CLASS} role="alertdialog" aria-label="Page wants to save files">
           <ShieldQuestion className="h-4 w-4 shrink-0 text-[var(--color-muted-text)]" />
@@ -287,6 +336,7 @@ export function HtmlPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
         key={`${tab.id}:${tab.previewNonce}`}
         title={tab.name}
         src={htmlPage.pageUrl}
+        onLoad={postActivity}
         className="block min-h-0 w-full flex-1 border-0 bg-white"
         sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"

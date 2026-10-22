@@ -159,6 +159,7 @@ import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
 import { CustomPageHost } from './preview/customPages/host'
 import { PageError } from './preview/customPages/errors'
+import { withPreviewActivity } from './preview/customPages/activity'
 import { registerMeetingNotesHandlers } from './extensions/meeting-notes'
 
 const HTML_PREVIEW_PROTOCOL = 'maek-preview'
@@ -966,7 +967,8 @@ const customPageHost = new CustomPageHost({
     sendToWebContents(ownerId, IPC_CHANNELS.CUSTOM_PAGE_GRANT, event),
   getMimeType: getMimeTypeFromPath,
   assetHeaders: () => ({ 'content-security-policy': htmlPreviewCspHeader() }),
-  transformHtml: injectHtmlPreviewNavigationBridge
+  // Activity prelude first (in <head>, before page scripts), bridge at </body>.
+  transformHtml: (html) => injectHtmlPreviewNavigationBridge(withPreviewActivity(html))
 })
 const customPageOwners = new Set<number>()
 
