@@ -1,3 +1,4 @@
+import { getTreeIndex } from '../utils/treeIndex'
 import { useMemo, useCallback, useRef, useEffect, useState, type ReactElement } from 'react'
 import {
   Tree,
@@ -50,59 +51,61 @@ interface FileTreeProps {
   onSelect?: (node: FileNodeType | null) => void
 }
 
-// Find node by ID in flat data
-function findNodeById(flatData: FileNodeType[], id: string): FileNodeType | undefined {
-  return flatData.find((node) => node.id === id)
-}
-
-// Transform flat array to nested tree structure
-function buildTree(flatData: FileNodeType[]): TreeNode[] {
-  const map = new Map<string, TreeNode>()
-  const roots: TreeNode[] = []
-
-  // Create nodes with empty children arrays
-  flatData.forEach((item) => {
-    map.set(item.id, { ...item, children: [] })
-  })
-
-  // Build parent-child relationships
-  flatData.forEach((item) => {
-    const node = map.get(item.id)!
-    if (item.parent === null) {
-      roots.push(node)
-    } else {
-      const parent = map.get(item.parent)
-      if (parent) {
-        parent.children = parent.children || []
-        parent.children.push(node)
-      }
+// Preserve unaffected branches across structural batches.
+function buildTree(flatData: FileNodeType[], previous: TreeNode[]): TreeNode[] {
+  const old = new Map<string, TreeNode>()
+  const collect = (nodes: TreeNode[]): void => {
+    for (const node of nodes) {
+      old.set(node.id, node)
+      if (node.children) collect(node.children)
     }
-  })
-
-  // Remove empty children arrays for leaf nodes.
-  // Note-like folders are treated as leaves unless in browse-as-folder mode.
-  map.forEach((node) => {
-    if (node.isWorkspaceSettings && !node.browseAsFolder) {
-      delete node.children
-      return
-    }
-    if ((node.isDatabase || node.isMeeting) && !node.browseAsFolder) {
-      delete node.children
-      return
-    }
-    if (node.children?.length === 0 && !node.isDir) {
-      delete node.children
-    }
-  })
-
-  return roots
+  }
+  collect(previous)
+  const children = new Map<string | null, FileNodeType[]>()
+  for (const file of flatData) {
+    const siblings = children.get(file.parent) ?? []
+    siblings.push(file)
+    children.set(file.parent, siblings)
+  }
+  const build = (file: FileNodeType): TreeNode => {
+    const leaf =
+      !file.isDir ||
+      ((file.isWorkspaceSettings || file.isDatabase || file.isMeeting) && !file.browseAsFolder)
+    const nested = leaf ? undefined : (children.get(file.id) ?? []).map(build)
+    const existing = old.get(file.id)
+    const sameChildren =
+      existing?.children === nested ||
+      (existing?.children &&
+        nested &&
+        existing.children.length === nested.length &&
+        existing.children.every((node, index) => node === nested[index]))
+    if (
+      existing &&
+      sameChildren &&
+      Object.keys(file).every(
+        (key) => existing[key as keyof FileNodeType] === file[key as keyof FileNodeType]
+      )
+    )
+      return existing
+    return { ...file, ...(nested ? { children: nested } : {}) }
+  }
+  const roots = (children.get(null) ?? []).map(build)
+  return roots.length === previous.length && roots.every((node, index) => node === previous[index])
+    ? previous
+    : roots
 }
 
 export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElement {
-  const treeData = useMemo(() => buildTree(data), [data])
+  const previousTree = useRef<TreeNode[]>([])
+  const treeData = useMemo(() => {
+    const next = buildTree(data, previousTree.current)
+    previousTree.current = next
+    return next
+  }, [data])
   const { showToast } = useToast()
   const { moveFiles } = useMoveFile()
   const {
+    duplicateFiles,
     copyItemsToClipboard,
     pasteFile,
     renameFile,
@@ -144,7 +147,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
     let cancelled = false
     const tree = treeApi
-    const targetNode = findNodeById(data, focusNodeId)
+    const targetNode = getTreeIndex(data).get(focusNodeId)
     if (!targetNode) {
       setFocusNodeId(null)
       return
@@ -212,7 +215,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       // Prepare move items
       const moveItems = dragIds
         .map((id) => {
-          const node = findNodeById(data, id)
+          const node = getTreeIndex(data).get(id)
           if (!node) return null
           if (isWorkspaceSettingsPath(node.id, rootPath)) return null
 
@@ -334,6 +337,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       if (
         targetIsWorkspaceSettings &&
         actionId !== 'copy' &&
+        actionId !== 'reveal' &&
         actionId !== 'openInNewWindow' &&
         actionId !== 'browseAsFolder'
       ) {
@@ -354,6 +358,20 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           if (!result.success) {
             showToast(result.error, 'error')
           }
+          break
+        }
+        case 'reveal': {
+          const result = await window.api.revealFile(targetNode.id)
+          if (!result.success) showToast(result.error, 'error')
+          break
+        }
+        case 'duplicate': {
+          const selected = treeRef.current?.selectedNodes ?? []
+          await duplicateFiles(
+            selected.some((node) => node.id === targetNode.id)
+              ? selected.filter((node) => !node.data.isWorkspaceSettings).map((node) => node.id)
+              : [targetNode.id]
+          )
           break
         }
         case 'customizeFolder':
@@ -452,6 +470,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       }
     },
     [
+      duplicateFiles,
       copyItemsToClipboard,
       pasteFile,
       requestTrash,

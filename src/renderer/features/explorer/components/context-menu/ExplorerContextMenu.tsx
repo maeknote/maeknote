@@ -21,6 +21,8 @@ import { FolderCustomizeSubmenu } from '../FolderCustomizeSubmenu'
 import type { DatabaseViewType, FolderAppearance } from '@shared/types'
 
 export type ContextMenuActionId =
+  | 'duplicate'
+  | 'reveal'
   | 'copy'
   | 'paste'
   | 'rename'
@@ -262,6 +264,22 @@ export function ExplorerContextMenu({
       onAction('newDatabase')
     }
     onClose()
+  }
+
+  if (!isRoot) {
+    actions.push({
+      id: 'reveal',
+      label: 'Reveal in Finder',
+      icon: <FolderOpen className="w-3.5 h-3.5" />,
+      shortcut: ''
+    })
+    if (!isWorkspaceSettings)
+      actions.push({
+        id: 'duplicate',
+        label: 'Duplicate',
+        icon: <Copy className="w-3.5 h-3.5" />,
+        shortcut: '⌘D'
+      })
   }
 
   return (

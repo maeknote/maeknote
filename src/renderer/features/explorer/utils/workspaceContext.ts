@@ -13,7 +13,7 @@ async function saveCurrentWorkspaceTabsBeforeSwitch(nextRootPath: string): Promi
   const snapshot = useTabStore.getState().getSessionSnapshot()
   if (snapshot.tabs.length === 0) return
 
-  const result = await window.api.saveTabSession(currentRootPath, { version: 4, ...snapshot })
+  const result = await window.api.saveTabSession(currentRootPath, { version: 5, ...snapshot })
   if (!result.success && result.error !== 'not tab session owner') {
     console.error('[workspaceContext] Failed to save tab session before switch:', result.error)
   }

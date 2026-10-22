@@ -17,7 +17,7 @@ import {
 export function useExplorerShortcuts<T extends FileNodeType>(
   treeRef: RefObject<TreeApi<T> | null>
 ): void {
-  const { copyItemsToClipboard, pasteFile } = useFileOperations()
+  const { duplicateFiles, copyItemsToClipboard, pasteFile } = useFileOperations()
   const requestTrash = useRequestTrash()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const { showToast } = useToast()
@@ -76,6 +76,16 @@ export function useExplorerShortcuts<T extends FileNodeType>(
       if (!tree) return
 
       const isMeta = e.metaKey
+
+      if (isMeta && e.key.toLowerCase() === 'd' && target.closest('[role="tree"]')) {
+        e.preventDefault()
+        void duplicateFiles(
+          tree.selectedNodes
+            .filter((node) => !isWorkspaceSettingsPath(node.id, rootPath))
+            .map((node) => node.id)
+        )
+        return
+      }
 
       // Cmd+V: Paste (works even with no selection → paste to root)
       if (isMeta && e.key === 'v') {
@@ -149,6 +159,7 @@ export function useExplorerShortcuts<T extends FileNodeType>(
       }
     },
     [
+      duplicateFiles,
       treeRef,
       copyItemsToClipboard,
       pasteFile,

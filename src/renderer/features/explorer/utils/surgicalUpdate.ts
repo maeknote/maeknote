@@ -135,8 +135,10 @@ export function applyChanges(files: FileNode[], changeList: FileChangeList): App
     }
   }
 
+  const unchanged =
+    result.length === files.length && result.every((node, index) => node === files[index])
   return {
-    files: result,
+    files: unchanged ? files : result,
     added,
     deleted,
     orphanParents: Array.from(orphanParentSet)

@@ -1,3 +1,6 @@
+export { revealInTree } from './utils/revealInTree'
+export { getTreeIndex } from './utils/treeIndex'
+
 // Main component
 export { Explorer } from './Explorer'
 export { WorkspaceStartupGate } from './WorkspaceStartupGate'

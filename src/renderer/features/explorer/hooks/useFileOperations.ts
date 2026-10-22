@@ -16,6 +16,7 @@ import { dirname, join } from '../../../lib/pathUtils'
 import { resolveCreateTargetDir } from '../utils/createTargetDir'
 
 interface UseFileOperationsReturn {
+  duplicateFiles: (paths: string[]) => Promise<void>
   deleteFile: (filePath: string) => Promise<boolean>
   copyToClipboard: (filePath: string, isDir: boolean) => void
   copyItemsToClipboard: (items: ClipboardItem[]) => void
@@ -29,6 +30,30 @@ interface UseFileOperationsReturn {
 
 export function useFileOperations(): UseFileOperationsReturn {
   const { showToast } = useToast()
+
+  const duplicateFiles = useCallback(
+    async (paths: string[]): Promise<void> => {
+      const unique = [...new Set(paths)].filter(
+        (path, _, all) =>
+          !all.some((ancestor) => ancestor !== path && path.startsWith(`${ancestor}/`))
+      )
+      if (!unique.length) return
+      let failed = 0
+      for (const path of unique) {
+        const saved = await runPathChangeAfterSave(path, () =>
+          window.api.copyFile(path, dirname(path))
+        )
+        if (!saved.ok || !saved.value.success) failed++
+      }
+      showToast(
+        failed
+          ? `${failed} item(s) could not be duplicated`
+          : `Duplicated ${unique.length} item(s)`,
+        failed ? 'error' : 'success'
+      )
+    },
+    [showToast]
+  )
 
   const deleteFile = useCallback(
     async (filePath: string): Promise<boolean> => {
@@ -222,6 +247,7 @@ export function useFileOperations(): UseFileOperationsReturn {
   }, [createNewFolder])
 
   return {
+    duplicateFiles,
     deleteFile,
     copyToClipboard,
     copyItemsToClipboard,
