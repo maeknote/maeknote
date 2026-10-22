@@ -81,14 +81,18 @@ export function Tab({
     }
   }, [pinTab, tab.id, tab.isEphemeral])
 
-  // Same pill as a sidebar tree row: tinted when active, overlay on hover.
+  // Straight tab: full bar height with a divider on the right. The active tab
+  // takes the document color so it opens into the content below.
   return (
     <div
       data-tab-id={tab.id}
       className={cn(
-        'group relative flex items-center gap-1.5 h-7 px-2 rounded-md max-w-[240px]',
+        'group relative flex h-full items-center gap-1.5 pl-3 pr-1.5 max-w-[240px]',
         'cursor-default select-none shrink-0 text-sm transition-colors',
-        isActive ? 'bg-maek-red/10 text-maek-red' : 'text-neutral-ink hover:bg-surface-overlay'
+        'border-r border-[var(--color-border-subtle)]',
+        isActive
+          ? 'bg-surface text-neutral-ink'
+          : 'text-muted-text hover:bg-surface-overlay hover:text-neutral-ink'
       )}
       style={noDragStyle}
       title={saveProblem?.message ? `${tab.name} — ${saveProblem.message}` : tab.name}
@@ -147,7 +151,10 @@ export function Tab({
         ) : (
           <button
             onClick={handleClose}
-            className="w-5 h-5 rounded flex items-center justify-center hover:bg-surface-overlay-strong opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+            className={cn(
+              'w-5 h-5 rounded flex items-center justify-center hover:bg-surface-overlay-strong transition-opacity',
+              isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+            )}
             aria-label="Close tab"
           >
             <X size={13} />

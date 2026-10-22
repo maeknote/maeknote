@@ -411,18 +411,20 @@ JSON Document (Tiptap)                    Markdown File (.md)
 The tab bar keeps its behavior (drag reordering, tab groups, split layout menu,
 save status) and matches the sidebar visually:
 
-- The bar is `h-[38px] bg-warm-vellum` with no bottom line, so it reads as part
-  of the chrome around the document area.
-- Each tab is a sidebar-row pill: `h-7 px-2 rounded-md text-sm`, max 240px.
-  Active: `bg-maek-red/10 text-maek-red`. Inactive: `text-neutral-ink` with
-  `hover:bg-surface-overlay`. Ephemeral tabs are italic.
+- The bar is `h-[38px] bg-warm-vellum` with a 1px `border-subtle` line at the
+  bottom (an inset shadow, so tabs can paint over it).
+- Tabs are straight: full bar height, `pl-3 pr-1.5 text-sm`, max 240px, and a
+  `border-subtle` divider on the right. Active: `bg-surface text-neutral-ink`
+  with the close button always shown; it covers the bottom line and opens into
+  the document. Inactive: `text-muted-text`, `hover:bg-surface-overlay`. No
+  accent color or top highlight line. Ephemeral tabs are italic.
 - Names use `FileNameLabel` (muted extension; `Database` / `Meeting` labels).
   There are no file type icons; workspace settings tabs keep their logo.
   Duplicate names still show the parent folder in small muted text.
 - A dirty tab shows a red dot that turns into the close button on hover.
-- Short `border-subtle` dividers appear only between inactive items.
-- Tab groups have no border: the group color is mixed at 8% into the bar (16%
-  for a collapsed group holding the active tab). The group name uses the group
+- Drag reordering shows a 2px `maek-red` drop indicator between items.
+- Tab groups are straight full-height blocks with no outline: the group color is
+  mixed at 8% into the bar (16% for a collapsed group holding the active tab). The group name uses the group
   color.
 - `+`, the split layout button, and the panel toggles use `icon-button` /
   `sidebar-toggle-button`.
@@ -436,7 +438,7 @@ save status) and matches the sidebar visually:
 ```
 Editor.tsx (Orchestrator)
 ├── TabBar.tsx                     # Tab strip with drag-drop reordering
-│   ├── Tab.tsx                    # Individual tab pill (preview, pinned, dirty state)
+│   ├── Tab.tsx                    # Individual straight tab (preview, pinned, dirty state)
 │   └── NewNoteMenu.tsx            # File create/open dropdown
 ├── TitleBar.tsx                   # Shared 48px file header for every viewer
 ├── Breadcrumb.tsx                 # Parent folders shown inside the header

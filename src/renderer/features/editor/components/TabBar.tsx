@@ -437,7 +437,14 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
   return (
     <div
       className="h-[38px] flex items-center shrink-0 bg-warm-vellum relative w-full"
-      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      // Bottom line drawn under the tabs; the active tab paints over it so it
+      // opens into the document area.
+      style={
+        {
+          WebkitAppRegion: 'drag',
+          boxShadow: 'inset 0 -1px 0 var(--color-border-subtle)'
+        } as React.CSSProperties
+      }
     >
       {/* Left collapsed area: space for Mac traffic lights + open toggle */}
       {isLeftCollapsed && (
@@ -456,7 +463,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
       {/* Scrollable tab area - container owns drag-over/drop so empty edges accept drops */}
       <div
         ref={scrollRef}
-        className="flex items-center flex-1 h-full overflow-x-auto tab-scroll-hide px-2 gap-0.5 min-w-0"
+        className="flex items-stretch flex-1 h-full overflow-x-auto tab-scroll-hide min-w-0"
         onDragOver={handleContainerDragOver}
         onDrop={handleContainerDrop}
       >
@@ -465,7 +472,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
           <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
         )}
         {tabBarItems.map((item, index) => {
-          const showDivider = shouldShowItemDivider(tabBarItems, index, activeTabId)
           const isDragging = dragItem !== null
           const showDropIndicator =
             isDragging &&
@@ -473,16 +479,9 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
             dropPosition !== dragTopLevelIndex &&
             dropPosition !== dragTopLevelIndex + 1
 
-          const leadingDivider = index > 0 && (
-            <div
-              className={cn(
-                'self-center mx-0 transition-all duration-150',
-                showDropIndicator
-                  ? 'w-[2px] h-5 bg-maek-red rounded-full'
-                  : 'w-px h-3.5 bg-[var(--color-border-subtle)]',
-                !showDropIndicator && !showDivider && 'opacity-0'
-              )}
-            />
+          // Tabs carry their own right border; only the drop indicator is drawn here.
+          const leadingDivider = index > 0 && showDropIndicator && (
+            <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
           )
 
           if (item.type === 'group') {
@@ -494,13 +493,14 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                 <div
                   key={group.id}
                   data-tab-bar-item={group.id}
-                  className="flex items-center gap-0.5 shrink-0"
+                  className="flex items-stretch shrink-0"
                 >
                   {leadingDivider}
                   <button
                     type="button"
                     className={cn(
-                      'flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition-colors',
+                      'flex h-full items-center gap-1.5 px-3 text-xs transition-colors',
+                      'border-r border-[var(--color-border-subtle)]',
                       item.hasActive
                         ? 'text-neutral-ink'
                         : 'text-muted-text hover:text-neutral-ink',
@@ -537,12 +537,12 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
               <div
                 key={group.id}
                 data-tab-bar-item={group.id}
-                className="flex items-center gap-0.5 shrink-0"
+                className="flex items-stretch shrink-0"
               >
                 {leadingDivider}
                 <div
                   className={cn(
-                    'flex items-center gap-0.5 rounded-md px-0.5 py-0.5 transition-colors',
+                    'flex items-stretch transition-colors',
                     isGroupDropTarget && 'bg-surface-overlay-strong'
                   )}
                   style={{
@@ -552,7 +552,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                 >
                   <button
                     type="button"
-                    className="flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium hover:bg-surface-overlay"
+                    className="flex h-full items-center gap-1 px-2 text-[11px] font-medium hover:bg-surface-overlay border-r border-[var(--color-border-subtle)]"
                     style={{ color: group.color }}
                     onClick={() => useTabStore.getState().toggleTabGroupCollapsed(group.id)}
                     onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
@@ -569,7 +569,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                   {groupTabs.map((groupTab, groupTabIndex) => (
                     <div
                       key={groupTab.id}
-                      className="flex items-center gap-0.5"
+                      className="flex items-stretch"
                       onDragOver={(e) =>
                         handleGroupTabDragOver(e, group.id, groupTab.id, groupTabIndex)
                       }
@@ -596,13 +596,13 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
               key={item.tab.id}
               data-tab-bar-item={item.tab.id}
               className={cn(
-                'flex items-center gap-0.5 shrink-0 rounded-md transition-colors',
+                'flex items-stretch shrink-0 transition-colors',
                 dropTargetTabId === item.tab.id && 'bg-surface-overlay-strong'
               )}
               onDragOver={(e) => handleStandaloneTabDragOver(e, item.tab.id, index)}
               onDrop={(e) => handleStandaloneTabDrop(e, item.tab.id, index)}
             >
-              {/* Vertical divider / drop indicator */}
+              {/* Drop indicator */}
               {leadingDivider}
               {renderTab(item.tab)}
             </div>
@@ -960,24 +960,4 @@ function SaveStatus(): ReactElement {
 /** Tab group background: the group color mixed into the bar at `percent`. */
 function groupTint(color: string, percent: number): string {
   return `color-mix(in srgb, ${color} ${percent}%, transparent)`
-}
-
-function shouldShowItemDivider(
-  items: Array<{ tabIds: string[] }>,
-  index: number,
-  activeTabId: string | null
-): boolean {
-  if (index === 0) return false
-
-  const prevItem = items[index - 1]
-  const currentItem = items[index]
-
-  if (
-    activeTabId &&
-    (prevItem.tabIds.includes(activeTabId) || currentItem.tabIds.includes(activeTabId))
-  ) {
-    return false
-  }
-
-  return true
 }

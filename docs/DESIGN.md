@@ -185,15 +185,27 @@ move 16px.
 
 ### Rows and Tabs
 
-Sidebar tree rows and editor tabs use the same pill:
-`h-7 px-2 rounded-md text-sm`.
+Sidebar tree rows use a pill: `h-7 px-2 rounded-md text-sm`.
 
 | State | Classes |
 |-------|---------|
 | Active / selected | `bg-maek-red/10 text-maek-red` |
 | Inactive | `text-neutral-ink hover:bg-surface-overlay` |
 
-Tab groups have no border. They use the group color mixed at 8% into the bar
+Editor tabs are straight, not pills: each tab fills the 38px bar height with a
+`border-subtle` divider on its right, and the bar has a 1px `border-subtle`
+line at the bottom.
+
+| State | Classes |
+|-------|---------|
+| Active | `bg-surface text-neutral-ink`, close button always visible; covers the bottom line so it opens into the document |
+| Inactive | `text-muted-text hover:bg-surface-overlay hover:text-neutral-ink` |
+
+The active tab has no accent color or top highlight line. Do not set
+`aria-selected` on tabs: a global rule in `variables.css` paints
+`[aria-selected="true"]` borders `maek-red`.
+
+Tab groups are straight full-height blocks with no outline. They use the group color mixed at 8% into the bar
 (16% for a collapsed group that holds the active tab).
 
 ### File Names
