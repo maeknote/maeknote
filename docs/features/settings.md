@@ -64,7 +64,8 @@ removed together with AI chat and the terminal.
 | `theme` | Light/Dark/System |
 | `keyColor` | Accent color: red, blue, green, purple, orange, pink |
 | `editor.fontFamily` | Editor font (coming soon) |
-| `editor.fontSize` | Editor font size (coming soon) |
+| `editor.fontSize` | Editor body font size (10–20px, 0.1 step). New installs default to 16px; installs whose config file predates this default keep 14px |
+| `editor.lineSpacing` | Editor line height (1.0–2.0). New installs default to 1.6; older installs keep 1.5 |
 | `editor.lineSpacing` | Editor line height (coming soon) |
 | `layout.isLeftCollapsed` | Sidebar collapse state |
 | `layout.leftWidth` | Sidebar width in px (default 300) |

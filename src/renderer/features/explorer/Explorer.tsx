@@ -254,7 +254,6 @@ export function Explorer(): ReactElement {
               disabled={isRefreshing}
               className="icon-button w-6 h-6 disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Refresh folder tree"
-              title="Refresh"
             >
               <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : undefined} />
             </button>
@@ -334,7 +333,6 @@ export function Explorer(): ReactElement {
           onClick={() => useSettingsStore.getState().openSettings()}
           className="icon-button"
           aria-label="Open settings"
-          title="Settings"
         >
           <Settings size={16} />
         </button>

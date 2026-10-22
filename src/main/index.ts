@@ -178,18 +178,26 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 // Default app settings
+// Body text defaults for new installs (16px / 1.6). Installs created before this
+// default changed keep 14px / 1.5 via LEGACY_EDITOR_DEFAULTS (see store init).
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
   theme: 'system',
   keyColor: 'red',
   editor: {
     fontFamily: 'Inter',
-    fontSize: 14,
-    lineSpacing: 1.5
+    fontSize: 16,
+    lineSpacing: 1.6
   },
   layout: {
     isLeftCollapsed: false,
     leftWidth: 300
   }
+}
+
+const LEGACY_EDITOR_DEFAULTS: AppSettingsData['editor'] = {
+  fontFamily: 'Inter',
+  fontSize: 14,
+  lineSpacing: 1.5
 }
 
 interface SkillSearchRoot {
@@ -1166,12 +1174,18 @@ app.whenReady().then(async () => {
   // Initialize electron-store after app is ready (required for Electron context)
   const Store =
     (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
+  // Existing installs that never stored appSettings get the old body defaults
+  // so their editor text does not change size after an update.
+  const storeFilePath = join(app.getPath('userData'), 'maeknote-app-config.json')
+  const isExistingInstall = existsSync(storeFilePath)
   store = new Store<StoreSchema>({
     name: 'maeknote-app-config',
     defaults: {
       lastWorkspacePath: null,
       hasCompletedInitialWorkspaceSetup: false,
-      appSettings: DEFAULT_APP_SETTINGS,
+      appSettings: isExistingInstall
+        ? { ...DEFAULT_APP_SETTINGS, editor: LEGACY_EDITOR_DEFAULTS }
+        : DEFAULT_APP_SETTINGS,
       workspaceFolders: [],
       maekWorkspaces: [],
       updateState: DEFAULT_PERSISTED_UPDATE_STATE,

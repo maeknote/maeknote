@@ -43,7 +43,7 @@ export function TableAddButtons({
     <>
       {/* Bottom edge zone (add row) */}
       <div className="table-edge-zone table-edge-zone-bottom" style={{ width: tableWidth }}>
-        <button type="button" className="table-add-btn" onClick={handleAddRow} title="Add row">
+        <button type="button" className="table-add-btn" onClick={handleAddRow} aria-label="Add row">
           <Plus className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -54,7 +54,7 @@ export function TableAddButtons({
           type="button"
           className="table-add-btn"
           onClick={handleAddColumn}
-          title="Add column"
+          aria-label="Add column"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>

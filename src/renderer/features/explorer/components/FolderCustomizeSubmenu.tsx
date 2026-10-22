@@ -263,7 +263,6 @@ export function FolderCustomizeSubmenu({
                     <div className="grid grid-cols-8 gap-1">
                       <button
                         type="button"
-                        title="No Icon"
                         aria-label="No Icon"
                         onClick={() => setSelectedIcon(null)}
                         className={cn(

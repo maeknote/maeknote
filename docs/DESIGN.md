@@ -228,6 +228,10 @@ tooltips or hover `<span>` hints.
 | `data-hover-hint="…"` on a button | Button is enabled |
 | `aria-label` on an icon-only button (only SVG children) | Button is enabled and has no `title` |
 
+Icon-only controls must have an `aria-label` (use `data-hover-hint` when the
+visible hint should be shorter, e.g. table grips "Row 3 options" / "Row options").
+Prefer real `<button type="button">` over clickable `div`s so they are focusable.
+
 Hints show on hover and on keyboard focus (`:focus-visible`) and hide on leave,
 blur, pointer-down elsewhere, or Escape. Default placement is below the anchor;
 `data-tooltip-placement="top"` prefers above. `data-no-tooltip` opts out. Style:

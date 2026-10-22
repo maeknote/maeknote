@@ -715,7 +715,6 @@ const SplitLayoutButton = forwardRef<HTMLButtonElement, SplitLayoutButtonProps>(
         type="button"
         className={cn('icon-button', isOpen && 'bg-surface-overlay-strong text-neutral-ink')}
         style={noDragStyle}
-        title="Editor split layout"
         aria-label="Editor split layout"
         onClick={onClick}
       >

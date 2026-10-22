@@ -551,6 +551,9 @@
 
 /* Row Grip */
 .maek-table-row-grip {
+  padding: 0;
+  border: 0;
+  background: transparent;
   position: absolute;
   left: -28px;
   width: 24px;
@@ -581,6 +584,9 @@
 /* Column Grip */
 .maek-table-column-grip {
   position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
   top: -28px;
   height: 24px;
   display: flex;

@@ -64,6 +64,13 @@ export function useExplorerShortcuts<T extends FileNodeType>(
       }
       // Keys inside a modal dialog (e.g. Enter on a confirm button) belong to the dialog.
       if (target.closest('[role="dialog"], [role="alertdialog"]')) return
+      // A focused control outside the tree keeps its own keys (Enter/Space activate it).
+      if (
+        !target.closest('[role="tree"]') &&
+        target.closest('button, a[href], select, [role="button"], [role="menuitem"], [role="tab"]')
+      ) {
+        return
+      }
 
       const tree = treeRef.current
       if (!tree) return
