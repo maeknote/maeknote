@@ -87,8 +87,8 @@ export function Tab({
     <div
       data-tab-id={tab.id}
       className={cn(
-        'group relative flex h-full items-center gap-1.5 pl-3 pr-1.5 max-w-[240px]',
-        'cursor-default select-none shrink-0 text-sm transition-colors',
+        'group relative flex h-full items-center gap-1 pl-2.5 pr-1 max-w-[200px]',
+        'cursor-default select-none shrink-0 text-[13px] transition-colors',
         'border-r border-[var(--color-border-subtle)]',
         isActive
           ? 'bg-surface text-neutral-ink'
@@ -132,32 +132,32 @@ export function Tab({
       )}
 
       {/* Dirty dot or Close button */}
-      <div className="w-5 h-5 flex items-center justify-center shrink-0">
+      <div className="w-4 h-4 flex items-center justify-center shrink-0">
         {isDirty ? (
           <>
             {/* Show dot by default, X on hover */}
             <span
               aria-hidden
-              className="w-2 h-2 rounded-full bg-[var(--color-maek-red)] group-hover:hidden"
+              className="w-1.5 h-1.5 rounded-full bg-[var(--color-maek-red)] group-hover:hidden"
             />
             <button
               onClick={handleClose}
-              className="hidden group-hover:flex w-5 h-5 rounded items-center justify-center hover:bg-surface-overlay-strong"
+              className="hidden group-hover:flex w-4 h-4 rounded items-center justify-center hover:bg-surface-overlay-strong"
               aria-label="Close tab"
             >
-              <X size={13} />
+              <X size={12} />
             </button>
           </>
         ) : (
           <button
             onClick={handleClose}
             className={cn(
-              'w-5 h-5 rounded flex items-center justify-center hover:bg-surface-overlay-strong transition-opacity',
+              'w-4 h-4 rounded flex items-center justify-center hover:bg-surface-overlay-strong transition-opacity',
               isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
             )}
             aria-label="Close tab"
           >
-            <X size={13} />
+            <X size={12} />
           </button>
         )}
       </div>

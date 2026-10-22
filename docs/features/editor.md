@@ -413,7 +413,8 @@ save status) and matches the sidebar visually:
 
 - The bar is `h-[38px] bg-warm-vellum` with a 1px `border-subtle` line at the
   bottom (an inset shadow, so tabs can paint over it).
-- Tabs are straight: full bar height, `pl-3 pr-1.5 text-sm`, max 240px, and a
+- Tabs are straight: full bar height, `pl-2.5 pr-1 text-[13px]`, max 200px, a
+  16px close slot, and a
   `border-subtle` divider on the right. Active: `bg-surface text-neutral-ink`
   with the close button always shown; it covers the bottom line and opens into
   the document. Inactive: `text-muted-text`, `hover:bg-surface-overlay`. No
