@@ -4,7 +4,7 @@ import { sep } from 'path'
 import type { FileChangeType, RawFileEvent } from '../../shared/types'
 import type { WatchPolicy } from '../fs/watchPolicy'
 import { reconcileWatchers } from '../fs/watchRoots'
-import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
+import { HEAVY_DIRECTORY_NAMES, isAtomicTempFileName } from '../fs/ignorePatterns'
 import { isHiddenWorkspacePath } from '../fs/explorerSettings'
 
 type ParentPort = {
@@ -75,7 +75,7 @@ function post(message: WorkerMessage): void {
 function pathHasIgnoredSegment(path: string): boolean {
   const segments = sep === '/' ? path.split('/') : path.split(/[\\/]/)
   for (const seg of segments) {
-    if (IGNORED_SEGMENTS.has(seg)) return true
+    if (IGNORED_SEGMENTS.has(seg) || isAtomicTempFileName(seg)) return true
   }
   return false
 }

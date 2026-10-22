@@ -2,6 +2,7 @@
 // Both Main and Renderer processes should import from here
 
 export const IPC_CHANNELS = {
+  CSV_WRITE: 'csv:write',
   OPEN_DIRECTORY: 'dialog:openDirectory',
   PICK_DIRECTORY: 'dialog:pickDirectory',
   // Session management

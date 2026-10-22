@@ -76,6 +76,13 @@ export async function getDatabaseDb(workspacePath: string): Promise<Database.Dat
       ON database_rows(database_id, file_name);
   `)
 
+  if (
+    !(db.pragma('table_info(database_rows)') as Array<{ name: string }>).some(
+      (column) => column.name === 'file_hash'
+    )
+  ) {
+    db.exec("ALTER TABLE database_rows ADD COLUMN file_hash TEXT NOT NULL DEFAULT ''")
+  }
   // --- Migration: add sort_order column if missing ---
   const hasColumn = (db.pragma('table_info(database_rows)') as Array<{ name: string }>).some(
     (col) => col.name === 'sort_order'
@@ -163,6 +170,7 @@ interface DatabaseRowRawRow {
   database_id: string
   file_name: string
   yaml_data: string
+  file_hash: string
   file_mtime: number
   sort_order: number
   created_at: number
@@ -415,6 +423,7 @@ function mapRowRow(raw: DatabaseRowRawRow): DatabaseRow {
     databaseId: raw.database_id,
     fileName: raw.file_name,
     yamlData: parseYamlDataJson(raw.yaml_data),
+    fileHash: raw.file_hash,
     fileMtime: raw.file_mtime,
     sortOrder: raw.sort_order,
     createdAt: raw.created_at,
@@ -584,7 +593,7 @@ export function updateDatabaseSchema(
   databaseId: string,
   schema: DatabaseColumnSchema[]
 ): DatabaseMeta | null {
-  const now = Date.now()
+  const now = Math.max(Date.now(), (getDatabaseById(db, databaseId)?.updatedAt ?? 0) + 1)
   const result = db
     .prepare(
       `UPDATE databases
@@ -630,7 +639,7 @@ export function updateDatabaseViewType(
       ? views.findIndex((view) => view.id === existing.active_view_id && view.type === targetType)
       : -1
   const nextActiveIndex = activeIndex >= 0 ? activeIndex : targetIndex >= 0 ? targetIndex : 0
-  const now = Date.now()
+  const now = Math.max(Date.now(), (getDatabaseById(db, databaseId)?.updatedAt ?? 0) + 1)
   if (viewConfig && viewConfig.type !== 'chart' && views[nextActiveIndex]) {
     views[nextActiveIndex] = {
       ...views[nextActiveIndex],
@@ -660,7 +669,7 @@ export function setActiveDatabaseView(
   if (!existing) return null
   const activeView = existing.views.find((view) => view.id === viewId)
   if (!activeView) return null
-  const now = Date.now()
+  const now = Math.max(Date.now(), (getDatabaseById(db, databaseId)?.updatedAt ?? 0) + 1)
   const result = db
     .prepare(
       `UPDATE databases
@@ -690,7 +699,7 @@ export function createDatabaseView(
 ): DatabaseMeta | null {
   const existing = getDatabaseById(db, databaseId)
   if (!existing) return null
-  const now = Date.now()
+  const now = Math.max(Date.now(), (getDatabaseById(db, databaseId)?.updatedAt ?? 0) + 1)
   const view: DatabaseViewDefinition = {
     id: crypto.randomUUID(),
     name: nextViewName(existing.views, type),
@@ -729,7 +738,7 @@ export function updateDatabaseView(
   if (nextName.length === 0) {
     throw new Error('View name cannot be empty')
   }
-  const now = Date.now()
+  const now = Math.max(Date.now(), (getDatabaseById(db, databaseId)?.updatedAt ?? 0) + 1)
   const nextViews = existing.views.slice()
   nextViews[viewIndex] = {
     ...current,
@@ -768,7 +777,7 @@ export function deleteDatabaseView(
     existing.activeViewId === viewId
       ? nextViews[fallbackIndex]
       : (nextViews.find((view) => view.id === existing.activeViewId) ?? nextViews[0])
-  const now = Date.now()
+  const now = Math.max(Date.now(), (getDatabaseById(db, databaseId)?.updatedAt ?? 0) + 1)
   const result = db
     .prepare(
       `UPDATE databases
@@ -856,7 +865,7 @@ export function deleteDatabaseRecord(db: Database.Database, databaseId: string):
 export function getRowsByDatabase(db: Database.Database, databaseId: string): DatabaseRow[] {
   const rows = db
     .prepare(
-      `SELECT id, database_id, file_name, yaml_data, file_mtime, sort_order, created_at, updated_at
+      `SELECT id, database_id, file_name, yaml_data, file_hash, file_mtime, sort_order, created_at, updated_at
        FROM database_rows
        WHERE database_id = ?
        ORDER BY sort_order ASC, file_name ASC`
@@ -872,7 +881,7 @@ export function getRowByFileName(
 ): DatabaseRow | null {
   const row = db
     .prepare(
-      `SELECT id, database_id, file_name, yaml_data, file_mtime, sort_order, created_at, updated_at
+      `SELECT id, database_id, file_name, yaml_data, file_hash, file_mtime, sort_order, created_at, updated_at
        FROM database_rows
        WHERE database_id = ? AND file_name = ?`
     )
@@ -892,6 +901,7 @@ export function upsertRow(
     fileName: string
     yamlData: Record<string, unknown>
     fileMtime: number
+    fileHash?: string
     sortOrder?: number
   }
 ): DatabaseRow {
@@ -902,12 +912,13 @@ export function upsertRow(
   if (existing) {
     db.prepare(
       `UPDATE database_rows
-       SET yaml_data = ?, file_mtime = ?, updated_at = ?
+       SET yaml_data = ?, file_hash = ?, file_mtime = ?, updated_at = ?
        WHERE id = ?`
-    ).run(yamlJson, params.fileMtime, now, existing.id)
+    ).run(yamlJson, params.fileHash ?? '', params.fileMtime, now, existing.id)
     return {
       ...existing,
       yamlData: { ...params.yamlData },
+      fileHash: params.fileHash ?? '',
       fileMtime: params.fileMtime,
       updatedAt: now
     }
@@ -925,14 +936,25 @@ export function upsertRow(
 
   const id = crypto.randomUUID()
   db.prepare(
-    `INSERT INTO database_rows (id, database_id, file_name, yaml_data, file_mtime, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, params.databaseId, params.fileName, yamlJson, params.fileMtime, sortOrder, now, now)
+    `INSERT INTO database_rows (id, database_id, file_name, yaml_data, file_hash, file_mtime, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    params.databaseId,
+    params.fileName,
+    yamlJson,
+    params.fileHash ?? '',
+    params.fileMtime,
+    sortOrder,
+    now,
+    now
+  )
   return {
     id,
     databaseId: params.databaseId,
     fileName: params.fileName,
     yamlData: { ...params.yamlData },
+    fileHash: params.fileHash ?? '',
     fileMtime: params.fileMtime,
     sortOrder,
     createdAt: now,
@@ -986,7 +1008,7 @@ export function deleteRowsNotIn(
 export function getRowById(db: Database.Database, rowId: string): DatabaseRow | null {
   const row = db
     .prepare(
-      `SELECT id, database_id, file_name, yaml_data, file_mtime, sort_order, created_at, updated_at
+      `SELECT id, database_id, file_name, yaml_data, file_hash, file_mtime, sort_order, created_at, updated_at
        FROM database_rows
        WHERE id = ?`
     )

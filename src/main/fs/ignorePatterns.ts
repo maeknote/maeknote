@@ -50,3 +50,8 @@ export const HEAVY_DIRECTORY_NAMES = [
   '.vscode',
   '.idea'
 ] as const
+
+/** Temporary siblings used while atomically replacing a document. */
+export function isAtomicTempFileName(name: string): boolean {
+  return name.startsWith('.') && name.endsWith('.maek-tmp')
+}

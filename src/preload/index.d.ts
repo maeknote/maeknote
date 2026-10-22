@@ -1,3 +1,4 @@
+import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   CustomPageActionResult,
@@ -308,6 +309,7 @@ export interface MaekAPI {
   /**
    * Write content to a file (UTF-8)
    */
+  writeCsv: (request: CsvWriteRequest) => Promise<CsvWriteResult>
   writeFile: (filePath: string, content: string) => Promise<WriteFileResult>
 
   deleteFile: (filePath: string) => Promise<DeleteFileResult>
@@ -437,7 +439,8 @@ export interface MaekAPI {
   databaseUpdateSchema: (
     workspacePath: string,
     databaseId: string,
-    schema: DatabaseColumnSchema[]
+    schema: DatabaseColumnSchema[],
+    expectedUpdatedAt?: number
   ) => Promise<DatabaseUpdateSchemaResult>
   databaseGetRows: (workspacePath: string, databaseId: string) => Promise<DatabaseGetRowsResult>
   databaseAddRow: (
@@ -450,12 +453,16 @@ export interface MaekAPI {
     databaseId: string,
     rowId: string,
     columnName: string,
-    value: unknown
+    value: unknown,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ) => Promise<DatabaseUpdateCellResult>
   databaseDeleteRow: (
     workspacePath: string,
     databaseId: string,
-    rowId: string
+    rowId: string,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ) => Promise<DatabaseDeleteRowResult>
   databaseInsertRow: (
     workspacePath: string,
@@ -475,7 +482,9 @@ export interface MaekAPI {
     workspacePath: string,
     databaseId: string,
     rowId: string,
-    newTitle: string
+    newTitle: string,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ) => Promise<DatabaseRenameRowResult>
   databaseSync: (workspacePath: string, databaseId: string) => Promise<DatabaseSyncResult>
   databaseRename: (

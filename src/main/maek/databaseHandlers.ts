@@ -1,3 +1,4 @@
+import { runDatabaseOperation } from './databaseQueue'
 import type { IpcMain } from 'electron'
 import crypto from 'crypto'
 import { existsSync } from 'fs'
@@ -74,6 +75,7 @@ import {
   updateRowCell
 } from './databaseSync'
 import {
+  databaseMetaToManifest,
   findDatabaseManifestFolders,
   readDatabaseManifest,
   writeDatabaseManifest,
@@ -200,7 +202,69 @@ function buildStarterRowValues(
   return values
 }
 
-export function registerDatabaseHandlers(ipcMain: IpcMain): void {
+export function registerDatabaseHandlers(rawIpcMain: IpcMain): void {
+  const ipcMain = {
+    handle(channel: string, handler: Parameters<IpcMain['handle']>[1]): void {
+      rawIpcMain.handle(channel, (event, req) =>
+        runDatabaseOperation(req.workspacePath, async () => {
+          const db =
+            req.databaseId && existsSync(req.workspacePath)
+              ? await getDatabaseDb(req.workspacePath)
+              : null
+          if (db && req.expectedUpdatedAt !== undefined && req.databaseId) {
+            const observed = getDatabaseById(db, req.databaseId)
+            const manifest = observed
+              ? await readDatabaseManifest(path.join(req.workspacePath, observed.folderPath))
+              : null
+            if (
+              manifest &&
+              (manifest.updatedAt !== req.expectedUpdatedAt ||
+                JSON.stringify(manifest.schema) !== JSON.stringify(observed?.schema))
+            ) {
+              return {
+                success: false,
+                error: 'Database metadata changed on disk. Refresh before saving.'
+              }
+            }
+          }
+          const previous =
+            req.databaseId && db
+              ? (db.prepare('SELECT * FROM databases WHERE id = ?').get(req.databaseId) as
+                  | Record<string, unknown>
+                  | undefined)
+              : undefined
+          const result = await handler(event, req)
+          if (db && result && result.success === false && previous) {
+            // Files remain authoritative. Restore metadata after manifest failures,
+            // then reconcile rows after a possible file/index partial commit.
+            try {
+              const columns = Object.keys(previous).filter((column) => column !== 'id')
+              db.prepare(
+                `UPDATE databases SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`
+              ).run(...columns.map((column) => previous[column]), previous.id)
+              const restored = getDatabaseById(db, req.databaseId)
+              if (restored) {
+                try {
+                  await writeDatabaseManifest(
+                    req.workspacePath + '/' + restored.folderPath,
+                    databaseMetaToManifest(restored)
+                  )
+                } catch (error) {
+                  console.error('[database] Manifest recovery deferred:', error)
+                }
+                await syncDatabaseFromDisk(db, req.workspacePath, restored)
+              }
+              console.info('[database] Reconciled failed operation:', channel)
+            } catch (error) {
+              console.error('[database] Recovery required on next refresh:', error)
+            }
+          }
+          return result
+        })
+      )
+    }
+  }
+
   // Create a new database (folder + SQLite row).
   // Rejects when the target folder already exists on disk so the renderer can
   // auto-increment the name and retry (matching the pattern used for files/folders).
@@ -312,11 +376,24 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
     async (_, req: DatabaseUpdateSchemaRequest): Promise<DatabaseUpdateSchemaResult> => {
       try {
         const db = await getDatabaseDb(req.workspacePath)
+        const previous = getDatabaseById(db, req.databaseId)
+        if (req.expectedUpdatedAt !== undefined && previous?.updatedAt !== req.expectedUpdatedAt)
+          throw new Error('Schema changed. Refresh before saving.')
         const updated = updateDatabaseSchema(db, req.databaseId, req.schema)
         if (!updated) {
           return { success: false, error: 'Database not found' }
         }
-        await writeDatabaseManifestForMeta(req.workspacePath, updated)
+        try {
+          await writeDatabaseManifestForMeta(req.workspacePath, updated)
+        } catch (error) {
+          if (previous)
+            db.prepare('UPDATE databases SET schema_json = ?, updated_at = ? WHERE id = ?').run(
+              JSON.stringify(previous.schema),
+              previous.updatedAt,
+              previous.id
+            )
+          throw error
+        }
         return { success: true, database: updated }
       } catch (err) {
         console.error('[IPC] database:updateSchema error:', err)
@@ -482,13 +559,16 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!database) {
           return { success: false, error: 'Database not found' }
         }
+        if (req.expectedUpdatedAt !== undefined && req.expectedUpdatedAt !== database.updatedAt)
+          throw new Error('Schema changed. Refresh before saving.')
         const row = await updateRowCell(
           db,
           req.workspacePath,
           database,
           req.rowId,
           req.columnName,
-          req.value
+          req.value,
+          req.expectedRowHash
         )
         return { success: true, row }
       } catch (err) {
@@ -508,7 +588,9 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!database) {
           return { success: false, error: 'Database not found' }
         }
-        await deleteRowFile(db, req.workspacePath, database, req.rowId)
+        if (req.expectedUpdatedAt !== undefined && req.expectedUpdatedAt !== database.updatedAt)
+          throw new Error('Schema changed. Refresh before saving.')
+        await deleteRowFile(db, req.workspacePath, database, req.rowId, req.expectedRowHash)
         return { success: true }
       } catch (err) {
         console.error('[IPC] database:deleteRow error:', err)
@@ -575,6 +657,8 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!database) {
           return { success: false, error: 'Database not found' }
         }
+        if (req.expectedUpdatedAt !== undefined && req.expectedUpdatedAt !== database.updatedAt)
+          throw new Error('Schema changed. Refresh before saving.')
         if (req.orderedRowIds.length > 10_000) {
           return { success: false, error: 'Too many rows to reorder' }
         }
@@ -588,7 +672,8 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
               req.workspacePath,
               database,
               req.rowMove.rowId,
-              req.rowMove.groupColumnName
+              req.rowMove.groupColumnName,
+              req.rowMove.expectedRowHash
             )
           } else {
             await updateRowCell(
@@ -597,7 +682,8 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
               database,
               req.rowMove.rowId,
               req.rowMove.groupColumnName,
-              req.rowMove.newValue
+              req.rowMove.newValue,
+              req.rowMove.expectedRowHash
             )
           }
         }
@@ -629,7 +715,16 @@ export function registerDatabaseHandlers(ipcMain: IpcMain): void {
         if (!database) {
           return { success: false, error: 'Database not found' }
         }
-        const row = await renameRowFile(db, req.workspacePath, database, req.rowId, req.newTitle)
+        if (req.expectedUpdatedAt !== undefined && req.expectedUpdatedAt !== database.updatedAt)
+          throw new Error('Schema changed. Refresh before saving.')
+        const row = await renameRowFile(
+          db,
+          req.workspacePath,
+          database,
+          req.rowId,
+          req.newTitle,
+          req.expectedRowHash
+        )
         return { success: true, row }
       } catch (err) {
         console.error('[IPC] database:renameRow error:', err)

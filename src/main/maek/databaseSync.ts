@@ -1,8 +1,11 @@
+import { DatabaseFileSnapshots, type FileSnapshot } from './fileSnapshots'
+import { runDatabaseOperation } from './databaseQueue'
+import { createHash, randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
 import { existsSync } from 'fs'
-import { readdir, readFile, rename, stat, unlink, writeFile } from 'fs/promises'
+import { readdir, readFile, rename, stat, unlink, writeFile, realpath, link } from 'fs/promises'
 import path from 'path'
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { parse as parseYaml, parseDocument, isMap, stringify as stringifyYaml } from 'yaml'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '../../shared/types'
 import {
   deleteRowByFileName,
@@ -19,6 +22,9 @@ import {
 
 const FRONTMATTER_FENCE = '---'
 const MD_EXTENSION = '.md'
+const fileSnapshots = new DatabaseFileSnapshots((raw) =>
+  parseYamlData(splitFrontmatterFile(raw).frontmatterRaw)
+)
 
 // ========================================
 // Frontmatter parsing / serialization (main-side)
@@ -42,13 +48,14 @@ function trimSingleLeadingBlankLine(raw: string): string {
 
 export function splitFrontmatterFile(rawFile: string): SplitFile {
   const lineEnding = detectLineEnding(rawFile)
+  const content = rawFile.startsWith('\uFEFF') ? rawFile.slice(1) : rawFile
   if (
-    !rawFile.startsWith(`${FRONTMATTER_FENCE}\n`) &&
-    !rawFile.startsWith(`${FRONTMATTER_FENCE}\r\n`)
+    !content.startsWith(`${FRONTMATTER_FENCE}\n`) &&
+    !content.startsWith(`${FRONTMATTER_FENCE}\r\n`)
   ) {
     return { frontmatterRaw: null, body: rawFile, lineEnding }
   }
-  const match = rawFile.match(/^---(?:\r\n|\n)([\s\S]*?)(?:\r\n|\n)---(?:(?:\r\n|\n)([\s\S]*))?$/)
+  const match = content.match(/^---(?:\r\n|\n)([\s\S]*?)(?:\r\n|\n)---(?:(?:\r\n|\n)([\s\S]*))?$/)
   if (!match) return { frontmatterRaw: null, body: rawFile, lineEnding }
   return {
     frontmatterRaw: match[1] ?? '',
@@ -94,11 +101,13 @@ export function serializeYamlData(data: Record<string, unknown>): string {
 // ========================================
 
 interface ReadFileResult {
+  rawFile: string
   frontmatterRaw: string | null
   body: string
   lineEnding: '\n' | '\r\n'
   yamlData: Record<string, unknown>
   mtimeMs: number
+  hash: string
 }
 
 async function readMarkdownWithFrontmatter(absolutePath: string): Promise<ReadFileResult | null> {
@@ -109,6 +118,8 @@ async function readMarkdownWithFrontmatter(absolutePath: string): Promise<ReadFi
     ])
     const { frontmatterRaw, body, lineEnding } = splitFrontmatterFile(content)
     return {
+      rawFile: content,
+      hash: createHash('sha256').update(content).digest('hex'),
       frontmatterRaw,
       body,
       lineEnding,
@@ -124,13 +135,63 @@ async function writeMarkdownWithFrontmatter(
   absolutePath: string,
   yamlData: Record<string, unknown>,
   body: string,
-  lineEnding: '\n' | '\r\n'
-): Promise<number> {
+  lineEnding: '\n' | '\r\n',
+  expectedHash?: string,
+  source?: ReadFileResult
+): Promise<{ mtimeMs: number; hash: string; yamlData: Record<string, unknown> }> {
   const frontmatterRaw = serializeYamlData(yamlData)
-  const content = composeMarkdownFile(frontmatterRaw, body, lineEnding)
-  await writeFile(absolutePath, content, 'utf-8')
+  if (source && /^\uFEFF?---(?:\r\n|\n)/.test(source.rawFile) && source.frontmatterRaw === null)
+    throw new Error('Invalid row frontmatter boundary')
+  let content = composeMarkdownFile(frontmatterRaw, body, lineEnding)
+  if (source?.frontmatterRaw === null) {
+    const bom = source.rawFile.startsWith('\uFEFF') ? '\uFEFF' : ''
+    content = `${bom}---${lineEnding}${frontmatterRaw}${lineEnding}---${lineEnding}${lineEnding}${source.rawFile.slice(bom.length)}`
+  }
+  if (source?.frontmatterRaw !== null && source?.frontmatterRaw !== undefined) {
+    const document = parseDocument(source.frontmatterRaw)
+    if (document.errors.length || (document.contents && !isMap(document.contents)))
+      throw new Error('Invalid row frontmatter. Repair the YAML before editing.')
+    for (const key of Object.keys(source.yamlData))
+      if (!Object.prototype.hasOwnProperty.call(yamlData, key)) document.delete(key)
+    for (const [key, value] of Object.entries(yamlData))
+      if (JSON.stringify(source.yamlData[key]) !== JSON.stringify(value)) document.set(key, value)
+    const originalFence = /^\uFEFF?---(?:\r\n|\n)[\s\S]*?(?:\r\n|\n)---/.exec(source.rawFile)
+    if (!originalFence) throw new Error('Invalid frontmatter boundary')
+    const yaml = document.toString().replace(/\n$/, '').replace(/\r?\n/g, lineEnding)
+    const bom = source.rawFile.startsWith('\uFEFF') ? '\uFEFF' : ''
+    content = `${bom}---${lineEnding}${yaml}${lineEnding}---${source.rawFile.slice(originalFence[0].length)}`
+  }
+  const writtenFrontmatter = splitFrontmatterFile(content).frontmatterRaw
+  if (writtenFrontmatter !== null && parseDocument(writtenFrontmatter).errors.length)
+    throw new Error('The row update would produce invalid YAML')
+  if (expectedHash === undefined) {
+    const temporary = path.join(path.dirname(absolutePath), `.${randomUUID()}.maek-tmp`)
+    try {
+      await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx' })
+      await link(temporary, absolutePath)
+    } finally {
+      await unlink(temporary).catch(() => undefined)
+    }
+  } else {
+    const target = await realpath(absolutePath)
+    const temporary = path.join(path.dirname(target), `.${randomUUID()}.maek-tmp`)
+    try {
+      const info = await stat(target)
+      await writeFile(temporary, content, { encoding: 'utf8', flag: 'wx', mode: info.mode })
+      const current = await readFile(target)
+      if (createHash('sha256').update(current).digest('hex') !== expectedHash)
+        throw new Error('Row changed during save. Refresh before saving.')
+      await rename(temporary, target)
+    } finally {
+      await unlink(temporary).catch(() => undefined)
+    }
+  }
   const stats = await stat(absolutePath)
-  return Math.floor(stats.mtimeMs)
+  return {
+    mtimeMs: Math.floor(stats.mtimeMs),
+    hash: createHash('sha256').update(content).digest('hex'),
+    yamlData: parseYamlData(writtenFrontmatter)
+  }
 }
 
 function resolveAbsoluteDatabaseFolder(workspacePath: string, folderPath: string): string {
@@ -179,7 +240,7 @@ async function pickUniqueFileName(absoluteFolder: string, base: string): Promise
 }
 
 // ========================================
-// Sync (mtime-based reconciliation)
+// Sync (file fingerprint and content hash reconciliation)
 // ========================================
 
 /**
@@ -187,8 +248,8 @@ async function pickUniqueFileName(absoluteFolder: string, base: string): Promise
  *
  * Strategy:
  * 1. Read the folder listing.
- * 2. For each .md file, `fs.stat()` and compare mtime with SQLite.
- * 3. Re-parse only when mtime differs (or the row is missing).
+ * 2. Read stable file fingerprints with at most eight concurrent workers.
+ * 3. Reuse parsed snapshots and reconcile changed content hashes in one transaction.
  * 4. Delete rows whose files are gone from disk.
  * 5. Return the freshly synced rows.
  */
@@ -208,8 +269,10 @@ export async function syncDatabaseFromDisk(
   let entries: string[] = []
   try {
     entries = await readdir(absoluteFolder)
-  } catch {
-    return getRowsByDatabase(db, database.id)
+  } catch (error) {
+    throw new Error(
+      `Failed to read database folder: ${error instanceof Error ? error.message : String(error)}`
+    )
   }
 
   const mdFiles = entries.filter((e) => e.toLowerCase().endsWith(MD_EXTENSION))
@@ -220,43 +283,33 @@ export async function syncDatabaseFromDisk(
   const existingByFileName = new Map<string, DatabaseRow>()
   for (const row of existingRows) existingByFileName.set(row.fileName, row)
 
-  for (const fileName of mdFiles) {
-    const absolutePath = path.join(absoluteFolder, fileName)
-    let fileMtime = 0
-    try {
-      const stats = await stat(absolutePath)
-      if (!stats.isFile()) {
-        keepSet.delete(fileName)
-        continue
+  const changes: Array<{ fileName: string; parsed: FileSnapshot }> = []
+  let cursor = 0
+  await Promise.all(
+    Array.from({ length: Math.min(8, mdFiles.length) }, async () => {
+      while (cursor < mdFiles.length) {
+        const fileName = mdFiles[cursor++]
+        const absolutePath = path.join(absoluteFolder, fileName)
+        const parsed = await fileSnapshots.get(absolutePath)
+        const existing = existingByFileName.get(fileName)
+        if (existing?.fileHash !== parsed.hash || existing.fileMtime !== parsed.mtimeMs) {
+          changes.push({ fileName, parsed })
+        }
       }
-      fileMtime = Math.floor(stats.mtimeMs)
-    } catch {
-      keepSet.delete(fileName)
-      continue
-    }
-
-    const existing = existingByFileName.get(fileName)
-    if (existing && existing.fileMtime === fileMtime) {
-      // Hot path — file is unchanged, skip parsing.
-      continue
-    }
-
-    const parsed = await readMarkdownWithFrontmatter(absolutePath)
-    if (!parsed) {
-      keepSet.delete(fileName)
-      continue
-    }
-
-    upsertRow(db, {
-      databaseId: database.id,
-      fileName,
-      yamlData: parsed.yamlData,
-      fileMtime: parsed.mtimeMs
     })
-  }
-
-  // Drop rows whose files are no longer present.
-  deleteRowsNotIn(db, database.id, keepSet)
+  )
+  db.transaction(() => {
+    for (const { fileName, parsed } of changes)
+      upsertRow(db, {
+        databaseId: database.id,
+        fileName,
+        yamlData: parsed.yamlData,
+        fileHash: parsed.hash,
+        fileMtime: parsed.mtimeMs
+      })
+    deleteRowsNotIn(db, database.id, keepSet)
+  })()
+  fileSnapshots.retain(absoluteFolder, keepSet)
 
   return getRowsByDatabase(db, database.id)
 }
@@ -294,7 +347,8 @@ export async function createRowFile(
     databaseId: database.id,
     fileName,
     yamlData,
-    fileMtime: mtime
+    fileHash: mtime.hash,
+    fileMtime: mtime.mtimeMs
   })
 }
 
@@ -308,7 +362,8 @@ export async function updateRowCell(
   database: DatabaseMeta,
   rowId: string,
   columnName: string,
-  value: unknown
+  value: unknown,
+  expectedRowHash?: string
 ): Promise<DatabaseRow> {
   const rows = getRowsByDatabase(db, database.id)
   const target = rows.find((r) => r.id === rowId)
@@ -324,19 +379,24 @@ export async function updateRowCell(
     throw new Error(`Failed to read row file: ${target.fileName}`)
   }
 
+  if (current.hash !== (expectedRowHash ?? target.fileHash))
+    throw new Error('Row changed on disk. Refresh before saving.')
   const nextYamlData: Record<string, unknown> = { ...current.yamlData, [columnName]: value }
   const mtime = await writeMarkdownWithFrontmatter(
     absolutePath,
     nextYamlData,
     current.body,
-    current.lineEnding
+    current.lineEnding,
+    current.hash,
+    current
   )
 
   return upsertRow(db, {
     databaseId: database.id,
     fileName: target.fileName,
-    yamlData: nextYamlData,
-    fileMtime: mtime
+    yamlData: mtime.yamlData,
+    fileHash: mtime.hash,
+    fileMtime: mtime.mtimeMs
   })
 }
 
@@ -348,7 +408,8 @@ export async function removeRowCell(
   workspacePath: string,
   database: DatabaseMeta,
   rowId: string,
-  columnName: string
+  columnName: string,
+  expectedRowHash?: string
 ): Promise<DatabaseRow> {
   const rows = getRowsByDatabase(db, database.id)
   const target = rows.find((r) => r.id === rowId)
@@ -364,6 +425,8 @@ export async function removeRowCell(
     throw new Error(`Failed to read row file: ${target.fileName}`)
   }
 
+  if (current.hash !== (expectedRowHash ?? target.fileHash))
+    throw new Error('Row changed on disk. Refresh before saving.')
   if (!(columnName in current.yamlData)) {
     return target
   }
@@ -375,14 +438,17 @@ export async function removeRowCell(
     absolutePath,
     nextYamlData,
     current.body,
-    current.lineEnding
+    current.lineEnding,
+    current.hash,
+    current
   )
 
   return upsertRow(db, {
     databaseId: database.id,
     fileName: target.fileName,
-    yamlData: nextYamlData,
-    fileMtime: mtime
+    yamlData: mtime.yamlData,
+    fileHash: mtime.hash,
+    fileMtime: mtime.mtimeMs
   })
 }
 
@@ -391,17 +457,21 @@ export async function deleteRowFile(
   db: Database.Database,
   workspacePath: string,
   database: DatabaseMeta,
-  rowId: string
+  rowId: string,
+  expectedRowHash?: string
 ): Promise<void> {
   const target = getRowsByDatabase(db, database.id).find((r) => r.id === rowId)
   if (!target) return
 
   const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
   const absolutePath = path.join(absoluteFolder, target.fileName)
+  const bytes = await readFile(absolutePath)
+  if (createHash('sha256').update(bytes).digest('hex') !== (expectedRowHash ?? target.fileHash))
+    throw new Error('Row changed on disk. Refresh before deleting.')
   try {
     await unlink(absolutePath)
-  } catch {
-    // File may already be gone; fall through to clean up SQLite.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
   deleteRowByFileName(db, database.id, target.fileName)
 }
@@ -439,7 +509,8 @@ export async function createRowFileAtPosition(
     databaseId: database.id,
     fileName,
     yamlData,
-    fileMtime: mtime,
+    fileHash: mtime.hash,
+    fileMtime: mtime.mtimeMs,
     sortOrder: targetOrder
   })
 }
@@ -450,11 +521,20 @@ export async function renameRowFile(
   workspacePath: string,
   database: DatabaseMeta,
   rowId: string,
-  newTitle: string
+  newTitle: string,
+  expectedRowHash?: string
 ): Promise<DatabaseRow> {
   const row = getRowById(db, rowId)
   if (!row) throw new Error(`Row not found: ${rowId}`)
 
+  if (row.databaseId !== database.id) throw new Error('Row belongs to a different database')
+  const observedPath = path.join(workspacePath, database.folderPath, row.fileName)
+  if (
+    createHash('sha256')
+      .update(await readFile(observedPath))
+      .digest('hex') !== (expectedRowHash ?? row.fileHash)
+  )
+    throw new Error('Row changed on disk. Refresh before renaming.')
   const sanitized = sanitizeBaseName(newTitle)
   let newFileName = `${sanitized}.md`
 
@@ -501,6 +581,7 @@ export async function reindexSingleFile(
     databaseId: database.id,
     fileName,
     yamlData: parsed.yamlData,
+    fileHash: parsed.hash,
     fileMtime: parsed.mtimeMs
   })
 }
@@ -559,29 +640,32 @@ export async function handleDatabaseFileEvent(
   eventKind: DatabaseWatcherEventKind,
   absolutePath: string
 ): Promise<string | null> {
-  if (!absolutePath.toLowerCase().endsWith(MD_EXTENSION)) return null
+  return runDatabaseOperation(workspacePath, async () => {
+    if (!absolutePath.toLowerCase().endsWith(MD_EXTENSION)) return null
 
-  const db = await getDatabaseDb(workspacePath)
-  const databases = getAllDatabases(db)
-  const target = findDatabaseForPath(databases, workspacePath, absolutePath)
-  if (!target) return null
+    const db = await getDatabaseDb(workspacePath)
+    const databases = getAllDatabases(db)
+    const target = findDatabaseForPath(databases, workspacePath, absolutePath)
+    if (!target) return null
 
-  if (eventKind === 'unlink') {
-    handleFileDeletedForDatabase(db, target, absolutePath)
+    if (eventKind === 'unlink') {
+      handleFileDeletedForDatabase(db, target, absolutePath)
+      return target.id
+    }
+
+    // add / change → re-index the single file
+    const parsed = await readMarkdownWithFrontmatter(absolutePath)
+    if (!parsed) {
+      // File may be unreadable or already gone
+      return null
+    }
+    upsertRow(db, {
+      databaseId: target.id,
+      fileName: path.basename(absolutePath),
+      yamlData: parsed.yamlData,
+      fileHash: parsed.hash,
+      fileMtime: parsed.mtimeMs
+    })
     return target.id
-  }
-
-  // add / change → re-index the single file
-  const parsed = await readMarkdownWithFrontmatter(absolutePath)
-  if (!parsed) {
-    // File may be unreadable or already gone
-    return null
-  }
-  upsertRow(db, {
-    databaseId: target.id,
-    fileName: path.basename(absolutePath),
-    yamlData: parsed.yamlData,
-    fileMtime: parsed.mtimeMs
   })
-  return target.id
 }

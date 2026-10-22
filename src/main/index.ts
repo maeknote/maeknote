@@ -1,3 +1,4 @@
+import { registerCsvHandlers } from './maek/csvFiles'
 import {
   app,
   shell,
@@ -2846,6 +2847,7 @@ app.whenReady().then(async () => {
   })
 
   registerDatabaseHandlers(ipcMain)
+  registerCsvHandlers(ipcMain)
   registerMeetingNotesHandlers(ipcMain, {
     rendererHtmlPath: join(__dirname, '../renderer/index.html'),
     rendererDevUrl: process.env['ELECTRON_RENDERER_URL'],

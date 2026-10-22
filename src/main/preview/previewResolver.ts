@@ -1,5 +1,6 @@
 import { basename, extname } from 'path'
-import { readFile, stat } from 'fs/promises'
+import { CSV_EDIT_LIMITS } from '../../shared/csv'
+import { readFile, stat, open } from 'fs/promises'
 import type {
   CustomPageMountInfo,
   PreviewFormat,
@@ -103,6 +104,27 @@ export async function resolvePreviewSource(
   }
 
   const fileStat = await stat(filePath)
+  if (format === 'csv' && fileStat.size > CSV_EDIT_LIMITS.bytes) {
+    const handle = await open(filePath, 'r')
+    try {
+      const buffer = Buffer.alloc(256_000)
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      return {
+        success: true,
+        filePath,
+        originalFormat: format,
+        rendererKind: 'sheet',
+        sourceOrigin: 'original',
+        derivedFromFormat: null,
+        fallbackReason: 'CSV exceeds the editing byte limit. Partial read-only preview.',
+        size: fileStat.size,
+        mime: getMimeTypeFromPath(filePath),
+        bytes: bufferToArrayBuffer(buffer.subarray(0, bytesRead))
+      }
+    } finally {
+      await handle.close()
+    }
+  }
   const maxBytes = PREVIEW_MAX_BYTES_BY_FORMAT[format]
   if (fileStat.size > maxBytes) {
     return {

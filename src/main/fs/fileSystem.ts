@@ -5,7 +5,7 @@ import { closeSync, existsSync, openSync, readSync, readdirSync, statSync, type 
 import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
-import { HEAVY_DIRECTORY_NAMES } from './ignorePatterns'
+import { HEAVY_DIRECTORY_NAMES, isAtomicTempFileName } from './ignorePatterns'
 import { isHiddenEntryName, readExplorerSettings } from './explorerSettings'
 
 const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
@@ -44,7 +44,7 @@ function isWorkspaceSettingsEntry(name: string): boolean {
 function shouldIgnore(name: string, showHiddenFiles = true): boolean {
   if (isWorkspaceSettingsEntry(name)) return false
   if (!showHiddenFiles && isHiddenEntryName(name)) return true
-  return IGNORED_PATTERNS.has(name)
+  return isAtomicTempFileName(name) || IGNORED_PATTERNS.has(name)
 }
 
 export interface ScanOptions {

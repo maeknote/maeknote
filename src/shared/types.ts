@@ -1310,6 +1310,7 @@ export const EMPTY_VIEW_STATE: DatabaseViewState = {
 
 /** Indexed database row (corresponds to one markdown file) */
 export interface DatabaseRow {
+  fileHash?: string
   id: string
   databaseId: string
   /** File name relative to the database folder (e.g. "row-abc.md") */
@@ -1355,6 +1356,7 @@ export type DatabaseGetAllResult =
   | { success: false; error: string }
 
 export interface DatabaseUpdateSchemaRequest {
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   schema: DatabaseColumnSchema[]
@@ -1385,6 +1387,8 @@ export type DatabaseAddRowResult =
   | { success: false; error: string }
 
 export interface DatabaseUpdateCellRequest {
+  expectedRowHash?: string
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   rowId: string
@@ -1397,6 +1401,8 @@ export type DatabaseUpdateCellResult =
   | { success: false; error: string }
 
 export interface DatabaseDeleteRowRequest {
+  expectedRowHash?: string
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   rowId: string
@@ -1450,11 +1456,13 @@ export interface DatabaseReorderRowsRequest {
 export type DatabaseReorderRowsResult = { success: true } | { success: false; error: string }
 
 export interface DatabaseApplyKanbanDropRequest {
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   /** Set when a card crossed to a different lane. Writes the new select value to the row's yaml,
    *  or removes the field entirely when newValue is null (drop onto the No Value lane). */
   rowMove: {
+    expectedRowHash?: string
     rowId: string
     groupColumnName: string
     /** New option value, or null when the property should be removed (No Value lane). */
@@ -1469,6 +1477,8 @@ export type DatabaseApplyKanbanDropResult =
   | { success: false; error: string }
 
 export interface DatabaseRenameRowRequest {
+  expectedRowHash?: string
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   rowId: string
@@ -1538,3 +1548,12 @@ export type GetOnboardingSeenResult =
   | { success: false; error: string }
 
 export type SetOnboardingSeenResult = { success: true } | { success: false; error: string }
+
+export interface CsvWriteRequest {
+  filePath: string
+  content: string
+  expectedHash: string
+}
+export type CsvWriteResult =
+  | { success: true; hash: string }
+  | { success: false; error: string; conflict?: boolean }

@@ -1,3 +1,4 @@
+import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import { IPC_CHANNELS } from '../shared/constants'
@@ -393,6 +394,8 @@ const api = {
    * @param content - Text content to write
    * @returns Promise with success or error result
    */
+  writeCsv: (request: CsvWriteRequest): Promise<CsvWriteResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CSV_WRITE, request),
   writeFile: (filePath: string, content: string): Promise<WriteFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, { filePath, content }),
 
@@ -692,9 +695,15 @@ const api = {
   databaseUpdateSchema: (
     workspacePath: string,
     databaseId: string,
-    schema: DatabaseColumnSchema[]
+    schema: DatabaseColumnSchema[],
+    expectedUpdatedAt?: number
   ): Promise<DatabaseUpdateSchemaResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_SCHEMA, { workspacePath, databaseId, schema }),
+    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_SCHEMA, {
+      workspacePath,
+      databaseId,
+      schema,
+      expectedUpdatedAt
+    }),
 
   databaseGetRows: (workspacePath: string, databaseId: string): Promise<DatabaseGetRowsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_GET_ROWS, { workspacePath, databaseId }),
@@ -711,22 +720,34 @@ const api = {
     databaseId: string,
     rowId: string,
     columnName: string,
-    value: unknown
+    value: unknown,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ): Promise<DatabaseUpdateCellResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_CELL, {
       workspacePath,
       databaseId,
       rowId,
       columnName,
-      value
+      value,
+      expectedRowHash,
+      expectedUpdatedAt
     }),
 
   databaseDeleteRow: (
     workspacePath: string,
     databaseId: string,
-    rowId: string
+    rowId: string,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ): Promise<DatabaseDeleteRowResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_ROW, { workspacePath, databaseId, rowId }),
+    ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_ROW, {
+      workspacePath,
+      databaseId,
+      rowId,
+      expectedRowHash,
+      expectedUpdatedAt
+    }),
 
   databaseInsertRow: (
     workspacePath: string,
@@ -757,9 +778,18 @@ const api = {
     workspacePath: string,
     databaseId: string,
     rowId: string,
-    newTitle: string
+    newTitle: string,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ): Promise<DatabaseRenameRowResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_RENAME_ROW, { workspacePath, databaseId, rowId, newTitle }),
+    ipcRenderer.invoke(IPC_CHANNELS.DB_RENAME_ROW, {
+      workspacePath,
+      databaseId,
+      rowId,
+      newTitle,
+      expectedRowHash,
+      expectedUpdatedAt
+    }),
 
   databaseSync: (workspacePath: string, databaseId: string): Promise<DatabaseSyncResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_SYNC, { workspacePath, databaseId }),

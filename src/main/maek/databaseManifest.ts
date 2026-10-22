@@ -1,5 +1,6 @@
 import { existsSync, type Dirent } from 'fs'
-import { readdir, readFile, writeFile } from 'fs/promises'
+import { randomUUID } from 'crypto'
+import { readdir, readFile, writeFile, rename, unlink } from 'fs/promises'
 import path from 'path'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseViewDefinition } from '../../shared/types'
 import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
@@ -120,11 +121,16 @@ export async function writeDatabaseManifest(
   folderPath: string,
   manifest: DatabaseManifestV1
 ): Promise<void> {
-  await writeFile(
-    path.join(folderPath, DATABASE_MANIFEST_FILE),
-    `${JSON.stringify(manifest, null, 2)}\n`,
-    'utf-8'
-  )
+  const temporary = path.join(folderPath, `.${randomUUID()}.maek-tmp`)
+  try {
+    await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`, {
+      encoding: 'utf8',
+      flag: 'wx'
+    })
+    await rename(temporary, path.join(folderPath, DATABASE_MANIFEST_FILE))
+  } finally {
+    await unlink(temporary).catch(() => undefined)
+  }
 }
 
 export async function writeDatabaseManifestForMeta(
@@ -133,7 +139,7 @@ export async function writeDatabaseManifestForMeta(
 ): Promise<void> {
   const relative = meta.folderPath.split('/').filter(Boolean).join(path.sep)
   const folderPath = relative ? path.join(workspacePath, relative) : workspacePath
-  if (!existsSync(folderPath)) return
+  if (!existsSync(folderPath)) throw new Error('Database folder no longer exists')
   await writeDatabaseManifest(folderPath, databaseMetaToManifest(meta))
 }
 
