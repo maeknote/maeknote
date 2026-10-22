@@ -652,10 +652,11 @@ planned editor capabilities without exposing a broken entry point.
 ## View groups and retained previews
 
 View groups store the current split composition separately from color tab groups.
-The view strip saves and switches single, two/three columns, two/three rows and
-2×2 layouts. The plus button saves the current composition and starts another
-view; the split menu edits the current view. Each view remembers pane tab lists,
-active pane/file and panel sizes. Up to 50 views may be saved.
+The store (`tabStore`: `saveViewGroup`, `activateViewGroup`, `closeViewGroup`)
+covers single, two/three columns, two/three rows and 2×2 layouts. Each view
+remembers pane tab lists, active pane/file and panel sizes. Up to 50 views may be
+saved. There is currently no view strip in the header: the split menu edits the
+current view, and saved views are only restored from the tab session.
 
 Documents and save sessions remain shared: the same file may appear in several
 views without a second document buffer. Closing a view keeps its files open;

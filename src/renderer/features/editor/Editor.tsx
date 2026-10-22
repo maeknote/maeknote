@@ -17,7 +17,6 @@ import { SaveProblemBanner } from './components/SaveProblemBanner'
 import { TitleBar } from './components/TitleBar'
 import { FileHeaderSlotProvider } from './components/file-header/FileHeaderSlot'
 import { BrowserPagesPanel } from './components/BrowserPagesPanel'
-import { ViewGroupBar } from './components/ViewGroupBar'
 import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
@@ -150,7 +149,6 @@ export function Editor(): ReactElement {
       {/* Tab Bar */}
       <TabBar isLeftCollapsed={isLeftCollapsed} toggleLeft={toggleLeft} />
 
-      <ViewGroupBar />
       <BrowserPagesPanel />
 
       {/* Editor content */}
