@@ -1,16 +1,16 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { FolderOpen, Loader2, RefreshCw, Settings } from 'lucide-react'
+import { Eye, EyeOff, FolderOpen, Loader2, RefreshCw, Search, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
-import { basename } from '@renderer/lib/pathUtils'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
 import { ExplorerCreateButton } from './components/ExplorerCreateButton'
 import { ExplorerContextMenu, type ContextMenuActionId } from './components/context-menu'
+// File path import (not the editor barrel) keeps explorer free of an import cycle.
+import { FilePicker } from '../editor/components/FilePicker'
 import type { DatabaseViewType } from '@shared/types'
-import { useOpenDirectory } from './hooks/useOpenDirectory'
 import { useFileWatcher } from './hooks/useFileWatcher'
 import { useDatabaseRegistry } from './hooks/useDatabaseRegistry'
 import { useFileOperations } from './hooks/useFileOperations'
@@ -25,14 +25,20 @@ import {
 } from './stores/workspaceStore'
 import { useFolderAppearanceStore } from './stores/folderAppearanceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
-import { prepareWindowWorkspaceContext } from './utils/workspaceContext'
+import { openWorkspace } from './utils/openWorkspace'
+import { useWorkspaceOpenStore } from './stores/workspaceOpenStore'
+import { useExplorerSettingsStore } from './stores/explorerSettingsStore'
 import { resolveCreateTargetDir } from './utils/createTargetDir'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
 
 export function Explorer(): ReactElement {
   const { toggleLeft } = useLayout()
-  const { openDirectory, isLoading, error } = useOpenDirectory()
+  // Only the native picker blocks the selector; while a folder is being read the
+  // user may pick another workspace (the newer open wins).
+  const isLoading = useWorkspaceOpenStore((s) => s.status === 'running' && s.stage === 'choosing')
+  const isOpening = useWorkspaceOpenStore((s) => s.status === 'running')
+  const error = useWorkspaceOpenStore((s) => (s.status === 'failed' ? s.error : null))
 
   // Store selectors (optimized re-renders)
   const files = useFiles()
@@ -42,12 +48,11 @@ export function Explorer(): ReactElement {
   const maekWorkspaces = useMaekWorkspaces()
 
   // Store actions
-  const setWorkspace = useWorkspaceStore((s) => s.setWorkspace)
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
   const rescanWorkspace = useWorkspaceStore((s) => s.rescanWorkspace)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
-  const removeMaekWorkspace = useSettingsStore((s) => s.removeMaekWorkspace)
+  const showHiddenFiles = useExplorerSettingsStore((s) => s.showHiddenFiles)
+  const [showFilePicker, setShowFilePicker] = useState(false)
   const { showToast } = useToast()
 
   // File operations for root-level actions
@@ -108,47 +113,22 @@ export function Explorer(): ReactElement {
   useEffect(() => {
     if (!rootPath) {
       useFolderAppearanceStore.getState().clear()
+      useExplorerSettingsStore.getState().clear()
       return
     }
     void useFolderAppearanceStore.getState().load(rootPath)
+    void useExplorerSettingsStore.getState().load(rootPath)
   }, [rootPath])
 
   const handleOpenFolder = async (): Promise<void> => {
-    const result = await openDirectory()
-    if (result) {
-      // Initialize .maek folder and register workspace
-      const initResult = await window.api.initMaek(result.rootPath)
-      if (initResult.success) {
-        const workspace = { path: result.rootPath, name: basename(result.rootPath) }
-        await window.api.registerWorkspace(workspace)
-        addMaekWorkspace(workspace)
-      }
-      await prepareWindowWorkspaceContext(result.rootPath)
-      setWorkspace(result)
-    }
+    await openWorkspace()
   }
 
   const handleSelectWorkspace = async (workspace: MaekWorkspace): Promise<void> => {
-    try {
-      const result = await window.api.openWorkspacePath(workspace.path)
-      if (result.success) {
-        // Initialize .maek folder if not exists
-        const initResult = await window.api.initMaek(workspace.path)
-        if (initResult.success) {
-          const ws = { path: workspace.path, name: basename(workspace.path) }
-          await window.api.registerWorkspace(ws)
-          addMaekWorkspace(ws)
-        }
-        await prepareWindowWorkspaceContext(result.data.rootPath)
-        setWorkspace(result.data)
-        await window.api.setLastWorkspace(workspace.path)
-      } else if (result.invalidPath) {
-        removeMaekWorkspace(workspace.path)
-        showToast('Folder not found. It has been removed from the list.', 'info')
-      }
-    } catch (err) {
-      console.error('Failed to open workspace:', err)
-    }
+    await openWorkspace({
+      path: workspace.path,
+      onMissing: () => showToast('Folder not found. It has been removed from the list.', 'info')
+    })
   }
 
   const handleFileSelect = (node: FileNode | null): void => {
@@ -190,6 +170,12 @@ export function Explorer(): ReactElement {
     }
   }, [isRefreshing, rescanWorkspace, showToast])
 
+  const handleToggleHiddenFiles = useCallback(async (): Promise<void> => {
+    const next = !useExplorerSettingsStore.getState().showHiddenFiles
+    const saved = await useExplorerSettingsStore.getState().setShowHiddenFiles(next)
+    if (!saved) showToast('Could not save the hidden files setting', 'error')
+  }, [showToast])
+
   // Derived state
   const hasWorkspace = rootPath !== null
   const hasFiles = files.length > 0
@@ -198,12 +184,12 @@ export function Explorer(): ReactElement {
     <div className="h-full flex flex-col">
       {/* Header - aligned with Mac traffic lights */}
       <div
-        className="h-[38px] pl-[78px] pr-4 flex items-center justify-end shrink-0"
+        className="h-[38px] pl-[78px] pr-2 flex items-center justify-end shrink-0"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <button
           onClick={toggleLeft}
-          className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+          className="sidebar-toggle-button"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           aria-label="Close sidebar"
         >
@@ -211,42 +197,63 @@ export function Explorer(): ReactElement {
         </button>
       </div>
 
-      {/* Folder Selector + Action Buttons */}
-      <div className="px-3 py-2 shrink-0 flex items-center gap-1 overflow-visible">
-        <div className="flex-1 min-w-0">
-          <FolderSelector
-            currentFolderName={rootName}
-            currentFolderPath={rootPath}
-            workspaces={maekWorkspaces}
-            onOpenFolder={handleOpenFolder}
-            onSelectWorkspace={handleSelectWorkspace}
-            isLoading={isLoading}
-          />
-        </div>
-        {hasWorkspace && (
-          <div className="flex items-center gap-0.5 shrink-0">
+      {/* Folder Selector */}
+      <div className="px-3 pb-1 shrink-0">
+        <FolderSelector
+          currentFolderName={rootName}
+          currentFolderPath={rootPath}
+          workspaces={maekWorkspaces}
+          onOpenFolder={handleOpenFolder}
+          onSelectWorkspace={handleSelectWorkspace}
+          isLoading={isLoading}
+        />
+      </div>
+
+      {hasWorkspace && (
+        <>
+          {/* Search + Add new */}
+          <div className="px-3 pb-2 space-y-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowFilePicker(true)}
+              className="w-full h-8 px-2 rounded-md flex items-center gap-2 text-sm text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+            >
+              <Search size={15} className="shrink-0" />
+              <span>Search</span>
+            </button>
             <ExplorerCreateButton
               onCreateNote={handleCreateFileFromContext}
               onCreateDatabase={handleCreateDatabaseFromHeader}
               onCreateMeetingNote={handleCreateMeetingNoteFromHeader}
               onCreateFolder={handleCreateFolderFromContext}
             />
-            <div className="relative group">
+          </div>
+
+          {/* Files header */}
+          <div className="h-8 pl-5 pr-3 flex items-center justify-between shrink-0 text-sm font-semibold tracking-wide text-muted-text">
+            <span>Files</span>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => void handleToggleHiddenFiles()}
+                className="icon-button w-6 h-6"
+                aria-label={showHiddenFiles ? 'Hide hidden files' : 'Show hidden files'}
+                aria-pressed={showHiddenFiles}
+              >
+                {showHiddenFiles ? <Eye size={14} /> : <EyeOff size={14} />}
+              </button>
               <button
                 onClick={() => void handleRefreshTree()}
                 disabled={isRefreshing}
-                className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="icon-button w-6 h-6 disabled:opacity-50 disabled:cursor-not-allowed"
                 aria-label="Refresh folder tree"
               >
-                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : undefined} />
               </button>
-              <span className="absolute top-full right-0 mt-1.5 px-2 py-1 text-xs text-white bg-neutral-800 dark:bg-neutral-700 rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity">
-                Refresh
-              </span>
             </div>
           </div>
-        )}
-      </div>
+        </>
+      )}
 
       {/* Main Content Area - TreeContainer provides adaptive padding and sizing */}
       <TreeContainer>
@@ -259,7 +266,7 @@ export function Explorer(): ReactElement {
         )}
 
         {/* Error State */}
-        {!isRestoring && error && !isLoading && (
+        {!isRestoring && !hasWorkspace && error && (
           <div className="flex flex-col items-center justify-center h-full text-muted-text">
             <p className="text-sm text-red-500 text-center">{error}</p>
             <button
@@ -272,7 +279,7 @@ export function Explorer(): ReactElement {
         )}
 
         {/* Empty State - No folder selected */}
-        {!isRestoring && !hasWorkspace && !error && (
+        {!isRestoring && !hasWorkspace && !error && !isOpening && (
           <div className="flex flex-col items-center justify-center h-full text-muted-text">
             <FolderOpen className="w-10 h-10 mb-3 opacity-40" />
             <p className="text-sm text-center mb-3">No folder open</p>
@@ -315,15 +322,17 @@ export function Explorer(): ReactElement {
       </TreeContainer>
 
       {/* Footer - Settings */}
-      <div className="px-3 py-2 shrink-0 border-t border-default dark:border-white/[0.5] flex items-center gap-1">
+      <div className="px-3 py-2 shrink-0 flex items-center">
         <button
           onClick={() => useSettingsStore.getState().openSettings()}
-          className="flex items-center justify-center w-8 h-8 rounded-full text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+          className="icon-button"
           aria-label="Open settings"
         >
-          <Settings className="w-4 h-4" />
+          <Settings size={16} />
         </button>
       </div>
+
+      {showFilePicker && <FilePicker onClose={() => setShowFilePicker(false)} />}
     </div>
   )
 }

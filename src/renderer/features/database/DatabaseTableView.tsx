@@ -493,7 +493,14 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
       const currentRow = rows.find((r) => r.fileName === currentFileName)
       if (!currentRow) throw new Error('Row not found for popup')
       const newTitle = newFileName.replace(/\.md$/i, '')
-      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      const result = await window.api.databaseRenameRow(
+        rootPath,
+        meta.id,
+        currentRow.id,
+        newTitle,
+        currentRow.fileHash,
+        meta.updatedAt
+      )
       if (!result.success) throw new Error(result.error)
       setPopupFilePath(`${databaseFolderPath}/${result.row.fileName}`)
       await reload()
@@ -518,8 +525,8 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
 
   const handleCellCommit =
     (rowId: string, columnName: string) =>
-    (value: unknown): void => {
-      void updateCell(rowId, columnName, value)
+    (value: unknown): Promise<boolean> => {
+      return updateCell(rowId, columnName, value)
     }
 
   const handleAggregationChange = async (
@@ -599,12 +606,17 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   }
 
   /** Add a single new option to a select / multi-select column. Used by cell editors. */
-  const handleAddOptionToColumn = (columnId: string, newOption: string): void => {
-    const target = columns.find((c) => c.id === columnId)
-    if (!target) return
-    const existing = target.options ?? []
-    if (existing.includes(newOption)) return
-    void handleColumnOptionsChange(columnId, [...existing, newOption])
+  const handleAddOptionToColumn = async (columnId: string, newOption: string): Promise<boolean> => {
+    const target = columns.find((column) => column.id === columnId)
+    if (!target) return false
+    if (target.options?.includes(newOption)) return true
+    return updateSchema(
+      columns.map((column) =>
+        column.id === columnId
+          ? { ...column, options: [...(column.options ?? []), newOption] }
+          : column
+      )
+    )
   }
 
   const handleColumnDelete = async (columnId: string): Promise<void> => {
@@ -808,13 +820,9 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                   </th>
                 )
               })}
-              {/* Trailing "+ add column" header — borderless.
-                  The tooltip is anchored to the trigger's right edge so it
-                  extends LEFTWARD into the table area instead of bleeding past
-                  the table's right edge. A centered tooltip would extend
-                  ~40px beyond the right edge, which the wrapper's
-                  `overflow-auto` would treat as horizontal overflow and force
-                  a scrollbar even when the table itself fits the container. */}
+              {/* Trailing "+ add column" header — borderless. Its hint comes
+                  from the global portal tooltip (aria-label), so it never adds
+                  horizontal overflow to the table wrapper. */}
               <th className="p-0 w-16 min-w-16">
                 <div className="group relative">
                   <button
@@ -825,9 +833,6 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="pointer-events-none absolute top-full right-0 z-10 mt-1.5 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 dark:bg-neutral-700">
-                    Add column
-                  </span>
                 </div>
               </th>
             </tr>
@@ -985,9 +990,6 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="pointer-events-none absolute left-full top-1/2 z-10 ml-1.5 -translate-y-1/2 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 dark:bg-neutral-700">
-                      New row
-                    </span>
                   </div>
                 </td>
                 {/* Title column spacer in footer */}

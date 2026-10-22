@@ -27,52 +27,61 @@ export function PropertiesView({ tab, onSave, onSwitchToRaw }: PropertiesViewPro
     [parsed.properties]
   )
 
+  /**
+   * Apply a change to the latest YAML in the store, not the render-time copy:
+   * edit buffers can flush several rows back-to-back before React re-renders.
+   */
   const commitChanges = useCallback(
-    (updatedProperties: PropertyItem[]) => {
-      const yaml = serializePropertiesToYaml(updatedProperties)
-      updateFrontmatterRaw(tab.id, yaml)
+    (mutate: (properties: PropertyItem[]) => PropertyItem[]) => {
+      const latest = useTabStore.getState().tabs.find((t) => t.sessionId === tab.sessionId)
+      const raw = latest ? latest.frontmatter.raw : tab.frontmatter.raw
+      const current = parseYamlToProperties(raw)
+      if (!current.canEdit) return
+      updateFrontmatterRaw(
+        latest?.id ?? tab.id,
+        serializePropertiesToYaml(mutate(current.properties), raw)
+      )
     },
-    [tab.id, updateFrontmatterRaw]
+    [tab.id, tab.sessionId, tab.frontmatter.raw, updateFrontmatterRaw]
   )
 
   const handleKeyChange = useCallback(
     (id: string, newKey: string) => {
-      const updated = parsed.properties.map((p) => (p.id === id ? { ...p, key: newKey } : p))
-      commitChanges(updated)
+      commitChanges((properties) =>
+        properties.map((p) => (p.id === id ? { ...p, key: newKey } : p))
+      )
     },
-    [parsed.properties, commitChanges]
+    [commitChanges]
   )
 
   const handleValueChange = useCallback(
     (id: string, newValue: string | number | boolean | string[] | null) => {
-      const updated = parsed.properties.map((p) => (p.id === id ? { ...p, value: newValue } : p))
-      commitChanges(updated)
+      commitChanges((properties) =>
+        properties.map((p) => (p.id === id ? { ...p, value: newValue } : p))
+      )
     },
-    [parsed.properties, commitChanges]
+    [commitChanges]
   )
 
   const handleTypeChange = useCallback(
     (id: string, newType: PropertyValueType) => {
-      const updated = parsed.properties.map((p) =>
-        p.id === id ? convertPropertyType(p, newType) : p
+      commitChanges((properties) =>
+        properties.map((p) => (p.id === id ? convertPropertyType(p, newType) : p))
       )
-      commitChanges(updated)
     },
-    [parsed.properties, commitChanges]
+    [commitChanges]
   )
 
   const handleDelete = useCallback(
     (id: string) => {
-      const updated = parsed.properties.filter((p) => p.id !== id)
-      commitChanges(updated)
+      commitChanges((properties) => properties.filter((p) => p.id !== id))
     },
-    [parsed.properties, commitChanges]
+    [commitChanges]
   )
 
   const handleAdd = useCallback(() => {
-    const newProp = createEmptyProperty()
-    commitChanges([...parsed.properties, newProp])
-  }, [parsed.properties, commitChanges])
+    commitChanges((properties) => [...properties, createEmptyProperty()])
+  }, [commitChanges])
 
   const handleSaveKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -111,6 +120,7 @@ export function PropertiesView({ tab, onSave, onSwitchToRaw }: PropertiesViewPro
           onDelete={handleDelete}
           onSwitchToRaw={onSwitchToRaw}
           existingKeys={existingKeys}
+          sessionId={tab.sessionId}
         />
       ))}
 

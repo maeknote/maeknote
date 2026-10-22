@@ -59,6 +59,35 @@
 
 ---
 
+## Sidebar Layout
+
+The explorer fills the left side panel on the flat `warm-vellum` surface. From
+top to bottom:
+
+| Row | Content |
+|-----|---------|
+| Traffic light row | 38px drag region; `sidebar-toggle-button` closes the sidebar |
+| Folder selector | `FolderSelector`, full width |
+| Search | Opens the same file picker as ⌘P |
+| Add new | `ExplorerCreateButton`: a click opens New Note, New Database ▸, New Meeting Note, New Folder (the database submenu opens on hover). ⌘N still creates a note directly |
+| Files header | Section label with a Refresh `icon-button` (spins while rescanning, then shows a toast) |
+| Tree | `TreeContainer` + `FileTree` |
+| Footer | Settings `icon-button`; no divider above it |
+
+Search, Add new, and the Files header are hidden until a workspace is open.
+
+### Names in the Tree
+
+- Files use `FileNameLabel`: every file, including `.md`, shows its extension
+  as muted text. There are no file type icons.
+- Database and meeting folders show their name followed by a muted
+  `Database` / `Meeting` label.
+- Custom folder icons and the workspace settings rows (logo + badge) stay.
+- Depth guides stop at 10 levels so deep paths keep their names visible.
+- The selected row uses `bg-maek-red/10 text-maek-red`.
+
+---
+
 ## Data Flow Diagrams
 
 ### 1. Workspace Startup and Loading Flow
@@ -104,6 +133,37 @@ Flow when the app starts, restores a previous workspace, or opens a launch targe
      │                      │                          │ via useFileWatcher │
      │  <────────────── UI Update: modal or file tree ready ───────────────│
 ```
+
+### Opening a Workspace (stages, cancel, retry)
+
+Every open path (startup restore, launch context, Open Folder..., workspace
+list) goes through `utils/openWorkspace.ts`. `stores/workspaceOpenStore.ts`
+tracks the run with an epoch:
+
+| Stage | Work | Cancel |
+|-------|------|--------|
+| `choosing` | Native folder picker (`pickDirectory`) | Picker cancel |
+| `scanning` | `openWorkspacePath` reads the tree in main | Yes: result is dropped, current workspace stays |
+| `preparing` | `.maek` init, register, save and close previous tabs, recent files | No |
+| `restoring` | `useTabPersistence` reopens saved tabs, then calls `markRestored` | No (20s cap) |
+
+`components/WorkspaceOpenProgress.tsx` shows the stages after 300ms (fast opens
+never show it) with Cancel, and Retry/Dismiss after a failure. A newer open
+supersedes an older one; the stale scan result is ignored. The workspace
+selector stays usable while a folder is being read. A folder that no longer
+exists is removed from the list with the existing toast.
+
+### Hidden Files
+
+`stores/explorerSettingsStore.ts` keeps `showHiddenFiles` per workspace in
+`.maek/explorer-settings.json` (default `true`, the behaviour before the
+toggle). The eye button in the Files header toggles it. When off,
+`deriveVisibleFiles` and `deriveSearchableFiles` drop every path with a
+dot-prefixed segment, so the tree and quick search agree. `.maek`, `.claude`
+and `.codex` settings folders are kept, and the fixed scan/watch exclusions
+(`.git`, `node_modules`, ...) are unchanged. Other windows on the same
+workspace follow through a `BroadcastChannel`. The watcher still watches dot
+folders outside the fixed list, so toggling back is instant without a rescan.
 
 ### 2. File Watching Flow
 
@@ -371,7 +431,9 @@ Explorer.tsx (Orchestrator)
 ├── WorkspaceStartupGate.tsx     # Launch-context restore + first-workspace setup gate
 │   └── FirstWorkspaceSetupModal # Review Desktop default or choose a parent folder
 ├── FolderSelector.tsx            # Folder selection dropdown
-├── Action Buttons                # Refresh/New File/New Database/New Folder
+├── Search row                    # Opens FilePicker (same as ⌘P)
+├── ExplorerCreateButton.tsx      # "Add new" row + create menu
+├── Files header                  # Section label + Refresh
 ├── TreeContainer.tsx             # Tree container + root drop highlight
 │   ├── FolderHighlight.tsx       # Drop target visual feedback overlay
 │   └── FileTree.tsx              # react-arborist tree
@@ -407,8 +469,9 @@ Explorer.tsx (Orchestrator)
 | `components/FileTree.tsx` | react-arborist wrapper, flat->nested, all handlers |
 | `components/FileNode.tsx` | Node renderer, context menu, inline rename |
 | `components/FolderSelector.tsx` | Workspace selection dropdown |
+| `components/ExplorerCreateButton.tsx` | "Add new" sidebar row and its create menu |
 | `components/FolderHighlight.tsx` | Drop target overlay |
-| `components/TreeContainer.tsx` | Adaptive container |
+| `components/TreeContainer.tsx` | Tree container with root drop highlight (no bottom fade) |
 | `components/context-menu/ExplorerContextMenu.tsx` | Right-click context menu (Liquid Glass) |
 | `hooks/useOpenDirectory.ts` | Directory picker IPC wrapper |
 | `hooks/useFileWatcher.ts` | File change subscription lifecycle |
@@ -438,7 +501,7 @@ Explorer.tsx (Orchestrator)
 | Copy | O | O | X | `Cmd+C` | (in-memory clipboard) |
 | Paste | O | O | O | `Cmd+V` | `fs:file:copy` (internal) / `fs:file:import` (system clipboard) |
 | Rename | O | O | X | `Enter` | `fs:file:move` |
-| Move to Trash | O | O | X | `Cmd+Backspace` | `fs:file:delete` |
+| Move to Trash | O | O | X | `Cmd+Backspace` / `Backspace` (after confirmation) | `fs:file:delete` |
 
 Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show New File / New Database / New Folder / Paste actions. Paste is disabled when no copied path is available.
 
@@ -446,7 +509,7 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 
 **Tab sync behaviors:**
 - **Rename**: After successful `moveFile`, calls `tabStore.rebasePaths()` to update tab IDs, names, and parent names
-- **Move to Trash**: Before deletion, checks `tabStore.getTabsUnderPath()` for open tabs. Blocks with toast if any tab has unsaved changes. Closes affected tabs before proceeding.
+- **Move to Trash**: Every delete entry point (context menu, `Backspace`, `Cmd+Backspace`, Delete Database) opens the shared `ConfirmDialog` via `trashConfirmStore` / `TrashConfirmDialog`. Multi-selection lists the names. While trashing, buttons are locked and Escape/outside click are ignored; a new request is ignored while one is open. Targets that fail stay in the dialog for retry or cancel. Focus returns to the tree row afterwards. Managed workspace-settings folders are skipped with the existing info toast. Before deletion, `deleteFile` checks `tabStore.getTabsUnderPath()` for open tabs. Blocks with toast if any tab has unsaved changes. Closes affected tabs before proceeding.
 - **Drag-drop move**: After successful `moveFile`, calls `tabStore.rebasePaths()` for each moved item
 
 ---
@@ -510,3 +573,31 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 | `src/preload/index.ts` | IPC bridge |
 | `src/shared/types.ts` | Shared types |
 | `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete) |
+
+## Duplicate, reveal and shared indexes
+
+- File/folder context menus include Duplicate and Reveal in Finder. Cmd+D works
+  with a focused tree selection. Duplicate acts on the selected roots, removes
+  descendant duplicates, saves affected open buffers first, and leaves the
+  clipboard unchanged. Managed settings cannot be duplicated.
+- Copy/import naming is serialized per canonical destination directory. Files
+  use exclusive creation and folders reserve a fresh top-level directory.
+  Conflicts receive numbered names; existing destinations are never overwritten.
+  Directory copies keep nested relative paths and empty folders. Copying a
+  directory into itself, including a symlink alias, is rejected. A filesystem
+  error can leave a partial new copy; the original is retained.
+- Tab context menus include Show in File Tree and Reveal in Finder. Tree reveal
+  opens the sidebar, expands ancestors (including database/meeting folders),
+  scrolls and selects the target. Hidden paths explain the Show hidden files
+  setting; files outside the workspace are reported without changing it.
+- Content-only/idempotent batches retain raw/visible tree identity. Nested tree
+  construction reuses unchanged branches; lookup and Fuse indexes are shared
+  for an immutable projection, including across picker mounts.
+- Main scanning and database discovery reuse `directoryIndex.ts`. Listings are
+  checked by directory inode/device/mtime/ctime/size and bounded to 4096 entries.
+  Changes to a file body do not invalidate its directory listing; structural
+  changes are detected before a listing is reused. No file bodies are cached.
+
+`node --test scripts/workspace-experience.test.mjs` covers these data contracts,
+including structure batches, hidden-path guidance and database ancestor reveal.
+Finder UI and physical native directory drops remain manual integration checks.

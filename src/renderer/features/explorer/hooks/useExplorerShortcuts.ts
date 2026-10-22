@@ -4,6 +4,7 @@ import { useEffect, useCallback, type RefObject } from 'react'
 import type { TreeApi } from 'react-arborist'
 import { useToast } from '@renderer/shared/components'
 import { useFileOperations } from './useFileOperations'
+import { useRequestTrash } from './useRequestTrash'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useClipboardStore } from '../stores/clipboardStore'
 import type { FileNode as FileNodeType } from '../types'
@@ -16,7 +17,8 @@ import {
 export function useExplorerShortcuts<T extends FileNodeType>(
   treeRef: RefObject<TreeApi<T> | null>
 ): void {
-  const { deleteFile, copyItemsToClipboard, pasteFile } = useFileOperations()
+  const { duplicateFiles, copyItemsToClipboard, pasteFile } = useFileOperations()
+  const requestTrash = useRequestTrash()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const { showToast } = useToast()
 
@@ -60,11 +62,30 @@ export function useExplorerShortcuts<T extends FileNodeType>(
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
         return
       }
+      // Keys inside a modal dialog (e.g. Enter on a confirm button) belong to the dialog.
+      if (target.closest('[role="dialog"], [role="alertdialog"]')) return
+      // A focused control outside the tree keeps its own keys (Enter/Space activate it).
+      if (
+        !target.closest('[role="tree"]') &&
+        target.closest('button, a[href], select, [role="button"], [role="menuitem"], [role="tab"]')
+      ) {
+        return
+      }
 
       const tree = treeRef.current
       if (!tree) return
 
       const isMeta = e.metaKey
+
+      if (isMeta && e.key.toLowerCase() === 'd' && target.closest('[role="tree"]')) {
+        e.preventDefault()
+        void duplicateFiles(
+          tree.selectedNodes
+            .filter((node) => !isWorkspaceSettingsPath(node.id, rootPath))
+            .map((node) => node.id)
+        )
+        return
+      }
 
       // Cmd+V: Paste (works even with no selection → paste to root)
       if (isMeta && e.key === 'v') {
@@ -130,26 +151,19 @@ export function useExplorerShortcuts<T extends FileNodeType>(
         return
       }
 
-      // Cmd+Backspace: Delete (move to trash)
+      // Cmd+Backspace: Move the selection to Trash (after confirmation)
       if (isMeta && e.key === 'Backspace') {
         e.preventDefault()
-        if (isWorkspaceSettingsPath(node.id, rootPath)) {
-          showToast(
-            getWorkspaceSettingsDefinitionForPath(node.id, rootPath)?.managedMessage ??
-              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
-            'info'
-          )
-          return
-        }
-        deleteFile(node.id)
+        requestTrash(selectedNodes.map((selectedNode) => selectedNode.data))
         return
       }
     },
     [
+      duplicateFiles,
       treeRef,
       copyItemsToClipboard,
       pasteFile,
-      deleteFile,
+      requestTrash,
       rootPath,
       importFromSystemClipboard,
       showToast

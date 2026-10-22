@@ -2,8 +2,7 @@ import { useEffect, type ReactElement } from 'react'
 import { MainLayout } from '../layouts/MainLayout'
 import { Explorer, WorkspaceStartupGate } from '../features/explorer'
 import { Editor } from '../features/editor'
-import { RightPanel } from '../features/chat'
-import { ToastProvider, ToastContainer } from '../shared/components'
+import { ToastProvider, ToastContainer, GlobalTooltip } from '../shared/components'
 import { SettingsModal, useInitializeSettings } from '../features/settings'
 import { OnboardingModal, useInitializeOnboarding } from '../features/onboarding'
 import { UpdateBanner } from '../features/updater'
@@ -22,12 +21,13 @@ function WorkspaceApp(): ReactElement {
 
   return (
     <ToastProvider>
-      <MainLayout explorer={<Explorer />} editor={<Editor />} chatPanel={<RightPanel />} />
+      <MainLayout explorer={<Explorer />} editor={<Editor />} />
       <WorkspaceStartupGate />
       <SettingsModal />
       <OnboardingModal />
       <UpdateBanner />
       <ToastContainer />
+      <GlobalTooltip />
     </ToastProvider>
   )
 }

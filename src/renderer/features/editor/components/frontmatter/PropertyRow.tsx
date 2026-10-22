@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import type { PropertyItem, PropertyValueType } from '../../utils/yamlProperties'
 import { PropertyValueEditor } from './PropertyValueEditor'
+import { useEditBuffer } from '../../hooks/useEditBuffer'
 
 const TYPE_LABELS: Record<PropertyValueType, string> = {
   string: 'text',
@@ -23,6 +24,8 @@ interface PropertyRowProps {
   onDelete: (id: string) => void
   onSwitchToRaw: () => void
   existingKeys: Set<string>
+  /** Tab session; pending key/value input registers with its save pipeline. */
+  sessionId?: string
 }
 
 export function PropertyRow({
@@ -32,13 +35,16 @@ export function PropertyRow({
   onTypeChange,
   onDelete,
   onSwitchToRaw,
-  existingKeys
+  existingKeys,
+  sessionId
 }: PropertyRowProps) {
   const [localKey, setLocalKey] = useState(property.key)
   const [keyError, setKeyError] = useState(false)
   const [showTypeMenu, setShowTypeMenu] = useState(false)
   const typeRef = useRef<HTMLButtonElement>(null)
   const revertTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Escape reverts and blurs; the blur must not commit the abandoned key.
+  const cancelKeyCommitRef = useRef(false)
 
   useEffect(() => {
     setLocalKey(property.key)
@@ -59,7 +65,31 @@ export function PropertyRow({
     }, 600)
   }, [property.key])
 
+  const isValidKey = useCallback(
+    (key: string) => key !== '' && !(existingKeys.has(key) && key !== property.key),
+    [existingKeys, property.key]
+  )
+
+  // Saving, closing or renaming while the key is still being typed commits it.
+  useEditBuffer(sessionId, {
+    hasPending: () => {
+      const trimmed = localKey.trim()
+      return trimmed !== property.key && isValidKey(trimmed)
+    },
+    flush: () => {
+      const trimmed = localKey.trim()
+      if (trimmed !== property.key && isValidKey(trimmed)) onKeyChange(property.id, trimmed)
+    },
+    discard: () => setLocalKey(property.key)
+  })
+
   const handleKeyBlur = useCallback(() => {
+    if (cancelKeyCommitRef.current) {
+      cancelKeyCommitRef.current = false
+      setLocalKey(property.key)
+      setKeyError(false)
+      return
+    }
     const trimmed = localKey.trim()
     if (trimmed === property.key) {
       setKeyError(false)
@@ -78,6 +108,9 @@ export function PropertyRow({
       if (e.key === 'Enter') {
         e.currentTarget.blur()
       } else if (e.key === 'Escape') {
+        // Cancel the key edit only; do not also close a surrounding popup.
+        e.stopPropagation()
+        cancelKeyCommitRef.current = true
         setLocalKey(property.key)
         setKeyError(false)
         e.currentTarget.blur()
@@ -177,6 +210,7 @@ export function PropertyRow({
           onChange={handleValueChange}
           onTypeChange={handleTypeChangeFromEditor}
           onSwitchToRaw={onSwitchToRaw}
+          sessionId={sessionId}
         />
       </div>
 

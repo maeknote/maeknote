@@ -31,6 +31,7 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     StarterKit.configure({
       heading: false,
       codeBlock: false, // Use CodeBlockLowlight instead
+      link: false, // MaekLink below; a second 'link' would register twice
       dropcursor: { color: 'var(--color-accent)', width: 2 }
     }),
     MaekHeading,

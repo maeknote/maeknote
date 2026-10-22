@@ -9,6 +9,7 @@
 | Document | Status | Description |
 |----------|--------|-------------|
 | [core-beliefs.md](./core-beliefs.md) | Active | Agent operating principles and core values |
+| [html-page-runtime.md](./html-page-runtime.md) | Active | HTML pages that save workspace files: modes, page API, per-page origins, user grants |
 | local-architecture.md | Planned | Local-first architecture rationale |
 | file-format.md | Planned | Markdown + YAML Frontmatter specification |
 

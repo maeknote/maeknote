@@ -1,0 +1,201 @@
+{
+  "description": "HTML page runtime contract. Each case copies ./workspace, applies setup, mounts one page, and sends page requests. Request paths are relative to the mount base (/_pages/<mount>/). \"$name\" in a body is replaced by a value saved with expect.save. The web version runs the same list.",
+  "cases": [
+    {
+      "name": "free page serves workspace files and its API",
+      "setup": [{ "write": { "path": ".maek/config.json", "text": "{}\n" } }],
+      "mount": "app/index.html",
+      "mountResult": { "mode": "free", "page": "app/index.html", "scope": "app", "granted": false, "pageId": null },
+      "steps": [
+        { "request": { "method": "GET", "path": "app/index.html" }, "expect": { "status": 200, "bodyContains": "<h1>Free</h1>" } },
+        { "request": { "method": "GET", "path": "shared/style.css" }, "expect": { "status": 200, "bodyContains": "color:red" } },
+        { "request": { "method": "GET", "path": ".maek/config.json" }, "expect": { "status": 400 } },
+        { "request": { "method": "GET", "path": "app/_api/files/data.json" }, "expect": { "status": 200, "json": { "count": 1 }, "etag": true } },
+        { "request": { "method": "GET", "path": "app/_api/files/sub/notes.md" }, "expect": { "status": 200, "body": "# Notes\n", "contentType": "text/plain" } },
+        { "request": { "method": "GET", "path": "app/_api/files/index.html" }, "expect": { "status": 200, "contentType": "text/plain" } },
+        { "request": { "method": "GET", "path": "app/_api/health" }, "expect": { "status": 200, "jsonContains": { "ok": true, "apiVersion": 1, "mode": "free", "writable": true, "granted": false } } },
+        { "request": { "method": "GET", "path": "app/_api/page.js" }, "expect": { "status": 200, "bodyContains": "MaekPage" } }
+      ]
+    },
+    {
+      "name": "granted free page saves with versions, keeps BOM and creates new files",
+      "setup": [{ "grant": "app/index.html" }],
+      "mount": "app/index.html",
+      "steps": [
+        { "request": { "method": "GET", "path": "app/_api/files/data.json" }, "expect": { "status": 200, "save": { "data": "etag" } } },
+        {
+          "request": { "method": "PUT", "path": "app/_api/files/data.json", "body": { "baseVersion": "$data", "content": { "count": 2 } } },
+          "expect": { "status": 200, "versionKeys": ["data.json"], "save": { "data2": "versions.data.json" } },
+          "files": { "app/data.json": "{\n  \"count\": 2\n}\n" },
+          "backups": { ".maek/custom-page-backups/files/app/data.json": 1 }
+        },
+        {
+          "request": { "method": "PUT", "path": "app/_api/files/data.json", "body": { "baseVersion": "$data2", "content": "{\"count\":3}" } },
+          "expect": { "status": 200, "save": { "text3": "versions.data.json" } },
+          "files": { "app/data.json": "{\"count\":3}" }
+        },
+        {
+          "request": { "method": "PUT", "path": "app/_api/files/data.json", "body": { "baseVersion": "$data", "content": { "stale": true } } },
+          "expect": { "status": 409, "error": "conflict", "reason": "changed" },
+          "files": { "app/data.json": "{\"count\":3}" }
+        },
+        {
+          "request": { "method": "PUT", "path": "app/_api/files/data.json", "body": { "baseVersion": "$text3", "content": "{not json" } },
+          "expect": { "status": 422, "error": "invalid_json" }
+        },
+        { "request": { "method": "GET", "path": "app/_api/files/table.csv" }, "expect": { "status": 200, "save": { "csv": "etag" } } },
+        {
+          "request": { "method": "PUT", "path": "app/_api/files/table.csv", "body": { "baseVersion": "$csv", "content": "이름,점수\n윤,99\n" } },
+          "expect": { "status": 200 },
+          "files": { "app/table.csv": "﻿이름,점수\n윤,99\n" }
+        },
+        {
+          "request": { "method": "PUT", "path": "app/_api/files/sub/new.json", "body": { "baseVersion": null, "content": { "fresh": true } } },
+          "expect": { "status": 200 },
+          "files": { "app/sub/new.json": "{\n  \"fresh\": true\n}\n" }
+        },
+        {
+          "request": { "method": "PUT", "path": "app/_api/files/sub/new.json", "body": { "baseVersion": null, "content": {} } },
+          "expect": { "status": 409, "error": "conflict", "reason": "changed" }
+        },
+        {
+          "request": { "method": "PUT", "path": "app/_api/files/missing/new.json", "body": { "baseVersion": null, "content": {} } },
+          "expect": { "status": 404, "error": "not_found" }
+        },
+        { "request": { "method": "GET", "path": "app/_api/files/sub/notes.md" }, "expect": { "status": 200, "save": { "notes": "etag" } } },
+        { "request": { "method": "GET", "path": "app/_api/files/data.json" }, "expect": { "status": 200, "save": { "data3": "etag" } } },
+        {
+          "request": {
+            "method": "POST",
+            "path": "app/_api/transaction",
+            "body": { "writes": [
+              { "path": "sub/notes.md", "baseVersion": "$notes", "content": "# Changed\n" },
+              { "path": "data.json", "baseVersion": "$data3", "content": { "count": 4 } }
+            ] }
+          },
+          "expect": { "status": 200, "versionKeys": ["sub/notes.md", "data.json"] },
+          "files": { "app/sub/notes.md": "# Changed\n", "app/data.json": "{\n  \"count\": 4\n}\n" }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "app/_api/transaction",
+            "body": { "writes": [
+              { "path": "sub/notes.md", "baseVersion": "$notes", "content": "# Stale\n" },
+              { "path": "other.json", "baseVersion": null, "content": {} }
+            ] }
+          },
+          "expect": { "status": 409, "error": "conflict" },
+          "files": { "app/sub/notes.md": "# Changed\n" },
+          "absent": ["app/other.json"]
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "app/_api/transaction",
+            "body": { "writes": [
+              { "path": "data.json", "baseVersion": null, "content": {} },
+              { "path": "./data.json", "baseVersion": null, "content": {} }
+            ] }
+          },
+          "expect": { "status": 400, "error": "bad_request" }
+        }
+      ]
+    },
+    {
+      "name": "free page rejects files outside its folder, other formats, manifests and symlinks",
+      "setup": [{ "grant": "app/index.html" }, { "symlink": { "path": "app/link.json", "target": "data.json" } }],
+      "mount": "app/index.html",
+      "steps": [
+        { "request": { "method": "POST", "path": "app/_api/transaction", "body": { "writes": [{ "path": "../other/y.json", "baseVersion": null, "content": "{}" }] } }, "expect": { "status": 403, "error": "out_of_scope" } },
+        { "request": { "method": "GET", "path": "app/_api/files/script.js" }, "expect": { "status": 415, "error": "unsupported_format" } },
+        { "request": { "method": "POST", "path": "app/_api/transaction", "body": { "writes": [{ "path": "maek.page.json", "baseVersion": null, "content": "{}" }] } }, "expect": { "status": 403, "error": "forbidden" } },
+        { "request": { "method": "POST", "path": "app/_api/transaction", "body": { "writes": [{ "path": "index.html.maek.json", "baseVersion": null, "content": "{}" }] } }, "expect": { "status": 403, "error": "forbidden" } },
+        { "request": { "method": "POST", "path": "app/_api/transaction", "body": { "writes": [{ "path": ".maek-database.json", "baseVersion": null, "content": "{}" }] } }, "expect": { "status": 403, "error": "forbidden" } },
+        { "request": { "method": "POST", "path": "app/_api/transaction", "body": { "writes": [{ "path": "node_modules/x.json", "baseVersion": null, "content": "{}" }] } }, "expect": { "status": 403, "error": "forbidden" } },
+        { "request": { "method": "GET", "path": "app/_api/files/link.json" }, "expect": { "status": 400, "error": "bad_request" } },
+        { "request": { "method": "GET", "path": "app/_api/resources/data" }, "expect": { "status": 404, "error": "resource_not_found" } },
+        { "request": { "method": "GET", "path": "app/_api/nope" }, "expect": { "status": 404, "error": "not_found" } }
+      ]
+    },
+    {
+      "name": "manifest page reads and writes declared resources only",
+      "mount": "tracker/index.html",
+      "mountResult": { "mode": "manifest", "pageId": "tracker", "title": "Tracker", "granted": true },
+      "steps": [
+        { "request": { "method": "GET", "path": "tracker/index.html" }, "expect": { "status": 200, "bodyContains": "Tracker" } },
+        { "request": { "method": "GET", "path": "tracker/app.js" }, "expect": { "status": 200, "bodyContains": "window.tracker" } },
+        { "request": { "method": "GET", "path": "tracker/maek.page.json" }, "expect": { "status": 404 } },
+        { "request": { "method": "GET", "path": "shared/style.css" }, "expect": { "status": 403, "error": "forbidden" } },
+        { "request": { "method": "GET", "path": "tracker/_api/health" }, "expect": { "status": 200, "jsonContains": { "ok": true, "mode": "manifest", "pageId": "tracker", "writable": true, "granted": true } } },
+        { "request": { "method": "GET", "path": "tracker/_api/resources/data" }, "expect": { "status": 200, "json": { "count": 1 }, "save": { "data": "etag" } } },
+        { "request": { "method": "GET", "path": "tracker/_api/resources/view" }, "expect": { "status": 200, "body": "Count: 1\n", "save": { "view": "etag" } } },
+        {
+          "request": {
+            "method": "POST",
+            "path": "tracker/_api/transaction",
+            "body": { "writes": [
+              { "resource": "view", "baseVersion": "$view", "content": "Count: 2\n" },
+              { "resource": "data", "baseVersion": "$data", "content": { "count": 2 } }
+            ] }
+          },
+          "expect": { "status": 200, "versionKeys": ["view", "data"], "save": { "data2": "versions.data" } },
+          "files": { "tracker/data.json": "{\n  \"count\": 2\n}\n", "tracker/view.md": "Count: 2\n" },
+          "backups": { ".maek/custom-page-backups/tracker/data": 1, ".maek/custom-page-backups/tracker/view": 1 }
+        },
+        {
+          "request": { "method": "PUT", "path": "tracker/_api/resources/data", "body": { "baseVersion": "$data", "content": { "count": 9 } } },
+          "expect": { "status": 409, "error": "conflict", "reason": "changed" }
+        },
+        {
+          "request": { "method": "PUT", "path": "tracker/_api/resources/data", "body": { "baseVersion": null, "content": { "count": 9 } } },
+          "expect": { "status": 409, "error": "conflict" }
+        },
+        { "request": { "method": "GET", "path": "tracker/_api/resources/readonly" }, "expect": { "status": 200, "save": { "readonly": "etag" } } },
+        {
+          "request": { "method": "PUT", "path": "tracker/_api/resources/readonly", "body": { "baseVersion": "$readonly", "content": {} } },
+          "expect": { "status": 403, "error": "read_only" }
+        },
+        { "request": { "method": "GET", "path": "tracker/_api/resources/missing" }, "expect": { "status": 404, "error": "resource_not_found" } },
+        { "request": { "method": "GET", "path": "tracker/_api/files/data.json" }, "expect": { "status": 403, "error": "out_of_scope" } },
+        {
+          "request": { "method": "POST", "path": "tracker/_api/transaction", "body": { "writes": [{ "path": "data.json", "baseVersion": "$data2", "content": {} }] } },
+          "expect": { "status": 403, "error": "out_of_scope" }
+        },
+        {
+          "request": { "method": "PUT", "path": "tracker/_api/resources/data", "body": { "baseVersion": "$data2", "content": { "count": 3 } } },
+          "expect": { "status": 200 }
+        },
+        {
+          "request": { "method": "PUT", "path": "tracker/_api/resources/data", "body": { "baseVersion": "$data2", "content": { "count": 4 } } },
+          "expect": { "status": 409 }
+        }
+      ]
+    },
+    {
+      "name": "other HTML beside a folder manifest opens as a free page",
+      "mount": "tracker/other.html",
+      "mountResult": { "mode": "free", "scope": "tracker", "granted": false }
+    },
+    {
+      "name": "a page manifest naming another entry is an error",
+      "setup": [{ "write": { "path": "app/index.html.maek.json", "text": "{\"schemaVersion\":1,\"id\":\"x\",\"title\":\"X\",\"entry\":\"nope.html\",\"resources\":{}}" } }],
+      "mount": "app/index.html",
+      "mountError": "bad_request"
+    },
+    {
+      "name": "encoded folder and file names",
+      "setup": [{ "grant": "한글 폴더/페이지.html" }],
+      "mount": "한글 폴더/페이지.html",
+      "steps": [
+        { "request": { "method": "GET", "path": "한글 폴더/페이지.html" }, "expect": { "status": 200, "bodyContains": "페이지" } },
+        { "request": { "method": "GET", "path": "한글 폴더/_api/files/데이터.json" }, "expect": { "status": 200, "json": { "ok": true }, "save": { "data": "etag" } } },
+        {
+          "request": { "method": "PUT", "path": "한글 폴더/_api/files/데이터.json", "body": { "baseVersion": "$data", "content": { "ok": false } } },
+          "expect": { "status": 200, "versionKeys": ["데이터.json"] },
+          "files": { "한글 폴더/데이터.json": "{\n  \"ok\": false\n}\n" }
+        }
+      ]
+    }
+  ]
+}

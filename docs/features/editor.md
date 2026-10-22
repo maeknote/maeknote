@@ -18,7 +18,7 @@
 │  │  │  └─────┘ └─────┘ └─────┘                                   ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
-│  │  │ TitleBar + Breadcrumb                                       ││    │
+│  │  │ TitleBar (48px file header: path, name, actions slot)       ││    │
 │  │  │ FrontmatterPanel (optional YAML editor)                     ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
@@ -127,95 +127,111 @@
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3. Save Flow (Manual + Auto-Save)
+### 3. Save Pipeline (`services/tabSaveService.ts`)
+
+Every save path — Cmd+S, autosave, tab switch, window blur, close, title
+rename, explorer rename/move, workspace switch and the database note popup —
+goes through `saveTabSession(sessionId)`.
 
 ```
-┌──────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   User   │     │  EditorPane  │     │  Editor.tsx  │     │     IPC      │
-└────┬─────┘     └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
-     │                  │                    │                    │
-     │  Cmd+S           │                    │                    │
-     │─────────────────>│                    │                    │
-     │                  │                    │                    │
-     │                  │ getMarkdown()      │                    │
-     │                  │────────────────────│                    │
-     │                  │                    │                    │
-     │                  │ onSave(markdown)   │                    │
-     │                  │───────────────────>│                    │
-     │                  │                    │                    │
-     │                  │                    │ setStatus('saving')│
-     │                  │                    │──────────>         │
-     │                  │                    │                    │
-     │                  │                    │ composeMarkdownFile│
-     │                  │                    │ (frontmatter+body) │
-     │                  │                    │ writeFile()        │
-     │                  │                    │───────────────────>│
-     │                  │                    │                    │
-     │                  │                    │ <─── success       │
-     │                  │                    │                    │
-     │                  │                    │ markSaved()        │
-     │                  │                    │ setStatus('saved') │
-     │                  │                    │──────────>         │
-     │                  │                    │                    │
-     │                  │                    │ (1.5s) status→idle │
+saveTabSession(sessionId)
+  │ wait for an in-flight save / rename of this session
+  │ flushEditBuffers(sessionId)      ← property key/number/list drafts
+  │ clean → 'clean'   conflict state → 'conflict' (autosave paused)
+  │ normalization-only diff → markSaved, no write
+  │ snapshot { body, frontmatter raw, composed file }
+  │ window.api.writeFile(path, content, { base: tab.diskBaseline })
+  │      main: hash check → temp file → re-check → rename (src/main/fs/safeWrite.ts)
+  ├─ success  → applySaveResult(snapshot, new baseline); still dirty? save again
+  ├─ CONFLICT_CHANGED / CONFLICT_DELETED → saveState 'conflict' + SaveProblemBanner
+  └─ PERMISSION / NO_SPACE / … → saveState 'error' + banner (Retry)
 ```
 
-### 3b. Auto-Save Flow (useAutoSave)
+- **Session id**: `TabItem.sessionId` is created per opened tab and survives
+  rename/move (`id` is the path and changes). Saves and edit buffers are keyed
+  by it, so a rename during a save updates the right tab.
+- **Serialization**: one write per session at a time; input typed during a
+  write stays dirty and is written by the follow-up save. Only the written
+  snapshot becomes `savedBodyContent` / `savedRaw`.
+- **Baseline**: `FILE_READ` returns `baseline { hash, mtimeMs, size }`; each
+  successful write returns the next one. Conflicts compare content hashes —
+  an mtime-only change (sync tools, `touch`) is not a conflict.
+- **Atomic write**: temp file `.<name>.<id>.maek-tmp` in the same folder,
+  `datasync`, rename. Symlinks are written through, the file mode is kept, and
+  a writable file in a read-only folder falls back to an in-place write. Temp
+  names are hidden from the tree and the watcher. Known limit: an external
+  write landing between the final re-check and the rename is overwritten
+  (milliseconds).
+- **Writers without a baseline** (workspace settings, templates) keep
+  unconditional (atomic) writes. New notes and meeting files use
+  `createOnly` and never replace an existing file.
+- **Close / rename / workspace switch** run only after a successful save
+  (`closeTabsAfterSave`, `runAfterSave`, `runPathChangeAfterSave`,
+  `saveTabsBeforeWorkspaceSwitch`). A failed save keeps the tab open with its
+  draft and shows why.
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│                       Auto-Save (useAutoSave hook)                        │
-│                                                                          │
-│   TRIGGERS:                                                              │
-│   1. Content change → 1.5s debounce → saveTabIfDirty(activeTab)         │
-│   2. Tab switch → immediately save previous tab (silently)              │
-│   3. Window blur → immediately save active tab (silently)               │
-│   4. beforeunload → save all dirty tabs (fire-and-forget)               │
-│                                                                          │
-│   STATUS DISPLAY (autoSaveStore → TabBar SaveStatus):                   │
-│   idle → "⌘S to save"                                                   │
-│   saving → "Saving..."                                                   │
-│   saved → "Saved" (reverts to idle after 1.5s)                          │
-│                                                                          │
-│   DEDUP: If Cmd+S already saved, debounce re-checks dirty state        │
-│          before writing → no duplicate writes.                           │
-│                                                                          │
-│   SEMANTIC-CHANGE GUARD (silent-dirty mitigation):                      │
-│   Tiptap's markdown round-trip can normalize whitespace, bullet glyphs, │
-│   and heading styles, leaving `bodyContent !== savedBodyContent` even   │
-│   when the user has not edited anything. saveTabIfDirty calls           │
-│   hasSemanticChangeFromDisk(tab) and, when there is no semantic delta   │
-│   vs the on-disk file, calls markSaved(id) WITHOUT writing — preserving │
-│   the original formatting on disk and avoiding spurious "Saved" flashes.│
-└──────────────────────────────────────────────────────────────────────────┘
-```
+### 3a. Save Problems (`components/SaveProblemBanner.tsx`)
+
+Shown under the breadcrumb (and in the database popup) while
+`tab.saveState.status` is `conflict` or `error`. The tab bar shows a warning
+icon on the tab.
+
+| Action | Effect |
+|--------|--------|
+| Reload | Confirm if dirty, then load the disk version (hidden when the file was deleted) |
+| Save a copy | Flush input, write `<name> copy.md` (create-only) and open it; the original tab keeps its draft |
+| Overwrite / Recreate | Confirm, then write the tab's version with `force` |
+| Retry | Error state only: run the save again |
+| Close | Confirm if dirty, close without saving; the draft stays in Cmd+Shift+T history |
+
+### 3b. Auto-Save Triggers (`hooks/useAutoSave.ts`)
+
+1. Content change → 1.5s debounce → save the active tab (skipped while in conflict)
+2. Tab switch → save the previous tab
+3. Window blur → save the active tab
+4. beforeunload → `saveAllTabs()` (best effort)
+
+The tab bar indicator (`useAutoSaveStore`: idle / saving / saved) is updated
+by user-visible saves.
 
 ### 3c. External File Sync Flow (useExternalFileSync)
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│                  External File Sync (useExternalFileSync hook)            │
-│                                                                          │
-│   TRIGGER: Main process detects file content change (chokidar 'change') │
-│   IPC: fs:file:contentChanged → Renderer                                │
-│                                                                          │
-│   SELF-WRITE FILTER (Main):                                             │
-│   App's own writes are tracked in recentSelfWrites set (2s TTL)         │
-│   → chokidar change events for self-writes are suppressed               │
-│                                                                          │
-│   DISK CACHE REFRESH:                                                    │
-│   Every change event calls setDiskFileContent(id, rawDisk) so the       │
-│   semantic-change guard (hasSemanticChangeFromDisk) keeps comparing      │
-│   against current disk bytes for subsequent autosaves.                  │
-│                                                                          │
-│   CLEAN TAB (composed markdown === last saved file):                    │
-│   → Silent reload: reloadContent(id, parsedPayload)                     │
-│                                                                          │
-│   DIRTY TAB (body or frontmatter changed):                              │
-│   → Toast: "{name} modified externally" with [Reload] action button    │
-│   → User clicks Reload → reloadContent(id, parsedPayload)              │
-└──────────────────────────────────────────────────────────────────────────┘
-```
+- Main suppresses the watcher change only for the **window that wrote** the
+  file (2s); other windows with the same note open are notified.
+- Same hash as the tab's baseline, or same content as the last save → ignored.
+- **Clean tab** → silent reload (new baseline, save problem cleared).
+- **Dirty tab** → `saveState: conflict (changed)`; the draft and the old
+  baseline are kept and autosave pauses until the user picks a banner action.
+
+### 3d. Edit Buffers (`services/editBuffers.ts`, `hooks/useEditBuffer.ts`)
+
+Input that lives in component state before reaching the store registers a
+buffer `{ hasPending, flush, discard }` under the tab's session id. Saving,
+closing, renaming, copying the markdown and saving a copy flush them first.
+
+| Input | Pending when | Escape |
+|-------|--------------|--------|
+| Property key | trimmed draft differs and is a valid, unused key | reverts, blur does not commit, popup stays open |
+| Number value | draft parses to a different number | reverts, blur does not commit |
+| List item | non-empty text not yet entered | — |
+| Note title | — | reverts, blur does not rename |
+
+### 3e. Frontmatter Contract (`src/shared/frontmatter.ts`)
+
+- `splitMarkdownFile` records `bodySeparator` (exact text between the closing
+  fence and the body); `composeMarkdownFile(..., bodySeparator)` restores it, so
+  an unedited note re-composes byte-identically for LF/CRLF, 0/1/many blank
+  lines and frontmatter-only files. A frontmatter-only file that gains a body
+  gets the canonical blank line.
+- A UTF-8 byte order mark before the opening fence is reported as `bom` and
+  put back by compose; a BOM file without frontmatter is all body.
+- The properties panel (`utils/yamlProperties.ts`) edits the parsed YAML
+  document in place: untouched values, nested maps, mixed-type lists,
+  comments, quoting and key order stay as they were; renames keep the pair;
+  CRLF YAML stays CRLF. Byte identity of the whole YAML is not promised.
+- The database row writer uses the same split/compose and
+  `patchYamlFields`, writes atomically against the baseline it just read, and
+  refuses to rewrite YAML it cannot parse.
 
 ### 4. Dirty Detection Flow
 
@@ -247,23 +263,34 @@
 │                       Tab Persistence (useTabPersistence)                  │
 │                                                                          │
 │   SAVE (debounced 1s + beforeunload flush):                              │
-│   tabStore change → 1s debounce → getSessionSnapshot()                   │
-│   (includes collapsed heading keys per tab) → saveTabSession             │
+│   tabStore change → 1s debounce → getSessionSnapshot() → saveTabSession  │
 │                                   → .maek/tabs.json                      │
 │                                                                          │
 │   RESTORE (on workspace load):                                           │
-│   workspaceStore rootPath change → loadTabSession() → resolveTabOpenPayload() │
-│   for each persisted tab → openTab() + restore collapsed headings        │
-│   in original order → setActiveTab()                                     │
+│   loadHeadingCollapseState(root) → loadTabSession() →                    │
+│   resolveTabOpenPayload() for each persisted tab → openTab() in order    │
+│   → setActiveTab(). Legacy per-tab collapsedHeadings are migrated once.  │
 │                                                                          │
-│   WORKSPACE SWITCH (useTabBridge):                                       │
-│   rootPath change → save current tabs → closeAllTabs() → restore new    │
+│   WORKSPACE SWITCH:                                                      │
+│   saveTabsBeforeWorkspaceSwitch() (abort on failure) → save session →    │
+│   closeAllTabs() → restore new                                           │
 │                                                                          │
 │   RECENTLY CLOSED HISTORY:                                               │
 │   closeTab() snapshots tab + scrollTop in-memory (max 20)               │
-│   → ⌘⇧T calls reopenLastClosedTab()                                      │
+│   → ⌘⇧T reopens it; unsaved edits come back still unsaved               │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
+
+### 6. Collapsed Headings (`stores/headingCollapseStore.ts`)
+
+Folds belong to the note, not the tab: they survive closing the tab and
+reopening the file, follow rename/move (`movePath`), are dropped on delete
+(`forgetPath`), and are stored in `.maek/editor-state.json` keyed by the
+workspace-relative path. Changes are sent as patches (300ms debounce, flushed
+on unload) that main merges under a per-file queue and forwards to other
+windows on the same workspace (`onEditorStateChanged`). An editor applies
+persisted folds once after mount (or when they arrive later) and never
+overrides folds the user already changed in that editor.
 
 ---
 
@@ -286,7 +313,7 @@
 │                                 │  updateBodyContent(id, content)      │
 │                                 │  updateFrontmatterRaw(id, raw)       │
 │                                 │  toggleFrontmatterExpanded(id)       │
-│                                 │  markSaved(id)                       │
+│                                 │  markSaved(id) / applySaveResult()   │
 │                                 │  rebaseSaved(id, normalizedBody)     │
 │                                 │  setDiskFileContent(id, raw)         │
 │                                 │  reloadContent(id, payload)          │
@@ -379,23 +406,48 @@ JSON Document (Tiptap)                    Markdown File (.md)
 
 ---
 
+## Tab Bar Appearance
+
+The tab bar keeps its behavior (drag reordering, tab groups, split layout menu,
+save status) and matches the sidebar visually:
+
+- The bar is `h-[38px] bg-warm-vellum` with no bottom line, so it reads as part
+  of the chrome around the document area.
+- Each tab is a sidebar-row pill: `h-7 px-2 rounded-md text-sm`, max 240px.
+  Active: `bg-maek-red/10 text-maek-red`. Inactive: `text-neutral-ink` with
+  `hover:bg-surface-overlay`. Ephemeral tabs are italic.
+- Names use `FileNameLabel` (muted extension; `Database` / `Meeting` labels).
+  There are no file type icons; workspace settings tabs keep their logo.
+  Duplicate names still show the parent folder in small muted text.
+- A dirty tab shows a red dot that turns into the close button on hover.
+- Short `border-subtle` dividers appear only between inactive items.
+- Tab groups have no border: the group color is mixed at 8% into the bar (16%
+  for a collapsed group holding the active tab). The group name uses the group
+  color.
+- `+`, the split layout button, and the panel toggles use `icon-button` /
+  `sidebar-toggle-button`.
+- In the single-pane layout the active pane has no outline, so the document
+  meets the tab bar without a line. Split layouts keep the outline.
+
+---
+
 ## Component Hierarchy
 
 ```
 Editor.tsx (Orchestrator)
 ├── TabBar.tsx                     # Tab strip with drag-drop reordering
-│   ├── Tab.tsx                    # Individual tab (preview, pinned, dirty state)
+│   ├── Tab.tsx                    # Individual tab pill (preview, pinned, dirty state)
 │   └── NewNoteMenu.tsx            # File create/open dropdown
-├── TitleBar.tsx                   # Editable filename in editor header
-├── Breadcrumb.tsx                 # File path display
-├── FrontmatterPanel.tsx           # Collapsible raw YAML editor for markdown frontmatter
+├── TitleBar.tsx                   # Shared 48px file header for every viewer
+├── Breadcrumb.tsx                 # Parent folders shown inside the header
+├── file-header/                   # useFileRename + FileHeaderActions slot
+├── FrontmatterPanel.tsx           # Properties / YAML body (toggle lives in header)
 ├── FilePicker.tsx                 # Open existing file modal
 └── EditorPane.tsx                 # Tiptap editor wrapper (throttled scroll tracking)
     ├── BubbleToolbar.tsx          # Floating toolbar on text selection
     │   ├── Bold / Italic / Strikethrough / Code buttons
     │   ├── Link button -> LinkInput.tsx (URL input)
-    │   ├── Heading selector (H1-H3)
-    │   └── "Add to Chat" button (⌘L) -> sends snippet + opens right panel
+    │   └── Heading selector (H1-H3)
     ├── LinkHoverMenu.tsx          # Link hover popup (URL + copy/edit/unlink)
     ├── CodeBlockView.tsx          # Custom code block (language selector + copy button)
     ├── MathInlineView.tsx         # Inline math node view
@@ -418,9 +470,12 @@ Editor.tsx (Orchestrator)
 | `Editor.tsx` | Main orchestrator, tab bridge, save/rename handlers |
 | `components/TabBar.tsx` | Tab strip, drag-drop reordering, sidebar toggle, context-aware new note |
 | `components/Tab.tsx` | Individual tab (ephemeral state, dirty indicator) |
-| `components/TitleBar.tsx` | Editable filename for markdown tabs, read-only header for preview tabs |
-| `components/Breadcrumb.tsx` | File path breadcrumb display |
-| `components/FrontmatterPanel.tsx` | Collapsible raw YAML frontmatter editor with inline validation state |
+| `components/TitleBar.tsx` | Shared 48px file header: folder path, inline rename (fixed extension or Database/Meeting label), format action slot, Markdown copy and properties toggle, Source/Properties switch |
+| `components/Breadcrumb.tsx` | Parent folder buttons inside the header; click reveals the folder in the tree |
+| `components/file-header/useFileRename.ts` | Enter commits, Escape reverts without committing, blur commits, failure rolls back |
+| `components/file-header/FileHeaderSlot.tsx` | `FileHeaderActions` portals format actions (PDF page/zoom, text wrap/copy) into the header; renders inline when there is no header |
+| `components/FrontmatterPanel.tsx` | Properties or raw YAML body shown when expanded from the header; invalid YAML always shows raw source |
+| `components/HeadingRail.tsx` | 2rem marker rail that expands to a 12.5rem opaque H1–H3 outline on hover or keyboard focus; `aria-current` marks the active heading; reduced-motion disables transitions |
 | `components/NewNoteMenu.tsx` | File create/open dropdown menu |
 | `components/FilePicker.tsx` | Open existing file modal |
 | `components/EditorPane.tsx` | Tiptap initialization, markdown editing, keyboard shortcuts, throttled scroll tracking |
@@ -434,9 +489,9 @@ Editor.tsx (Orchestrator)
 | `components/preview/SheetPreviewPane.tsx` | CSV/XLSX read-only table preview rendered inside the shared preview shell with zoom controls |
 | `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview built from OOXML parts and rendered inside the shared preview shell |
 | `components/preview/TextPreviewPane.tsx` | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action |
-| `components/preview/HtmlPreviewPane.tsx` | Sandboxed iframe preview for HTML files served through the workspace-scoped `maek-preview://` protocol |
+| `components/preview/HtmlPreviewPane.tsx` | Sandboxed iframe preview for HTML pages on per-page `maek-preview://` origins, with the save permission banner and lock button |
 | `components/preview/useAnchoredPreviewZoom.ts` | Trackpad pinch / Ctrl+wheel anchored zoom for preview surfaces that opt into shared zoom state |
-| `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (opens right panel on "Add to Chat") |
+| `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (marks, link, link to note) |
 | `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
 | `components/code-block/CodeBlockView.tsx` | Custom code block with language selector dropdown and copy button |
 | `components/code-block/index.ts` | Barrel export for CodeBlockView |
@@ -455,11 +510,10 @@ Editor.tsx (Orchestrator)
 | `hooks/useAutoSave.ts` | Auto-save hook (debounce, tab switch, blur, beforeunload) + `useAutoSaveStore` |
 | `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
 | `hooks/useHeadingCollapseSync.ts` | Restores collapsed heading state on editor mount and syncs plugin state changes back to the heading collapse store |
-| `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9) |
+| `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘1-9) |
 | `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot, three-tier disk/saved/current content tracking (`diskFileContent` / `diskNormalizedBody` / `savedBodyContent`) with `rebaseSaved` and `setDiskFileContent` actions |
 | `stores/headingCollapseStore.ts` | Zustand - per-tab collapsed heading keys, synced to tab session persistence |
 | `stores/imageResizeStore.ts` | Zustand - session-scoped image resize widths keyed by `notePath::src` |
-| `stores/editorRuntimeStore.ts` | Active editor runtime bridge for inline insert operations |
 | `services/noteImageImport.ts` | Renderer-side note image import plumbing and placeholder-anchor helpers |
 | `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
 | `utils/frontmatter.ts` | Split/compose markdown frontmatter, validation, dirty detection helpers, `hasSemanticChangeFromDisk` (silent-dirty guard) |
@@ -490,7 +544,7 @@ Editor.tsx (Orchestrator)
 
 | Channel | Direction | Purpose |
 |---------|-----------|---------|
-| `fs:file:read` | R->M | Read text/markdown content for editing, chat context, and diffing |
+| `fs:file:read` | R->M | Read text/markdown content for editing |
 | `fs:file:getViewKind` | R->M | Resolve whether a path opens as `editor`, `preview`, or `unsupported` |
 | `fs:file:readPreviewSource` | R->M | Read preview bytes plus resolved renderer metadata for supported preview formats |
 | `fs:file:write` | R->M | Write file content |
@@ -593,5 +647,40 @@ planned editor capabilities without exposing a broken entry point.
 | `src/shared/types.ts` | ReadFileResult, preview format/renderer contracts, note-image import types, TabSession, PersistedTab types |
 | `src/shared/constants.ts` | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels |
 | `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription |
-| `src/renderer/features/chat/stores/fileContextStore.ts` | Target store for "Add to Chat" snippet action |
 | `src/renderer/layouts/MainLayout.tsx` | Editor panel container |
+
+## View groups and retained previews
+
+View groups store the current split composition separately from color tab groups.
+The view strip saves and switches single, two/three columns, two/three rows and
+2×2 layouts. The plus button saves the current composition and starts another
+view; the split menu edits the current view. Each view remembers pane tab lists,
+active pane/file and panel sizes. Up to 50 views may be saved.
+
+Documents and save sessions remain shared: the same file may appear in several
+views without a second document buffer. Closing a view keeps its files open;
+closing a file removes its references from every view. Rename/move updates all
+view references. Session version 5 stores `viewGroups`, `activeViewGroupId` and
+split `sizes`; versions 1–4 still load their existing composition. Session
+ownership across windows continues to control who writes `.maek/tabs.json`.
+
+The global preview layer lazily creates each visited file/pane runtime. Switching
+tabs or split layouts changes its placement and visibility, preserving its DOM
+and iframe identity. Inactive previews are hidden and inert; HTML gets
+`isActive=false`, which pauses recurring function intervals while preserving
+save timeouts and requests. Closing a tab disposes its view and HTML mount.
+Markdown editors retain the existing single-active-editor behavior.
+
+Retention has an LRU limit of eight runtimes and a 128 MiB source-byte budget.
+Currently visible panes are protected; an oversized active preview may exceed
+the byte budget until it becomes inactive. Evicted HTML runtime state restarts
+when revisited. CSV drafts, selection and undo history continue to live in the
+shared CSV session even when a runtime is evicted. The separate source cache
+holds at most eight entries/128 MiB and drops closed paths. Decoded PDF canvases,
+DOM and application heap are not included in the source-byte accounting.
+
+SVG files use the image preview's inert `<img>` decoder/data URL, not inline SVG,
+`object` or the HTML runtime. Script in an SVG is not executed in the app origin.
+
+Regression commands: `node --test scripts/workspace-experience.test.mjs` and
+`node scripts/workspace-experience-ui.mjs` (isolated Electron fixture).

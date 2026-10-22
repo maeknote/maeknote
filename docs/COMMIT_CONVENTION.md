@@ -17,10 +17,10 @@ MAEK-NOTE follows [Conventional Commits](https://www.conventionalcommits.org/) w
 
 | Type | Purpose | Example |
 |------|---------|---------|
-| `feat` | New feature or capability | `feat(chat): add session export` |
+| `feat` | New feature or capability | `feat(editor): add slash command menu` |
 | `enhance` | Improve existing feature | `enhance(editor): improve auto-save reliability` |
 | `fix` | Bug fix | `fix(explorer): resolve drag-drop crash on nested folders` |
-| `refactor` | Code restructuring, no behavior change | `refactor(ai): extract provider factory from registry` |
+| `refactor` | Code restructuring, no behavior change | `refactor(fs): extract watch root selection` |
 | `style` | CSS / visual-only changes | `style(design): update sidebar hover colors` |
 | `docs` | Documentation only | `docs: add database schema guide` |
 | `chore` | Maintenance, config, dependencies, cleanup | `chore(deps): bump electron to v39` |
@@ -32,8 +32,8 @@ MAEK-NOTE follows [Conventional Commits](https://www.conventionalcommits.org/) w
 - **`enhance`**: Improving something that already works. Better UX, performance, reliability, or extended behavior.
 
 Examples:
-- `feat(chat): add session history sidebar` — new UI that didn't exist
-- `enhance(chat): add keyboard shortcuts to session list` — improving existing session history
+- `feat(explorer): add folder icons` — new UI that didn't exist
+- `enhance(explorer): add keyboard shortcuts to folder icons` — improving existing folder icons
 
 ## Scopes
 
@@ -45,7 +45,6 @@ Scopes are **optional**. Omit when changes span multiple domains or when the typ
 |-------|---------|
 | `editor` | `src/renderer/features/editor/` |
 | `explorer` | `src/renderer/features/explorer/` |
-| `chat` | `src/renderer/features/chat/` + `src/main/ai/` |
 | `settings` | `src/renderer/features/settings/` |
 
 ### Infrastructure Scopes
@@ -56,7 +55,6 @@ Scopes are **optional**. Omit when changes span multiple domains or when the typ
 | `preload` | `src/preload/` |
 | `shared` | `src/shared/` |
 | `ipc` | IPC channels across main/preload/shared |
-| `ai` | `src/main/ai/` (LLM infrastructure only) |
 | `fs` | `src/main/fs/` |
 | `maek` | `src/main/maek/` |
 
@@ -108,9 +106,9 @@ and refine toast notification timing.
 
 ```
 feat(editor): add slash command menu
-fix(chat): prevent duplicate messages on retry
+fix(editor): prevent duplicate saves on retry
 enhance(explorer): improve drag-drop visual feedback
-refactor(ai): split chat handler into smaller modules
+refactor(maek): split database handlers into smaller modules
 style(design): adjust dark mode contrast ratios
 docs: add commit convention guide
 chore(deps): update react to v19.1

@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
-import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
+import {
+  flushHeadingCollapseState,
+  loadHeadingCollapseState,
+  useHeadingCollapseStore
+} from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
 import {
   createDatabaseTabOpenPayload,
@@ -11,6 +15,7 @@ import {
 import { isTabSessionOwner, setTabSessionRole } from './tabSessionRole'
 import type { DatabaseMeta, PersistedTab } from '@shared/types'
 import type { TabOpenPayload } from '../types'
+import { useWorkspaceOpenStore } from '../../explorer/stores/workspaceOpenStore'
 
 /** Absolute paths of registered database folders in the current workspace. */
 function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
@@ -70,7 +75,7 @@ export function useTabPersistence(): void {
       // Don't overwrite a valid session with empty tabs (workspace switch triggers closeAllTabs
       // which would fire before the new workspace's restore; useTabBridge saves explicitly first)
       if (snapshot.tabs.length === 0) return
-      window.api.saveTabSession(rootPath, { version: 4, ...snapshot })
+      window.api.saveTabSession(rootPath, { version: 5, ...snapshot })
     }
 
     function debouncedSave(): void {
@@ -86,6 +91,9 @@ export function useTabPersistence(): void {
         tabGroups: s.tabGroups,
         splitLayout: s.splitLayout,
         splitPanes: s.splitPanes,
+        viewGroups: s.viewGroups,
+        activeViewGroupId: s.activeViewGroupId,
+        splitSizes: s.splitSizes,
         activePaneId: s.activePaneId
       }),
       () => {
@@ -98,7 +106,10 @@ export function useTabPersistence(): void {
           a.tabGroups === b.tabGroups &&
           a.splitLayout === b.splitLayout &&
           a.splitPanes === b.splitPanes &&
-          a.activePaneId === b.activePaneId
+          a.activePaneId === b.activePaneId &&
+          a.viewGroups === b.viewGroups &&
+          a.activeViewGroupId === b.activeViewGroupId &&
+          a.splitSizes === b.splitSizes
       }
     )
 
@@ -114,16 +125,23 @@ export function useTabPersistence(): void {
       }
     })
 
+    // Folds changed in another window on this workspace.
+    const unsubEditorState = window.api.onEditorStateChanged(({ workspacePath, patch }) => {
+      useHeadingCollapseStore.getState().applyRemotePatch(workspacePath, patch)
+    })
+
     // Flush on window close
     const handleBeforeUnload = (): void => {
       if (debounceTimer) clearTimeout(debounceTimer)
       saveNow()
+      flushHeadingCollapseState()
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
 
     return () => {
       unsubTabs()
       unsubRoleChange()
+      unsubEditorState()
       window.removeEventListener('beforeunload', handleBeforeUnload)
       if (debounceTimer) clearTimeout(debounceTimer)
     }
@@ -149,6 +167,12 @@ export function useTabPersistence(): void {
       if (roleResult.success) {
         setTabSessionRole(rootPath, roleResult.role)
       }
+
+      // Folds must be loaded before restored editors mount and read them.
+      await loadHeadingCollapseState(rootPath).catch((err) => {
+        console.error('[useTabPersistence] Failed to load editor state:', err)
+      })
+      if (isStaleRestore()) return
 
       const result = await window.api.loadTabSession(rootPath)
       if (!result.success || isStaleRestore()) return
@@ -197,8 +221,15 @@ export function useTabPersistence(): void {
             .getState()
             .openTab(tab.id, tab.name, tab.parentName, payload, persistedEphemeral)
 
-          if (tab.collapsedHeadings && tab.collapsedHeadings.length > 0) {
-            useHeadingCollapseStore.getState().setCollapsed(tab.id, tab.collapsedHeadings)
+          // Sessions saved before editor-state.json kept folds per tab:
+          // migrate them once unless the note already has persisted folds.
+          const headingState = useHeadingCollapseStore.getState()
+          if (
+            tab.collapsedHeadings &&
+            tab.collapsedHeadings.length > 0 &&
+            headingState.getCollapsed(tab.id).length === 0
+          ) {
+            headingState.setCollapsed(tab.id, tab.collapsedHeadings)
           }
         }
 
@@ -216,6 +247,7 @@ export function useTabPersistence(): void {
 
         if (isStaleRestore()) return
         useTabStore.getState().setEditorSplitState(session.editorSplit)
+        useTabStore.getState().restoreViewGroups(session.viewGroups, session.activeViewGroupId)
       } finally {
         if (restoreSeq === restoreSeqRef.current) {
           isRestoringRef.current = false
@@ -232,7 +264,9 @@ export function useTabPersistence(): void {
       return useWorkspaceStore.subscribe(
         (s) => s.rootPath,
         (rootPath) => {
-          void restoreSession(rootPath ?? '')
+          void restoreSession(rootPath ?? '').finally(() => {
+            if (rootPath) useWorkspaceOpenStore.getState().markRestored(rootPath)
+          })
         }
       )
     }

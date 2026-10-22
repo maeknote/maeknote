@@ -1,3 +1,4 @@
+import { getTreeIndex } from '@renderer/features/explorer'
 import {
   useState,
   useMemo,
@@ -17,10 +18,9 @@ import { resolveTabOpenPayload } from '../utils/openFileTab'
 import {
   HighlightMatch,
   SEARCH_TUNING,
-  createFuse,
   getNameMatchIndices,
   getPathMatchIndices,
-  indexFiles,
+  getWorkspaceSearchIndex,
   recencyScoreFor,
   scoreFiles,
   topRecentsFrom,
@@ -33,12 +33,20 @@ interface FilePickerProps {
   onClose: () => void
 }
 
+/** Fixed row height so only the rows in view (plus overscan) are rendered. */
+const ROW_HEIGHT = 52
+const OVERSCAN = 4
+const LIST_ID = 'file-picker-results'
+const optionId = (index: number): string => `${LIST_ID}-option-${index}`
+
 export function FilePicker({ onClose }: FilePickerProps): ReactElement {
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [focusedIndex, setFocusedIndex] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const [scrollTop, setScrollTop] = useState(0)
+  const [viewportHeight, setViewportHeight] = useState(ROW_HEIGHT * 7)
   const files = useSearchableFiles()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
@@ -53,6 +61,18 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
   const handleQueryChange = useCallback((value: string): void => {
     setQuery(value)
     setFocusedIndex(-1)
+    if (listRef.current) listRef.current.scrollTop = 0
+    setScrollTop(0)
+  }, [])
+
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const update = (): void => setViewportHeight(list.clientHeight || ROW_HEIGHT * 7)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(list)
+    return () => observer.disconnect()
   }, [])
 
   // Get relative path for display
@@ -70,16 +90,13 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
   )
 
   // Build Fuse index once per `files` change
-  const fuse = useMemo(() => {
-    const indexed = indexFiles(files, getRelativePath)
-    return createFuse(indexed)
-  }, [files, getRelativePath])
+  const fuse = useMemo(() => getWorkspaceSearchIndex(files, rootPath), [files, rootPath])
 
   // Rank results against the current query (deferred to keep input responsive)
   const results = useMemo((): RankedResult[] => {
     if (!deferredQuery.trim()) {
       const topRecents = topRecentsFrom(recentEntries, SEARCH_TUNING.emptyStateRecentsLimit)
-      const byId = new Map(files.map((f) => [f.id, f]))
+      const byId = getTreeIndex(files)
       const recentResults: RankedResult[] = []
       const seen = new Set<string>()
       for (const r of topRecents) {
@@ -133,32 +150,52 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
         return
       }
 
-      if (e.key === 'ArrowDown') {
+      const last = results.length - 1
+      const page = Math.max(1, Math.floor(viewportHeight / ROW_HEIGHT) - 1)
+      if (e.key === 'ArrowDown' && e.metaKey) {
         e.preventDefault()
-        setFocusedIndex((prev) => {
-          const next = prev < results.length - 1 ? prev + 1 : prev
-          return next
-        })
+        setFocusedIndex(last)
+      } else if (e.key === 'ArrowUp' && e.metaKey) {
+        e.preventDefault()
+        setFocusedIndex(results.length > 0 ? 0 : -1)
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setFocusedIndex((prev) => (prev < last ? prev + 1 : prev))
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
-        setFocusedIndex((prev) => {
-          const next = prev > 0 ? prev - 1 : -1
-          return next
-        })
+        setFocusedIndex((prev) => (prev > 0 ? prev - 1 : -1))
+      } else if (e.key === 'PageDown') {
+        e.preventDefault()
+        setFocusedIndex((prev) => Math.min(last, Math.max(prev, 0) + page))
+      } else if (e.key === 'PageUp') {
+        e.preventDefault()
+        setFocusedIndex((prev) => (prev <= 0 ? prev : Math.max(0, prev - page)))
       } else if (e.key === 'Enter' && focusedIndex >= 0 && focusedIndex < results.length) {
         e.preventDefault()
         handleSelect(results[focusedIndex].file)
       }
     },
-    [results, focusedIndex, handleSelect, onClose]
+    [results, focusedIndex, handleSelect, onClose, viewportHeight]
   )
 
-  // Scroll focused item into view
+  // Keep the focused row in view (rows outside the window are not in the DOM,
+  // so compute the scroll position instead of calling scrollIntoView).
   useEffect(() => {
-    if (focusedIndex < 0 || !listRef.current) return
-    const items = listRef.current.querySelectorAll('[data-file-item]')
-    items[focusedIndex]?.scrollIntoView({ block: 'nearest' })
+    const list = listRef.current
+    if (focusedIndex < 0 || !list) return
+    const top = focusedIndex * ROW_HEIGHT
+    const bottom = top + ROW_HEIGHT
+    if (top < list.scrollTop) list.scrollTop = top
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight
   }, [focusedIndex])
+
+  const firstIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN)
+  const lastIndex = Math.min(
+    results.length,
+    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN
+  )
+  const windowed = results.slice(firstIndex, lastIndex)
 
   return createPortal(
     <div
@@ -182,6 +219,12 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
             onChange={(e) => handleQueryChange(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Search files..."
+            role="combobox"
+            aria-label="Search files"
+            aria-expanded={results.length > 0}
+            aria-controls={LIST_ID}
+            aria-autocomplete="list"
+            aria-activedescendant={focusedIndex >= 0 ? optionId(focusedIndex) : undefined}
             className="flex-1 text-sm text-neutral-ink bg-transparent placeholder:text-muted-text"
             style={{ outline: 'none', boxShadow: 'none', border: 'none' }}
             spellCheck={false}
@@ -196,50 +239,70 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
         </div>
 
         {/* File list */}
-        <div ref={listRef} className="flex-1 overflow-y-auto py-1">
+        <div
+          ref={listRef}
+          className="flex-1 overflow-y-auto"
+          onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        >
           {results.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-text">
               {query ? 'No results found' : 'No files'}
             </div>
           ) : (
-            results.map((result, index) => {
-              const { file, matches } = result
-              const relativePath = getRelativePath(file)
-              const isFocused = index === focusedIndex
-              const displayName = file.isDir ? file.name : getDisplayName(file.name)
-              const nameIndices = getNameMatchIndices(matches)
-              const pathIndices = getPathMatchIndices(matches, relativePath)
-              const Icon = file.isMeeting
-                ? AudioLines
-                : file.isDatabase
-                  ? Table
-                  : file.isDir
-                    ? Folder
-                    : File
-              return (
-                <button
-                  key={file.id}
-                  data-file-item
-                  onClick={() => handleSelect(file)}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-4 py-2 text-left transition-colors',
-                    isFocused ? 'bg-surface-overlay-strong' : 'hover:bg-surface-overlay'
-                  )}
-                >
-                  <Icon className="w-4 h-4 text-muted-text shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm text-neutral-ink truncate">
-                      <HighlightMatch text={displayName} indices={nameIndices} />
-                    </div>
-                    {relativePath && (
-                      <div className="text-xs text-muted-text truncate">
-                        <HighlightMatch text={relativePath} indices={pathIndices} />
-                      </div>
+            <div
+              id={LIST_ID}
+              role="listbox"
+              aria-label="Files"
+              className="relative"
+              style={{ height: results.length * ROW_HEIGHT }}
+            >
+              {windowed.map((result, offset) => {
+                const index = firstIndex + offset
+                const { file, matches } = result
+                const relativePath = getRelativePath(file)
+                const isFocused = index === focusedIndex
+                const displayName = file.isDir ? file.name : getDisplayName(file.name)
+                const nameIndices = getNameMatchIndices(matches)
+                const pathIndices = getPathMatchIndices(matches, relativePath)
+                const Icon = file.isMeeting
+                  ? AudioLines
+                  : file.isDatabase
+                    ? Table
+                    : file.isDir
+                      ? Folder
+                      : File
+                return (
+                  <div
+                    key={file.id}
+                    id={optionId(index)}
+                    data-file-item
+                    role="option"
+                    aria-selected={isFocused}
+                    aria-posinset={index + 1}
+                    aria-setsize={results.length}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleSelect(file)}
+                    style={{ position: 'absolute', top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
+                    className={cn(
+                      'left-0 right-0 flex cursor-pointer items-center gap-3 px-4 text-left transition-colors',
+                      isFocused ? 'bg-surface-overlay-strong' : 'hover:bg-surface-overlay'
                     )}
+                  >
+                    <Icon className="w-4 h-4 text-muted-text shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm text-neutral-ink truncate">
+                        <HighlightMatch text={displayName} indices={nameIndices} />
+                      </div>
+                      {relativePath && (
+                        <div className="text-xs text-muted-text truncate">
+                          <HighlightMatch text={relativePath} indices={pathIndices} />
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </button>
-              )
-            })
+                )
+              })}
+            </div>
           )}
         </div>
       </div>

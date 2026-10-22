@@ -1,11 +1,23 @@
-import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { FilePlus, FileText, FolderOpen } from 'lucide-react'
 import { useLayout } from '@renderer/context'
 import { EditorPane } from './components/EditorPane'
-import { Breadcrumb } from './components/Breadcrumb'
 import { FrontmatterPanel } from './components/FrontmatterPanel'
+import { SaveProblemBanner } from './components/SaveProblemBanner'
 import { TitleBar } from './components/TitleBar'
+import { FileHeaderSlotProvider } from './components/file-header/FileHeaderSlot'
+import { BrowserPagesPanel } from './components/BrowserPagesPanel'
+import { ViewGroupBar } from './components/ViewGroupBar'
 import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
@@ -13,12 +25,18 @@ import { PreviewPane } from './components/preview'
 import { WorkspaceSettingsView } from './components/WorkspaceSettingsView'
 import { DatabaseViewContainer } from '../database'
 import { MeetingNoteActions } from '../meeting-notes'
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renderer/shared/components'
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  useToast
+} from '@renderer/shared/components'
 import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
-import { useAutoSave, useAutoSaveStore, SAVED_DISPLAY_DURATION } from './hooks/useAutoSave'
+import { useAutoSave } from './hooks/useAutoSave'
+import { describeUnsavedOutcome, runAfterSave, saveTabSession } from './services/tabSaveService'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
 import {
   useActivePaneId,
@@ -27,18 +45,13 @@ import {
   useTabStore,
   useTabs
 } from './stores/tabStore'
-import {
-  composeMarkdownFile,
-  getTabSavePath,
-  hasSemanticChangeFromDisk,
-  isEditableMarkdownTab
-} from './utils/frontmatter'
+import { isEditableMarkdownTab } from './utils/frontmatter'
 import { cn } from '@renderer/lib/utils'
 import type { EditorSplitLayout, EditorSplitPane, TabItem } from './types'
 import { createNewNote } from './utils/createNewNote'
 
 export function Editor(): ReactElement {
-  const { isLeftCollapsed, isRightCollapsed, toggleLeft, toggleRight } = useLayout()
+  const { isLeftCollapsed, toggleLeft } = useLayout()
   const tabs = useTabs()
   const splitLayout = useSplitLayout()
   const splitPanes = useSplitPanes()
@@ -65,45 +78,17 @@ export function Editor(): ReactElement {
     useTabStore.getState().updateBodyContent(tabId, content)
   }, [])
 
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleSave = useCallback(async (tabId: string, content: string) => {
     const currentTab = useTabStore.getState().tabs.find((tab) => tab.id === tabId)
     if (!currentTab || !isEditableMarkdownTab(currentTab)) return
     if (currentTab.bodyContent !== content) {
       useTabStore.getState().updateBodyContent(tabId, content)
     }
-
-    // Re-read the tab after the potential body update so the semantic-change check sees
-    // the most recent state.
-    const tabForSave = useTabStore.getState().tabs.find((tab) => tab.id === tabId) ?? currentTab
-
-    // No semantic change vs disk → only re-align baseline, don't touch the file.
-    if (!hasSemanticChangeFromDisk(tabForSave)) {
-      useTabStore.getState().markSaved(tabId)
-      return
-    }
-
-    const nextContent = composeMarkdownFile(
-      tabForSave.frontmatter.raw,
-      content,
-      tabForSave.frontmatter.lineEnding
-    )
-
-    const { setStatus } = useAutoSaveStore.getState()
-    setStatus('saving')
-    const result = await window.api.writeFile(getTabSavePath(tabForSave), nextContent)
-    if (result.success) {
-      useTabStore.getState().markSaved(tabId)
-      useTabStore.getState().setDiskFileContent(tabId, nextContent)
-      setStatus('saved')
-      if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
-      savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_DISPLAY_DURATION)
-    } else {
-      setStatus('idle')
-    }
+    await saveTabSession(currentTab.sessionId, { showStatus: true })
   }, [])
 
   const { renameDatabase } = useDatabaseOperations()
+  const { showToast } = useToast()
 
   const handleRename = useCallback(
     async (tab: TabItem, newFileName: string) => {
@@ -129,14 +114,26 @@ export function Editor(): ReactElement {
 
       if (oldPath === newPath) return
 
-      const result = await window.api.moveFile(oldPath, newPath)
-      if (result.success) {
-        useTabStore.getState().rebasePaths(oldPath, newPath)
-      } else {
-        throw new Error(result.error)
+      // Save first and hold the session while the path changes, so no edit is
+      // written to the old path after the move or left unsaved by it.
+      // The header rolls the name back when this throws.
+      let message: string | null = null
+      try {
+        const renamed = await runAfterSave(tab.sessionId, async () => {
+          const result = await window.api.moveFile(oldPath, newPath)
+          if (!result.success) throw new Error(result.error)
+          useTabStore.getState().rebasePaths(oldPath, newPath)
+        })
+        if (!renamed.ok) message = describeUnsavedOutcome(renamed.outcome)
+      } catch (err) {
+        message = err instanceof Error ? err.message : 'Failed to rename'
+      }
+      if (message) {
+        showToast(message, 'error')
+        throw new Error(message)
       }
     },
-    [renameDatabase]
+    [renameDatabase, showToast]
   )
 
   const paneTabs = useMemo(
@@ -151,12 +148,10 @@ export function Editor(): ReactElement {
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       {/* Tab Bar */}
-      <TabBar
-        isLeftCollapsed={isLeftCollapsed}
-        isRightCollapsed={isRightCollapsed}
-        toggleLeft={toggleLeft}
-        toggleRight={toggleRight}
-      />
+      <TabBar isLeftCollapsed={isLeftCollapsed} toggleLeft={toggleLeft} />
+
+      <ViewGroupBar />
+      <BrowserPagesPanel />
 
       {/* Editor content */}
       <div
@@ -176,6 +171,14 @@ export function Editor(): ReactElement {
         ) : (
           <EmptyState onCreateNote={createNewNote} onOpenExisting={() => setShowFilePicker(true)} />
         )}
+        <RetainedPreviewLayer
+          panes={paneTabs}
+          tabs={tabs}
+          onUpdate={handleUpdate}
+          onSave={handleSave}
+          onRename={handleRename}
+          onOpenExisting={() => setShowFilePicker(true)}
+        />
       </div>
 
       {/* File picker modal (for EmptyState) */}
@@ -194,7 +197,7 @@ interface SplitPaneLayoutProps {
   onOpenExisting: () => void
 }
 
-function SplitPaneLayout({
+export function SplitPaneLayout({
   layout,
   panes,
   activePaneId,
@@ -203,6 +206,15 @@ function SplitPaneLayout({
   onRename,
   onOpenExisting
 }: SplitPaneLayoutProps): ReactElement {
+  const sizes = useTabStore((state) => state.splitSizes)
+  const activeGroup = useTabStore((state) => state.activeViewGroupId)
+  const groupProps = (key: string) => ({
+    defaultLayout: sizes[key]
+      ? Object.fromEntries(sizes[key].map((size, index) => [`${key}-${index}`, size]))
+      : undefined,
+    onLayoutChanged: (value: Record<string, number>) =>
+      useTabStore.getState().updateSplitSizes(key, Object.values(value))
+  })
   const renderPane = ({
     pane,
     tab
@@ -210,16 +222,21 @@ function SplitPaneLayout({
     pane: EditorSplitPane
     tab: TabItem | null
   }): ReactElement => (
-    <EditorPaneHost
-      key={pane.id}
-      paneId={pane.id}
-      tab={tab}
-      isActivePane={pane.id === activePaneId}
-      onUpdate={onUpdate}
-      onSave={onSave}
-      onRename={onRename}
-      onOpenExisting={onOpenExisting}
-    />
+    <div key={pane.id} data-preview-slot={pane.id} className="h-full min-h-0 w-full min-w-0">
+      {tab?.viewKind === 'preview' ? null : (
+        <EditorPaneHost
+          key={pane.id}
+          paneId={pane.id}
+          tab={tab}
+          // A single pane needs no active outline; it would draw a line under the tab bar.
+          isActivePane={layout !== 'single' && pane.id === activePaneId}
+          onUpdate={onUpdate}
+          onSave={onSave}
+          onRename={onRename}
+          onOpenExisting={onOpenExisting}
+        />
+      )}
+    </div>
   )
 
   if (layout === 'single') {
@@ -231,15 +248,27 @@ function SplitPaneLayout({
   if (layout === 'grid-2x2') {
     return (
       <ResizablePanelGroup
-        key={layout}
+        key={`${activeGroup}:${layout}`}
+        {...groupProps(layout)}
         orientation="vertical"
         className="min-h-0 flex-1 overflow-hidden"
       >
         {[0, 2].map((startIndex, rowIndex) => (
-          <ResizablePaneSlot key={startIndex} showHandle={rowIndex > 0} defaultSize={50}>
-            <ResizablePanelGroup orientation="horizontal" className="min-h-0">
+          <ResizablePaneSlot
+            id={`${layout}-${rowIndex}`}
+            key={startIndex}
+            showHandle={rowIndex > 0}
+            defaultSize={50}
+          >
+            <ResizablePanelGroup
+              key={`${activeGroup}:${layout}:row-${rowIndex}`}
+              {...groupProps(`${layout}-row-${rowIndex}`)}
+              orientation="horizontal"
+              className="min-h-0"
+            >
               {[startIndex, startIndex + 1].map((paneIndex, columnIndex) => (
                 <ResizablePaneSlot
+                  id={`${layout}-row-${rowIndex}-${columnIndex}`}
                   key={panes[paneIndex]?.pane.id ?? paneIndex}
                   showHandle={columnIndex > 0}
                   defaultSize={50}
@@ -261,12 +290,18 @@ function SplitPaneLayout({
 
   return (
     <ResizablePanelGroup
-      key={layout}
+      key={`${activeGroup}:${layout}`}
+      {...groupProps(layout)}
       orientation={orientation}
       className="min-h-0 flex-1 overflow-hidden"
     >
       {panes.slice(0, paneCount).map((pane, index) => (
-        <ResizablePaneSlot key={pane.pane.id} showHandle={index > 0} defaultSize={defaultSize}>
+        <ResizablePaneSlot
+          id={`${layout}-${index}`}
+          key={pane.pane.id}
+          showHandle={index > 0}
+          defaultSize={defaultSize}
+        >
           {renderPane(pane)}
         </ResizablePaneSlot>
       ))}
@@ -275,12 +310,14 @@ function SplitPaneLayout({
 }
 
 interface ResizablePaneSlotProps {
+  id: string
   showHandle: boolean
   defaultSize: number
   children: ReactNode
 }
 
 function ResizablePaneSlot({
+  id,
   showHandle,
   defaultSize,
   children
@@ -288,7 +325,12 @@ function ResizablePaneSlot({
   return (
     <>
       {showHandle && <ResizableHandle className="hover:bg-surface-overlay" />}
-      <ResizablePanel defaultSize={defaultSize} minSize="120px" className="h-full min-h-0 min-w-0">
+      <ResizablePanel
+        id={id}
+        defaultSize={defaultSize}
+        minSize="120px"
+        className="h-full min-h-0 min-w-0"
+      >
         {children}
       </ResizablePanel>
     </>
@@ -303,6 +345,8 @@ interface EditorPaneHostProps {
   onSave: (tabId: string, content: string) => void
   onRename: (tab: TabItem, newFileName: string) => Promise<void>
   onOpenExisting: () => void
+  isVisible?: boolean
+  onSourceSize?: (bytes: number) => void
 }
 
 function EditorPaneHost({
@@ -312,11 +356,14 @@ function EditorPaneHost({
   onUpdate,
   onSave,
   onRename,
-  onOpenExisting
+  onOpenExisting,
+  isVisible = true,
+  onSourceSize
 }: EditorPaneHostProps): ReactElement {
   const handleActivatePane = useCallback(() => {
     useTabStore.getState().setActivePane(paneId)
   }, [paneId])
+  const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null)
 
   if (!tab) {
     return (
@@ -344,49 +391,55 @@ function EditorPaneHost({
       onFocusCapture={handleActivatePane}
       onMouseDown={handleActivatePane}
     >
-      <TitleBar tab={tab} onRename={(newName) => onRename(tab, newName)} />
-      <Breadcrumb tab={tab} />
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {isEditableMarkdownTab(tab) ? (
-          <div className="flex h-full min-h-0 flex-col overflow-hidden">
-            {tab.viewKind === 'meeting' && <MeetingNoteActions tab={tab} />}
-            {tab.viewKind !== 'meeting' && tab.frontmatter.hasFrontmatter && (
-              <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
-            )}
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <EditorPane
-                key={tab.id}
-                tabId={tab.id}
-                initialContent={tab.bodyContent}
-                onUpdate={(content) => onUpdate(tab.id, content)}
-                onSave={(content) => onSave(tab.id, content)}
-              />
+      <FileHeaderSlotProvider actions={headerActions}>
+        <TitleBar
+          tab={tab}
+          onRename={(newName) => onRename(tab, newName)}
+          actionsRef={setHeaderActions}
+        />
+        {isEditableMarkdownTab(tab) && <SaveProblemBanner tab={tab} />}
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {isEditableMarkdownTab(tab) ? (
+            <div className="flex h-full min-h-0 flex-col overflow-hidden">
+              {tab.viewKind === 'meeting' && <MeetingNoteActions tab={tab} />}
+              {tab.viewKind !== 'meeting' && tab.frontmatter.hasFrontmatter && (
+                <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
+              )}
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <EditorPane
+                  key={tab.id}
+                  tabId={tab.id}
+                  initialContent={tab.bodyContent}
+                  onUpdate={(content) => onUpdate(tab.id, content)}
+                  onSave={(content) => onSave(tab.id, content)}
+                />
+              </div>
             </div>
-          </div>
-        ) : tab.viewKind === 'preview' ? (
-          <div
-            className={cn(
-              'flex h-full min-h-0 flex-col overflow-hidden',
-              tab.previewFormat !== 'html' && 'px-3 pb-3 pt-2'
-            )}
-          >
+          ) : tab.viewKind === 'preview' ? (
             <div
               className={cn(
-                'h-full min-h-0 overflow-hidden',
-                tab.previewFormat === 'html' ? 'bg-white' : 'glass-surface'
+                'flex h-full min-h-0 flex-col overflow-hidden',
+                tab.previewFormat !== 'html' && 'px-3 pb-3 pt-2'
               )}
             >
-              <PreviewPane tab={tab} />
+              <div
+                className={cn(
+                  'h-full min-h-0 overflow-hidden',
+                  tab.previewFormat === 'html' ? 'bg-white' : 'glass-surface'
+                )}
+              >
+                <PreviewPane tab={tab} isActive={isVisible} onSourceSize={onSourceSize} />
+              </div>
             </div>
-          </div>
-        ) : tab.viewKind === 'database' ? (
-          <DatabaseViewContainer databaseFolderPath={tab.id} />
-        ) : tab.viewKind === 'workspace-settings' ? (
-          <WorkspaceSettingsView settingsPath={tab.id} settingsName={tab.name} />
-        ) : (
-          <UnsupportedFileView />
-        )}
-      </div>
+          ) : tab.viewKind === 'database' ? (
+            <DatabaseViewContainer databaseFolderPath={tab.id} />
+          ) : tab.viewKind === 'workspace-settings' ? (
+            <WorkspaceSettingsView settingsPath={tab.id} settingsName={tab.name} />
+          ) : (
+            <UnsupportedFileView />
+          )}
+        </div>
+      </FileHeaderSlotProvider>
     </div>
   )
 }
@@ -417,5 +470,131 @@ function EmptyState({ onCreateNote, onOpenExisting }: EmptyStateProps): ReactEle
         </button>
       </div>
     </div>
+  )
+}
+
+interface PreviewPlacement {
+  key: string
+  paneId: string
+  left: number
+  top: number
+  width: number
+  height: number
+}
+const MAX_RETAINED_PREVIEWS = 8
+const RETAINED_SOURCE_BUDGET = 128 * 1024 * 1024
+
+export function RetainedPreviewLayer({
+  panes,
+  tabs,
+  ...handlers
+}: Omit<SplitPaneLayoutProps, 'layout' | 'activePaneId'> & { tabs: TabItem[] }): ReactElement {
+  const focusedPaneId = useActivePaneId()
+  const [placements, setPlacements] = useState<PreviewPlacement[]>([])
+  const [sourceSizes, setSourceSizes] = useState<Record<string, number>>({})
+  const reportSize = useCallback((key: string, bytes: number): void => {
+    setSourceSizes((current) => (current[key] === bytes ? current : { ...current, [key]: bytes }))
+  }, [])
+  const visitClock = useRef(0)
+  const visited = useRef(new Map<string, { sessionId: string; paneId: string; lastUsed: number }>())
+  const active = panes.filter((entry) => entry.tab?.viewKind === 'preview')
+  const activeKeys = new Set(active.map(({ tab, pane }) => `${tab!.sessionId}:${pane.id}`))
+  for (const [key, entry] of visited.current)
+    if (!tabs.some((tab) => tab.sessionId === entry.sessionId && tab.viewKind === 'preview'))
+      visited.current.delete(key)
+  for (const { tab, pane } of active) {
+    const key = `${tab!.sessionId}:${pane.id}`
+    visited.current.set(key, {
+      sessionId: tab!.sessionId,
+      paneId: pane.id,
+      lastUsed: ++visitClock.current
+    })
+  }
+  let retainedBytes = [...visited.current.keys()].reduce(
+    (total, key) => total + (sourceSizes[key] ?? 0),
+    0
+  )
+  for (const [key] of [...visited.current].sort((a, b) => a[1].lastUsed - b[1].lastUsed)) {
+    if (visited.current.size <= MAX_RETAINED_PREVIEWS && retainedBytes <= RETAINED_SOURCE_BUDGET)
+      break
+    if (!activeKeys.has(key)) {
+      visited.current.delete(key)
+      retainedBytes -= sourceSizes[key] ?? 0
+    }
+  }
+  useEffect(() => {
+    setSourceSizes((current) => {
+      const kept = Object.fromEntries(
+        Object.entries(current).filter(([key]) => visited.current.has(key))
+      )
+      return Object.keys(kept).length === Object.keys(current).length ? current : kept
+    })
+  }, [tabs])
+  useLayoutEffect(() => {
+    const root = document.getElementById('editor-content-area')
+    if (!root) return
+    const update = (): void => {
+      const origin = root.getBoundingClientRect()
+      setPlacements(
+        panes.flatMap(({ tab, pane }) => {
+          const slot = [...root.querySelectorAll<HTMLElement>('[data-preview-slot]')].find(
+            (element) => element.dataset.previewSlot === pane.id
+          )
+          if (tab?.viewKind !== 'preview' || !slot) return []
+          const rect = slot.getBoundingClientRect()
+          return [
+            {
+              key: `${tab.sessionId}:${pane.id}`,
+              paneId: pane.id,
+              left: rect.left - origin.left,
+              top: rect.top - origin.top,
+              width: rect.width,
+              height: rect.height
+            }
+          ]
+        })
+      )
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(root)
+    root.querySelectorAll('[data-preview-slot]').forEach((slot) => observer.observe(slot))
+    return () => observer.disconnect()
+  }, [panes])
+  return (
+    <>
+      {[...visited.current].map(([key, entry]) => {
+        const tab = tabs.find((candidate) => candidate.sessionId === entry.sessionId)
+        if (!tab) return null
+        const placement = placements.find((candidate) => candidate.key === key)
+        const shown = activeKeys.has(key) && Boolean(placement)
+        return (
+          <div
+            key={key}
+            aria-hidden={!shown}
+            inert={!shown}
+            className="absolute overflow-hidden bg-surface"
+            style={{
+              left: placement?.left ?? 0,
+              top: placement?.top ?? 0,
+              width: placement?.width ?? '100%',
+              height: placement?.height ?? '100%',
+              visibility: shown ? 'visible' : 'hidden',
+              pointerEvents: shown ? 'auto' : 'none',
+              zIndex: shown ? 1 : -1
+            }}
+          >
+            <EditorPaneHost
+              paneId={entry.paneId}
+              tab={tab}
+              isActivePane={shown && panes.length > 1 && entry.paneId === focusedPaneId}
+              isVisible={shown}
+              onSourceSize={(bytes) => reportSize(key, bytes)}
+              {...handlers}
+            />
+          </div>
+        )
+      })}
+    </>
   )
 }

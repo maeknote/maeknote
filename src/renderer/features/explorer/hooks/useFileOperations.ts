@@ -3,6 +3,11 @@
 import { useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
+import { useHeadingCollapseStore } from '../../editor/stores/headingCollapseStore'
+import {
+  describeUnsavedOutcome,
+  runPathChangeAfterSave
+} from '../../editor/services/tabSaveService'
 import { isTabDirty } from '@renderer/features/editor/utils/frontmatter'
 import { useClipboardStore, type ClipboardItem } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -11,6 +16,7 @@ import { dirname, join } from '../../../lib/pathUtils'
 import { resolveCreateTargetDir } from '../utils/createTargetDir'
 
 interface UseFileOperationsReturn {
+  duplicateFiles: (paths: string[]) => Promise<void>
   deleteFile: (filePath: string) => Promise<boolean>
   copyToClipboard: (filePath: string, isDir: boolean) => void
   copyItemsToClipboard: (items: ClipboardItem[]) => void
@@ -24,6 +30,30 @@ interface UseFileOperationsReturn {
 
 export function useFileOperations(): UseFileOperationsReturn {
   const { showToast } = useToast()
+
+  const duplicateFiles = useCallback(
+    async (paths: string[]): Promise<void> => {
+      const unique = [...new Set(paths)].filter(
+        (path, _, all) =>
+          !all.some((ancestor) => ancestor !== path && path.startsWith(`${ancestor}/`))
+      )
+      if (!unique.length) return
+      let failed = 0
+      for (const path of unique) {
+        const saved = await runPathChangeAfterSave(path, () =>
+          window.api.copyFile(path, dirname(path))
+        )
+        if (!saved.ok || !saved.value.success) failed++
+      }
+      showToast(
+        failed
+          ? `${failed} item(s) could not be duplicated`
+          : `Duplicated ${unique.length} item(s)`,
+        failed ? 'error' : 'success'
+      )
+    },
+    [showToast]
+  )
 
   const deleteFile = useCallback(
     async (filePath: string): Promise<boolean> => {
@@ -52,6 +82,7 @@ export function useFileOperations(): UseFileOperationsReturn {
         }
 
         await useFolderAppearanceStore.getState().removePath(filePath)
+        useHeadingCollapseStore.getState().forgetPath(filePath)
         if (hadOpenTabs) {
           showToast('Moved to Trash', 'info')
         }
@@ -121,12 +152,20 @@ export function useFileOperations(): UseFileOperationsReturn {
       const newPath = join(dir, newName)
       if (oldPath === newPath) return true
       try {
-        const result = await window.api.moveFile(oldPath, newPath)
-        if (!result.success) {
-          showToast(result.error, 'error')
+        // Open notes under the path are saved first and wait during the move.
+        const moved = await runPathChangeAfterSave(oldPath, async () => {
+          const result = await window.api.moveFile(oldPath, newPath)
+          if (result.success) useTabStore.getState().rebasePaths(oldPath, newPath)
+          return result
+        })
+        if (!moved.ok) {
+          showToast(describeUnsavedOutcome(moved.outcome), 'error')
           return false
         }
-        useTabStore.getState().rebasePaths(oldPath, newPath)
+        if (!moved.value.success) {
+          showToast(moved.value.error, 'error')
+          return false
+        }
         await useFolderAppearanceStore.getState().rebasePath(oldPath, newPath)
         return true
       } catch {
@@ -208,6 +247,7 @@ export function useFileOperations(): UseFileOperationsReturn {
   }, [createNewFolder])
 
   return {
+    duplicateFiles,
     deleteFile,
     copyToClipboard,
     copyItemsToClipboard,

@@ -1,3 +1,4 @@
+import { useTabStore } from '../../stores/tabStore'
 import { useEffect, useState } from 'react'
 import type { PreviewFormat } from '../../types'
 import type { PreviewSource } from './types'
@@ -9,6 +10,24 @@ interface PreviewSourceState {
 }
 
 const sourceCache = new Map<string, { nonce: number; source: PreviewSource }>()
+
+const MAX_SOURCE_CACHE_BYTES = 128 * 1024 * 1024
+function trimSourceCache(): void {
+  let bytes = [...sourceCache.values()].reduce(
+    (sum, entry) => sum + entry.source.bytes.byteLength,
+    0
+  )
+  for (const [key, entry] of sourceCache) {
+    if (bytes <= MAX_SOURCE_CACHE_BYTES && sourceCache.size <= 8) break
+    bytes -= entry.source.bytes.byteLength
+    sourceCache.delete(key)
+  }
+}
+useTabStore.subscribe((state) => {
+  const paths = new Set(state.tabs.map((tab) => tab.id))
+  for (const [key, entry] of sourceCache)
+    if (!paths.has(entry.source.filePath)) sourceCache.delete(key)
+})
 
 function getSourceCacheKey(filePath: string, preferredFormat: PreviewFormat | null): string {
   return `${filePath}::${preferredFormat ?? 'auto'}`
@@ -56,7 +75,13 @@ export function usePreviewSource(
     void window.api
       .readPreviewSource(filePath, preferredFormat ?? undefined)
       .then((result) => {
-        if (cancelled) return
+        if (cancelled) {
+          // Nobody will show this page, so release its mount right away.
+          if (result.success && result.htmlPage) {
+            void window.api.customPageUnmount(result.htmlPage.mountId)
+          }
+          return
+        }
 
         if (!result.success) {
           setState({ source: null, loading: false, error: result.error })
@@ -64,7 +89,9 @@ export function usePreviewSource(
         }
 
         if (canUseCache) {
+          sourceCache.delete(cacheKey)
           sourceCache.set(cacheKey, { nonce: previewNonce, source: result })
+          trimSourceCache()
         }
         setState({ source: result, loading: false, error: null })
       })

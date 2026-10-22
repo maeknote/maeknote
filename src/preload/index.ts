@@ -1,8 +1,13 @@
+import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import { IPC_CHANNELS } from '../shared/constants'
 import { MEETING_NOTES_IPC_CHANNELS } from '../shared/meeting-notes'
 import type {
+  CustomPageActionResult,
+  CustomPageGrantEvent,
+  CustomPagePermissionEvent,
+  CustomPageStateResult,
   OpenDirectoryResult,
   PickDirectoryRequest,
   PickDirectoryResult,
@@ -15,6 +20,9 @@ import type {
   OpenInNewWindowResult,
   OpenExternalUrlResult,
   OpenWorkspacePathResult,
+  ExplorerSettings,
+  GetExplorerSettingsResult,
+  SetExplorerSettingsResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
@@ -27,6 +35,7 @@ import type {
   PreviewFormat,
   ReadPreviewSourceResult,
   OpenFileInDefaultAppResult,
+  WriteFileOptions,
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
@@ -39,11 +48,6 @@ import type {
   ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
-  GetApiKeysResult,
-  SetApiKeyResult,
-  DeleteApiKeyResult,
-  AISmokeTestRequest,
-  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -56,30 +60,18 @@ import type {
   GetWorkspacesResult,
   RegisterWorkspaceResult,
   UnregisterWorkspaceResult,
-  ChatSendRequest,
-  ChatSendResult,
-  ChatStreamDelta,
-  ChatStreamDone,
-  ChatStreamError,
-  CreateSessionResult,
-  GetSessionsResult,
-  DeleteSessionResult,
-  GetMessagesResult,
-  GetAllMessagesResult,
-  UpdateSessionTitleResult,
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
   GetTabSessionRoleResult,
   TabSessionRoleChangedPayload,
   RecentFilesData,
+  ApplyRecentFilesResult,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
-  OpenImageDialogResult,
-  ChatReadAttachmentResult,
   UpdateEventPayload,
   CheckForUpdatesResult,
   UpdateStateChangedPayload,
@@ -87,10 +79,6 @@ import type {
   SetUpdateStateRequest,
   SetUpdateStateResult,
   InstallUpdateNowResult,
-  TerminalCreateRequest,
-  TerminalCreateResult,
-  TerminalOutputPayload,
-  TerminalExitPayload,
   DatabaseColumnSchema,
   DatabaseCreateResult,
   DatabaseDeleteResult,
@@ -120,6 +108,11 @@ import type {
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
+import type {
+  CollapsedHeadingsPatch,
+  EditorStateData,
+  RecentFileOp
+} from '../shared/workspaceMetadata'
 import type {
   GetRecordingWindowContextResult,
   ImportAudioResult,
@@ -230,8 +223,26 @@ const api = {
    * @param path - Absolute path to the workspace folder
    * @returns Promise with scan result or error info
    */
-  openWorkspacePath: (path: string): Promise<OpenWorkspacePathResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_PATH, { path }),
+  openWorkspacePath: (path: string, requestId?: string): Promise<OpenWorkspacePathResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_PATH, { path, requestId }),
+
+  /**
+   * Aborts the scan of an in-flight `openWorkspacePath` call. The call then
+   * resolves with `{ success: false, cancelled: true }`.
+   */
+  cancelWorkspaceOpen: (requestId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_CANCEL_OPEN, { requestId }),
+
+  /** Reads the workspace's explorer settings (`.maek/explorer-settings.json`). */
+  getExplorerSettings: (rootPath: string): Promise<GetExplorerSettingsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_GET_SETTINGS, { rootPath }),
+
+  /** Saves explorer settings and applies them to this workspace's watchers. */
+  setExplorerSettings: (
+    rootPath: string,
+    settings: ExplorerSettings
+  ): Promise<SetExplorerSettingsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_SET_SETTINGS, { rootPath, settings }),
 
   /**
    * Returns whether first-workspace setup must be shown
@@ -340,6 +351,48 @@ const api = {
   ): Promise<ReadPreviewSourceResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE, { filePath, preferredFormat }),
 
+  /** Releases an HTML page mount when its preview closes or reloads. */
+  openBrowserPage: (filePath: string): Promise<import('../shared/types').OpenBrowserPageResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_OPEN_BROWSER, { filePath }),
+  stopBrowserPage: (mountId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_STOP_BROWSER, { mountId }),
+  customPageUnmount: (mountId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_UNMOUNT, { mountId }),
+
+  customPageState: (mountId: string): Promise<CustomPageStateResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_STATE, { mountId }),
+
+  /** Answers a page's first save request. */
+  customPageDecide: (requestId: string, allow: boolean): Promise<CustomPageActionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_DECIDE, { requestId, allow }),
+
+  /** Allows or locks saving for the page shown by a mount. */
+  customPageSetGrant: (mountId: string, granted: boolean): Promise<CustomPageActionResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_SET_GRANT, { mountId, granted }),
+
+  /** Whether an open page saved the current version of its own HTML file. */
+  customPageIsSelfSave: (filePath: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CUSTOM_PAGE_IS_SELF_SAVE, { filePath }),
+
+  onCustomPagePermission: (callback: (event: CustomPagePermissionEvent) => void): (() => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      payload: CustomPagePermissionEvent
+    ): void => {
+      callback(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, handler)
+  },
+
+  onCustomPageGrant: (callback: (event: CustomPageGrantEvent) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: CustomPageGrantEvent): void => {
+      callback(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.CUSTOM_PAGE_GRANT, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.CUSTOM_PAGE_GRANT, handler)
+  },
+
   /**
    * Opens a file with the operating system's default application.
    */
@@ -350,13 +403,23 @@ const api = {
    * Write content to a file (UTF-8)
    * @param filePath - Absolute path to the file
    * @param content - Text content to write
-   * @returns Promise with success or error result
+   * @param options - Conflict baseline / force / create-only flags
+   * @returns Promise with the new disk baseline or a coded error
    */
-  writeFile: (filePath: string, content: string): Promise<WriteFileResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, { filePath, content }),
+  writeCsv: (request: CsvWriteRequest): Promise<CsvWriteResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CSV_WRITE, request),
+  writeFile: (
+    filePath: string,
+    content: string,
+    options: WriteFileOptions = {}
+  ): Promise<WriteFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, { filePath, content, ...options }),
 
   deleteFile: (filePath: string): Promise<DeleteFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_DELETE, { filePath }),
+
+  revealFile: (filePath: string): Promise<import('../shared/types').RevealFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_REVEAL, { filePath }),
 
   copyFile: (sourcePath: string, destDir: string): Promise<CopyFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_COPY, { sourcePath, destDir }),
@@ -516,19 +579,6 @@ const api = {
     }
   },
 
-  // Settings - API Keys
-  getApiKeys: (): Promise<GetApiKeysResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_API_KEYS),
-
-  setApiKey: (provider: string, apiKey: string): Promise<SetApiKeyResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SET_API_KEY, { provider, apiKey }),
-
-  deleteApiKey: (provider: string): Promise<DeleteApiKeyResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_DELETE_API_KEY, { provider }),
-
-  aiSmokeTest: (req: AISmokeTestRequest): Promise<AISmokeTestResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_AI_SMOKE_TEST, req),
-
   // Settings - App Settings
   getAppSettings: (): Promise<GetAppSettingsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_APP_SETTINGS),
@@ -562,56 +612,6 @@ const api = {
   unregisterWorkspace: (path: string): Promise<UnregisterWorkspaceResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_UNREGISTER, { path }),
 
-  // Chat
-  chatOpenImageDialog: (): Promise<OpenImageDialogResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_OPEN_IMAGE_DIALOG),
-
-  chatReadAttachment: (filePath: string): Promise<ChatReadAttachmentResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_READ_ATTACHMENT, { filePath }),
-
-  chatSend: (req: ChatSendRequest): Promise<ChatSendResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_SEND, req),
-
-  chatStop: (sessionId: string): Promise<{ success: boolean }> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_STOP, { sessionId }),
-
-  onChatStreamDelta: (callback: (data: ChatStreamDelta) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamDelta): void => callback(data)
-    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_DELTA, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_DELTA, handler)
-  },
-
-  onChatStreamDone: (callback: (data: ChatStreamDone) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamDone): void => callback(data)
-    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_DONE, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_DONE, handler)
-  },
-
-  onChatStreamError: (callback: (data: ChatStreamError) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, data: ChatStreamError): void => callback(data)
-    ipcRenderer.on(IPC_CHANNELS.CHAT_STREAM_ERROR, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.CHAT_STREAM_ERROR, handler)
-  },
-
-  // Chat sessions
-  chatCreateSession: (title?: string, modelId?: string): Promise<CreateSessionResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_CREATE_SESSION, { title, modelId }),
-
-  chatGetSessions: (): Promise<GetSessionsResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_SESSIONS),
-
-  chatDeleteSession: (sessionId: string): Promise<DeleteSessionResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_DELETE_SESSION, { sessionId }),
-
-  chatGetMessages: (sessionId: string): Promise<GetMessagesResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_MESSAGES, { sessionId }),
-
-  chatGetAllMessages: (limit: number): Promise<GetAllMessagesResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_GET_ALL_MESSAGES, { limit }),
-
-  chatUpdateSessionTitle: (sessionId: string, title: string): Promise<UpdateSessionTitleResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CHAT_UPDATE_SESSION_TITLE, { sessionId, title }),
-
   // Tab session persistence
   saveTabSession: (workspacePath: string, session: TabSession): Promise<SaveTabSessionResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.TABS_SAVE_SESSION, { workspacePath, session }),
@@ -637,6 +637,33 @@ const api = {
 
   loadRecentFiles: (workspacePath: string): Promise<LoadRecentFilesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_LOAD, { workspacePath }),
+
+  applyRecentFileOps: (
+    workspacePath: string,
+    ops: RecentFileOp[]
+  ): Promise<ApplyRecentFilesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_APPLY, { workspacePath, ops }),
+
+  // Per-note editor UI state (.maek/editor-state.json)
+  loadEditorState: (workspacePath: string): Promise<EditorStateData | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EDITOR_STATE_LOAD, { workspacePath }),
+
+  patchEditorState: (
+    workspacePath: string,
+    patch: CollapsedHeadingsPatch
+  ): Promise<{ success: true } | { success: false; error: string }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EDITOR_STATE_PATCH, { workspacePath, patch }),
+
+  onEditorStateChanged: (
+    callback: (payload: { workspacePath: string; patch: CollapsedHeadingsPatch }) => void
+  ): (() => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      payload: { workspacePath: string; patch: CollapsedHeadingsPatch }
+    ): void => callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.EDITOR_STATE_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.EDITOR_STATE_CHANGED, handler)
+  },
 
   // Folder appearance (.maek/folder-appearance.json)
   saveFolderAppearance: (
@@ -687,36 +714,6 @@ const api = {
 
   getFilePathForDrop: (file: File): string => webUtils.getPathForFile(file),
 
-  // Terminal
-  terminalCreate: (req: TerminalCreateRequest): Promise<TerminalCreateResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_CREATE, req),
-
-  terminalInput: (terminalId: string, data: string): void => {
-    ipcRenderer.send(IPC_CHANNELS.TERMINAL_INPUT, { terminalId, data })
-  },
-
-  terminalResize: (terminalId: string, cols: number, rows: number): void => {
-    ipcRenderer.send(IPC_CHANNELS.TERMINAL_RESIZE, { terminalId, cols, rows })
-  },
-
-  terminalClose: (terminalId: string): void => {
-    ipcRenderer.send(IPC_CHANNELS.TERMINAL_CLOSE, { terminalId })
-  },
-
-  onTerminalOutput: (callback: (payload: TerminalOutputPayload) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, payload: TerminalOutputPayload): void =>
-      callback(payload)
-    ipcRenderer.on(IPC_CHANNELS.TERMINAL_OUTPUT, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.TERMINAL_OUTPUT, handler)
-  },
-
-  onTerminalExit: (callback: (payload: TerminalExitPayload) => void): (() => void) => {
-    const handler = (_: Electron.IpcRendererEvent, payload: TerminalExitPayload): void =>
-      callback(payload)
-    ipcRenderer.on(IPC_CHANNELS.TERMINAL_EXIT, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.TERMINAL_EXIT, handler)
-  },
-
   // Database feature
   databaseCreate: (
     workspacePath: string,
@@ -744,9 +741,15 @@ const api = {
   databaseUpdateSchema: (
     workspacePath: string,
     databaseId: string,
-    schema: DatabaseColumnSchema[]
+    schema: DatabaseColumnSchema[],
+    expectedUpdatedAt?: number
   ): Promise<DatabaseUpdateSchemaResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_SCHEMA, { workspacePath, databaseId, schema }),
+    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_SCHEMA, {
+      workspacePath,
+      databaseId,
+      schema,
+      expectedUpdatedAt
+    }),
 
   databaseGetRows: (workspacePath: string, databaseId: string): Promise<DatabaseGetRowsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_GET_ROWS, { workspacePath, databaseId }),
@@ -763,22 +766,34 @@ const api = {
     databaseId: string,
     rowId: string,
     columnName: string,
-    value: unknown
+    value: unknown,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ): Promise<DatabaseUpdateCellResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_CELL, {
       workspacePath,
       databaseId,
       rowId,
       columnName,
-      value
+      value,
+      expectedRowHash,
+      expectedUpdatedAt
     }),
 
   databaseDeleteRow: (
     workspacePath: string,
     databaseId: string,
-    rowId: string
+    rowId: string,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ): Promise<DatabaseDeleteRowResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_ROW, { workspacePath, databaseId, rowId }),
+    ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_ROW, {
+      workspacePath,
+      databaseId,
+      rowId,
+      expectedRowHash,
+      expectedUpdatedAt
+    }),
 
   databaseInsertRow: (
     workspacePath: string,
@@ -809,9 +824,18 @@ const api = {
     workspacePath: string,
     databaseId: string,
     rowId: string,
-    newTitle: string
+    newTitle: string,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ): Promise<DatabaseRenameRowResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_RENAME_ROW, { workspacePath, databaseId, rowId, newTitle }),
+    ipcRenderer.invoke(IPC_CHANNELS.DB_RENAME_ROW, {
+      workspacePath,
+      databaseId,
+      rowId,
+      newTitle,
+      expectedRowHash,
+      expectedUpdatedAt
+    }),
 
   databaseSync: (workspacePath: string, databaseId: string): Promise<DatabaseSyncResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_SYNC, { workspacePath, databaseId }),

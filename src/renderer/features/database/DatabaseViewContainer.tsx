@@ -6,7 +6,7 @@
  * only owns the active view id state and persists it to SQLite via view IPC.
  */
 
-import { useCallback, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { DatabaseCustomViewType } from '@shared/types'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
@@ -41,6 +41,9 @@ export function DatabaseViewContainer({
     return databases.find((d) => d.folderPath === relative) ?? null
   }, [rootPath, databaseFolderPath, databases])
 
+  const switchQueue = useRef(Promise.resolve())
+  const intent = useRef(0)
+  const [switchError, setSwitchError] = useState<string | null>(null)
   const [switchingToViewId, setSwitchingToViewId] = useState<string | null>(null)
   const activeViewDefinition =
     meta?.views.find((view) => view.id === (switchingToViewId ?? meta.activeViewId)) ??
@@ -60,16 +63,40 @@ export function DatabaseViewContainer({
 
   const handleViewChange = useCallback(
     async (viewId: string) => {
-      if (!rootPath || !meta || meta.activeViewId === viewId) return
+      if (!rootPath || !meta) return
+      const request = ++intent.current
       setSwitchingToViewId(viewId)
-      try {
-        const result = await window.api.databaseSetActiveView(rootPath, meta.id, viewId)
-        if (result.success) {
-          replaceDatabaseInStore(meta.id, result.database)
-        }
-      } finally {
-        setSwitchingToViewId(null)
-      }
+      setSwitchError(null)
+      // Child views read viewConfig from the registry; update it with the intent too.
+      const selected = meta.views.find((view) => view.id === viewId)
+      if (selected)
+        replaceDatabaseInStore(meta.id, {
+          ...meta,
+          activeViewId: viewId,
+          viewType: selected.type,
+          viewConfig: { type: selected.type, config: selected.config }
+        } as typeof meta)
+      switchQueue.current = switchQueue.current
+        .catch(() => undefined)
+        .then(async () => {
+          try {
+            const result = await window.api.databaseSetActiveView(rootPath, meta.id, viewId)
+            if (!result.success) throw new Error(result.error)
+            if (request === intent.current) replaceDatabaseInStore(meta.id, result.database)
+          } catch (error) {
+            if (request === intent.current) {
+              const saved = await window.api.databaseGetAll(rootPath)
+              const database = saved.success
+                ? saved.databases.find((entry) => entry.id === meta.id)
+                : null
+              replaceDatabaseInStore(meta.id, database ?? meta)
+              setSwitchError(error instanceof Error ? error.message : 'Failed to switch view')
+            }
+          } finally {
+            if (request === intent.current) setSwitchingToViewId(null)
+          }
+        })
+      await switchQueue.current
     },
     [rootPath, meta, replaceDatabaseInStore]
   )
@@ -125,39 +152,38 @@ export function DatabaseViewContainer({
         onRenameView={handleRenameView}
         onDeleteView={handleDeleteView}
       />
+      {switchError && (
+        <p role="alert" className="px-4 text-sm text-maek-red">
+          {switchError}
+        </p>
+      )}
       <div className="flex-1 overflow-hidden">
-        {switchingToViewId ? (
-          <div className="flex h-full items-center justify-center">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-text" />
-          </div>
-        ) : (
-          <>
-            {activeView === 'table' && (
-              <DatabaseTableView
-                key={activeViewDefinition?.id}
-                databaseFolderPath={databaseFolderPath}
-              />
-            )}
-            {activeView === 'kanban' && (
-              <DatabaseKanbanView
-                key={activeViewDefinition?.id}
-                databaseFolderPath={databaseFolderPath}
-              />
-            )}
-            {activeView === 'calendar' && (
-              <DatabaseCalendarView
-                key={activeViewDefinition?.id}
-                databaseFolderPath={databaseFolderPath}
-              />
-            )}
-            {activeView === 'timeline' && (
-              <DatabaseTimelineView
-                key={activeViewDefinition?.id}
-                databaseFolderPath={databaseFolderPath}
-              />
-            )}
-          </>
-        )}
+        <>
+          {activeView === 'table' && (
+            <DatabaseTableView
+              key={activeViewDefinition?.id}
+              databaseFolderPath={databaseFolderPath}
+            />
+          )}
+          {activeView === 'kanban' && (
+            <DatabaseKanbanView
+              key={activeViewDefinition?.id}
+              databaseFolderPath={databaseFolderPath}
+            />
+          )}
+          {activeView === 'calendar' && (
+            <DatabaseCalendarView
+              key={activeViewDefinition?.id}
+              databaseFolderPath={databaseFolderPath}
+            />
+          )}
+          {activeView === 'timeline' && (
+            <DatabaseTimelineView
+              key={activeViewDefinition?.id}
+              databaseFolderPath={databaseFolderPath}
+            />
+          )}
+        </>
       </div>
     </div>
   )

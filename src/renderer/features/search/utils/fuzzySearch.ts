@@ -85,3 +85,23 @@ export function getPathMatchIndices(
   }
   return out
 }
+
+const workspaceSearchIndexes = new WeakMap<
+  FileNode[],
+  { root: string | null; fuse: Fuse<IndexedFile> }
+>()
+export function getWorkspaceSearchIndex(files: FileNode[], root: string | null): Fuse<IndexedFile> {
+  const cached = workspaceSearchIndexes.get(files)
+  if (cached?.root === root) return cached.fuse
+  const fuse = createFuse(
+    indexFiles(files, (file) =>
+      !root || !file.parent || file.parent === root
+        ? ''
+        : file.parent.startsWith(`${root}/`)
+          ? file.parent.slice(root.length + 1)
+          : file.parent
+    )
+  )
+  workspaceSearchIndexes.set(files, { root, fuse })
+  return fuse
+}

@@ -1,5 +1,10 @@
+import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
+  CustomPageActionResult,
+  CustomPageGrantEvent,
+  CustomPagePermissionEvent,
+  CustomPageStateResult,
   OpenDirectoryResult,
   PickDirectoryRequest,
   PickDirectoryResult,
@@ -12,6 +17,9 @@ import type {
   OpenInNewWindowResult,
   OpenExternalUrlResult,
   OpenWorkspacePathResult,
+  ExplorerSettings,
+  GetExplorerSettingsResult,
+  SetExplorerSettingsResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
@@ -24,6 +32,7 @@ import type {
   PreviewFormat,
   ReadPreviewSourceResult,
   OpenFileInDefaultAppResult,
+  WriteFileOptions,
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
@@ -36,11 +45,6 @@ import type {
   ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
-  GetApiKeysResult,
-  SetApiKeyResult,
-  DeleteApiKeyResult,
-  AISmokeTestRequest,
-  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -53,30 +57,18 @@ import type {
   GetWorkspacesResult,
   RegisterWorkspaceResult,
   UnregisterWorkspaceResult,
-  ChatSendRequest,
-  ChatSendResult,
-  ChatStreamDelta,
-  ChatStreamDone,
-  ChatStreamError,
-  CreateSessionResult,
-  GetSessionsResult,
-  DeleteSessionResult,
-  GetMessagesResult,
-  GetAllMessagesResult,
-  UpdateSessionTitleResult,
   TabSession,
   SaveTabSessionResult,
   LoadTabSessionResult,
   GetTabSessionRoleResult,
   TabSessionRoleChangedPayload,
   RecentFilesData,
+  ApplyRecentFilesResult,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
-  OpenImageDialogResult,
-  ChatReadAttachmentResult,
   UpdateEventPayload,
   CheckForUpdatesResult,
   UpdateStateChangedPayload,
@@ -84,10 +76,6 @@ import type {
   SetUpdateStateResult,
   PersistedUpdateState,
   InstallUpdateNowResult,
-  TerminalCreateRequest,
-  TerminalCreateResult,
-  TerminalOutputPayload,
-  TerminalExitPayload,
   DatabaseColumnSchema,
   DatabaseCreateResult,
   DatabaseDeleteResult,
@@ -116,6 +104,11 @@ import type {
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
+import type {
+  CollapsedHeadingsPatch,
+  EditorStateData,
+  RecentFileOp
+} from '../shared/workspaceMetadata'
 import type {
   GetRecordingWindowContextResult,
   ImportAudioResult,
@@ -211,7 +204,19 @@ export interface MaekAPI {
   /**
    * Opens a workspace by path directly (no dialog)
    */
-  openWorkspacePath: (path: string) => Promise<OpenWorkspacePathResult>
+  openWorkspacePath: (path: string, requestId?: string) => Promise<OpenWorkspacePathResult>
+
+  /** Aborts the scan of an in-flight `openWorkspacePath` call. */
+  cancelWorkspaceOpen: (requestId: string) => Promise<void>
+
+  /** Reads the workspace's explorer settings (`.maek/explorer-settings.json`). */
+  getExplorerSettings: (rootPath: string) => Promise<GetExplorerSettingsResult>
+
+  /** Saves explorer settings and applies them to this workspace's watchers. */
+  setExplorerSettings: (
+    rootPath: string,
+    settings: ExplorerSettings
+  ) => Promise<SetExplorerSettingsResult>
 
   /**
    * Returns whether the first-workspace setup modal should be shown
@@ -285,18 +290,45 @@ export interface MaekAPI {
     preferredFormat?: PreviewFormat
   ) => Promise<ReadPreviewSourceResult>
 
+  /** Releases an HTML page mount when its preview closes or reloads. */
+  openBrowserPage: (filePath: string) => Promise<import('../shared/types').OpenBrowserPageResult>
+  stopBrowserPage: (mountId: string) => Promise<void>
+  customPageUnmount: (mountId: string) => Promise<void>
+
+  customPageState: (mountId: string) => Promise<CustomPageStateResult>
+
+  /** Answers a page's first save request. */
+  customPageDecide: (requestId: string, allow: boolean) => Promise<CustomPageActionResult>
+
+  /** Allows or locks saving for the page shown by a mount. */
+  customPageSetGrant: (mountId: string, granted: boolean) => Promise<CustomPageActionResult>
+
+  /** Whether an open page saved the current version of its own HTML file. */
+  customPageIsSelfSave: (filePath: string) => Promise<boolean>
+
+  onCustomPagePermission: (callback: (event: CustomPagePermissionEvent) => void) => () => void
+
+  onCustomPageGrant: (callback: (event: CustomPageGrantEvent) => void) => () => void
+
   /**
    * Opens a file with the operating system's default application.
    */
   openFileInDefaultApp: (filePath: string) => Promise<OpenFileInDefaultAppResult>
 
   /**
-   * Write content to a file (UTF-8)
+   * Write content to a file (UTF-8). Pass `base` to refuse the write when the
+   * file changed or disappeared since it was read (atomic replacement).
    */
-  writeFile: (filePath: string, content: string) => Promise<WriteFileResult>
+  writeCsv: (request: CsvWriteRequest) => Promise<CsvWriteResult>
+  writeFile: (
+    filePath: string,
+    content: string,
+    options?: WriteFileOptions
+  ) => Promise<WriteFileResult>
 
   deleteFile: (filePath: string) => Promise<DeleteFileResult>
 
+  revealFile: (filePath: string) => Promise<import('../shared/types').RevealFileResult>
   copyFile: (sourcePath: string, destDir: string) => Promise<CopyFileResult>
 
   importFile: (sourcePath: string, destDir: string) => Promise<ImportFileResult>
@@ -361,12 +393,6 @@ export interface MaekAPI {
     onModelStatusChanged: (callback: (status: MeetingModelStatus) => void) => () => void
   }
 
-  // Settings - API Keys
-  getApiKeys: () => Promise<GetApiKeysResult>
-  setApiKey: (provider: string, apiKey: string) => Promise<SetApiKeyResult>
-  deleteApiKey: (provider: string) => Promise<DeleteApiKeyResult>
-  aiSmokeTest: (req: AISmokeTestRequest) => Promise<AISmokeTestResult>
-
   // Settings - App Settings
   getAppSettings: () => Promise<GetAppSettingsResult>
   setAppSettings: (settings: Partial<AppSettingsData>) => Promise<SetAppSettingsResult>
@@ -383,23 +409,6 @@ export interface MaekAPI {
   registerWorkspace: (workspace: MaekWorkspace) => Promise<RegisterWorkspaceResult>
   unregisterWorkspace: (path: string) => Promise<UnregisterWorkspaceResult>
 
-  // Chat
-  chatOpenImageDialog: () => Promise<OpenImageDialogResult>
-  chatReadAttachment: (filePath: string) => Promise<ChatReadAttachmentResult>
-  chatSend: (req: ChatSendRequest) => Promise<ChatSendResult>
-  chatStop: (sessionId: string) => Promise<{ success: boolean }>
-  onChatStreamDelta: (callback: (data: ChatStreamDelta) => void) => () => void
-  onChatStreamDone: (callback: (data: ChatStreamDone) => void) => () => void
-  onChatStreamError: (callback: (data: ChatStreamError) => void) => () => void
-
-  // Chat sessions
-  chatCreateSession: (title?: string, modelId?: string) => Promise<CreateSessionResult>
-  chatGetSessions: () => Promise<GetSessionsResult>
-  chatDeleteSession: (sessionId: string) => Promise<DeleteSessionResult>
-  chatGetMessages: (sessionId: string) => Promise<GetMessagesResult>
-  chatGetAllMessages: (limit: number) => Promise<GetAllMessagesResult>
-  chatUpdateSessionTitle: (sessionId: string, title: string) => Promise<UpdateSessionTitleResult>
-
   // Tab session persistence
   saveTabSession: (workspacePath: string, session: TabSession) => Promise<SaveTabSessionResult>
   loadTabSession: (workspacePath: string) => Promise<LoadTabSessionResult>
@@ -409,6 +418,22 @@ export interface MaekAPI {
   // Recent files (search recency)
   saveRecentFiles: (workspacePath: string, data: RecentFilesData) => Promise<SaveRecentFilesResult>
   loadRecentFiles: (workspacePath: string) => Promise<LoadRecentFilesResult>
+  /** Merge open/remove/clear operations into the shared recent-files file. */
+  applyRecentFileOps: (
+    workspacePath: string,
+    ops: RecentFileOp[]
+  ) => Promise<ApplyRecentFilesResult>
+
+  // Per-note editor UI state (.maek/editor-state.json)
+  loadEditorState: (workspacePath: string) => Promise<EditorStateData | null>
+  patchEditorState: (
+    workspacePath: string,
+    patch: CollapsedHeadingsPatch
+  ) => Promise<{ success: true } | { success: false; error: string }>
+  /** Patches written by other windows on the same workspace. */
+  onEditorStateChanged: (
+    callback: (payload: { workspacePath: string; patch: CollapsedHeadingsPatch }) => void
+  ) => () => void
 
   // Folder appearance (.maek/folder-appearance.json)
   saveFolderAppearance: (
@@ -431,14 +456,6 @@ export interface MaekAPI {
 
   getFilePathForDrop: (file: File) => string
 
-  // Terminal
-  terminalCreate: (req: TerminalCreateRequest) => Promise<TerminalCreateResult>
-  terminalInput: (terminalId: string, data: string) => void
-  terminalResize: (terminalId: string, cols: number, rows: number) => void
-  terminalClose: (terminalId: string) => void
-  onTerminalOutput: (callback: (payload: TerminalOutputPayload) => void) => () => void
-  onTerminalExit: (callback: (payload: TerminalExitPayload) => void) => () => void
-
   // Database feature
   databaseCreate: (
     workspacePath: string,
@@ -453,7 +470,8 @@ export interface MaekAPI {
   databaseUpdateSchema: (
     workspacePath: string,
     databaseId: string,
-    schema: DatabaseColumnSchema[]
+    schema: DatabaseColumnSchema[],
+    expectedUpdatedAt?: number
   ) => Promise<DatabaseUpdateSchemaResult>
   databaseGetRows: (workspacePath: string, databaseId: string) => Promise<DatabaseGetRowsResult>
   databaseAddRow: (
@@ -466,12 +484,16 @@ export interface MaekAPI {
     databaseId: string,
     rowId: string,
     columnName: string,
-    value: unknown
+    value: unknown,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ) => Promise<DatabaseUpdateCellResult>
   databaseDeleteRow: (
     workspacePath: string,
     databaseId: string,
-    rowId: string
+    rowId: string,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ) => Promise<DatabaseDeleteRowResult>
   databaseInsertRow: (
     workspacePath: string,
@@ -491,7 +513,9 @@ export interface MaekAPI {
     workspacePath: string,
     databaseId: string,
     rowId: string,
-    newTitle: string
+    newTitle: string,
+    expectedRowHash?: string,
+    expectedUpdatedAt?: number
   ) => Promise<DatabaseRenameRowResult>
   databaseSync: (workspacePath: string, databaseId: string) => Promise<DatabaseSyncResult>
   databaseRename: (

@@ -103,6 +103,7 @@ export function DatabaseCalendarView({
   const {
     meta,
     rows,
+    error,
     addRow,
     deleteRow,
     updateCell,
@@ -317,7 +318,14 @@ export function DatabaseCalendarView({
       )
       if (!currentRow) throw new Error('Row not found for popup')
       const newTitle = newFileName.replace(/\.md$/i, '')
-      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      const result = await window.api.databaseRenameRow(
+        rootPath,
+        meta.id,
+        currentRow.id,
+        newTitle,
+        currentRow.fileHash,
+        meta.updatedAt
+      )
       if (!result.success) throw new Error(result.error)
       const newPath = resolveRowFilePath(rootPath, meta.folderPath, result.row.fileName)
       setPopupFilePath(newPath)
@@ -442,7 +450,9 @@ export function DatabaseCalendarView({
       <div className="flex items-center justify-between px-4 py-2 shrink-0">
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={goToPreviousMonth}
+            aria-label="Previous month"
             className="w-7 h-7 flex items-center justify-center rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -451,7 +461,9 @@ export function DatabaseCalendarView({
             {format(currentMonth, 'MMMM yyyy')}
           </h2>
           <button
+            type="button"
             onClick={goToNextMonth}
+            aria-label="Next month"
             className="w-7 h-7 flex items-center justify-center rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
           >
             <ChevronRight className="w-4 h-4" />
@@ -479,6 +491,11 @@ export function DatabaseCalendarView({
         </div>
       </div>
 
+      {error && (
+        <p role="alert" className="px-4 text-sm text-maek-red">
+          {error} <button onClick={() => void reload()}>Retry</button>
+        </p>
+      )}
       <ViewFilterSortToolbar
         columns={columns}
         viewState={viewState}

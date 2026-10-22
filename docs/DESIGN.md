@@ -94,11 +94,20 @@ Or use CSS class directly:
 
 ### Panel Backgrounds
 
-| Panel | Color | CSS Variable |
-|-------|-------|--------------|
-| Editor (center) | `#FFFFFF` | `--color-paper-white` |
-| Explorer (left) | `#F9F9F8` | `--color-fog-grey` |
-| ChatPanel (right) | `#F2F2F0` | `--color-warm-concrete` |
+The window shell is flat. Chrome surfaces share one color and the document area
+uses another; nothing draws a border between them.
+
+| Area | Tailwind class | CSS Variable |
+|------|----------------|--------------|
+| Sidebar (Explorer), tab bar | `bg-warm-vellum` | `--color-warm-vellum` |
+| Document area (center) | `bg-surface` | `--color-paper-white` |
+
+### Opacity Variants of the Accent
+
+`maek-red` is mapped in `tailwind.config.js` as a function, so opacity classes
+such as `bg-maek-red/10` or `border-maek-red/30` are generated. They render as
+`color-mix(in srgb, var(--color-maek-red) <n>%, transparent)` and follow the
+user's key color.
 
 ### Text Colors
 
@@ -145,13 +154,107 @@ Additional CSS variables for specific UI contexts (defined in `variables.css`, w
 | Toggle background | `--color-toggle-bg` |
 | Toggle knob | `--color-toggle-knob` |
 | Checkbox border | `--color-checkbox-border` |
-| Chat table header | `--color-chat-table-header-bg` |
-| Chat code background | `--color-chat-code-bg` |
 | Destructive hover | `--color-destructive-hover-bg` |
 
 ---
 
-## 5. Typography
+## 5. Shell, Sidebar, and Tabs
+
+### Flat Shell
+
+`layouts/MainLayout.tsx` has two columns: the sidebar and the document area,
+edge to edge. There is no right panel, outer padding, card radius, or card
+border. The sidebar is separated from the document area by color only.
+
+### Sidebar Width
+
+The sidebar resizes with `SidePanelResizer` (`shared/components`), a 12px
+invisible hit area on its right edge. Drag it, or focus it and press ←/→ to
+move 16px.
+
+| Default | Collapses when dragged below | Maximum |
+|---------|------------------------------|---------|
+| 300px | 150px | `min(70vw, window − 400)` |
+
+- The document area keeps at least 400px. In a narrow window the rendered
+  width shrinks, but the saved width does not change.
+- Width and collapse state persist in `appSettings.layout` (`leftWidth`,
+  `isLeftCollapsed`). `layout` is always written whole because settings merge
+  top-level keys only.
+- A sidebar collapsed by dragging reopens at the width it had before the drag.
+
+### Rows and Tabs
+
+Sidebar tree rows and editor tabs use the same pill:
+`h-7 px-2 rounded-md text-sm`.
+
+| State | Classes |
+|-------|---------|
+| Active / selected | `bg-maek-red/10 text-maek-red` |
+| Inactive | `text-neutral-ink hover:bg-surface-overlay` |
+
+Tab groups have no border. They use the group color mixed at 8% into the bar
+(16% for a collapsed group that holds the active tab).
+
+### File Names
+
+`FileNameLabel` (`shared/components`) renders a file name with a muted
+extension (`note` + muted `.md`). With `typeLabel` it renders the name followed
+by a muted label, used for `Database` and `Meeting` folders. The tree and the
+tab bar show no file type icons.
+
+### Chrome Buttons
+
+Defined in `css/effects.css`:
+
+| Class | Size | Use |
+|-------|------|-----|
+| `.icon-button` | 28×28 | Icon actions in rows, tab bar, footer |
+| `.sidebar-toggle-button` | 32×28 | Opening or closing a side panel |
+
+Buttons inside an Electron drag region also need `-webkit-app-region: no-drag`
+(the `no-drag` class or an inline style).
+
+### Tooltips
+
+`GlobalTooltip` (mounted once in `App.tsx`) renders every hover/focus hint in a
+portal on `<body>` using Floating UI, so panel overflow never clips it and it
+flips/shifts to stay 8px inside the window. Do not add CSS `::before`/`::after`
+tooltips or hover `<span>` hints.
+
+| Source | Shown when |
+|--------|-----------|
+| `data-tooltip="…"` on any element | Always (also disabled buttons) |
+| `data-hover-hint="…"` on a button | Button is enabled |
+| `aria-label` on an icon-only button (only SVG children) | Button is enabled and has no `title` |
+
+Icon-only controls must have an `aria-label` (use `data-hover-hint` when the
+visible hint should be shorter, e.g. table grips "Row 3 options" / "Row options").
+Prefer real `<button type="button">` over clickable `div`s so they are focusable.
+
+Hints show on hover and on keyboard focus (`:focus-visible`) and hide on leave,
+blur, pointer-down elsewhere, or Escape. Default placement is below the anchor;
+`data-tooltip-placement="top"` prefers above. `data-no-tooltip` opts out. Style:
+`.global-tooltip` in `effects.css`.
+
+### Dialogs
+
+Modal dialogs use `@radix-ui/react-dialog` for the focus trap, Escape and
+outside-click handling, and accessible name/description. Pass
+`useRestoreFocus(open)` from `shared/hooks` to `onCloseAutoFocus` so focus
+returns to the opener (Radix only restores to a `Dialog.Trigger`).
+
+- `ConfirmDialog` (`shared/components`): destructive confirmations. Lists up
+  to five target names for multi-item actions, and `busy` locks both buttons
+  and blocks Escape/outside-click until the action finishes.
+- `FloatingMenu` dropdowns inside a dialog keep working: the menu has
+  `pointer-events-auto`, and the dialog ignores outside interactions inside
+  `.menu-container[role="menu"]` and leaves Escape to an open menu (see
+  `SettingsModal`).
+
+---
+
+## 6. Typography
 
 | Purpose | Font | CSS Variable |
 |---------|------|--------------|
@@ -161,7 +264,7 @@ Additional CSS variables for specific UI contexts (defined in `variables.css`, w
 
 ---
 
-## 6. Effects
+## 7. Effects
 
 ### Border Radius Scale
 
@@ -190,16 +293,17 @@ Additional CSS variables for specific UI contexts (defined in `variables.css`, w
 
 ---
 
-## 7. Focus States
+## 8. Focus States
 
 - **No focus ring** — all interactive elements use `outline: none` on focus
 - Do not use Tailwind `ring-*` or `focus-visible:ring-*` utilities
 - Use subtle background for keyboard navigation: `bg-black/[0.06]`
 - Use maek-red outline for tree items: `outline: 2px solid var(--color-maek-red)`
+- Dialog buttons, settings cards/swatches and settings navigation use the existing `.focus-ring-red` class (key color outline on `:focus-visible` only)
 
 ---
 
-## 8. Adding New Tokens
+## 9. Adding New Tokens
 
 1. Add TypeScript token in appropriate file in `shared/design/tokens/`
 2. Add CSS variable in `shared/design/css/variables.css`

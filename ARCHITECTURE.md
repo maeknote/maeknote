@@ -6,46 +6,37 @@
 
 ## 1. High-Level Architecture
 
-MAEK adopts a **local-first** architecture. All data and logic run on the user's machine, with only LLM calls going out to external APIs via the BYOK (Bring Your Own Key) model.
+MAEK adopts a **local-first** architecture. All data and logic run on the user's machine. The app does not call external AI APIs; network access is limited to update checks and links the user opens.
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                              User Machine                                │
-│  ┌───────────────────────────────────────────────────────────────────┐  │
-│  │                         The Shell (Electron Main)                   │  │
-│  │  ┌─────────┐  ┌────────────┐  ┌─────────────┐  ┌──────────────┐  │  │
-│  │  │ FS I/O  │  │ File Watch │  │ Local Index │  │  LLM Client  │  │  │
-│  │  └─────────┘  └────────────┘  └─────────────┘  └──────────────┘  │  │
-│  │                    │                                                │  │
-│  │                    ▼ utilityProcess                                 │  │
-│  │             Chokidar Watch Worker                                   │  │
-│  │  ┌─────────────────┐                                              │  │
-│  │  │  PTY Manager    │  (node-pty: shell spawn, I/O batching)       │  │
-│  │  └─────────────────┘                                              │  │
-│  └───────────────────────────────────────────────────────────────────┘  │
-│                                    │ IPC                                  │
-│  ┌───────────────────────────────────────────────────────────────────┐  │
-│  │                     The Face (Electron Renderer)                    │  │
-│  │  ┌───────────┐  ┌─────────────┐  ┌────────────┐  ┌────────────┐  │  │
-│  │  │  Explorer │  │    Editor   │  │Chat/Terminal│  │  Settings  │  │  │
-│  │  └───────────┘  └─────────────┘  └────────────┘  └────────────┘  │  │
-│  └───────────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────────┘
-                                    │ HTTPS (Direct)
-                         ┌──────────┴──────────┐
-                         │   LLM Providers     │
-                         │ (OpenAI, Anthropic, │
-                         │      Google)        │
-                         └─────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                            User Machine                              │
+│  ┌───────────────────────────────────────────────────────────────┐  │
+│  │                    The Shell (Electron Main)                    │  │
+│  │  ┌─────────┐  ┌────────────┐  ┌─────────────┐  ┌───────────┐  │  │
+│  │  │ FS I/O  │  │ File Watch │  │ Local Index │  │  Preview  │  │  │
+│  │  └─────────┘  └────────────┘  └─────────────┘  └───────────┘  │  │
+│  │                    │                                            │  │
+│  │                    ▼ utilityProcess                             │  │
+│  │             Chokidar Watch Worker                               │  │
+│  └───────────────────────────────────────────────────────────────┘  │
+│                                    │ IPC                              │
+│  ┌───────────────────────────────────────────────────────────────┐  │
+│  │                  The Face (Electron Renderer)                   │  │
+│  │      ┌─────────────────────┐   ┌───────────────────────────┐   │  │
+│  │      │ Sidebar (Explorer)  │   │ Document area (Editor)    │   │  │
+│  │      └─────────────────────┘   └───────────────────────────┘   │  │
+│  └───────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Component Roles
 
 | Layer | Component | Role |
 |-------|-----------|------|
-| **Shell** | Electron Main | FS I/O, watch session orchestration, local indexing, direct LLM API communication, PTY management |
-| **Shell Worker** | File Watcher utility process | Chokidar event capture outside the main event loop |
-| **Face** | Renderer | React + Tiptap, pure presentation, xterm.js terminal |
+| **Shell** | Electron Main | FS I/O, watch session orchestration, local indexing, preview serving |
+| **Shell Worker** | File Watcher utility process | Chokidar event capture outside the main event loop. One process per workspace root, shared by every window on that root (each window keeps its own session and focused scope); it exits with its last session |
+| **Face** | Renderer | React + Tiptap, pure presentation. Two columns: sidebar and document area |
 
 ---
 
@@ -78,7 +69,10 @@ last_modified: 2024-05-20
 | `config.json` | Workspace metadata (version, name, creation date). Managed by `maekManager.ts` |
 | `tabs.json` | Tab session persistence (open tabs, active tab). Saved/loaded by `maekManager.ts` |
 | `database.sqlite` | Per-workspace SQLite index for the database feature (rows, schema, view config). Managed by `databaseDb.ts` |
-| `recentFiles.json` | Per-workspace recency stats (open count, last-opened time) consumed by file/note pickers |
+| `recentFiles.json` | Per-workspace recency stats (open count, last-opened time) consumed by file/note pickers. Windows send open/remove/clear operations that main merges |
+| `editor-state.json` | Per-note editor UI state (collapsed headings), keyed by workspace-relative path and merged from patches |
+
+All `.maek` JSON files are written through a per-file queue in `maekManager.ts` and replaced atomically (temp file + rename), so concurrent windows and crashes never leave a half-written or lost update.
 | `structure.json` | Knowledge graph mapping connections between files (backlinks, folder hierarchy) - Planned |
 | `maek.vec` | Local embeddings (sqlite-vec), for fast and cheap search - Planned |
 
@@ -89,12 +83,6 @@ last_modified: 2024-05-20
 - `lastWorkspacePath` stores the restore target for the next launch
 - `hasCompletedInitialWorkspaceSetup` prevents bootstrap logic from re-running after the first successful setup
 - Managed via IPC: `workspace:register`, `workspace:unregister`, `workspace:getAll`
-
-### D. AI Catalog
-
-- Provider/model metadata lives in `src/shared/ai/catalog.ts` and `src/shared/ai/providers/*`
-- `src/shared/ai-models.ts` is a compatibility wrapper consumed by renderer and main
-- Provider smoke tests run in the main process via `src/main/ai/smokeTest.ts`
 
 ---
 
@@ -141,28 +129,15 @@ last_modified: 2024-05-20
 3. Renderer inserts a markdown image node that points to the relative asset path
 4. The markdown file remains the source of truth while binary assets stay local on disk
 
-### C. "Agent" Loop (Execution)
-
-**Trigger:** User asks a question in chat
-
-**Actions:**
-1. Search relevant context from local `.maek/maek.vec`
-2. Read structural context from `structure.json`
-3. Serialize attached files/snippets into structured prompt content
-4. Call LLM provider directly with **user's API key**
-5. Optionally stream multipart image input for the most recent user message
-6. Suggest file edits using filepath-annotated fenced code blocks so the renderer can preview/apply them
-7. Display streaming response in UI
-
 ---
 
 ## 4. Strategic Constraints
 
 | Constraint | Implementation |
 |------------|----------------|
-| **Privacy** | 100% local processing. Only LLM calls go external |
-| **Cost** | User pays LLM API key costs (BYOK) |
-| **Latency** | Only LLM API call latency exists. UI handles via streaming |
+| **Privacy** | 100% local processing. Notes and files never leave the machine |
+| **Cost** | No paid API calls from the app |
+| **Latency** | Disk and local indexing only |
 
 ---
 
@@ -172,19 +147,17 @@ last_modified: 2024-05-20
 maeknote-app/
 ├── src/
 │   ├── main/            # Electron main process
-│   │   ├── ai/          # LLM integration (chat handler, SQLite DB, provider registry)
 │   │   ├── fs/          # File system scanning, watcher policy, watcher service
 │   │   ├── workers/     # Electron utility-process entry points
 │   │   ├── preview/     # Preview source resolution and renderer strategy selection
 │   │   ├── maek/        # .maek folder management
-│   │   ├── onboarding/  # Bundled guide seeding for first workspace creation
-│   │   └── terminal/    # PTY manager (node-pty)
+│   │   └── onboarding/  # Bundled guide seeding for first workspace creation
 │   ├── preload/         # IPC bridge (security layer)
-│   ├── shared/          # IPC contracts + shared AI catalog
+│   ├── shared/          # IPC contracts
 │   └── renderer/        # React UI
 │       ├── shared/      # Design system & shared components
-│       ├── features/    # Feature modules (editor, explorer, settings, chat, terminal, database, search, onboarding, updater)
-│       └── layouts/     # MainLayout (3-column resizable)
+│       ├── features/    # Feature modules (editor, explorer, settings, database, search, onboarding, updater, meeting-notes)
+│       └── layouts/     # MainLayout (sidebar + document area)
 │
 └── docs/                # Documentation (see AGENTS.md for navigation)
 ```

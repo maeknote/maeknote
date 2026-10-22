@@ -1,5 +1,5 @@
 // Settings page navigation
-export type SettingsPage = 'general' | 'intelligence' | 'data' | 'about'
+export type SettingsPage = 'general' | 'data' | 'about'
 
 // Theme types
 export type ThemeMode = 'light' | 'dark' | 'system'
@@ -51,7 +51,7 @@ export type FontSize = number
 export const FONT_SIZE_MIN = 10
 export const FONT_SIZE_MAX = 20
 export const FONT_SIZE_STEP = 0.1
-export const FONT_SIZE_DEFAULT = 14
+export const FONT_SIZE_DEFAULT = 16
 
 // ===== Line Spacing =====
 // Range: 1.0-2.0 with 0.1 step
@@ -60,7 +60,7 @@ export type LineSpacing = number
 export const LINE_SPACING_MIN = 1.0
 export const LINE_SPACING_MAX = 2.0
 export const LINE_SPACING_STEP = 0.1
-export const LINE_SPACING_DEFAULT = 1.5
+export const LINE_SPACING_DEFAULT = 1.6
 
 // ===== Editor Settings =====
 export interface EditorSettings {
@@ -69,10 +69,11 @@ export interface EditorSettings {
   lineSpacing: LineSpacing
 }
 
+// New-install defaults. Stored settings always win (see main DEFAULT_APP_SETTINGS).
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   fontFamily: 'inter',
-  fontSize: 14,
-  lineSpacing: 1.5
+  fontSize: FONT_SIZE_DEFAULT,
+  lineSpacing: LINE_SPACING_DEFAULT
 }
 
 // Full app settings (persisted in electron-store)
@@ -80,11 +81,9 @@ export interface AppSettings {
   theme: ThemeMode
   keyColor: KeyColor
   editor: EditorSettings
-  defaultModel: string | null
-  enabledModels: string[]
   layout: {
     isLeftCollapsed: boolean
-    isRightCollapsed: boolean
+    leftWidth?: number
   }
 }
 
@@ -92,18 +91,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'system',
   keyColor: 'red',
   editor: DEFAULT_EDITOR_SETTINGS,
-  defaultModel: null,
-  enabledModels: [],
   layout: {
     isLeftCollapsed: false,
-    isRightCollapsed: false
+    leftWidth: 300
   }
 }
-
-// Re-export model registry from shared module
-export { AI_PROVIDERS, ALL_MODELS } from '@shared/ai-models'
-export type { AIModelDef as ModelConfig, AIProviderDef as ProviderConfig } from '@shared/ai-models'
-
-// Legacy alias for backwards compatibility
-import { ALL_MODELS as _ALL_MODELS } from '@shared/ai-models'
-export const AVAILABLE_MODELS = _ALL_MODELS

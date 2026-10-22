@@ -22,12 +22,12 @@ import { EditorActionRow, MultiSelectOptionList, SelectOptionList } from './cell
 interface CellProps {
   column: DatabaseColumnSchema
   value: unknown
-  onCommit: (nextValue: unknown) => void
+  onCommit: (nextValue: unknown) => Promise<boolean>
   /**
    * Adds a new option to the column's `options` array (select / multi-select only).
    * Wired by the table view so users can create new options inline from the cell editor.
    */
-  onAddOption?: (newOption: string) => void
+  onAddOption?: (newOption: string) => Promise<boolean>
 }
 
 const INPUT_CLASS =
@@ -45,8 +45,32 @@ function ChipBadge({ label }: { label: string }): ReactElement {
   )
 }
 
-export function Cell({ column, value, onCommit, onAddOption }: CellProps): ReactElement {
+export function Cell({ column, value, onCommit: persist, onAddOption }: CellProps): ReactElement {
   const [isEditing, setIsEditing] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const saving = useRef(false)
+  const [pending, setPending] = useState(false)
+  const onCommit = async (next: unknown): Promise<boolean> => {
+    if (saving.current) return false
+    saving.current = true
+    setPending(true)
+    setSaveError(null)
+    try {
+      const success = await persist(next)
+      if (success) setIsEditing(false)
+      else setSaveError('Save failed. Your draft is still open. Retry saving.')
+      return success
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Save failed')
+      return false
+    } finally {
+      saving.current = false
+      setPending(false)
+    }
+  }
+  const close = (): void => {
+    if (!saving.current) setIsEditing(false)
+  }
   const startEdit = useCallback(() => {
     setIsEditing(true)
   }, [])
@@ -57,6 +81,7 @@ export function Cell({ column, value, onCommit, onAddOption }: CellProps): React
       <div className="flex h-full items-center justify-center">
         <input
           type="checkbox"
+          disabled={pending}
           checked={coerceBoolean(value)}
           onChange={(e) => onCommit(e.target.checked)}
           className="h-4 w-4 cursor-pointer accent-maek-red"
@@ -109,38 +134,50 @@ export function Cell({ column, value, onCommit, onAddOption }: CellProps): React
     )
   }
 
-  switch (column.type) {
-    case 'number':
-      return <NumberEditor value={value} onCommit={onCommit} close={() => setIsEditing(false)} />
-    case 'date':
-      return <DateEditor value={value} onCommit={onCommit} close={() => setIsEditing(false)} />
-    case 'date-range':
-      return <DateRangeEditor value={value} onCommit={onCommit} close={() => setIsEditing(false)} />
-    case 'select':
-      return (
-        <SelectEditor
-          column={column}
-          value={value}
-          onCommit={onCommit}
-          onAddOption={onAddOption}
-          close={() => setIsEditing(false)}
-        />
-      )
-    case 'multi-select':
-      return (
-        <MultiSelectEditor
-          column={column}
-          value={value}
-          onCommit={onCommit}
-          onAddOption={onAddOption}
-          close={() => setIsEditing(false)}
-        />
-      )
-    case 'list':
-      return <ListEditor value={value} onCommit={onCommit} close={() => setIsEditing(false)} />
-    default:
-      return <TextEditor value={value} onCommit={onCommit} close={() => setIsEditing(false)} />
-  }
+  const editor = (() => {
+    switch (column.type) {
+      case 'number':
+        return <NumberEditor value={value} onCommit={onCommit} close={close} />
+      case 'date':
+        return <DateEditor value={value} onCommit={onCommit} close={close} />
+      case 'date-range':
+        return <DateRangeEditor value={value} onCommit={onCommit} close={close} />
+      case 'select':
+        return (
+          <SelectEditor
+            column={column}
+            value={value}
+            onCommit={onCommit}
+            onAddOption={onAddOption}
+            close={close}
+          />
+        )
+      case 'multi-select':
+        return (
+          <MultiSelectEditor
+            column={column}
+            value={value}
+            onCommit={onCommit}
+            onAddOption={onAddOption}
+            close={close}
+          />
+        )
+      case 'list':
+        return <ListEditor value={value} onCommit={onCommit} close={close} />
+      default:
+        return <TextEditor value={value} onCommit={onCommit} close={close} />
+    }
+  })()
+  return (
+    <div>
+      <fieldset disabled={pending}>{editor}</fieldset>
+      {saveError && (
+        <p role="alert" className="text-xs text-maek-red">
+          {saveError}
+        </p>
+      )}
+    </div>
+  )
 }
 
 // ========================================
@@ -149,14 +186,14 @@ export function Cell({ column, value, onCommit, onAddOption }: CellProps): React
 
 interface EditorProps {
   value: unknown
-  onCommit: (next: unknown) => void
+  onCommit: (next: unknown) => Promise<boolean>
   close: () => void
 }
 
 interface ColumnEditorProps extends EditorProps {
   column: DatabaseColumnSchema
   /** Optional: add a brand-new option to the column when used inside select/multi-select */
-  onAddOption?: (newOption: string) => void
+  onAddOption?: (newOption: string) => Promise<boolean>
 }
 
 function TextEditor({ value, onCommit, close }: EditorProps): ReactElement {

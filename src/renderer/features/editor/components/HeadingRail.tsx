@@ -199,11 +199,17 @@ export function HeadingRail({ editor, scrollContainerRef }: HeadingRailProps): R
               className="maek-heading-rail-marker"
               data-active={activeHeadingPos === heading.pos ? 'true' : 'false'}
               data-heading-level={heading.level}
-              data-heading-title={heading.text}
+              data-no-tooltip
+              aria-current={activeHeadingPos === heading.pos ? 'location' : undefined}
               aria-label={`Jump to heading: ${heading.text}`}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => jumpToHeading(heading.pos)}
-            />
+            >
+              <span className="maek-heading-rail-label" aria-hidden>
+                {heading.text}
+              </span>
+              <span className="maek-heading-rail-line" aria-hidden />
+            </button>
           )
         })}
       </div>

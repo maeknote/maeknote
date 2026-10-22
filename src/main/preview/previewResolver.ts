@@ -1,6 +1,11 @@
 import { basename, extname } from 'path'
-import { readFile, stat } from 'fs/promises'
-import type { PreviewFormat, ReadPreviewSourceResult } from '../../shared/types'
+import { CSV_EDIT_LIMITS } from '../../shared/csv'
+import { readFile, stat, open } from 'fs/promises'
+import type {
+  CustomPageMountInfo,
+  PreviewFormat,
+  ReadPreviewSourceResult
+} from '../../shared/types'
 
 export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
   '.pdf': 'pdf',
@@ -32,6 +37,7 @@ export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
   '.jpg': 'image',
   '.jpeg': 'image',
   '.gif': 'image',
+  '.svg': 'image',
   '.webp': 'image'
 }
 
@@ -81,10 +87,17 @@ function getRendererKind(
   return 'image'
 }
 
+/**
+ * Reads a preview source. HTML previews also mount the page (`mountHtmlPage`)
+ * so the iframe loads it from its own origin with the page API.
+ */
 export async function resolvePreviewSource(
   filePath: string,
   getMimeTypeFromPath: (filePath: string) => string | null,
-  options?: { htmlPreviewUrl?: string; preferredFormat?: PreviewFormat }
+  options?: {
+    mountHtmlPage?: () => Promise<CustomPageMountInfo>
+    preferredFormat?: PreviewFormat
+  }
 ): Promise<ReadPreviewSourceResult> {
   const format = options?.preferredFormat ?? getPreviewFormatFromPath(filePath)
   if (!format) {
@@ -92,6 +105,27 @@ export async function resolvePreviewSource(
   }
 
   const fileStat = await stat(filePath)
+  if (format === 'csv' && fileStat.size > CSV_EDIT_LIMITS.bytes) {
+    const handle = await open(filePath, 'r')
+    try {
+      const buffer = Buffer.alloc(256_000)
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      return {
+        success: true,
+        filePath,
+        originalFormat: format,
+        rendererKind: 'sheet',
+        sourceOrigin: 'original',
+        derivedFromFormat: null,
+        fallbackReason: 'CSV exceeds the editing byte limit. Partial read-only preview.',
+        size: fileStat.size,
+        mime: getMimeTypeFromPath(filePath),
+        bytes: bufferToArrayBuffer(buffer.subarray(0, bytesRead))
+      }
+    } finally {
+      await handle.close()
+    }
+  }
   const maxBytes = PREVIEW_MAX_BYTES_BY_FORMAT[format]
   if (fileStat.size > maxBytes) {
     return {
@@ -101,6 +135,8 @@ export async function resolvePreviewSource(
   }
 
   const bytes = await readFile(filePath)
+  const htmlPage =
+    format === 'html' && options?.mountHtmlPage ? await options.mountHtmlPage() : undefined
   return {
     success: true,
     filePath,
@@ -112,8 +148,6 @@ export async function resolvePreviewSource(
     size: bytes.length,
     mime: getMimeTypeFromPath(filePath),
     bytes: bufferToArrayBuffer(bytes),
-    ...(format === 'html' && options?.htmlPreviewUrl
-      ? { htmlPreviewUrl: options.htmlPreviewUrl }
-      : {})
+    ...(htmlPage ? { htmlPage } : {})
   }
 }

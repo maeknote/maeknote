@@ -208,3 +208,30 @@ test('deriveSearchableFiles tags database and meeting folders', () => {
   assert.equal(byId.get(`${ROOT}/m`).isMeeting, true)
   assert.equal(byId.get(`${ROOT}/plain.md`).isDatabase, false)
 })
+
+test('hidden files toggle drops dot paths but keeps settings folders', () => {
+  const raw = [
+    node('.maek', true, { isWorkspaceSettings: true }),
+    node('.maek/tabs.json'),
+    node('.hidden.md'),
+    node('.cfg', true),
+    node('.cfg/inner.md'),
+    node('docs', true),
+    node('docs/.draft.md'),
+    node('docs/a.md')
+  ]
+  const ids = (list) => list.map((n) => n.id.slice(ROOT.length + 1)).sort()
+  assert.deepEqual(ids(deriveVisibleFiles(raw, ROOT, [], new Set(), { showHiddenFiles: false })), [
+    '.maek',
+    'docs',
+    'docs/a.md'
+  ])
+  assert.deepEqual(
+    ids(deriveVisibleFiles(raw, ROOT, [], new Set(), { showHiddenFiles: true })),
+    ids(deriveVisibleFiles(raw, ROOT, []))
+  )
+  assert.deepEqual(ids(deriveSearchableFiles(raw, ROOT, [], { showHiddenFiles: false })), [
+    'docs',
+    'docs/a.md'
+  ])
+})

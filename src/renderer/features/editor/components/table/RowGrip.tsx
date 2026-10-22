@@ -11,7 +11,7 @@ interface RowGripProps {
 
 export function RowGrip({ rowIndex, isHeader, top, height, onMenuOpen }: RowGripProps) {
   const handleClick = useCallback(
-    (e: React.MouseEvent) => {
+    (e: React.MouseEvent<HTMLButtonElement>) => {
       e.preventDefault()
       e.stopPropagation()
       const rect = e.currentTarget.getBoundingClientRect()
@@ -21,16 +21,18 @@ export function RowGrip({ rowIndex, isHeader, top, height, onMenuOpen }: RowGrip
   )
 
   return (
-    <div
+    <button
+      type="button"
       className={`maek-table-row-grip ${isHeader ? 'is-header' : ''}`}
       style={{
         top: top,
         height: height
       }}
       onClick={handleClick}
-      title={isHeader ? 'Header row' : 'Row options'}
+      aria-label={isHeader ? 'Header row options' : `Row ${rowIndex + 1} options`}
+      data-hover-hint={isHeader ? 'Header row' : 'Row options'}
     >
-      <EllipsisVertical className="w-3.5 h-3.5" />
-    </div>
+      <EllipsisVertical className="w-3.5 h-3.5" aria-hidden />
+    </button>
   )
 }

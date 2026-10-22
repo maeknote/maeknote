@@ -1,78 +1,55 @@
-import { useMemo, useCallback } from 'react'
+import { Fragment, useMemo, type ReactElement } from 'react'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
-import { getDisplayName } from '../utils/displayName'
 import type { TabItem } from '../types'
-
-interface CrumbItem {
-  label: string
-  path: string | null
-  isDir: boolean
-}
 
 interface BreadcrumbProps {
   tab: TabItem
 }
 
-export function Breadcrumb({ tab }: BreadcrumbProps) {
+interface FolderCrumb {
+  label: string
+  path: string
+}
+
+/**
+ * Parent folders of the tab's file, rendered inline before the file name in the
+ * file header. Clicking a folder reveals it in the explorer.
+ */
+export function Breadcrumb({ tab }: BreadcrumbProps): ReactElement | null {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
-  const rootName = useWorkspaceStore((s) => s.rootName)
   const setFocusNodeId = useWorkspaceStore((s) => s.setFocusNodeId)
 
-  const crumbs = useMemo((): CrumbItem[] => {
-    if (!rootPath || !rootName) return []
-
-    const filePath = tab.id
-
-    // Get relative path from workspace root
-    const relative = filePath.startsWith(rootPath + '/')
-      ? filePath.slice(rootPath.length + 1)
-      : filePath
-
-    const parts = relative.split('/')
-    const items: CrumbItem[] = []
-
-    // Intermediate folders (skip root)
+  const folders = useMemo((): FolderCrumb[] => {
+    if (!rootPath || !tab.id.startsWith(rootPath + '/')) return []
+    const parts = tab.id.slice(rootPath.length + 1).split('/')
+    const items: FolderCrumb[] = []
     let currentPath = rootPath
     for (let i = 0; i < parts.length - 1; i++) {
       currentPath += '/' + parts[i]
-      items.push({ label: parts[i], path: currentPath, isDir: true })
+      items.push({ label: parts[i], path: currentPath })
     }
-
-    // File name (last segment)
-    const fileName = parts[parts.length - 1]
-    items.push({ label: getDisplayName(fileName), path: null, isDir: false })
-
     return items
-  }, [tab.id, rootPath, rootName])
+  }, [tab.id, rootPath])
 
-  const handleFolderClick = useCallback(
-    (path: string) => {
-      setFocusNodeId(path)
-    },
-    [setFocusNodeId]
-  )
-
-  if (crumbs.length === 0) return null
+  if (folders.length === 0) return null
 
   return (
-    <div className="px-8 pt-1 shrink-0">
-      <div className="flex items-center text-xs text-muted-text">
-        {crumbs.map((crumb, i) => (
-          <span key={crumb.path ?? `file-${i}`} className="flex items-center">
-            {i > 0 && <span className="mx-1.5">/</span>}
-            {crumb.isDir ? (
-              <button
-                onClick={() => handleFolderClick(crumb.path!)}
-                className="hover:text-neutral-ink transition-colors"
-              >
-                {crumb.label}
-              </button>
-            ) : (
-              <span>{crumb.label}</span>
-            )}
+    <nav aria-label="File location" className="file-header-crumbs">
+      {folders.map((folder) => (
+        <Fragment key={folder.path}>
+          <button
+            type="button"
+            onClick={() => setFocusNodeId(folder.path)}
+            className="file-header-crumb"
+            data-hover-hint={`Show ${folder.label} in file tree`}
+          >
+            {folder.label}
+          </button>
+          <span className="file-header-crumb-sep" aria-hidden>
+            /
           </span>
-        ))}
-      </div>
-    </div>
+        </Fragment>
+      ))}
+    </nav>
   )
 }

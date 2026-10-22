@@ -6,7 +6,7 @@
 
 ## Overview
 
-The onboarding feature shows a 5-step modal walkthrough on first launch. Step state is held in a Zustand store; the "seen" flag is persisted by the main process so the modal does not reappear on subsequent launches.
+The onboarding feature shows a 3-step modal walkthrough on first launch. Step state is held in a Zustand store; the "seen" flag is persisted by the main process so the modal does not reappear on subsequent launches.
 
 First workspace creation also seeds a guide folder from `resources/onboarding-guide/Maek Note Guide` into the new workspace. The seed files are regular Markdown notes and double as reusable product/blog source content. The bundled `Example Projects` folder is registered as a sample database after the guide is copied.
 
@@ -18,7 +18,7 @@ useInitializeOnboarding (mounted in MainLayout)
 If seen=false → openOnboarding()
         │
         ▼
-OnboardingModal (5 steps, prev / next / close)
+OnboardingModal (3 steps, prev / next / close)
         │
         │   onboarding:setSeen on close (IPC)
         ▼
@@ -67,11 +67,11 @@ Both channels are namespaced in `src/shared/constants.ts` (`ONBOARDING_GET_SEEN`
 src/renderer/features/onboarding/
 ├── index.ts                          # Barrel export (OnboardingModal, useInitializeOnboarding)
 ├── components/
-│   └── OnboardingModal.tsx           # 5-step portal-rendered modal with inline SVG mockups
+│   └── OnboardingModal.tsx           # 3-step portal-rendered modal with inline SVG mockups
 ├── hooks/
 │   └── useInitializeOnboarding.ts    # Reads getSeen → openOnboarding on first launch
 └── stores/
-    └── onboardingStore.ts            # Zustand: isOpen, currentStep (0..4), nav actions
+    └── onboardingStore.ts            # Zustand: isOpen, currentStep (0..2), nav actions
 
 resources/onboarding-guide/
 ├── .maek/                            # Fixture metadata for the bundled guide workspace

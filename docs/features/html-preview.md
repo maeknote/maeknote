@@ -4,15 +4,27 @@ Maek Note renders `.html` and `.htm` files as interactive workspace-scoped docum
 
 ## Runtime Model
 
-HTML files load directly in a sandboxed iframe from the app-owned `maek-preview://` protocol:
+Opening an HTML preview mounts the page in the main process and loads it in a sandboxed iframe
+from the app-owned `maek-preview://` protocol:
 
 ```txt
-maek-preview://<workspace-token>/<path-inside-workspace>
+maek-preview://p-<page hash>/_pages/<mount>/<path-inside-workspace>
 ```
 
-The protocol is handled by the main process. Every request is normalized and checked with
-`realpath` before the file is served, so `../` traversal and symlink escapes cannot read outside
-the active workspace.
+- **Page origin**: `p-` + the first 32 hex of `sha256(workspace real path + "\0" + page path)`.
+  Each page has its own origin, so pages cannot reach each other's window or storage, and the same
+  page keeps its `localStorage` across app restarts.
+- **Mount**: 192 random bits, held in memory while the preview is open. A mount only answers on
+  its own page origin. Links to other HTML files inside the mount reuse the same mount.
+- Paths follow the workspace layout, so relative URLs (`../shared/style.css`) resolve as before.
+  Root-absolute URLs (`/style.css`) no longer resolve to the workspace root.
+
+Every request is checked with `realpath`, so `../` traversal and symlink escapes cannot read
+outside the active workspace. `.maek` and page manifests (`maek.page.json`, `*.maek.json`) are
+never served as page files.
+
+The runtime lives in `src/main/preview/customPages/` and has no Electron imports. The rules are in
+[HTML Page Runtime Design](../design-docs/html-page-runtime.md).
 
 ## Supported
 
@@ -22,8 +34,10 @@ the active workspace.
 - Local images, SVG, fonts, media, JSON, CSV, PDF, and WASM assets
 - `fetch("./data.json")` and other same-workspace fetches
 - Web Workers loaded from workspace files
-- Same-workspace HTML navigation
-- Browser storage for the workspace preview origin
+- Same-workspace HTML navigation (relative links)
+- Browser storage per page origin, kept across restarts
+- Downloads started by the page (`allow-downloads`)
+- Saving workspace files through the page API (see below)
 
 ## Blocked
 
@@ -32,6 +46,58 @@ the active workspace.
 - Symlink escapes outside the active workspace
 - External scripts, styles, images, fetches, websockets, and other remote subresources
 - Electron and Node APIs
+- Writing `.maek`, manifests, `.maek-database.json`, ignored folders (`node_modules`, …), symlinks,
+  or files outside a free page's folder
+
+## Saving Files
+
+Pages can save workspace files through a small API under `_api` (any folder depth):
+
+| Request | Mode |
+|---|---|
+| `GET _api/health` | both |
+| `GET`/`PUT _api/resources/<name>` | manifest |
+| `GET`/`PUT _api/files/<path>` | free |
+| `POST _api/transaction` | both |
+| `GET _api/page.js` | both (authoring helper) |
+
+- **Manifest pages** declare their files in `<page>.maek.json` or a folder `maek.page.json` and
+  save without asking.
+- **Free pages** (no manifest) edit HTML, JSON, CSV, TSV, Markdown, text and YAML files in their own
+  folder and below. The first save waits for the user: a banner above the preview asks
+  **Allow** / **Deny**. The decision travels over IPC only, so a page cannot allow itself. Allowed
+  pages are recorded in `.maek/custom-page-grants.json` (shared with the web version); the record
+  follows in-app moves and renames and is removed when the page is deleted in the app. Renames done
+  in Finder are not tracked.
+- Every save checks the version the page read (`baseVersion`) and fails with `409` if the file
+  changed. Originals are backed up under `.maek/custom-page-backups/`.
+- HTML files outside the current workspace stay view-only (`read_only`).
+- Electron does not pass `Origin` to protocol handlers, so the guard against other pages is that
+  a mount id is known only to its own page and the app window.
+
+Pages load the helper with `<script src="_api/page.js"></script>` and should check
+`window.MaekPage` first, since the script does not exist outside Maek:
+
+```js
+const page = await MaekPage.connect()
+const data = await page.json('data.json') // { value, version, save() }
+data.value.count += 1
+await data.save() // throws MaekPage.Conflict on 409; call error.latest() and retry
+await page.saveAll([data, await page.text('table.csv')])
+await page.create('logs/today.json', { done: true })
+```
+
+When a page saves its own HTML file, its tab keeps running and shows a **Reload** banner instead of
+reloading. Changes from other apps still reload the preview right away.
+
+Contract tests: `npm run test:custom-pages` (cases in `scripts/fixtures/custom-pages/contract.json`,
+shared with the web version).
+
+### Difference from the web version
+
+The web version lets free pages use CDNs and external APIs. This app keeps blocking every external
+http(s) and ws(s) request from previews, so a page that depends on remote scripts or APIs behaves
+differently here.
 
 ## External Links
 
@@ -57,6 +123,7 @@ HTML previews provide:
 
 - Back / forward navigation for same-preview history
 - Reload preview
+- Lock / unlock saving (free pages in the workspace)
 - Open as Code
 - Open in Default Browser
 
@@ -64,7 +131,8 @@ When opened as code, the same file is rendered by the text/code preview. The too
 allows switching back to the rendered HTML preview.
 
 Rendered HTML sources are not cached by the preview-source hook, so reloads and preview nonce
-invalidations always request a fresh `maek-preview://` URL from main.
+invalidations always mount the page again. The previous mount is released shortly after the
+preview stops showing it.
 
 ## Fixture
 
@@ -76,3 +144,52 @@ docs/references/html-preview-fixtures/index.html
 
 It exercises local CSS, classic JavaScript, module JavaScript, fetch, workers, workspace navigation,
 and blocked remote image loading.
+
+## Header Actions and Activity
+
+- The HTML toolbar lives in the shared 48px file header (`FileHeaderActions`):
+  Back, Forward, Reload, Allow saving (lock), Open as Code and Open in
+  Browser. A status chip appears only when it adds information (declared-file
+  manifest page, outside the workspace, saving allowed, or an error). The
+  permission request and "saved a new version of itself" notices stay under
+  the header and appear only when needed.
+- Activity prelude (`main/preview/customPages/activity.ts`) is injected at the
+  start of `<head>` of every served HTML document. The renderer posts
+  `{ type: 'maek:preview-activity', active }` on load, on ready, on window
+  visibility change and when `PreviewPane`'s `isActive` changes. While inactive
+  or while the window is hidden only recurring *function* `setInterval`
+  callbacks are skipped; `setTimeout`, string intervals, animation frames,
+  network, saving and permissions are unchanged. Pages receive a
+  `maek:preview-activity` window event. Top-level (standalone) pages are
+  untouched. Tests: `scripts/preview-activity.test.mjs` (part of
+  `npm run test:custom-pages`).
+
+## Standalone browser page API
+
+The HTML header now offers **Run in Browser (Page API)** alongside the original
+**Open in Browser**, which still opens the original file in its default app.
+
+The runtime action creates a dedicated `http://127.0.0.1:<ephemeral-port>` origin
+for that page and a random `/_pages/<mount>/...` URL. The existing `_api/page.js`,
+free/manifest document API, version conflicts, backups and workspace/page grants
+are reused. Embedded navigation/activity scripts are not injected into the
+standalone transport; the browser keeps its own navigation and timers.
+
+The loopback listener checks the exact Host, rejects cross-site/foreign Origin
+requests, requires its own Origin for writes and exposes no CORS. Pages get
+separate ports, so browser storage is isolated per external runtime. Reopening
+creates a new browser origin; persistent save grants remain keyed by the actual
+workspace/page. Files outside a workspace remain read-only.
+
+The app shows an External browser pages strip for first-save Allow/Deny,
+allow/lock saving and **Stop**. Closing the embedded preview does not stop the
+external page. Stop, workspace switch, owning app-window close or app exit
+cancels pending permissions, unmounts the page and closes all server connections.
+Closing a browser tab alone does not stop the server; use Stop in the app.
+There are at most eight external runtimes per app window. Addresses stop working
+when their owning runtime ends and are not permanent share links.
+
+Validation: `node --test scripts/browser-page-server.test.mjs` uses real HTTP
+requests to check API reads/writes, permission, stale versions, origin/Host
+isolation, owner isolation and server shutdown. The existing
+`npm run test:custom-pages` remains applicable to both transports' shared host.

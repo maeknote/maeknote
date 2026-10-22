@@ -1,5 +1,3 @@
-import type { AIProviderId } from './ai-models'
-
 // Shared Types for IPC Communication
 // Both Main and Renderer processes should import from here
 
@@ -85,7 +83,28 @@ export interface LastWorkspaceResult {
  */
 export interface OpenWorkspacePathRequest {
   path: string
+  /** Lets the renderer cancel this open's scan via `cancelWorkspaceOpen`. */
+  requestId?: string
 }
+
+/** Per-workspace explorer preferences (`.maek/explorer-settings.json`). */
+export interface ExplorerSettings {
+  /** Show dot-prefixed files/folders. Settings folders and fixed exclusions are unaffected. */
+  showHiddenFiles: boolean
+}
+
+export type GetExplorerSettingsResult =
+  | { success: true; settings: ExplorerSettings }
+  | { success: false; error: string }
+
+export interface SetExplorerSettingsRequest {
+  rootPath: string
+  settings: ExplorerSettings
+}
+
+export type SetExplorerSettingsResult =
+  | { success: true; settings: ExplorerSettings }
+  | { success: false; error: string }
 
 export interface StopWatchingRequest {
   traceId?: string
@@ -98,7 +117,7 @@ export interface StopWatchingRequest {
  */
 export type OpenWorkspacePathResult =
   | { success: true; data: ScanResult }
-  | { success: false; error: string; invalidPath?: boolean }
+  | { success: false; error: string; invalidPath?: boolean; cancelled?: boolean }
 
 export interface WorkspaceBootstrapState {
   requiresSetup: boolean
@@ -379,15 +398,102 @@ export type ReadPreviewSourceResult =
       size: number
       mime: string | null
       bytes: ArrayBuffer
-      htmlPreviewUrl?: string
+      /** Present for HTML previews: the mounted page the iframe loads. */
+      htmlPage?: CustomPageMountInfo
     }
   | { success: false; error: string }
+
+// ============================================
+// HTML page runtime (custom pages)
+// ============================================
+
+/**
+ * `manifest`: the page declared its files in `maek.page.json`/`<page>.maek.json`.
+ * `free`: no manifest; the page edits text files in its own folder by path
+ * after the user allows it once.
+ */
+export type CustomPageMode = 'manifest' | 'free'
+
+export interface CustomPageMountInfo {
+  mountId: string
+  /** `maek-preview://p-<hash>/_pages/<mount>/<page path>` */
+  pageUrl: string
+  mode: CustomPageMode
+  /** Workspace-relative path of the page HTML. */
+  page: string
+  /** Folder a free page may edit ("" is the workspace root). */
+  scope: string
+  /** Whether the page can save without asking first. */
+  granted: boolean
+  /** False when the page is outside a workspace and can only be viewed. */
+  writable: boolean
+  pageId: string | null
+  title: string | null
+}
+
+/** A free page waiting for the user to allow its first save. */
+export interface CustomPagePermissionRequest {
+  requestId: string
+  mountId: string
+  page: string
+  scope: string
+  /** Workspace-relative paths the page tried to save. */
+  files: string[]
+}
+
+export interface CustomPagePermissionEvent extends CustomPagePermissionRequest {
+  status: 'pending' | 'closed'
+}
+
+export interface CustomPageGrantEvent {
+  /** Workspace real path the grant belongs to. */
+  root: string
+  page: string
+  granted: boolean
+}
+
+export interface CustomPageState {
+  mode: CustomPageMode
+  page: string
+  scope: string
+  granted: boolean
+  writable: boolean
+  pending: CustomPagePermissionRequest | null
+}
+
+export type CustomPageStateResult =
+  | { success: true; state: CustomPageState }
+  | { success: false; error: string }
+
+export interface CustomPageDecideRequest {
+  requestId: string
+  allow: boolean
+}
+
+export interface CustomPageSetGrantRequest {
+  mountId: string
+  granted: boolean
+}
+
+export type CustomPageActionResult = { success: true } | { success: false; error: string }
 
 export interface OpenFileInDefaultAppRequest {
   filePath: string
 }
 
 export type OpenFileInDefaultAppResult = { success: true } | { success: false; error: string }
+
+/**
+ * What a save expects to find on disk: the bytes the editor last read or
+ * wrote. A save whose baseline no longer matches the file is a conflict.
+ */
+export interface FileBaseline {
+  /** sha256 of the file bytes. The conflict check compares this. */
+  hash: string
+  /** Floored mtime. Informational; mtime-only changes are not conflicts. */
+  mtimeMs: number
+  size: number
+}
 
 /**
  * Result of reading a file
@@ -401,6 +507,7 @@ export type ReadFileResult =
       size: number
       mime: 'text/markdown'
       isBinary: false
+      baseline: FileBaseline
     }
   | {
       success: true
@@ -410,6 +517,7 @@ export type ReadFileResult =
       size: number
       mime: string | null
       isBinary: false
+      baseline: FileBaseline
     }
   | {
       success: true
@@ -427,12 +535,41 @@ export type ReadFileResult =
 export interface WriteFileRequest {
   filePath: string
   content: string
+  /**
+   * The disk state this content was edited against. When given, the write is
+   * refused with a conflict if the file changed or disappeared since then.
+   * Omit for files the caller creates or owns outright (settings, templates).
+   */
+  base?: FileBaseline | null
+  /** Write even when `base` no longer matches or the file is gone. */
+  force?: boolean
+  /** Fail with `EXISTS` instead of replacing an existing file. */
+  createOnly?: boolean
 }
 
+export type WriteFileOptions = Omit<WriteFileRequest, 'filePath' | 'content'>
+
+export type WriteFileErrorCode =
+  | 'CONFLICT_CHANGED'
+  | 'CONFLICT_DELETED'
+  | 'PERMISSION'
+  | 'NO_SPACE'
+  | 'NOT_FOUND'
+  | 'IS_DIRECTORY'
+  | 'EXISTS'
+  | 'UNKNOWN'
+
 /**
- * Result of writing a file
+ * Result of writing a file. A successful write returns the new baseline so the
+ * next save can be checked against it.
  */
-export type WriteFileResult = { success: true } | { success: false; error: string }
+export type WriteFileResult =
+  | { success: true; baseline: FileBaseline }
+  | { success: false; error: string; code: WriteFileErrorCode }
+
+export function isWriteConflict(code: WriteFileErrorCode): boolean {
+  return code === 'CONFLICT_CHANGED' || code === 'CONFLICT_DELETED'
+}
 
 // ========================================
 // File Delete Types
@@ -544,31 +681,6 @@ export type ImportNoteImagesResult =
   | { success: false; error: string }
 
 // ========================================
-// Settings Types
-// ========================================
-
-export type LLMProvider = 'anthropic' | 'openai' | 'groq' | 'cohere' | 'mistral' | 'google'
-
-export type ApiKeyMap = Partial<Record<LLMProvider, string>>
-
-export type GetApiKeysResult =
-  | { success: true; keys: ApiKeyMap }
-  | { success: false; error: string }
-
-export interface SetApiKeyRequest {
-  provider: LLMProvider
-  apiKey: string
-}
-
-export type SetApiKeyResult = { success: true } | { success: false; error: string }
-
-export interface DeleteApiKeyRequest {
-  provider: LLMProvider
-}
-
-export type DeleteApiKeyResult = { success: true } | { success: false; error: string }
-
-// ========================================
 // App Settings Types
 // ========================================
 
@@ -580,11 +692,14 @@ export interface AppSettingsData {
     fontSize: number
     lineSpacing: number
   }
-  defaultModel: string | null
-  enabledModels: string[]
   layout: {
     isLeftCollapsed: boolean
-    isRightCollapsed: boolean
+    /** Sidebar width in px. Missing in settings saved before v1.2. */
+    leftWidth?: number
+    /** Unused since the right panel was removed; kept so older settings files still parse. */
+    isRightCollapsed?: boolean
+    /** Unused since the right panel was removed. */
+    rightWidth?: number
   }
 }
 
@@ -616,27 +731,6 @@ export interface AgentSkill {
 export type GetAgentSkillsResult =
   | { success: true; skills: AgentSkill[] }
   | { success: false; error: string }
-
-export interface AISmokeTestRequest {
-  providerId: AIProviderId
-  modelId: string
-}
-
-export type AISmokeTestResult =
-  | {
-      success: true
-      providerId: AIProviderId
-      modelId: string
-      latencyMs: number
-      outputPreview: string
-    }
-  | {
-      success: false
-      providerId: AIProviderId
-      modelId: string
-      error: string
-      latencyMs?: number
-    }
 
 // ========================================
 // .maek Workspace Types
@@ -740,7 +834,29 @@ export interface PersistedEditorSplitState {
   layout: PersistedEditorSplitLayout
   activePaneId: string
   panes: PersistedEditorSplitPane[]
+  sizes?: Record<string, number[]>
 }
+
+export interface PersistedViewGroup extends PersistedEditorSplitState {
+  id: string
+  title: string
+}
+
+export interface OpenBrowserPageRequest {
+  filePath: string
+}
+export interface StopBrowserPageRequest {
+  mountId: string
+}
+export interface RevealFileRequest {
+  filePath: string
+}
+
+export type OpenBrowserPageResult =
+  | { success: true; page: CustomPageMountInfo }
+  | { success: false; error: string }
+
+export type RevealFileResult = { success: true } | { success: false; error: string }
 
 export interface TabSession {
   version: number
@@ -748,6 +864,8 @@ export interface TabSession {
   tabs: PersistedTab[]
   tabGroups?: PersistedTabGroup[]
   editorSplit?: PersistedEditorSplitState
+  viewGroups?: PersistedViewGroup[]
+  activeViewGroupId?: string
 }
 
 export type SaveTabSessionResult = { success: true } | { success: false; error: string }
@@ -766,6 +884,9 @@ export interface RecentFilesData {
 }
 
 export type SaveRecentFilesResult = { success: true } | { success: false; error: string }
+export type ApplyRecentFilesResult =
+  | { success: true; data: RecentFilesData }
+  | { success: false; error: string }
 export type LoadRecentFilesResult =
   | { success: true; data: RecentFilesData }
   | { success: false; error: string }
@@ -893,108 +1014,6 @@ export type LoadFolderAppearanceResult =
   | { success: true; data: FolderAppearanceData }
   | { success: false; error: string }
 
-// ========================================
-// Chat Types
-// ========================================
-
-export interface ChatSendFileContext {
-  kind: 'file' | 'snippet'
-  filePath: string
-  fileName: string
-  content: string
-  startLine?: number
-  endLine?: number
-}
-
-export interface ChatSendImageAttachment {
-  dataUrl: string
-  mimeType: string
-  fileName: string
-}
-
-export interface ChatSendRequest {
-  sessionId: string
-  content: string
-  modelId: string
-  fileContexts?: ChatSendFileContext[]
-  images?: ChatSendImageAttachment[]
-}
-
-export type OpenImageDialogResult =
-  | { success: true; images: ChatSendImageAttachment[] }
-  | { success: false; error: string; cancelled?: boolean }
-
-export interface ChatReadAttachmentRequest {
-  filePath: string
-}
-
-export type ChatReadAttachmentErrorCode =
-  | 'UNSUPPORTED_FILE_TYPE'
-  | 'FILE_TOO_LARGE'
-  | 'BINARY_FILE'
-  | 'NOT_FOUND'
-  | 'READ_FAILED'
-
-export type ChatReadAttachmentResult =
-  | { success: true; filePath: string; fileName: string; content: string }
-  | { success: false; error: string; code: ChatReadAttachmentErrorCode }
-
-export interface ChatStreamDelta {
-  sessionId: string
-  delta: string
-}
-
-export interface ChatStreamDone {
-  sessionId: string
-  messageId: string
-  fullContent: string
-}
-
-export interface ChatStreamError {
-  sessionId: string
-  error: string
-}
-
-export interface ChatSession {
-  id: string
-  title: string
-  modelId: string | null
-  createdAt: number
-  updatedAt: number
-}
-
-export interface ChatMessageRecord {
-  id: string
-  sessionId: string
-  role: 'user' | 'assistant' | 'system'
-  content: string
-  fileContexts?: ChatSendFileContext[]
-  modelId: string | null
-  createdAt: number
-}
-
-export type CreateSessionResult =
-  | { success: true; session: ChatSession }
-  | { success: false; error: string }
-
-export type GetSessionsResult =
-  | { success: true; sessions: ChatSession[] }
-  | { success: false; error: string }
-
-export type GetMessagesResult =
-  | { success: true; messages: ChatMessageRecord[] }
-  | { success: false; error: string }
-
-export type GetAllMessagesResult =
-  | { success: true; messages: ChatMessageRecord[] }
-  | { success: false; error: string }
-
-export type DeleteSessionResult = { success: true } | { success: false; error: string }
-
-export type ChatSendResult = { success: true } | { success: false; error: string }
-
-export type UpdateSessionTitleResult = { success: true } | { success: false; error: string }
-
 // Legacy types (for migration compatibility)
 export type GetWorkspaceFoldersResult =
   | { success: true; folders: string[] }
@@ -1090,42 +1109,6 @@ export type SetUpdateStateResult =
   | { success: false; error: string }
 
 export type InstallUpdateNowResult = { success: true } | { success: false; error: string }
-
-// ── Terminal ──────────────────────────────────
-
-export interface TerminalCreateRequest {
-  cwd?: string
-}
-
-export type TerminalCreateResult =
-  | { success: true; terminalId: string; shell: string; pid: number }
-  | { success: false; error: string }
-
-export interface TerminalInputRequest {
-  terminalId: string
-  data: string
-}
-
-export interface TerminalResizeRequest {
-  terminalId: string
-  cols: number
-  rows: number
-}
-
-export interface TerminalCloseRequest {
-  terminalId: string
-}
-
-export interface TerminalOutputPayload {
-  terminalId: string
-  data: string
-}
-
-export interface TerminalExitPayload {
-  terminalId: string
-  exitCode: number
-  signal?: number
-}
 
 // ========================================
 // Database Feature Types
@@ -1397,6 +1380,7 @@ export const EMPTY_VIEW_STATE: DatabaseViewState = {
 
 /** Indexed database row (corresponds to one markdown file) */
 export interface DatabaseRow {
+  fileHash?: string
   id: string
   databaseId: string
   /** File name relative to the database folder (e.g. "row-abc.md") */
@@ -1442,6 +1426,7 @@ export type DatabaseGetAllResult =
   | { success: false; error: string }
 
 export interface DatabaseUpdateSchemaRequest {
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   schema: DatabaseColumnSchema[]
@@ -1472,6 +1457,8 @@ export type DatabaseAddRowResult =
   | { success: false; error: string }
 
 export interface DatabaseUpdateCellRequest {
+  expectedRowHash?: string
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   rowId: string
@@ -1484,6 +1471,8 @@ export type DatabaseUpdateCellResult =
   | { success: false; error: string }
 
 export interface DatabaseDeleteRowRequest {
+  expectedRowHash?: string
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   rowId: string
@@ -1537,11 +1526,13 @@ export interface DatabaseReorderRowsRequest {
 export type DatabaseReorderRowsResult = { success: true } | { success: false; error: string }
 
 export interface DatabaseApplyKanbanDropRequest {
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   /** Set when a card crossed to a different lane. Writes the new select value to the row's yaml,
    *  or removes the field entirely when newValue is null (drop onto the No Value lane). */
   rowMove: {
+    expectedRowHash?: string
     rowId: string
     groupColumnName: string
     /** New option value, or null when the property should be removed (No Value lane). */
@@ -1556,6 +1547,8 @@ export type DatabaseApplyKanbanDropResult =
   | { success: false; error: string }
 
 export interface DatabaseRenameRowRequest {
+  expectedRowHash?: string
+  expectedUpdatedAt?: number
   workspacePath: string
   databaseId: string
   rowId: string
@@ -1625,3 +1618,12 @@ export type GetOnboardingSeenResult =
   | { success: false; error: string }
 
 export type SetOnboardingSeenResult = { success: true } | { success: false; error: string }
+
+export interface CsvWriteRequest {
+  filePath: string
+  content: string
+  expectedHash: string
+}
+export type CsvWriteResult =
+  | { success: true; hash: string }
+  | { success: false; error: string; conflict?: boolean }

@@ -33,10 +33,10 @@ interface KanbanCardFieldEditorProps {
   value: unknown
   /** Anchor element to position the popover against. */
   anchorRef: RefObject<HTMLElement | null>
-  onCommit: (next: unknown) => void
+  onCommit: (next: unknown) => Promise<boolean>
   onClose: () => void
   /** Append a new option to the column's schema (select / multi-select only). */
-  onAddOption?: (newOption: string) => void
+  onAddOption?: (newOption: string) => Promise<boolean>
 }
 
 const INPUT_CLASS =
@@ -46,10 +46,30 @@ export function KanbanCardFieldEditor({
   column,
   value,
   anchorRef,
-  onCommit,
-  onClose,
+  onCommit: persist,
+  onClose: dismiss,
   onAddOption
 }: KanbanCardFieldEditorProps): ReactElement | null {
+  const saving = useRef(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const onClose = (): void => {
+    if (!saving.current) dismiss()
+  }
+  const onCommit = async (value: unknown): Promise<void> => {
+    if (saving.current) return
+    saving.current = true
+    setPending(true)
+    try {
+      if (await persist(value)) dismiss()
+      else setError('Save failed. Your draft is still open. Retry saving.')
+    } catch {
+      setError('Save failed. Retry saving.')
+    } finally {
+      saving.current = false
+      setPending(false)
+    }
+  }
   const [position, setPosition] = useState<FloatingMenuPosition | null>(null)
 
   // Anchor the popover under (or above, FloatingMenu handles the flip)
@@ -73,13 +93,20 @@ export function KanbanCardFieldEditor({
       minWidth={minWidth}
       className="p-2"
     >
-      <EditorBody
-        column={column}
-        value={value}
-        onCommit={onCommit}
-        onClose={onClose}
-        onAddOption={onAddOption}
-      />
+      {error && (
+        <p role="alert" className="text-xs text-maek-red">
+          {error}
+        </p>
+      )}
+      <fieldset disabled={pending}>
+        <EditorBody
+          column={column}
+          value={value}
+          onCommit={onCommit}
+          onClose={onClose}
+          onAddOption={onAddOption}
+        />
+      </fieldset>
     </FloatingMenu>
   )
 }
@@ -89,7 +116,7 @@ interface EditorBodyProps {
   value: unknown
   onCommit: (next: unknown) => void
   onClose: () => void
-  onAddOption?: (newOption: string) => void
+  onAddOption?: (newOption: string) => Promise<boolean>
 }
 
 function EditorBody({
@@ -143,7 +170,7 @@ interface SimpleBodyProps {
 
 interface ColumnBodyProps extends SimpleBodyProps {
   column: DatabaseColumnSchema
-  onAddOption?: (newOption: string) => void
+  onAddOption?: (newOption: string) => Promise<boolean>
 }
 
 // SelectBody — single-select; outside-click closes the popover via FloatingMenu's

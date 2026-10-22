@@ -11,10 +11,9 @@ interface TreeContainerProps {
  * TreeContainer - Adaptive container for the folder tree
  *
  * Provides:
- * - Consistent padding on all sides (12px horizontal, 8px vertical)
+ * - 8px horizontal padding that lines up rows with the sidebar sections
  * - Flexible sizing that adapts to panel/window resize
  * - Modular wrapper for all tree-related content
- * - Bottom shadow gradient to indicate more content below
  * - Root level drop highlighting based on dragStore state
  *
  * Note: Scrolling is handled by react-arborist's Tree component (react-window),
@@ -53,11 +52,10 @@ export function TreeContainer({ children, className }: TreeContainerProps): Reac
       className={cn(
         // Fill available space in flex parent
         'flex-1 min-h-0',
-        // Consistent padding on all sides
-        'px-3 pt-2 pb-0',
+        // Horizontal padding only; the Files header sits directly above
+        'px-2 pt-0 pb-0',
         // Hidden overflow - Tree handles its own scrolling
         'overflow-hidden',
-        // Position relative for shadow overlay
         'relative',
         // Root drop highlighting border
         isRootDrop && 'border-l-2',
@@ -74,15 +72,6 @@ export function TreeContainer({ children, className }: TreeContainerProps): Reac
     >
       {/* Inner wrapper provides height context for Tree component */}
       <div className="h-full w-full">{children}</div>
-
-      {/* Bottom shadow gradient - indicates more content below */}
-      <div
-        className="absolute bottom-0 left-0 right-0 h-5 pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(to top, var(--color-fog-grey) 0%, var(--color-fog-grey) 20%, transparent 100%)'
-        }}
-      />
     </div>
   )
 }

@@ -1,0 +1,151 @@
+.design-studio {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  color: var(--color-neutral-ink);
+  background: var(--color-paper-white);
+}
+.studio-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 12px 20px;
+  background: var(--color-warm-vellum);
+}
+.studio-header h1 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.studio-help {
+  padding: 8px 20px;
+  font-size: 12px;
+  color: var(--color-muted-text);
+}
+.studio-panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+.studio-panel[hidden] {
+  display: none;
+}
+.studio-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 20px;
+  font-size: 12px;
+}
+.studio-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  background-image: radial-gradient(var(--color-input-border) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.studio-world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.studio-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, 620px);
+  gap: 24px;
+  padding: 24px;
+}
+.studio-freeform .studio-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.studio-item {
+  border: 1px solid var(--color-input-border);
+  border-radius: 10px;
+  background: var(--color-paper-white);
+}
+.studio-item-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-input-border);
+  font-size: 13px;
+  font-weight: 500;
+}
+.studio-preview {
+  padding: 20px;
+}
+.studio-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.studio-examples code {
+  display: block;
+  max-width: 240px;
+  font-size: 11px;
+}
+.studio-note {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.studio-note input,
+.studio-note textarea {
+  padding: 10px;
+  width: 100%;
+  border: 1px solid var(--color-input-border);
+  background: var(--color-input-bg);
+  border-radius: 6px;
+}
+.studio-note textarea {
+  min-height: 130px;
+  resize: vertical;
+}
+.studio-note-dense {
+  gap: 6px;
+  font-size: 12px;
+}
+.studio-note-dense textarea {
+  min-height: 90px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .design-studio * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.studio-copy-name {
+  min-width: 0;
+  flex: 1;
+}
+.studio-copy-name [role='status']:not(:empty) {
+  display: block;
+  margin: 4px 0;
+  line-height: 1.5;
+  font-weight: 400;
+}
+.studio-copy-name input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px;
+  border: 1px solid var(--color-input-border);
+  border-radius: 4px;
+  background: var(--color-input-bg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.studio-item-heading > .icon-button {
+  flex-shrink: 0;
+}

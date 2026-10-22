@@ -1,17 +1,11 @@
+import { isCsvDirty } from '@renderer/features/spreadsheet'
 import { parseDocument } from 'yaml'
+import {
+  composeMarkdownFile as composeSharedMarkdownFile,
+  splitMarkdownFile
+} from '@shared/frontmatter'
+import type { FileBaseline } from '@shared/types'
 import type { FrontmatterState, LineEnding, TabItem, TabOpenPayload } from '../types'
-
-const FRONTMATTER_FENCE = '---'
-
-function detectLineEnding(raw: string): LineEnding {
-  return raw.includes('\r\n') ? '\r\n' : '\n'
-}
-
-function trimSingleLeadingBlankLine(raw: string): string {
-  if (raw.startsWith('\r\n')) return raw.slice(2)
-  if (raw.startsWith('\n')) return raw.slice(1)
-  return raw
-}
 
 export function validateFrontmatterYaml(frontmatterRaw: string | null): string | null {
   if (frontmatterRaw === null) return null
@@ -34,66 +28,55 @@ export function createEmptyFrontmatterState(lineEnding: LineEnding = '\n'): Fron
   }
 }
 
-export function splitFrontmatter(rawFile: string): TabOpenPayload {
-  const lineEnding = detectLineEnding(rawFile)
-
-  if (
-    !rawFile.startsWith(`${FRONTMATTER_FENCE}\n`) &&
-    !rawFile.startsWith(`${FRONTMATTER_FENCE}\r\n`)
-  ) {
-    return {
-      bodyContent: rawFile,
-      frontmatter: createEmptyFrontmatterState(lineEnding),
-      viewKind: 'editor',
-      previewFormat: null,
-      diskFileContent: rawFile
-    }
+export function splitFrontmatter(
+  rawFile: string,
+  diskBaseline: FileBaseline | null = null
+): TabOpenPayload {
+  const split = splitMarkdownFile(rawFile)
+  const base = {
+    viewKind: 'editor' as const,
+    previewFormat: null,
+    diskFileContent: rawFile,
+    diskBaseline
   }
 
-  const match = rawFile.match(/^---(?:\r\n|\n)([\s\S]*?)(?:\r\n|\n)---(?:(?:\r\n|\n)([\s\S]*))?$/)
-  if (!match) {
+  if (split.frontmatterRaw === null) {
     return {
-      bodyContent: rawFile,
-      frontmatter: createEmptyFrontmatterState(lineEnding),
-      viewKind: 'editor',
-      previewFormat: null,
-      diskFileContent: rawFile
+      ...base,
+      bodyContent: split.body,
+      frontmatter: createEmptyFrontmatterState(split.lineEnding)
     }
   }
-
-  const frontmatterRaw = match[1] ?? ''
-  const bodyContent = trimSingleLeadingBlankLine(match[2] ?? '')
 
   return {
-    bodyContent,
+    ...base,
+    bodyContent: split.body,
     frontmatter: {
       hasFrontmatter: true,
-      raw: frontmatterRaw,
-      savedRaw: frontmatterRaw,
+      raw: split.frontmatterRaw,
+      savedRaw: split.frontmatterRaw,
       expanded: false,
-      validationError: validateFrontmatterYaml(frontmatterRaw),
-      lineEnding,
+      validationError: validateFrontmatterYaml(split.frontmatterRaw),
+      lineEnding: split.lineEnding,
+      bodySeparator: split.bodySeparator,
+      bom: split.bom,
       viewMode: 'properties'
-    },
-    viewKind: 'editor',
-    previewFormat: null,
-    diskFileContent: rawFile
+    }
   }
 }
 
+/**
+ * Compose a note file. Pass the frontmatter's recorded `bodySeparator` to keep
+ * the bytes between the closing fence and the body unchanged.
+ */
 export function composeMarkdownFile(
   frontmatterRaw: string | null,
   body: string,
-  lineEnding: LineEnding = '\n'
+  lineEnding: LineEnding = '\n',
+  bodySeparator?: string,
+  bom?: string
 ): string {
-  if (frontmatterRaw === null) return body
-
-  const normalizedBody = body.replace(/^\r?\n+/, '')
-  const frontmatterBlock = `${FRONTMATTER_FENCE}${lineEnding}${frontmatterRaw}${lineEnding}${FRONTMATTER_FENCE}`
-
-  if (!normalizedBody) return frontmatterBlock
-
-  return `${frontmatterBlock}${lineEnding}${lineEnding}${normalizedBody}`
+  return composeSharedMarkdownFile(frontmatterRaw, body, lineEnding, bodySeparator, bom)
 }
 
 export function createEmptyTabOpenPayload(): TabOpenPayload {
@@ -102,11 +85,13 @@ export function createEmptyTabOpenPayload(): TabOpenPayload {
     frontmatter: createEmptyFrontmatterState(),
     viewKind: 'editor',
     previewFormat: null,
-    diskFileContent: ''
+    diskFileContent: '',
+    diskBaseline: null
   }
 }
 
 export function isTabDirty(tab: TabItem): boolean {
+  if (tab.previewFormat === 'csv') return isCsvDirty(tab.id)
   if (!isEditableMarkdownTab(tab)) return false
   return (
     tab.bodyContent !== tab.savedBodyContent || tab.frontmatter.raw !== tab.frontmatter.savedRaw
@@ -122,7 +107,13 @@ export function getTabSavePath(tab: TabItem): string {
 }
 
 export function getTabFileContent(tab: TabItem): string {
-  return composeMarkdownFile(tab.frontmatter.raw, tab.bodyContent, tab.frontmatter.lineEnding)
+  return composeMarkdownFile(
+    tab.frontmatter.raw,
+    tab.bodyContent,
+    tab.frontmatter.lineEnding,
+    tab.frontmatter.bodySeparator,
+    tab.frontmatter.bom
+  )
 }
 
 /**

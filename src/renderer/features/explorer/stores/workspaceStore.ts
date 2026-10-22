@@ -8,6 +8,7 @@ import type { DatabaseMeta, FileNode, ScanResult, FileChangeList } from '@shared
 import { applyChanges } from '../utils/surgicalUpdate'
 import { deriveSearchableFiles, deriveVisibleFiles } from '../utils/workspaceProjection'
 import { useBrowseAsFolderStore } from './browseAsFolderStore'
+import { useExplorerSettingsStore } from './explorerSettingsStore'
 import { isWorkspaceSettingsPath } from '../utils/workspaceSettings'
 
 /**
@@ -22,24 +23,31 @@ let searchableMemo: {
   rawFiles: FileNode[]
   rootPath: string | null
   databases: DatabaseMeta[]
+  showHiddenFiles: boolean
   result: FileNode[]
 } | null = null
+
+function projectionOptions(): { showHiddenFiles: boolean } {
+  return { showHiddenFiles: useExplorerSettingsStore.getState().showHiddenFiles }
+}
 
 function computeSearchableFiles(
   rawFiles: FileNode[],
   rootPath: string | null,
   databases: DatabaseMeta[]
 ): FileNode[] {
+  const { showHiddenFiles } = projectionOptions()
   if (
     searchableMemo &&
+    searchableMemo.showHiddenFiles === showHiddenFiles &&
     searchableMemo.rawFiles === rawFiles &&
     searchableMemo.rootPath === rootPath &&
     searchableMemo.databases === databases
   ) {
     return searchableMemo.result
   }
-  const result = deriveSearchableFiles(rawFiles, rootPath, databases)
-  searchableMemo = { rawFiles, rootPath, databases, result }
+  const result = deriveSearchableFiles(rawFiles, rootPath, databases, { showHiddenFiles })
+  searchableMemo = { rawFiles, rootPath, databases, showHiddenFiles, result }
   return result
 }
 
@@ -148,7 +156,13 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         rootPath: result.rootPath,
         rootName: result.rootName,
         rawFiles: result.files,
-        files: deriveVisibleFiles(result.files, result.rootPath, databases),
+        files: deriveVisibleFiles(
+          result.files,
+          result.rootPath,
+          databases,
+          undefined,
+          projectionOptions()
+        ),
         databases,
         selectedFile: null,
         createContextDir: null,
@@ -175,7 +189,13 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       const browsingIds = useBrowseAsFolderStore.getState().browsingIds
       set({
         databases,
-        files: deriveVisibleFiles(state.rawFiles, state.rootPath, databases, browsingIds)
+        files: deriveVisibleFiles(
+          state.rawFiles,
+          state.rootPath,
+          databases,
+          browsingIds,
+          projectionOptions()
+        )
       })
     },
 
@@ -213,7 +233,13 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       const state = get()
       const browsingIds = useBrowseAsFolderStore.getState().browsingIds
       set({
-        files: deriveVisibleFiles(state.rawFiles, state.rootPath, state.databases, browsingIds)
+        files: deriveVisibleFiles(
+          state.rawFiles,
+          state.rootPath,
+          state.databases,
+          browsingIds,
+          projectionOptions()
+        )
       })
     },
 
@@ -235,13 +261,19 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       // Apply surgical updates to the raw (unfiltered) file list.
       const { files: nextRawFiles, orphanParents } = applyChanges(state.rawFiles, changeList)
 
+      if (nextRawFiles === state.rawFiles) {
+        set({ lastChangeSeq: changeList.seq })
+        return
+      }
+
       // Re-derive the visible file list after the raw data changes.
       const browsingIds = useBrowseAsFolderStore.getState().browsingIds
       const nextFiles = deriveVisibleFiles(
         nextRawFiles,
         state.rootPath,
         state.databases,
-        browsingIds
+        browsingIds,
+        projectionOptions()
       )
       // Check if selected file was deleted from the visible tree.
       let newSelectedFile = state.selectedFile
@@ -320,7 +352,13 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         }
         const databases = get().databases
         const browsingIds = useBrowseAsFolderStore.getState().browsingIds
-        const nextFiles = deriveVisibleFiles(files, rootPath, databases, browsingIds)
+        const nextFiles = deriveVisibleFiles(
+          files,
+          rootPath,
+          databases,
+          browsingIds,
+          projectionOptions()
+        )
         set({
           rootPath,
           rootName,
@@ -343,9 +381,12 @@ export const useSearchableFiles = (): FileNode[] => {
   const rawFiles = useWorkspaceStore((s) => s.rawFiles)
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const databases = useWorkspaceStore((s) => s.databases)
+  // Subscribed so the memo recomputes when the hidden-files toggle changes.
+  const showHiddenFiles = useExplorerSettingsStore((s) => s.showHiddenFiles)
   return useMemo(
     () => computeSearchableFiles(rawFiles, rootPath, databases),
-    [rawFiles, rootPath, databases]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read inside via projectionOptions()
+    [rawFiles, rootPath, databases, showHiddenFiles]
   )
 }
 export const useRootPath = (): string | null => useWorkspaceStore((s) => s.rootPath)
@@ -357,3 +398,15 @@ export const useWorkspaceError = (): string | null => useWorkspaceStore((s) => s
 export const useCreateContextDir = (): string | null => useWorkspaceStore((s) => s.createContextDir)
 export const usePendingEditNodeId = (): string | null =>
   useWorkspaceStore((s) => s.pendingEditNodeId)
+
+// When the hidden-files preference changes: re-derive at once (hiding is
+// instant), then rescan so the raw list matches main's scan policy (showing
+// needs dot entries that the hidden scan never read).
+useExplorerSettingsStore.subscribe((state, previous) => {
+  if (state.showHiddenFiles === previous.showHiddenFiles) return
+  const workspace = useWorkspaceStore.getState()
+  if (!workspace.rootPath || state.rootPath !== workspace.rootPath) return
+  workspace.refreshVisibleFiles()
+  const isToggle = previous.loaded && state.loaded && previous.rootPath === state.rootPath
+  if (isToggle) void workspace.rescanWorkspace()
+})

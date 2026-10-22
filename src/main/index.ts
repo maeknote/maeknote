@@ -1,3 +1,5 @@
+import { copyIntoDirectory } from './fs/copyIntoDirectory'
+import { registerCsvHandlers } from './maek/csvFiles'
 import {
   app,
   shell,
@@ -8,45 +10,28 @@ import {
   nativeTheme,
   Menu,
   protocol,
-  session
+  session,
+  webContents
 } from 'electron'
 import type { MenuItemConstructorOptions, OpenDialogOptions } from 'electron'
-import { randomUUID } from 'crypto'
 import { join, basename, dirname, extname, relative, resolve, sep } from 'path'
 import { existsSync, statSync } from 'fs'
-import {
-  rename,
-  readFile,
-  writeFile,
-  readdir,
-  mkdir,
-  copyFile as copyFileAsync,
-  cp,
-  stat,
-  realpath,
-  open
-} from 'fs/promises'
+import { rename, readFile, writeFile, readdir, mkdir, stat, realpath } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
 import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
-import {
-  CHAT_ATTACHMENT_MAX_BYTES,
-  getChatAttachmentValidationMessage,
-  isChatAttachmentExtensionAllowed
-} from '../shared/chat-attachment-policy'
 import { rescanDirectoryShallow, scanDirectoryAsync } from './fs/fileSystem'
+import { readExplorerSettings, writeExplorerSettings } from './fs/explorerSettings'
 import { UtilityProcessWatchService } from './fs/watchService'
 import { validateMove } from './fs/moveValidation'
-import { initDatabase } from './ai/db'
-import { registerChatHandlers, cleanupChatStreams } from './ai/chatHandler'
-import {
-  registerTerminalHandlers,
-  cleanupTerminalsForWindow,
-  cleanupAllTerminals
-} from './terminal/ptyManager'
-import { runAISmokeTest } from './ai/smokeTest'
+import { createBaseline, toSafeWriteError, writeFileSafely } from './fs/safeWrite'
+import type {
+  CollapsedHeadingsPatch,
+  EditorStateData,
+  RecentFileOp
+} from '../shared/workspaceMetadata'
 import type {
   OpenDirectoryResult,
   FileNode,
@@ -64,6 +49,9 @@ import type {
   OpenExternalUrlResult,
   OpenWorkspacePathRequest,
   OpenWorkspacePathResult,
+  GetExplorerSettingsResult,
+  SetExplorerSettingsRequest,
+  SetExplorerSettingsResult,
   StopWatchingRequest,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
@@ -102,13 +90,6 @@ import type {
   ReadEditorClipboardSourcesResult,
   ImportNoteImagesRequest,
   ImportNoteImagesResult,
-  GetApiKeysResult,
-  SetApiKeyRequest,
-  SetApiKeyResult,
-  DeleteApiKeyRequest,
-  DeleteApiKeyResult,
-  AISmokeTestRequest,
-  AISmokeTestResult,
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
@@ -138,14 +119,12 @@ import type {
   GetTabSessionRoleResult,
   TabSessionRoleChangedPayload,
   RecentFilesData,
+  ApplyRecentFilesResult,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
-  OpenImageDialogResult,
-  ChatReadAttachmentRequest,
-  ChatReadAttachmentResult,
   CheckForUpdatesResult,
   PersistedUpdateState,
   GetUpdateStateResult,
@@ -154,7 +133,15 @@ import type {
   UpdateStateChangedPayload,
   InstallUpdateNowResult,
   GetOnboardingSeenResult,
-  SetOnboardingSeenResult
+  SetOnboardingSeenResult,
+  CustomPageMountInfo,
+  OpenBrowserPageRequest,
+  StopBrowserPageRequest,
+  RevealFileRequest,
+  CustomPageStateResult,
+  CustomPageDecideRequest,
+  CustomPageSetGrantRequest,
+  CustomPageActionResult
 } from '../shared/types'
 import {
   initMaek,
@@ -162,6 +149,9 @@ import {
   loadTabSession,
   saveRecentFiles,
   loadRecentFiles,
+  applyRecentFilesOps,
+  loadEditorState,
+  patchEditorState,
   saveFolderAppearance,
   loadFolderAppearance
 } from './maek/maekManager'
@@ -172,6 +162,10 @@ import { handleDatabaseFileEvent } from './maek/databaseSync'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
+import { BrowserPageServers } from './preview/customPages/browserServer'
+import { CustomPageHost } from './preview/customPages/host'
+import { PageError } from './preview/customPages/errors'
+import { withPreviewActivity } from './preview/customPages/activity'
 import { registerMeetingNotesHandlers } from './extensions/meeting-notes'
 
 const HTML_PREVIEW_PROTOCOL = 'maek-preview'
@@ -195,20 +189,26 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 // Default app settings
+// Body text defaults for new installs (16px / 1.6). Installs created before this
+// default changed keep 14px / 1.5 via LEGACY_EDITOR_DEFAULTS (see store init).
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
   theme: 'system',
   keyColor: 'red',
   editor: {
     fontFamily: 'Inter',
-    fontSize: 14,
-    lineSpacing: 1.5
+    fontSize: 16,
+    lineSpacing: 1.6
   },
-  defaultModel: null,
-  enabledModels: [],
   layout: {
     isLeftCollapsed: false,
-    isRightCollapsed: false
+    leftWidth: 300
   }
+}
+
+const LEGACY_EDITOR_DEFAULTS: AppSettingsData['editor'] = {
+  fontFamily: 'Inter',
+  fontSize: 14,
+  lineSpacing: 1.5
 }
 
 interface SkillSearchRoot {
@@ -338,7 +338,6 @@ async function scanAgentSkills(): Promise<AgentSkill[]> {
 interface StoreSchema {
   lastWorkspacePath: string | null
   hasCompletedInitialWorkspaceSetup: boolean
-  apiKeys: Partial<Record<string, string>>
   appSettings: AppSettingsData
   workspaceFolders: string[] // Legacy, will be migrated
   maekWorkspaces: MaekWorkspace[]
@@ -357,8 +356,6 @@ const watchService = new UtilityProcessWatchService((rootPath) => ({
 }))
 const windowLaunchContexts = new Map<number, WindowLaunchContext | null>()
 const windowWorkspaceContexts = new Map<number, string | null>()
-const htmlPreviewWorkspaceTokens = new Map<string, string>()
-const htmlPreviewTokenWorkspaces = new Map<string, string>()
 let lastFocusedWindowId: number | null = null
 
 function resetPageZoom(webContents: Electron.WebContents): void {
@@ -426,8 +423,25 @@ function releaseTabSessionRole(windowId: number, workspacePath: string | null): 
   }
 }
 
-// Self-write tracking: paths recently written by this app (to ignore chokidar change events)
-const recentSelfWrites = new Set<string>()
+// Self-write tracking: the window that saved a file already holds its content,
+// so only that window skips the next watcher change event. Other windows with
+// the same file open still hear about it and can reload or flag a conflict.
+const SELF_WRITE_WINDOW_MS = 2000
+const recentSelfWrites = new Map<
+  string,
+  { writerId: number; timer: ReturnType<typeof setTimeout> }
+>()
+
+function markSelfWrite(filePath: string, writerId: number): void {
+  const previous = recentSelfWrites.get(filePath)
+  if (previous) clearTimeout(previous.timer)
+  const timer = setTimeout(() => recentSelfWrites.delete(filePath), SELF_WRITE_WINDOW_MS)
+  recentSelfWrites.set(filePath, { writerId, timer })
+}
+
+function isSelfWriteFor(filePath: string, windowId: number): boolean {
+  return recentSelfWrites.get(filePath)?.writerId === windowId
+}
 
 function isLikelyBinary(buffer: Buffer): boolean {
   const sample = buffer.subarray(0, 2048)
@@ -627,9 +641,21 @@ function getWorkspaceDisplayName(workspacePath: string): string {
   return basename(workspacePath)
 }
 
-async function scanWorkspaceWithTiming(rootPath: string, _reason: string): Promise<FileNode[]> {
+/** In-flight workspace-open scans keyed by the renderer's request id. */
+const workspaceOpenAborts = new Map<string, AbortController>()
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
+}
+
+async function scanWorkspaceWithTiming(
+  rootPath: string,
+  _reason: string,
+  signal?: AbortSignal
+): Promise<FileNode[]> {
   void _reason
-  const files = await scanDirectoryAsync(rootPath)
+  const { showHiddenFiles } = readExplorerSettings(rootPath)
+  const files = await scanDirectoryAsync(rootPath, { showHiddenFiles, signal })
   workspaceScanMetrics.set(rootPath, {
     fileCount: files.length,
     directoryCount: files.filter((file) => file.isDir).length
@@ -748,41 +774,6 @@ async function isRealPathWithinWorkspace(
   return isPathWithinWorkspace(workspaceRealPath, targetRealPath)
 }
 
-function getHtmlPreviewTokenForWorkspace(workspacePath: string): string {
-  const normalizedWorkspacePath = resolve(workspacePath)
-  const existing = htmlPreviewWorkspaceTokens.get(normalizedWorkspacePath)
-  if (existing) return existing
-
-  const token = randomUUID()
-  htmlPreviewWorkspaceTokens.set(normalizedWorkspacePath, token)
-  htmlPreviewTokenWorkspaces.set(token, normalizedWorkspacePath)
-  return token
-}
-
-function encodePreviewRelativePath(relativePath: string): string {
-  return relativePath.split(sep).filter(Boolean).map(encodeURIComponent).join('/')
-}
-
-async function createHtmlPreviewUrl(previewRootPath: string, filePath: string): Promise<string> {
-  const normalizedPreviewRootPath = resolve(previewRootPath)
-  const normalizedFilePath = resolve(filePath)
-  if (!isPathWithinWorkspace(normalizedPreviewRootPath, normalizedFilePath)) {
-    throw new Error('HTML preview can only open files inside the preview root')
-  }
-
-  const isInsideWorkspace = await isRealPathWithinWorkspace(
-    normalizedPreviewRootPath,
-    normalizedFilePath
-  )
-  if (!isInsideWorkspace) {
-    throw new Error('HTML preview can only open files inside the preview root')
-  }
-
-  const token = getHtmlPreviewTokenForWorkspace(normalizedPreviewRootPath)
-  const relativePath = relative(normalizedPreviewRootPath, normalizedFilePath)
-  return `${HTML_PREVIEW_PROTOCOL}://${token}/${encodePreviewRelativePath(relativePath)}`
-}
-
 async function resolveHtmlPreviewRoot(
   workspacePath: string | null | undefined,
   filePath: string
@@ -841,81 +832,6 @@ function isExternalAppUrl(value: string): boolean {
 function openExternalUrl(value: string): void {
   if (!isExternalAppUrl(value)) return
   void shell.openExternal(value)
-}
-
-function htmlPreviewResponse(status: number, body: string): Response {
-  return new Response(body, {
-    status,
-    headers: {
-      'content-type': 'text/plain; charset=utf-8',
-      'cache-control': 'no-store'
-    }
-  })
-}
-
-interface ByteRange {
-  start: number
-  end: number
-}
-
-function parseSingleByteRange(rangeHeader: string | null, size: number): ByteRange | null {
-  if (!rangeHeader) return null
-
-  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
-  if (!match) return null
-
-  const [, startRaw, endRaw] = match
-  if (!startRaw && !endRaw) return null
-
-  if (!startRaw) {
-    const suffixLength = Number(endRaw)
-    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) return null
-    return {
-      start: Math.max(size - suffixLength, 0),
-      end: size - 1
-    }
-  }
-
-  const start = Number(startRaw)
-  const end = endRaw ? Number(endRaw) : size - 1
-  if (
-    !Number.isSafeInteger(start) ||
-    !Number.isSafeInteger(end) ||
-    start < 0 ||
-    end < start ||
-    start >= size
-  ) {
-    return null
-  }
-
-  return { start, end: Math.min(end, size - 1) }
-}
-
-async function readFileRange(filePath: string, range: ByteRange): Promise<Uint8Array> {
-  const length = range.end - range.start + 1
-  const file = await open(filePath, 'r')
-  try {
-    const buffer = Buffer.alloc(length)
-    await file.read(buffer, 0, length, range.start)
-    return new Uint8Array(buffer)
-  } finally {
-    await file.close()
-  }
-}
-
-function bytesToResponseBody(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-}
-
-function htmlPreviewHeaders(mimeType: string): HeadersInit {
-  return {
-    'content-type': mimeType,
-    'cache-control': 'no-store',
-    'content-security-policy': htmlPreviewCspHeader(),
-    'access-control-allow-origin': '*',
-    'accept-ranges': 'bytes',
-    'x-content-type-options': 'nosniff'
-  }
 }
 
 function htmlPreviewNavigationBridge(): string {
@@ -1060,102 +976,34 @@ function injectHtmlPreviewNavigationBridge(html: string): string {
   return `${html}${bridge}`
 }
 
-async function resolveHtmlPreviewRequest(request: Request): Promise<Response> {
-  let url: URL
-  try {
-    url = new URL(request.url)
-  } catch {
-    return htmlPreviewResponse(400, 'Invalid preview URL')
-  }
+function sendToWebContents(ownerId: number, channel: string, payload: unknown): void {
+  const target = webContents.fromId(ownerId)
+  if (target && !target.isDestroyed()) target.send(channel, payload)
+}
 
-  const workspacePath = htmlPreviewTokenWorkspaces.get(url.host)
-  if (!workspacePath) {
-    return htmlPreviewResponse(404, 'Preview workspace not found')
-  }
+// HTML pages run on per-page origins under maek-preview://p-<hash>/_pages/…
+// See docs/design-docs/html-page-runtime.md.
+const customPageHost = new CustomPageHost({
+  notifyPermission: (ownerId, event) =>
+    sendToWebContents(ownerId, IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, event),
+  notifyGrant: (ownerId, event) =>
+    sendToWebContents(ownerId, IPC_CHANNELS.CUSTOM_PAGE_GRANT, event),
+  getMimeType: getMimeTypeFromPath,
+  assetHeaders: () => ({ 'content-security-policy': htmlPreviewCspHeader() }),
+  // Activity prelude first (in <head>, before page scripts), bridge at </body>.
+  transformHtml: (html) => injectHtmlPreviewNavigationBridge(withPreviewActivity(html))
+})
+const browserPages = new BrowserPageServers(customPageHost)
+const browserPageOwners = new Set<number>()
+const customPageOwners = new Set<number>()
 
-  let relativePath: string
-  try {
-    relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
-  } catch {
-    return htmlPreviewResponse(400, 'Invalid preview path')
-  }
-
-  if (!relativePath || relativePath.includes('\0')) {
-    return htmlPreviewResponse(400, 'Invalid preview path')
-  }
-
-  let filePath = resolve(workspacePath, relativePath)
-  try {
-    if (!isPathWithinWorkspace(workspacePath, filePath)) {
-      return htmlPreviewResponse(403, 'Preview path is outside the workspace')
-    }
-
-    let fileStat = await stat(filePath)
-    if (fileStat.isDirectory()) {
-      filePath = join(filePath, 'index.html')
-      fileStat = await stat(filePath)
-    }
-
-    if (!fileStat.isFile()) {
-      return htmlPreviewResponse(404, 'Preview resource not found')
-    }
-
-    const isInsideWorkspace = await isRealPathWithinWorkspace(workspacePath, filePath)
-    if (!isInsideWorkspace) {
-      return htmlPreviewResponse(403, 'Preview path is outside the workspace')
-    }
-
-    const mimeType = getMimeTypeFromPath(filePath) ?? 'application/octet-stream'
-    const headers = htmlPreviewHeaders(mimeType)
-    if (request.method === 'HEAD') {
-      return new Response(null, {
-        status: 200,
-        headers: {
-          ...headers,
-          'content-length': String(fileStat.size)
-        }
-      })
-    }
-
-    const requestedRange = parseSingleByteRange(request.headers.get('range'), fileStat.size)
-
-    if (requestedRange) {
-      const bytes = await readFileRange(filePath, requestedRange)
-      return new Response(bytesToResponseBody(bytes), {
-        status: 206,
-        headers: {
-          ...headers,
-          'content-length': String(bytes.byteLength),
-          'content-range': `bytes ${requestedRange.start}-${requestedRange.end}/${fileStat.size}`
-        }
-      })
-    }
-
-    const bytes = await readFile(filePath)
-    const body =
-      mimeType === 'text/html'
-        ? injectHtmlPreviewNavigationBridge(bytes.toString('utf-8'))
-        : bytesToResponseBody(bytes)
-    const contentLength =
-      typeof body === 'string' ? Buffer.byteLength(body, 'utf-8') : bytes.byteLength
-    return new Response(body, {
-      status: 200,
-      headers: {
-        ...headers,
-        'content-length': String(contentLength)
-      }
-    })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return htmlPreviewResponse(404, 'Preview resource not found')
-    }
-    console.error('[HTML Preview] resource error:', error)
-    return htmlPreviewResponse(500, 'Failed to load preview resource')
-  }
+function customPageErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof PageError || error instanceof Error) return error.message
+  return fallback
 }
 
 function registerHtmlPreviewProtocol(): void {
-  protocol.handle(HTML_PREVIEW_PROTOCOL, (request) => resolveHtmlPreviewRequest(request))
+  protocol.handle(HTML_PREVIEW_PROTOCOL, (request) => customPageHost.handle(request))
 
   session.defaultSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] },
@@ -1201,8 +1049,6 @@ function cleanupRuntimeForQuit(
     forceKill: options.forceKillWatchers,
     reason: options.reason ?? 'app-quit'
   })
-  cleanupChatStreams()
-  cleanupAllTerminals()
   closeAllDatabaseDbs()
 }
 
@@ -1301,7 +1147,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
     autoHideMenuBar: true,
     title: 'MaekNote',
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 14, y: 19 },
+    trafficLightPosition: { x: 14, y: 13 },
     backgroundColor: isDark ? '#1C1B1A' : '#FFFFFF',
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
@@ -1327,7 +1173,6 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
     const workspaceAtClose = windowWorkspaceContexts.get(windowId) ?? null
     releaseTabSessionRole(windowId, workspaceAtClose)
     stopWatcherForWindow(windowId)
-    cleanupTerminalsForWindow(windowId)
     windowLaunchContexts.delete(windowId)
     windowWorkspaceContexts.delete(windowId)
     if (lastFocusedWindowId === windowId) {
@@ -1372,13 +1217,18 @@ app.whenReady().then(async () => {
   // Initialize electron-store after app is ready (required for Electron context)
   const Store =
     (ElectronStore as unknown as { default: typeof ElectronStore }).default || ElectronStore
+  // Existing installs that never stored appSettings get the old body defaults
+  // so their editor text does not change size after an update.
+  const storeFilePath = join(app.getPath('userData'), 'maeknote-app-config.json')
+  const isExistingInstall = existsSync(storeFilePath)
   store = new Store<StoreSchema>({
     name: 'maeknote-app-config',
     defaults: {
       lastWorkspacePath: null,
       hasCompletedInitialWorkspaceSetup: false,
-      apiKeys: {},
-      appSettings: DEFAULT_APP_SETTINGS,
+      appSettings: isExistingInstall
+        ? { ...DEFAULT_APP_SETTINGS, editor: LEGACY_EDITOR_DEFAULTS }
+        : DEFAULT_APP_SETTINGS,
       workspaceFolders: [],
       maekWorkspaces: [],
       updateState: DEFAULT_PERSISTED_UPDATE_STATE,
@@ -1590,6 +1440,7 @@ app.whenReady().then(async () => {
       if (previousWorkspace && previousWorkspace !== workspacePath) {
         releaseTabSessionRole(windowId, previousWorkspace)
       }
+      if (previousWorkspace !== workspacePath) browserPages.closeOwner(windowId)
       windowWorkspaceContexts.set(windowId, workspacePath)
       if (workspacePath && workspacePath !== previousWorkspace) {
         const role = claimTabSessionRole(windowId, workspacePath)
@@ -1731,6 +1582,8 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     IPC_CHANNELS.WORKSPACE_OPEN_PATH,
     async (_, req: OpenWorkspacePathRequest): Promise<OpenWorkspacePathResult> => {
+      const controller = new AbortController()
+      if (req.requestId) workspaceOpenAborts.set(req.requestId, controller)
       try {
         const { path: rootPath } = req
 
@@ -1747,14 +1600,59 @@ app.whenReady().then(async () => {
 
         const rootName = basename(rootPath)
         await initMaek(rootPath)
-        const files = await scanWorkspaceWithTiming(rootPath, 'open-workspace-path')
+        const files = await scanWorkspaceWithTiming(
+          rootPath,
+          'open-workspace-path',
+          controller.signal
+        )
 
         return { success: true, data: { rootPath, rootName, files } }
       } catch (error) {
+        if (isAbortError(error)) {
+          return { success: false, error: 'Cancelled', cancelled: true }
+        }
         console.error('[IPC] openWorkspacePath error:', error)
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Unknown error occurred'
+        }
+      } finally {
+        if (req.requestId) workspaceOpenAborts.delete(req.requestId)
+      }
+    }
+  )
+
+  // IPC Handler: Abort the scan of an in-flight workspace open
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_CANCEL_OPEN, (_, req: { requestId: string }): void => {
+    workspaceOpenAborts.get(req.requestId)?.abort()
+  })
+
+  // IPC Handlers: Per-workspace explorer settings (hidden files)
+  ipcMain.handle(
+    IPC_CHANNELS.EXPLORER_GET_SETTINGS,
+    (_, req: { rootPath: string }): GetExplorerSettingsResult => {
+      try {
+        return { success: true, settings: readExplorerSettings(req.rootPath) }
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : 'Failed to read' }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXPLORER_SET_SETTINGS,
+    (_, req: SetExplorerSettingsRequest): SetExplorerSettingsResult => {
+      try {
+        if (!existsSync(req.rootPath)) return { success: false, error: 'Workspace not found' }
+        const settings = writeExplorerSettings(req.rootPath, req.settings)
+        // Every window on this workspace re-watches with the new hidden policy.
+        watchService.applyExplorerSettings(req.rootPath)
+        return { success: true, settings }
+      } catch (err) {
+        console.error('[IPC] set explorer settings error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to save explorer settings'
         }
       }
     }
@@ -1893,11 +1791,8 @@ app.whenReady().then(async () => {
           if (touched) notifyDatabaseRowsChanged(touched)
         })
 
-        if (recentSelfWrites.has(filePath)) return
-
-        if (!webContents.isDestroyed()) {
-          webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
-        }
+        if (webContents.isDestroyed() || isSelfWriteFor(filePath, webContents.id)) return
+        webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
       }
     })
 
@@ -2019,6 +1914,10 @@ app.whenReady().then(async () => {
           const oldRel = toWorkspaceRelative(sourcePath)
           const newRel = toWorkspaceRelative(destPath)
           if (oldRel !== null && newRel !== null && oldRel !== newRel) {
+            // Saving grants for HTML pages follow the page and its folders.
+            await customPageHost.movePaths(rootPath, oldRel, newRel).catch((grantErr) => {
+              console.error('[IPC] file move: failed to move page grants:', grantErr)
+            })
             try {
               const db = await getDatabaseDb(rootPath)
               const changed = updateDatabaseFolderPrefix(db, oldRel, newRel)
@@ -2066,6 +1965,7 @@ app.whenReady().then(async () => {
         const size = fileBuffer.length
         const extension = extname(filePath).toLowerCase()
         const mime = getMimeTypeFromPath(filePath)
+        const baseline = createBaseline(fileBuffer, fileStat)
 
         if (isLikelyBinary(fileBuffer)) {
           return {
@@ -2086,7 +1986,8 @@ app.whenReady().then(async () => {
             content: fileBuffer.toString('utf-8'),
             size,
             mime,
-            isBinary: false
+            isBinary: false,
+            baseline
           }
         }
 
@@ -2097,7 +1998,8 @@ app.whenReady().then(async () => {
           content: fileBuffer.toString('utf-8'),
           size,
           mime: 'text/markdown',
-          isBinary: false
+          isBinary: false,
+          baseline
         }
       } catch (err) {
         console.error('[IPC] file read error:', err)
@@ -2153,17 +2055,32 @@ app.whenReady().then(async () => {
           previewFormat === 'html' && req.preferredFormat === 'code'
             ? req.preferredFormat
             : undefined
-        let htmlPreviewUrl: string | undefined
-        if (previewFormat === 'html' && preferredFormat !== 'code') {
-          const previewRootPath = await resolveHtmlPreviewRoot(
-            windowWorkspaceContexts.get(event.sender.id),
-            filePath
-          )
-          htmlPreviewUrl = await createHtmlPreviewUrl(previewRootPath, filePath)
-        }
+        const workspacePath = windowWorkspaceContexts.get(event.sender.id)
+        const ownerId = event.sender.id
+        const mountHtmlPage =
+          previewFormat === 'html' && preferredFormat !== 'code'
+            ? async (): Promise<CustomPageMountInfo> => {
+                const previewRootPath = await resolveHtmlPreviewRoot(workspacePath, filePath)
+                if (!customPageOwners.has(ownerId)) {
+                  customPageOwners.add(ownerId)
+                  event.sender.once('destroyed', () => {
+                    customPageOwners.delete(ownerId)
+                    browserPages.closeOwner(ownerId)
+                    customPageHost.unmountOwner(ownerId)
+                  })
+                }
+                return customPageHost.mount({
+                  root: previewRootPath,
+                  entryPath: filePath,
+                  ownerId,
+                  // Files outside the workspace are only viewed.
+                  writable: workspacePath ? previewRootPath === resolve(workspacePath) : false
+                })
+              }
+            : undefined
 
         const result = await resolvePreviewSource(filePath, getMimeTypeFromPath, {
-          htmlPreviewUrl,
+          mountHtmlPage,
           preferredFormat
         })
         return result
@@ -2173,6 +2090,97 @@ app.whenReady().then(async () => {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to read preview source'
         }
+      }
+    }
+  )
+
+  // HTML page runtime: the renderer that shows a page manages its mount and
+  // answers its save requests. Pages themselves cannot reach IPC.
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_OPEN_BROWSER,
+    async (event, req: OpenBrowserPageRequest) => {
+      const ownerId = event.sender.id
+      let mounted: CustomPageMountInfo | undefined
+      try {
+        if (typeof req.filePath !== 'string') throw new Error('Invalid page path')
+        const workspace = windowWorkspaceContexts.get(ownerId)
+        const root = await resolveHtmlPreviewRoot(workspace, req.filePath)
+        mounted = await browserPages.open({
+          root,
+          entryPath: req.filePath,
+          ownerId,
+          writable: Boolean(workspace && root === resolve(workspace))
+        })
+        if (event.sender.isDestroyed() || windowWorkspaceContexts.get(ownerId) !== workspace) {
+          throw new Error('Workspace changed while opening the browser page')
+        }
+        if (!browserPageOwners.has(ownerId)) {
+          browserPageOwners.add(ownerId)
+          event.sender.once('destroyed', () => {
+            browserPageOwners.delete(ownerId)
+            browserPages.closeOwner(ownerId)
+          })
+        }
+        await shell.openExternal(mounted.pageUrl)
+        return { success: true, page: mounted }
+      } catch (error) {
+        if (mounted) browserPages.close(ownerId, mounted.mountId)
+        return {
+          success: false,
+          error: customPageErrorMessage(error, 'Failed to open browser page')
+        }
+      }
+    }
+  )
+  ipcMain.handle(IPC_CHANNELS.CUSTOM_PAGE_STOP_BROWSER, (event, req: StopBrowserPageRequest) =>
+    browserPages.close(event.sender.id, req.mountId)
+  )
+  ipcMain.handle(IPC_CHANNELS.CUSTOM_PAGE_UNMOUNT, (event, req: { mountId: string }): void => {
+    customPageHost.unmount(event.sender.id, req.mountId)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_STATE,
+    async (event, req: { mountId: string }): Promise<CustomPageStateResult> => {
+      try {
+        return { success: true, state: await customPageHost.state(event.sender.id, req.mountId) }
+      } catch (err) {
+        return { success: false, error: customPageErrorMessage(err, 'Failed to read page state') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_DECIDE,
+    async (event, req: CustomPageDecideRequest): Promise<CustomPageActionResult> => {
+      try {
+        await customPageHost.decide(event.sender.id, req.requestId, req.allow === true)
+        return { success: true }
+      } catch (err) {
+        return { success: false, error: customPageErrorMessage(err, 'Failed to answer the page') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_SET_GRANT,
+    async (event, req: CustomPageSetGrantRequest): Promise<CustomPageActionResult> => {
+      try {
+        await customPageHost.setGrant(event.sender.id, req.mountId, req.granted === true)
+        return { success: true }
+      } catch (err) {
+        return { success: false, error: customPageErrorMessage(err, 'Failed to update saving') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.CUSTOM_PAGE_IS_SELF_SAVE,
+    async (event, req: { filePath: string }): Promise<boolean> => {
+      try {
+        return await customPageHost.isSelfSave(event.sender.id, req.filePath)
+      } catch {
+        return false
       }
     }
   )
@@ -2215,22 +2223,20 @@ app.whenReady().then(async () => {
   // IPC Handler: Write file content
   ipcMain.handle(
     IPC_CHANNELS.FILE_WRITE,
-    async (_, req: WriteFileRequest): Promise<WriteFileResult> => {
+    async (event, req: WriteFileRequest): Promise<WriteFileResult> => {
+      const { filePath, content, base, force, createOnly } = req
+      // Mark before writing: the watcher can report the change before the
+      // rename call returns.
+      markSelfWrite(filePath, event.sender.id)
       try {
-        const { filePath, content } = req
-        await writeFile(filePath, content, 'utf-8')
-
-        // Track self-write to suppress chokidar change event
-        recentSelfWrites.add(filePath)
-        setTimeout(() => recentSelfWrites.delete(filePath), 2000)
-
-        return { success: true }
+        const baseline = await writeFileSafely(filePath, content, { base, force, createOnly })
+        return { success: true, baseline }
       } catch (err) {
-        console.error('[IPC] file write error:', err)
-        return {
-          success: false,
-          error: err instanceof Error ? err.message : 'Failed to write file'
+        const failure = toSafeWriteError(err, filePath)
+        if (failure.code !== 'CONFLICT_CHANGED' && failure.code !== 'CONFLICT_DELETED') {
+          console.error('[IPC] file write error:', err)
         }
+        return { success: false, error: failure.message, code: failure.code }
       }
     }
   )
@@ -2246,6 +2252,15 @@ app.whenReady().then(async () => {
         }
         const targetStat = statSync(filePath)
         await shell.trashItem(filePath)
+        const deleteRootPath = watchService.getRootPath(event.sender.id)
+        if (deleteRootPath && isPathWithinWorkspace(deleteRootPath, filePath)) {
+          const deletedRel = relative(deleteRootPath, filePath).split(sep).join('/')
+          if (deletedRel && !deletedRel.startsWith('..')) {
+            await customPageHost.removePaths(deleteRootPath, [deletedRel]).catch((grantErr) => {
+              console.error('[IPC] file delete: failed to remove page grants:', grantErr)
+            })
+          }
+        }
         emitDeletedFileOperationChange(
           event.sender.id,
           watchService.getRootPath(event.sender.id),
@@ -2264,6 +2279,14 @@ app.whenReady().then(async () => {
     }
   )
 
+  ipcMain.handle(IPC_CHANNELS.FILE_REVEAL, async (_event, req: RevealFileRequest) => {
+    if (typeof req.filePath !== 'string' || !existsSync(req.filePath)) {
+      return { success: false, error: 'File not found' }
+    }
+    shell.showItemInFolder(req.filePath)
+    return { success: true }
+  })
+
   // IPC Handler: Copy file or folder (duplicate with auto-naming)
   ipcMain.handle(
     IPC_CHANNELS.FILE_COPY,
@@ -2274,32 +2297,23 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Source not found' }
         }
 
-        const sourceBase = basename(sourcePath)
-        const dotIndex = sourceBase.lastIndexOf('.')
-        const hasExt = dotIndex > 0
-        const nameWithoutExt = hasExt ? sourceBase.slice(0, dotIndex) : sourceBase
-        const ext = hasExt ? sourceBase.slice(dotIndex) : ''
-
-        // Generate unique name: "file copy.md", "file copy 2.md", etc.
-        let destPath = join(destDir, `${nameWithoutExt} copy${ext}`)
-        let counter = 2
-        while (existsSync(destPath)) {
-          destPath = join(destDir, `${nameWithoutExt} copy ${counter}${ext}`)
-          counter++
-        }
-
-        const stat = statSync(sourcePath)
-        if (stat.isDirectory()) {
-          await cp(sourcePath, destPath, { recursive: true })
-        } else {
-          await copyFileAsync(sourcePath, destPath)
-        }
+        const destPath = await copyIntoDirectory(sourcePath, destDir, true)
         emitAddedFileOperationChange(
           event.sender.id,
           watchService.getRootPath(event.sender.id),
           destPath
         )
 
+        if (statSync(destPath).isDirectory()) {
+          const workspace = windowWorkspaceContexts.get(event.sender.id)
+          if (workspace)
+            for (const [ownerId, root] of windowWorkspaceContexts) {
+              if (root === workspace)
+                sendToWebContents(ownerId, IPC_CHANNELS.DB_REGISTRY_CHANGED, {
+                  workspacePath: workspace
+                })
+            }
+        }
         return { success: true, destPath }
       } catch (err) {
         console.error('[IPC] file copy error:', err)
@@ -2328,32 +2342,19 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Source not found' }
         }
 
-        const sourceBase = basename(sourcePath)
-        const dotIndex = sourceBase.lastIndexOf('.')
-        const hasExt = dotIndex > 0
-        const nameWithoutExt = hasExt ? sourceBase.slice(0, dotIndex) : sourceBase
-        const ext = hasExt ? sourceBase.slice(dotIndex) : ''
-
-        // Preserve original name, resolve conflicts with "name 2.ext", "name 3.ext"
-        const MAX_CONFLICT_ATTEMPTS = 999
-        let destPath = join(destDir, sourceBase)
-        let counter = 2
-        while (existsSync(destPath) && counter <= MAX_CONFLICT_ATTEMPTS) {
-          destPath = join(destDir, `${nameWithoutExt} ${counter}${ext}`)
-          counter++
-        }
-        if (counter > MAX_CONFLICT_ATTEMPTS) {
-          return { success: false, error: 'Too many name conflicts in destination folder' }
-        }
-
-        const stat = statSync(sourcePath)
-        if (stat.isDirectory()) {
-          await cp(sourcePath, destPath, { recursive: true })
-        } else {
-          await copyFileAsync(sourcePath, destPath)
-        }
+        const destPath = await copyIntoDirectory(sourcePath, destDir, false)
         emitAddedFileOperationChange(event.sender.id, workspacePath, destPath)
 
+        if (statSync(destPath).isDirectory()) {
+          const workspace = windowWorkspaceContexts.get(event.sender.id)
+          if (workspace)
+            for (const [ownerId, root] of windowWorkspaceContexts) {
+              if (root === workspace)
+                sendToWebContents(ownerId, IPC_CHANNELS.DB_REGISTRY_CHANGED, {
+                  workspacePath: workspace
+                })
+            }
+        }
         return { success: true, destPath }
       } catch (err) {
         console.error('[IPC] file import error:', err)
@@ -2514,64 +2515,6 @@ app.whenReady().then(async () => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to import note images'
-        }
-      }
-    }
-  )
-
-  // IPC Handler: Get all stored API keys
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_GET_API_KEYS, (): GetApiKeysResult => {
-    try {
-      const keys = store.get('apiKeys', {})
-      return { success: true, keys }
-    } catch (err) {
-      console.error('[IPC] get API keys error:', err)
-      return { success: false, error: 'Failed to retrieve API keys' }
-    }
-  })
-
-  // IPC Handler: Set an API key for a provider
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_SET_API_KEY, (_, req: SetApiKeyRequest): SetApiKeyResult => {
-    try {
-      const keys = store.get('apiKeys', {})
-      keys[req.provider] = req.apiKey
-      store.set('apiKeys', keys)
-      return { success: true }
-    } catch (err) {
-      console.error('[IPC] set API key error:', err)
-      return { success: false, error: 'Failed to save API key' }
-    }
-  })
-
-  // IPC Handler: Delete an API key for a provider
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_DELETE_API_KEY,
-    (_, req: DeleteApiKeyRequest): DeleteApiKeyResult => {
-      try {
-        const keys = store.get('apiKeys', {})
-        delete keys[req.provider]
-        store.set('apiKeys', keys)
-        return { success: true }
-      } catch (err) {
-        console.error('[IPC] delete API key error:', err)
-        return { success: false, error: 'Failed to delete API key' }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_AI_SMOKE_TEST,
-    async (_, req: AISmokeTestRequest): Promise<AISmokeTestResult> => {
-      try {
-        const keys = store.get('apiKeys', {})
-        return await runAISmokeTest(req, keys)
-      } catch (err) {
-        console.error('[IPC] AI smoke test error:', err)
-        return {
-          success: false,
-          providerId: req.providerId,
-          modelId: req.modelId,
-          error: err instanceof Error ? err.message : 'Failed to run smoke test'
         }
       }
     }
@@ -2809,6 +2752,69 @@ app.whenReady().then(async () => {
     }
   )
 
+  // IPC Handler: Merge recent-file operations into .maek/recentFiles.json
+  ipcMain.handle(
+    IPC_CHANNELS.RECENT_FILES_APPLY,
+    async (
+      _,
+      req: { workspacePath: string; ops: RecentFileOp[] }
+    ): Promise<ApplyRecentFilesResult> => {
+      try {
+        return { success: true, data: await applyRecentFilesOps(req.workspacePath, req.ops) }
+      } catch (err) {
+        console.error('[IPC] apply recent files error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to update recent files'
+        }
+      }
+    }
+  )
+
+  // IPC Handlers: per-note editor UI state (.maek/editor-state.json)
+  ipcMain.handle(
+    IPC_CHANNELS.EDITOR_STATE_LOAD,
+    async (_, req: { workspacePath: string }): Promise<EditorStateData | null> => {
+      try {
+        return await loadEditorState(req.workspacePath)
+      } catch (err) {
+        console.error('[IPC] load editor state error:', err)
+        return null
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EDITOR_STATE_PATCH,
+    async (
+      event,
+      req: { workspacePath: string; patch: CollapsedHeadingsPatch }
+    ): Promise<{ success: true } | { success: false; error: string }> => {
+      try {
+        await patchEditorState(req.workspacePath, req.patch)
+        // Other windows on the same workspace update their copy; their open
+        // editors keep their own folds until the note is reopened.
+        for (const [windowId, workspacePath] of windowWorkspaceContexts.entries()) {
+          if (windowId === event.sender.id || workspacePath !== req.workspacePath) continue
+          const target = webContents.fromId(windowId)
+          if (target && !target.isDestroyed()) {
+            target.send(IPC_CHANNELS.EDITOR_STATE_CHANGED, {
+              workspacePath: req.workspacePath,
+              patch: req.patch
+            })
+          }
+        }
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] patch editor state error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to save editor state'
+        }
+      }
+    }
+  )
+
   // IPC Handler: Load recent files from .maek/recentFiles.json
   ipcMain.handle(
     IPC_CHANNELS.RECENT_FILES_LOAD,
@@ -2952,118 +2958,13 @@ app.whenReady().then(async () => {
     return result
   })
 
-  // Initialize chat database and register chat handlers
-  const chatDb = initDatabase()
-  registerChatHandlers(ipcMain, () => BrowserWindow.getAllWindows()[0] ?? null, chatDb, store)
   registerDatabaseHandlers(ipcMain)
+  registerCsvHandlers(ipcMain)
   registerMeetingNotesHandlers(ipcMain, {
     rendererHtmlPath: join(__dirname, '../renderer/index.html'),
     rendererDevUrl: process.env['ELECTRON_RENDERER_URL'],
     preloadPath: join(__dirname, '../preload/index.js')
   })
-
-  // Register terminal PTY handlers
-  registerTerminalHandlers(ipcMain, windowWorkspaceContexts)
-
-  // IPC Handler: Open image file dialog for chat attachments
-  ipcMain.handle(IPC_CHANNELS.CHAT_OPEN_IMAGE_DIALOG, async (): Promise<OpenImageDialogResult> => {
-    try {
-      const result = await dialog.showOpenDialog({
-        properties: ['openFile', 'multiSelections'],
-        filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
-      })
-
-      if (result.canceled || result.filePaths.length === 0) {
-        return { success: false, error: 'cancelled', cancelled: true }
-      }
-
-      const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
-      const images: import('../shared/types').ChatSendImageAttachment[] = []
-
-      for (const filePath of result.filePaths) {
-        const buffer = await readFile(filePath)
-        if (buffer.length > MAX_FILE_SIZE) {
-          const fileName = basename(filePath)
-          return { success: false, error: `${fileName} exceeds 5MB limit` }
-        }
-        const ext = filePath.split('.').pop()?.toLowerCase() ?? 'png'
-        const mimeMap: Record<string, string> = {
-          png: 'image/png',
-          jpg: 'image/jpeg',
-          jpeg: 'image/jpeg',
-          gif: 'image/gif',
-          webp: 'image/webp'
-        }
-        const mimeType = mimeMap[ext] ?? 'image/png'
-        const dataUrl = `data:${mimeType};base64,${buffer.toString('base64')}`
-        images.push({ dataUrl, mimeType, fileName: basename(filePath) })
-      }
-
-      return { success: true, images }
-    } catch (err: unknown) {
-      return { success: false, error: err instanceof Error ? err.message : 'Failed to open images' }
-    }
-  })
-
-  ipcMain.handle(
-    IPC_CHANNELS.CHAT_READ_ATTACHMENT,
-    async (_, req: ChatReadAttachmentRequest): Promise<ChatReadAttachmentResult> => {
-      try {
-        const { filePath } = req
-
-        if (!isChatAttachmentExtensionAllowed(filePath)) {
-          return {
-            success: false,
-            code: 'UNSUPPORTED_FILE_TYPE',
-            error: getChatAttachmentValidationMessage('UNSUPPORTED_FILE_TYPE')
-          }
-        }
-
-        if (!existsSync(filePath)) {
-          return { success: false, code: 'NOT_FOUND', error: 'File not found' }
-        }
-
-        const fileStat = await stat(filePath)
-        if (!fileStat.isFile()) {
-          return { success: false, code: 'READ_FAILED', error: 'Not a file' }
-        }
-
-        if (fileStat.size > CHAT_ATTACHMENT_MAX_BYTES) {
-          return {
-            success: false,
-            code: 'FILE_TOO_LARGE',
-            error: getChatAttachmentValidationMessage('FILE_TOO_LARGE')
-          }
-        }
-
-        const fileBuffer = await readFile(filePath)
-        if (isLikelyBinary(fileBuffer)) {
-          return {
-            success: false,
-            code: 'BINARY_FILE',
-            error: getChatAttachmentValidationMessage('BINARY_FILE')
-          }
-        }
-
-        return {
-          success: true,
-          filePath,
-          fileName: basename(filePath),
-          content: fileBuffer.toString('utf-8')
-        }
-      } catch (err: unknown) {
-        const nodeError = err as NodeJS.ErrnoException
-        if (nodeError.code === 'ENOENT') {
-          return { success: false, code: 'NOT_FOUND', error: 'File not found' }
-        }
-        return {
-          success: false,
-          code: 'READ_FAILED',
-          error: err instanceof Error ? err.message : 'Failed to read attachment'
-        }
-      }
-    }
-  )
 
   // IPC Handler: Onboarding seen flag
   ipcMain.handle(IPC_CHANNELS.ONBOARDING_GET_SEEN, (): GetOnboardingSeenResult => {
@@ -3136,6 +3037,7 @@ app.whenReady().then(async () => {
   })
 
   app.on('before-quit', () => {
+    browserPages.closeAll()
     cleanupRuntimeForQuit({ forceKillWatchers: true, reason: 'before-quit' })
   })
 

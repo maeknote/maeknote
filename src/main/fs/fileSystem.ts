@@ -1,11 +1,12 @@
+import { readDirectoryIndexed } from './directoryIndex'
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
 import { closeSync, existsSync, openSync, readSync, readdirSync, statSync, type Dirent } from 'fs'
-import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
-import { HEAVY_DIRECTORY_NAMES } from './ignorePatterns'
+import { HEAVY_DIRECTORY_NAMES, isAtomicTempName } from './ignorePatterns'
+import { isHiddenEntryName, readExplorerSettings } from './explorerSettings'
 
 const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
 
@@ -40,9 +41,25 @@ function isWorkspaceSettingsEntry(name: string): boolean {
   return WORKSPACE_SETTINGS_FOLDERS.has(name)
 }
 
-function shouldIgnore(name: string): boolean {
+function shouldIgnore(name: string, showHiddenFiles = true): boolean {
   if (isWorkspaceSettingsEntry(name)) return false
-  return IGNORED_PATTERNS.has(name)
+  if (!showHiddenFiles && isHiddenEntryName(name)) return true
+  return isAtomicTempName(name) || IGNORED_PATTERNS.has(name)
+}
+
+export interface ScanOptions {
+  /** When false, dot-prefixed entries are skipped (settings folders kept). */
+  showHiddenFiles?: boolean
+  /** Aborts the scan; the promise rejects with an `AbortError`. */
+  signal?: AbortSignal
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    const error = new Error('Scan cancelled')
+    error.name = 'AbortError'
+    throw error
+  }
 }
 
 const MEETING_NOTE_HEADER_BYTES = 16 * 1024
@@ -209,7 +226,11 @@ export function scanDirectory(rootPath: string): FileNode[] {
  * yields between batches so window input, protocol handling, and IPC can keep
  * moving while the scan is in progress.
  */
-export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> {
+export async function scanDirectoryAsync(
+  rootPath: string,
+  options: ScanOptions = {}
+): Promise<FileNode[]> {
+  const { showHiddenFiles = true, signal } = options
   const results: FileNode[] = []
   const pending: Array<{ currentPath: string; parentId: string | null }> = [
     { currentPath: rootPath, parentId: null }
@@ -217,18 +238,19 @@ export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> 
   let processed = 0
 
   while (pending.length > 0) {
+    throwIfAborted(signal)
     const { currentPath, parentId } = pending.pop()!
     let entries: Dirent[]
 
     try {
-      entries = await readdir(currentPath, { withFileTypes: true })
+      entries = await readDirectoryIndexed(currentPath)
     } catch (error) {
       console.warn(`[FileSystem] Cannot read directory: ${currentPath}`, error)
       continue
     }
 
     for (const entry of entries) {
-      if (shouldIgnore(entry.name)) continue
+      if (shouldIgnore(entry.name, showHiddenFiles)) continue
       if (!entry.isFile() && !entry.isDirectory()) continue
 
       const fullPath = join(currentPath, entry.name)
@@ -254,6 +276,7 @@ export async function scanDirectoryAsync(rootPath: string): Promise<FileNode[]> 
       processed += 1
       if (processed % 500 === 0) {
         await new Promise<void>((resolve) => setImmediate(resolve))
+        throwIfAborted(signal)
       }
     }
   }
@@ -300,15 +323,16 @@ export async function rescanDirectoryShallow(
 ): Promise<FileChangeList> {
   let entries: Dirent[]
   try {
-    entries = await readdir(absPath, { withFileTypes: true })
+    entries = await readDirectoryIndexed(absPath)
   } catch (error) {
     console.warn(`[FileSystem] rescanDirectoryShallow failed: ${absPath}`, error)
     return { rootPath: absPath, seq: nextRescanSeq(), changes: [] }
   }
 
   const changes: FileChange[] = []
+  const { showHiddenFiles } = readExplorerSettings(rootPath)
   for (const entry of entries) {
-    if (shouldIgnore(entry.name)) continue
+    if (shouldIgnore(entry.name, showHiddenFiles)) continue
     if (!entry.isFile() && !entry.isDirectory()) continue
 
     const fullPath = join(absPath, entry.name)

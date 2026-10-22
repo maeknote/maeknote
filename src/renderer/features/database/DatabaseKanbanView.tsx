@@ -53,6 +53,7 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     meta,
     rows,
     isLoading,
+    hasLoadedRows,
     error,
     addRow,
     deleteRow,
@@ -354,7 +355,14 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
       )
       if (!currentRow) throw new Error('Row not found for popup')
       const newTitle = newFileName.replace(/\.md$/i, '')
-      const result = await window.api.databaseRenameRow(rootPath, meta.id, currentRow.id, newTitle)
+      const result = await window.api.databaseRenameRow(
+        rootPath,
+        meta.id,
+        currentRow.id,
+        newTitle,
+        currentRow.fileHash,
+        meta.updatedAt
+      )
       if (!result.success) throw new Error(result.error)
       const newPath = resolveRowFilePath(rootPath, meta.folderPath, result.row.fileName)
       setPopupFilePath(newPath)
@@ -480,22 +488,21 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   // Wired into KanbanCardFieldEditor so users can create options inline from
   // a card's chip popover.
   const addColumnOption = useCallback(
-    (colId: string, newOption: string) => {
-      if (!meta) return
-      const col = meta.schema.find((c) => c.id === colId)
-      if (!col) return
-      const existing = col.options ?? []
-      if (existing.includes(newOption)) return
-      const updatedCol: DatabaseColumnSchema = { ...col, options: [...existing, newOption] }
-      void updateSchema(meta.schema.map((c) => (c.id === colId ? updatedCol : c)))
+    async (colId: string, newOption: string): Promise<boolean> => {
+      if (!meta) return false
+      const column = meta.schema.find((entry) => entry.id === colId)
+      if (!column) return false
+      if (column.options?.includes(newOption)) return true
+      return updateSchema(
+        meta.schema.map((entry) =>
+          entry.id === colId ? { ...entry, options: [...(entry.options ?? []), newOption] } : entry
+        )
+      )
     },
     [meta, updateSchema]
   )
-
   const handleCardUpdateCell = useCallback(
-    (rowId: string, columnName: string, value: unknown) => {
-      void updateCell(rowId, columnName, value)
-    },
+    (rowId: string, columnName: string, value: unknown) => updateCell(rowId, columnName, value),
     [updateCell]
   )
 
@@ -631,18 +638,10 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
     )
   }
 
-  if (isLoading && rows.length === 0) {
+  if (isLoading && !hasLoadedRows) {
     return (
       <div className="flex h-full items-center justify-center text-muted-text">
         <Loader2 className="w-5 h-5 animate-spin" />
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <p className="text-sm text-red-500">{error}</p>
       </div>
     )
   }
@@ -657,6 +656,11 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
+      {error && (
+        <div role="alert" className="px-4 text-sm text-maek-red">
+          {error} <button onClick={() => void reload()}>Retry</button>
+        </div>
+      )}
       <div className="flex items-center gap-3 px-4 py-1.5 text-xs text-muted-text shrink-0">
         <span>
           {filteredRows.length} {filteredRows.length === 1 ? 'card' : 'cards'}

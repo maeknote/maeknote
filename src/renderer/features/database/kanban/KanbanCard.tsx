@@ -32,9 +32,9 @@ interface KanbanCardProps {
   onOpenInPopup: (row: DatabaseRow) => void
   onContextMenu?: (e: MouseEvent) => void
   /** Persist a property value change. */
-  onUpdateCell?: (rowId: string, columnName: string, value: unknown) => void
+  onUpdateCell?: (rowId: string, columnName: string, value: unknown) => Promise<boolean>
   /** Append a new option to a select / multi-select column. */
-  onAddColumnOption?: (columnId: string, newOption: string) => void
+  onAddColumnOption?: (columnId: string, newOption: string) => Promise<boolean>
   /** Persist a title (file name) rename. */
   onRenameRow?: (rowId: string, newTitle: string) => void
   /** Notify parent when this card enters or leaves any edit state (so the
@@ -281,9 +281,6 @@ export function KanbanCard({
           >
             <ExternalLink className="h-3 w-3" />
           </button>
-          <span className="pointer-events-none absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs text-white opacity-0 transition-opacity group-hover/btn:opacity-100 dark:bg-neutral-700">
-            Open in new tab
-          </span>
         </div>
         <div className="group/btn relative">
           <button
@@ -297,9 +294,6 @@ export function KanbanCard({
           >
             <Maximize2 className="h-3 w-3" />
           </button>
-          <span className="pointer-events-none absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs text-white opacity-0 transition-opacity group-hover/btn:opacity-100 dark:bg-neutral-700">
-            Open in center peek
-          </span>
         </div>
       </div>
 

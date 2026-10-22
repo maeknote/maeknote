@@ -19,6 +19,9 @@ import {
 } from '../../utils/openWorkspaceTarget'
 import type { FileNode } from '@shared/types'
 
+/** Long enough to move the pointer from the link onto the menu. */
+const HIDE_DELAY_MS = 300
+
 interface LinkHoverMenuProps {
   editor: Editor
   notePath: string
@@ -67,7 +70,7 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
     hideTimerRef.current = setTimeout(() => {
       setLinkData(null)
       setIsEditing(false)
-    }, 200)
+    }, HIDE_DELAY_MS)
   }, [isEditing])
 
   const cancelHideTimer = useCallback(() => {
@@ -183,6 +186,13 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }, [linkData])
+
+  const handleOpenExternal = useCallback(async () => {
+    if (!linkData) return
+    // The main process allows only http(s)/mailto/tel and opens the browser.
+    const result = await window.api.openExternalUrl(linkData.href)
+    if (result.success) hide()
+  }, [linkData, hide])
 
   const handleEdit = useCallback(() => {
     if (!linkData) return
@@ -338,10 +348,16 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
             />
           </div>
           <div className="maek-link-hover-edit-actions">
-            <button className="maek-link-hover-btn save" onClick={handleSave} aria-label="Save">
+            <button
+              data-tooltip-placement="top"
+              className="maek-link-hover-btn save"
+              onClick={handleSave}
+              aria-label="Save"
+            >
               <Check />
             </button>
             <button
+              data-tooltip-placement="top"
               className="maek-link-hover-btn cancel"
               onClick={handleCancel}
               aria-label="Cancel"
@@ -359,18 +375,32 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
             {linkData.isNoteLink ? (
               <>
                 <button
+                  data-tooltip-placement="top"
                   className="maek-link-hover-btn"
                   onClick={handleOpenWorkspaceTarget}
                   aria-label="Open"
                 >
                   <ExternalLink />
                 </button>
-                <button className="maek-link-hover-btn" onClick={handleEditNote} aria-label="Edit">
+                <button
+                  data-tooltip-placement="top"
+                  className="maek-link-hover-btn"
+                  onClick={handleEditNote}
+                  aria-label="Edit"
+                >
                   <Pencil />
                 </button>
               </>
             ) : (
               <>
+                <button
+                  data-tooltip-placement="top"
+                  className="maek-link-hover-btn"
+                  onClick={handleOpenExternal}
+                  aria-label="Open link"
+                >
+                  <ExternalLink />
+                </button>
                 <button
                   className="maek-link-hover-btn"
                   onClick={handleCopy}
@@ -378,12 +408,22 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
                 >
                   {copied ? <Check /> : <Copy />}
                 </button>
-                <button className="maek-link-hover-btn" onClick={handleEdit} aria-label="Edit link">
+                <button
+                  data-tooltip-placement="top"
+                  className="maek-link-hover-btn"
+                  onClick={handleEdit}
+                  aria-label="Edit link"
+                >
                   <Pencil />
                 </button>
               </>
             )}
-            <button className="maek-link-hover-btn" onClick={handleUnlink} aria-label="Unlink">
+            <button
+              data-tooltip-placement="top"
+              className="maek-link-hover-btn"
+              onClick={handleUnlink}
+              aria-label="Unlink"
+            >
               <Unlink />
             </button>
           </div>

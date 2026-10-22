@@ -1,8 +1,10 @@
+import { readDirectoryIndexed } from '../fs/directoryIndex'
 import { existsSync, type Dirent } from 'fs'
-import { readdir, readFile, writeFile } from 'fs/promises'
+import { readFile } from 'fs/promises'
 import path from 'path'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseViewDefinition } from '../../shared/types'
 import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
+import { writeFileSafely } from '../fs/safeWrite'
 
 export const DATABASE_MANIFEST_FILE = '.maek-database.json'
 
@@ -120,10 +122,9 @@ export async function writeDatabaseManifest(
   folderPath: string,
   manifest: DatabaseManifestV1
 ): Promise<void> {
-  await writeFile(
+  await writeFileSafely(
     path.join(folderPath, DATABASE_MANIFEST_FILE),
-    `${JSON.stringify(manifest, null, 2)}\n`,
-    'utf-8'
+    `${JSON.stringify(manifest, null, 2)}\n`
   )
 }
 
@@ -133,7 +134,7 @@ export async function writeDatabaseManifestForMeta(
 ): Promise<void> {
   const relative = meta.folderPath.split('/').filter(Boolean).join(path.sep)
   const folderPath = relative ? path.join(workspacePath, relative) : workspacePath
-  if (!existsSync(folderPath)) return
+  if (!existsSync(folderPath)) throw new Error('Database folder no longer exists')
   await writeDatabaseManifest(folderPath, databaseMetaToManifest(meta))
 }
 
@@ -145,7 +146,7 @@ export async function findDatabaseManifestFolders(workspacePath: string): Promis
     const current = pending.pop()!
     let entries: Dirent[]
     try {
-      entries = await readdir(current, { withFileTypes: true })
+      entries = await readDirectoryIndexed(current)
     } catch {
       continue
     }

@@ -8,6 +8,7 @@ import {
 import { Minus, Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useTabScrollPersistence } from '../../hooks/useTabScrollPersistence'
+import { FileHeaderActions, useHasFileHeader } from '../file-header/FileHeaderSlot'
 
 interface DocumentViewerProps {
   children: ReactNode
@@ -45,63 +46,73 @@ export function DocumentViewer({
   zoom = null
 }: DocumentViewerProps): ReactElement {
   const hasToolbar = Boolean(statusText || itemNavigation || zoom || toolbarActions)
+  const inFileHeader = useHasFileHeader()
   const internalScrollRef = useRef<HTMLDivElement | null>(null)
   const effectiveScrollRef = scrollContainerRef ?? internalScrollRef
 
   useTabScrollPersistence(tabId ?? '', effectiveScrollRef)
 
+  const controls = (
+    <>
+      {toolbarActions}
+      {itemNavigation && (
+        <div className="preview-frame-chip">
+          <input
+            type="text"
+            inputMode="numeric"
+            value={itemNavigation.itemInput}
+            onChange={(event) => itemNavigation.onItemInputChange(event.target.value)}
+            onFocus={itemNavigation.onItemInputFocus}
+            onBlur={itemNavigation.onItemInputBlur}
+            onKeyDown={itemNavigation.onItemInputKeyDown}
+            className="w-10 bg-transparent text-right text-[12px] font-mono text-neutral-ink outline-none"
+            aria-label={itemNavigation.inputAriaLabel}
+          />
+          <span className="text-xs text-muted-text">/ {itemNavigation.totalItems}</span>
+        </div>
+      )}
+
+      {zoom && (
+        <>
+          <button
+            type="button"
+            onClick={zoom.onZoomOut}
+            className="preview-frame-icon-button"
+            aria-label="Zoom out"
+          >
+            <Minus className="w-4 h-4" />
+          </button>
+          <span className="w-12 text-center text-[12px] text-neutral-ink tabular-nums">
+            {Math.round(zoom.scale * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={zoom.onZoomIn}
+            className="preview-frame-icon-button"
+            aria-label="Zoom in"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </>
+      )}
+    </>
+  )
+  const status = statusText ? (
+    <div className="preview-frame-chip max-w-[280px] truncate text-xs">{statusText}</div>
+  ) : null
+
   return (
     <div className={cn('h-full flex flex-col overflow-hidden', backgroundClassName)}>
-      {hasToolbar && (
+      {hasToolbar && inFileHeader && (
+        <FileHeaderActions>
+          {status}
+          {controls}
+        </FileHeaderActions>
+      )}
+      {hasToolbar && !inFileHeader && (
         <div className="preview-frame-toolbar flex-wrap gap-y-2">
-          <div className="flex min-w-0 items-center gap-2">
-            {statusText && (
-              <div className="preview-frame-chip max-w-[280px] truncate text-xs">{statusText}</div>
-            )}
-          </div>
-          <div className="ml-auto flex items-center justify-end gap-2">
-            {toolbarActions}
-            {itemNavigation && (
-              <div className="preview-frame-chip">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={itemNavigation.itemInput}
-                  onChange={(event) => itemNavigation.onItemInputChange(event.target.value)}
-                  onFocus={itemNavigation.onItemInputFocus}
-                  onBlur={itemNavigation.onItemInputBlur}
-                  onKeyDown={itemNavigation.onItemInputKeyDown}
-                  className="w-10 bg-transparent text-right text-[12px] font-mono text-neutral-ink outline-none"
-                  aria-label={itemNavigation.inputAriaLabel}
-                />
-                <span className="text-xs text-muted-text">/ {itemNavigation.totalItems}</span>
-              </div>
-            )}
-
-            {zoom && (
-              <>
-                <button
-                  type="button"
-                  onClick={zoom.onZoomOut}
-                  className="preview-frame-icon-button"
-                  aria-label="Zoom out"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="w-14 text-center text-[12px] text-neutral-ink">
-                  {Math.round(zoom.scale * 100)}%
-                </span>
-                <button
-                  type="button"
-                  onClick={zoom.onZoomIn}
-                  className="preview-frame-icon-button"
-                  aria-label="Zoom in"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </>
-            )}
-          </div>
+          <div className="flex min-w-0 items-center gap-2">{status}</div>
+          <div className="ml-auto flex items-center justify-end gap-2">{controls}</div>
         </div>
       )}
 

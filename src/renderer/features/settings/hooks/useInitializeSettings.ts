@@ -1,7 +1,5 @@
 import { useEffect } from 'react'
 import { useSettingsStore } from '../stores/settingsStore'
-import { useChatStore } from '../../chat/stores/chatStore'
-import { ALL_MODELS } from '@shared/ai-models'
 import type { KeyColor, FontFamily, ThemeMode } from '../types'
 import {
   KEY_COLOR_PRESETS,
@@ -94,8 +92,6 @@ export function useInitializeSettings(): void {
   const setLoadingSettings = useSettingsStore((s) => s.setLoadingSettings)
   const setMaekWorkspaces = useSettingsStore((s) => s.setMaekWorkspaces)
   const setLoadingWorkspaces = useSettingsStore((s) => s.setLoadingWorkspaces)
-  const setApiKeys = useSettingsStore((s) => s.setApiKeys)
-  const setLoadingKeys = useSettingsStore((s) => s.setLoadingKeys)
 
   useEffect(() => {
     async function loadSettings(): Promise<void> {
@@ -116,11 +112,6 @@ export function useInitializeSettings(): void {
           applyTheme(settings.theme)
           applyKeyColor(settings.keyColor)
           applyEditorSettings(settings.editor)
-
-          // Sync default model to chat store (validate it still exists)
-          if (settings.defaultModel && ALL_MODELS.some((m) => m.id === settings.defaultModel)) {
-            useChatStore.getState().setModel(settings.defaultModel)
-          }
         }
       } catch (err) {
         console.error('Failed to load app settings:', err)
@@ -143,23 +134,8 @@ export function useInitializeSettings(): void {
       }
     }
 
-    async function loadApiKeys(): Promise<void> {
-      setLoadingKeys(true)
-      try {
-        const result = await window.api.getApiKeys()
-        if (result.success) {
-          setApiKeys(result.keys)
-        }
-      } catch (err) {
-        console.error('Failed to load API keys:', err)
-      } finally {
-        setLoadingKeys(false)
-      }
-    }
-
     loadSettings()
     loadWorkspaces()
-    loadApiKeys()
 
     // Listen for OS theme changes (for 'system' mode)
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
@@ -171,12 +147,5 @@ export function useInitializeSettings(): void {
     }
     mediaQuery.addEventListener('change', handleSystemThemeChange)
     return () => mediaQuery.removeEventListener('change', handleSystemThemeChange)
-  }, [
-    setAppSettings,
-    setLoadingSettings,
-    setMaekWorkspaces,
-    setLoadingWorkspaces,
-    setApiKeys,
-    setLoadingKeys
-  ])
+  }, [setAppSettings, setLoadingSettings, setMaekWorkspaces, setLoadingWorkspaces])
 }

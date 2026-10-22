@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react'
 import { basename, dirname } from '@renderer/lib/pathUtils'
 import type { FileNode, ScanResult, WindowLaunchContext } from '@shared/types'
 import { FirstWorkspaceSetupModal } from './components/FirstWorkspaceSetupModal'
+import { WorkspaceOpenProgress } from './components/WorkspaceOpenProgress'
 import { useWorkspaceStore } from './stores/workspaceStore'
 import { useSettingsStore } from '../settings'
-import { useRecentFilesStore } from '../search'
 import { prepareWindowWorkspaceContext } from './utils/workspaceContext'
+import { openWorkspace } from './utils/openWorkspace'
 
 function findLaunchTargetNode(
   scanResult: ScanResult,
@@ -56,31 +57,6 @@ export function WorkspaceStartupGate(): ReactElement {
   useEffect(() => {
     let cancelled = false
 
-    async function openWorkspace(path: string): Promise<ScanResult | null> {
-      const result = await window.api.openWorkspacePath(path)
-      if (!result.success || cancelled) return null
-
-      const initResult = await window.api.initMaek(path)
-      if (initResult.success && !cancelled) {
-        const workspace = { path, name: basename(path) }
-        await window.api.registerWorkspace(workspace)
-        addMaekWorkspace(workspace)
-      }
-
-      await window.api.setLastWorkspace(path)
-      await prepareWindowWorkspaceContext(result.data.rootPath)
-
-      const recentResult = await window.api.loadRecentFiles(path)
-      if (!cancelled) {
-        const data = recentResult.success ? recentResult.data : null
-        useRecentFilesStore.getState().hydrate(path, data)
-        const existingIds = new Set(result.data.files.map((f) => f.id))
-        useRecentFilesStore.getState().pruneMissing(existingIds)
-      }
-
-      return result.data
-    }
-
     function applyLaunchTarget(
       scanResult: ScanResult,
       launchContext: WindowLaunchContext | null
@@ -116,12 +92,11 @@ export function WorkspaceStartupGate(): ReactElement {
         const launchContext = launchContextResult.success ? launchContextResult.context : null
 
         if (launchContext?.workspacePath) {
-          const scanResult = await openWorkspace(launchContext.workspacePath)
-          if (scanResult && !cancelled) {
-            setWorkspace(scanResult)
-            applyLaunchTarget(scanResult, launchContext)
-            return
-          }
+          const scanResult = await openWorkspace({
+            path: launchContext.workspacePath,
+            onOpened: (scan) => applyLaunchTarget(scan, launchContext)
+          })
+          if (scanResult || cancelled) return
         }
 
         const bootstrapState = await window.api.getWorkspaceBootstrapState()
@@ -142,10 +117,7 @@ export function WorkspaceStartupGate(): ReactElement {
         const { valid, path } = await window.api.getLastWorkspace()
         if (!valid || !path || cancelled) return
 
-        const scanResult = await openWorkspace(path)
-        if (scanResult && !cancelled) {
-          setWorkspace(scanResult)
-        }
+        await openWorkspace({ path })
       } catch (err) {
         console.error('Failed to initialize workspace startup:', err)
       } finally {
@@ -160,14 +132,7 @@ export function WorkspaceStartupGate(): ReactElement {
     return () => {
       cancelled = true
     }
-  }, [
-    addMaekWorkspace,
-    setFileOpenIntent,
-    setFocusNodeId,
-    setRestoring,
-    setSelectedFile,
-    setWorkspace
-  ])
+  }, [setFileOpenIntent, setFocusNodeId, setRestoring, setSelectedFile, setWorkspace])
 
   async function handleChooseLocation(): Promise<void> {
     setIsPickingLocation(true)
@@ -219,16 +184,19 @@ export function WorkspaceStartupGate(): ReactElement {
   }
 
   return (
-    <FirstWorkspaceSetupModal
-      isOpen={isSetupOpen}
-      rootPath={selectedRootPath}
-      folderName={folderName}
-      error={error}
-      isPickingLocation={isPickingLocation}
-      isCreatingWorkspace={isCreatingWorkspace}
-      onFolderNameChange={setFolderName}
-      onChooseLocation={() => void handleChooseLocation()}
-      onCreate={() => void handleCreateWorkspace()}
-    />
+    <>
+      <WorkspaceOpenProgress />
+      <FirstWorkspaceSetupModal
+        isOpen={isSetupOpen}
+        rootPath={selectedRootPath}
+        folderName={folderName}
+        error={error}
+        isPickingLocation={isPickingLocation}
+        isCreatingWorkspace={isCreatingWorkspace}
+        onFolderNameChange={setFolderName}
+        onChooseLocation={() => void handleChooseLocation()}
+        onCreate={() => void handleCreateWorkspace()}
+      />
+    </>
   )
 }

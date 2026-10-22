@@ -2,6 +2,7 @@
 // Both Main and Renderer processes should import from here
 
 export const IPC_CHANNELS = {
+  CSV_WRITE: 'csv:write',
   OPEN_DIRECTORY: 'dialog:openDirectory',
   PICK_DIRECTORY: 'dialog:pickDirectory',
   // Session management
@@ -15,6 +16,9 @@ export const IPC_CHANNELS = {
   WINDOW_OPEN_EXTERNAL_URL: 'window:openExternalUrl',
   // Direct workspace operations (no dialog)
   WORKSPACE_OPEN_PATH: 'workspace:openPath',
+  WORKSPACE_CANCEL_OPEN: 'workspace:cancelOpen',
+  EXPLORER_GET_SETTINGS: 'explorer:getSettings',
+  EXPLORER_SET_SETTINGS: 'explorer:setSettings',
   WORKSPACE_GET_BOOTSTRAP_STATE: 'workspace:getBootstrapState',
   WORKSPACE_CREATE_INITIAL: 'workspace:createInitial',
   // File watcher
@@ -32,10 +36,21 @@ export const IPC_CHANNELS = {
   FILE_READ: 'fs:file:read',
   FILE_GET_VIEW_KIND: 'fs:file:getViewKind',
   FILE_READ_PREVIEW_SOURCE: 'fs:file:readPreviewSource',
+  // HTML page runtime (mounts are created by FILE_READ_PREVIEW_SOURCE)
+  CUSTOM_PAGE_OPEN_BROWSER: 'customPage:openBrowser',
+  CUSTOM_PAGE_STOP_BROWSER: 'customPage:stopBrowser',
+  CUSTOM_PAGE_UNMOUNT: 'customPage:unmount',
+  CUSTOM_PAGE_STATE: 'customPage:state',
+  CUSTOM_PAGE_DECIDE: 'customPage:decide',
+  CUSTOM_PAGE_SET_GRANT: 'customPage:setGrant',
+  CUSTOM_PAGE_IS_SELF_SAVE: 'customPage:isSelfSave',
+  CUSTOM_PAGE_PERMISSION: 'customPage:permission',
+  CUSTOM_PAGE_GRANT: 'customPage:grant',
   FILE_OPEN_IN_DEFAULT_APP: 'fs:file:openInDefaultApp',
   FILE_WRITE: 'fs:file:write',
   FILE_DELETE: 'fs:file:delete',
   FILE_COPY: 'fs:file:copy',
+  FILE_REVEAL: 'fs:file:reveal',
   FILE_IMPORT: 'fs:file:import',
   CLIPBOARD_READ_FILE_PATHS: 'clipboard:readFilePaths',
   FILE_CREATE: 'fs:file:create',
@@ -43,11 +58,6 @@ export const IPC_CHANNELS = {
   EDITOR_OPEN_IMAGE_DIALOG: 'editor:openImageDialog',
   EDITOR_READ_CLIPBOARD_SOURCES: 'editor:readClipboardSources',
   EDITOR_IMPORT_NOTE_IMAGES: 'editor:importNoteImages',
-  // Settings - API Keys
-  SETTINGS_GET_API_KEYS: 'settings:getApiKeys',
-  SETTINGS_SET_API_KEY: 'settings:setApiKey',
-  SETTINGS_DELETE_API_KEY: 'settings:deleteApiKey',
-  SETTINGS_AI_SMOKE_TEST: 'settings:ai:smokeTest',
   // Settings - App Settings
   SETTINGS_GET_APP_SETTINGS: 'settings:getAppSettings',
   SETTINGS_SET_APP_SETTINGS: 'settings:setAppSettings',
@@ -62,21 +72,6 @@ export const IPC_CHANNELS = {
   WORKSPACE_GET_ALL: 'workspace:getAll',
   WORKSPACE_REGISTER: 'workspace:register',
   WORKSPACE_UNREGISTER: 'workspace:unregister',
-  // Chat
-  CHAT_OPEN_IMAGE_DIALOG: 'chat:openImageDialog',
-  CHAT_READ_ATTACHMENT: 'chat:readAttachment',
-  CHAT_SEND: 'chat:send',
-  CHAT_STOP: 'chat:stop',
-  CHAT_STREAM_DELTA: 'chat:stream:delta',
-  CHAT_STREAM_DONE: 'chat:stream:done',
-  CHAT_STREAM_ERROR: 'chat:stream:error',
-  // Chat sessions
-  CHAT_CREATE_SESSION: 'chat:session:create',
-  CHAT_GET_SESSIONS: 'chat:session:getAll',
-  CHAT_DELETE_SESSION: 'chat:session:delete',
-  CHAT_GET_MESSAGES: 'chat:session:getMessages',
-  CHAT_GET_ALL_MESSAGES: 'chat:messages:getAll',
-  CHAT_UPDATE_SESSION_TITLE: 'chat:session:updateTitle',
   // Tab session persistence
   TABS_SAVE_SESSION: 'tabs:session:save',
   TABS_LOAD_SESSION: 'tabs:session:load',
@@ -85,6 +80,11 @@ export const IPC_CHANNELS = {
   // Recent files (search recency)
   RECENT_FILES_SAVE: 'search:recentFiles:save',
   RECENT_FILES_LOAD: 'search:recentFiles:load',
+  RECENT_FILES_APPLY: 'search:recentFiles:apply',
+  // Per-note editor UI state (.maek/editor-state.json)
+  EDITOR_STATE_LOAD: 'maek:editorState:load',
+  EDITOR_STATE_PATCH: 'maek:editorState:patch',
+  EDITOR_STATE_CHANGED: 'maek:editorState:changed',
   // Folder appearance (.maek/folder-appearance.json)
   FOLDER_APPEARANCE_SAVE: 'explorer:folderAppearance:save',
   FOLDER_APPEARANCE_LOAD: 'explorer:folderAppearance:load',
@@ -100,13 +100,6 @@ export const IPC_CHANNELS = {
   UPDATE_STATE_GET: 'update:state:get',
   UPDATE_STATE_SET: 'update:state:set',
   UPDATE_INSTALL_NOW: 'update:installNow',
-  // Terminal
-  TERMINAL_CREATE: 'terminal:create',
-  TERMINAL_INPUT: 'terminal:input',
-  TERMINAL_RESIZE: 'terminal:resize',
-  TERMINAL_CLOSE: 'terminal:close',
-  TERMINAL_OUTPUT: 'terminal:output',
-  TERMINAL_EXIT: 'terminal:exit',
   // Database feature
   DB_CREATE: 'database:create',
   DB_DELETE: 'database:delete',

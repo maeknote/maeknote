@@ -11,33 +11,47 @@ Access via the gear icon at the bottom of the Explorer sidebar.
 ```
 features/settings/
 ├── components/
-│   ├── SettingsModal.tsx      # Portal-based fullscreen overlay modal
-│   ├── SettingsSidebar.tsx    # Left sidebar navigation (4 pages)
+│   ├── SettingsModal.tsx      # Radix Dialog, min(760px,92vw) × min(560px,80vh), focus trap
+│   ├── SettingsSidebar.tsx    # Left sidebar navigation (3 pages)
 │   ├── GeneralPage.tsx        # Appearance, editor, keybindings
-│   ├── IntelligencePage.tsx   # API keys, model selection and management
 │   ├── DataPage.tsx           # Workspace folders, GitHub, import
-│   ├── AboutPage.tsx          # App info and links
-│   ├── ApiKeyInput.tsx        # Per-provider API key input row
-│   └── ProviderCard.tsx       # Provider accordion, API key state, smoke test
+│   └── AboutPage.tsx          # App info and links
 ├── hooks/
-│   ├── useApiKeys.ts          # Load/save/delete API keys via IPC
 │   └── useInitializeSettings.ts # Load settings on app start
 ├── stores/
-│   └── settingsStore.ts       # Modal state, API keys, app settings (Zustand)
+│   └── settingsStore.ts       # Modal state, app settings, workspaces (Zustand)
 ├── types.ts                   # SettingsPage, ProviderConfig, AppSettings, KeyColor
 └── index.ts                   # Public API
 ```
 
 ---
 
+## Modal Behavior
+
+- Size adapts to the window: `min(760px, 92vw)` × `min(560px, 80vh)`, centered. The sidebar is `min(200px, 30%)` wide; page content scrolls inside the right panel.
+- Radix Dialog traps focus, closes on Escape, outside click, or the close button, and returns focus to the element that opened it. The page title is the dialog name; a screen-reader description is included.
+- The Font dropdown (`FloatingMenu`) works inside the modal. Escape with the dropdown open closes only the dropdown.
+- Theme and key color apply immediately and persist through `window.api.setAppSettings` (electron-store `appSettings.theme` / `appSettings.keyColor`). Swatches expose `aria-pressed` and their label via the global tooltip.
+
 ## Pages
 
 | Page | Description |
 |------|-------------|
-| General | Appearance (theme, key color), editor settings (font, size, spacing), keybinding reference |
-| Intelligence | LLM API key management, catalog-driven model enable/disable, default model selection, provider smoke tests |
+| General | Appearance (theme as System/Light/Dark icon cards, key color as round swatches), editor settings (font, size, spacing), keybinding reference |
 | Data | Workspace folder management (.maek), GitHub connection, import options |
 | About | App version, website/GitHub links |
+
+### Removed: Intelligence Page and AI Chat
+
+The Intelligence page (API keys, model toggles, default model, smoke tests) was
+removed together with AI chat and the terminal.
+
+- API keys saved by older versions stay in the electron-store file untouched.
+  The app no longer reads or writes them.
+- `defaultModel`, `enabledModels`, `layout.isRightCollapsed`, and
+  `layout.rightWidth` in older settings files are ignored.
+- Meeting transcription models can still be downloaded from the recording
+  window's model menu.
 
 ---
 
@@ -50,12 +64,11 @@ features/settings/
 | `theme` | Light/Dark/System |
 | `keyColor` | Accent color: red, blue, green, purple, orange, pink |
 | `editor.fontFamily` | Editor font (coming soon) |
-| `editor.fontSize` | Editor font size (coming soon) |
+| `editor.fontSize` | Editor body font size (10–20px, 0.1 step). New installs default to 16px; installs whose config file predates this default keep 14px |
+| `editor.lineSpacing` | Editor line height (1.0–2.0). New installs default to 1.6; older installs keep 1.5 |
 | `editor.lineSpacing` | Editor line height (coming soon) |
-| `defaultModel` | Default LLM model ID |
-| `enabledModels` | List of enabled model IDs |
-| `layout.isLeftCollapsed` | Explorer panel collapse state |
-| `layout.isRightCollapsed` | Chat panel collapse state |
+| `layout.isLeftCollapsed` | Sidebar collapse state |
+| `layout.leftWidth` | Sidebar width in px (default 300) |
 
 ### Workspace Management
 
@@ -73,10 +86,6 @@ The settings feature manages the registered workspace list shared with Explorer:
 
 | Channel | Purpose |
 |---------|---------|
-| `settings:getApiKeys` | Load all saved API keys |
-| `settings:setApiKey` | Save API key for provider |
-| `settings:deleteApiKey` | Remove API key for provider |
-| `settings:ai:smokeTest` | Run a lightweight provider/model smoke test |
 | `settings:getAppSettings` | Load app settings |
 | `settings:setAppSettings` | Save app settings (partial update) |
 | `workspace:getAll` | Get all registered workspaces |
@@ -95,27 +104,6 @@ The app supports dynamic accent colors via CSS variables:
 
 ---
 
-## LLM Providers
-
-The current catalog is defined in `src/shared/ai/catalog.ts` and exposes three providers:
-
-- Anthropic
-- OpenAI
-- Google
-
-## Available Models
-
-| Provider | Models |
-|----------|--------|
-| Anthropic | Claude Opus 4.6, Claude Sonnet 4.6, Claude Haiku 4.5 |
-| OpenAI | GPT 5.2 Pro, GPT 5.2, GPT 5 Mini, GPT 5 Nano |
-| Google | Gemini 3 Pro, Gemini 3 Flash |
-
-Smoke test behavior:
-- The provider card picks the recommended active model for the provider when available
-- The main process runs a short `generateText()` request with a provider-specific API key
-- The UI shows latency and a bounded preview or an actionable error
-
 ---
 
 ## Related Files (Outside Feature)
@@ -123,8 +111,6 @@ Smoke test behavior:
 | File | Purpose |
 |------|---------|
 | `src/main/index.ts` | IPC handlers for settings operations |
-| `src/main/ai/smokeTest.ts` | Shared provider smoke-test runner |
 | `src/preload/index.ts` | IPC bridge |
-| `src/shared/types.ts` | AppSettings and smoke-test IPC contracts |
-| `src/shared/ai/catalog.ts` | Provider/model catalog source of truth |
+| `src/shared/types.ts` | AppSettings IPC contracts |
 | `src/main/maek/maekManager.ts` | `.maek` folder initialization |

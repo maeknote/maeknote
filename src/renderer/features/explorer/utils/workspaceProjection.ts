@@ -11,12 +11,16 @@ import {
 } from './workspaceSettings'
 
 /** Build the set of absolute paths for each registered database folder. */
+const databasePathsMemo = new WeakMap<DatabaseMeta[], { root: string; paths: Set<string> }>()
 export function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
+  const cached = databasePathsMemo.get(databases)
+  if (cached?.root === rootPath) return cached.paths
   const set = new Set<string>()
   for (const db of databases) {
     const normalized = db.folderPath.split('/').filter(Boolean).join('/')
     set.add(normalized ? `${rootPath}/${normalized}` : rootPath)
   }
+  databasePathsMemo.set(databases, { root: rootPath, paths: set })
   return set
 }
 
@@ -97,6 +101,25 @@ function hasCollapsedNoteLikeAncestor(
   return false
 }
 
+export interface ProjectionOptions {
+  /** When false, dot-prefixed paths are dropped (settings folders are kept). */
+  showHiddenFiles?: boolean
+}
+
+/**
+ * Whether any segment of `nodeId` below `rootPath` starts with a dot.
+ * Workspace settings folders (`.maek`, `.claude`, `.codex`) are not "hidden":
+ * they have their own projection and stay visible.
+ */
+export function isHiddenPath(nodeId: string, rootPath: string): boolean {
+  if (isWorkspaceSettingsPath(nodeId, rootPath)) return false
+  const relative = nodeId.startsWith(rootPath + '/') ? nodeId.slice(rootPath.length + 1) : nodeId
+  for (const segment of relative.split('/')) {
+    if (segment.startsWith('.')) return true
+  }
+  return false
+}
+
 /**
  * Search-facing projection of the raw file list.
  *   - Includes every node (note-like folder children are NOT filtered out).
@@ -107,12 +130,15 @@ function hasCollapsedNoteLikeAncestor(
 export function deriveSearchableFiles(
   rawFiles: FileNode[],
   rootPath: string | null,
-  databases: DatabaseMeta[]
+  databases: DatabaseMeta[],
+  options: ProjectionOptions = {}
 ): FileNode[] {
   const dbAbsolutePaths = rootPath ? databaseAbsolutePaths(rootPath, databases) : new Set<string>()
   const meetingPaths = meetingAbsolutePaths(rawFiles)
+  const hideHidden = options.showHiddenFiles === false && rootPath !== null
   const result = rawFiles
     .filter((node) => !isWorkspaceSettingsPath(node.id, rootPath))
+    .filter((node) => !hideHidden || !isHiddenPath(node.id, rootPath))
     .map((node) => ({
       ...node,
       isDatabase: dbAbsolutePaths.has(node.id),
@@ -131,9 +157,11 @@ export function deriveVisibleFiles(
   rawFiles: FileNode[],
   rootPath: string | null,
   databases: DatabaseMeta[],
-  browsingAsFolder: Set<string> = new Set()
+  browsingAsFolder: Set<string> = new Set(),
+  options: ProjectionOptions = {}
 ): FileNode[] {
   if (!rootPath) return []
+  const hideHidden = options.showHiddenFiles === false
 
   const dbAbsolutePaths = databaseAbsolutePaths(rootPath, databases)
   const meetingPaths = meetingAbsolutePaths(rawFiles)
@@ -143,6 +171,7 @@ export function deriveVisibleFiles(
   // Determine which nodes should be hidden because an ancestor is a note-like folder.
   const result: FileNode[] = []
   for (const node of rawFiles) {
+    if (hideHidden && isHiddenPath(node.id, rootPath)) continue
     const settingsPath = isWorkspaceSettingsPath(node.id, rootPath)
     const isWorkspaceSettingsRoot = node.isWorkspaceSettings === true
     if (settingsPath && !isWorkspaceSettingsRoot) {
