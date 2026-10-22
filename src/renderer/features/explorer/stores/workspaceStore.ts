@@ -394,9 +394,14 @@ export const useCreateContextDir = (): string | null => useWorkspaceStore((s) =>
 export const usePendingEditNodeId = (): string | null =>
   useWorkspaceStore((s) => s.pendingEditNodeId)
 
-// Re-derive the tree when the hidden-files preference changes.
+// When the hidden-files preference changes: re-derive at once (hiding is
+// instant), then rescan so the raw list matches main's scan policy (showing
+// needs dot entries that the hidden scan never read).
 useExplorerSettingsStore.subscribe((state, previous) => {
-  if (state.showHiddenFiles !== previous.showHiddenFiles) {
-    useWorkspaceStore.getState().refreshVisibleFiles()
-  }
+  if (state.showHiddenFiles === previous.showHiddenFiles) return
+  const workspace = useWorkspaceStore.getState()
+  if (!workspace.rootPath || state.rootPath !== workspace.rootPath) return
+  workspace.refreshVisibleFiles()
+  const isToggle = previous.loaded && state.loaded && previous.rootPath === state.rootPath
+  if (isToggle) void workspace.rescanWorkspace()
 })

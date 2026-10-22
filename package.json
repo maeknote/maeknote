@@ -20,6 +20,7 @@
     "test:ignore-patterns": "node --test scripts/ignore-patterns.test.mjs",
     "test:watch-roots": "node --test scripts/watch-roots.test.mjs",
     "test:projection": "node --test scripts/workspace-projection.test.mjs",
+    "test:explorer-settings": "node --test scripts/explorer-settings.test.mjs",
     "test:surgical-update": "node --test scripts/surgical-update.test.mjs",
     "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs",
     "start": "electron-vite preview",

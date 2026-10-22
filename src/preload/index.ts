@@ -19,6 +19,9 @@ import type {
   OpenInNewWindowResult,
   OpenExternalUrlResult,
   OpenWorkspacePathResult,
+  ExplorerSettings,
+  GetExplorerSettingsResult,
+  SetExplorerSettingsResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
@@ -212,8 +215,26 @@ const api = {
    * @param path - Absolute path to the workspace folder
    * @returns Promise with scan result or error info
    */
-  openWorkspacePath: (path: string): Promise<OpenWorkspacePathResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_PATH, { path }),
+  openWorkspacePath: (path: string, requestId?: string): Promise<OpenWorkspacePathResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN_PATH, { path, requestId }),
+
+  /**
+   * Aborts the scan of an in-flight `openWorkspacePath` call. The call then
+   * resolves with `{ success: false, cancelled: true }`.
+   */
+  cancelWorkspaceOpen: (requestId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_CANCEL_OPEN, { requestId }),
+
+  /** Reads the workspace's explorer settings (`.maek/explorer-settings.json`). */
+  getExplorerSettings: (rootPath: string): Promise<GetExplorerSettingsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_GET_SETTINGS, { rootPath }),
+
+  /** Saves explorer settings and applies them to this workspace's watchers. */
+  setExplorerSettings: (
+    rootPath: string,
+    settings: ExplorerSettings
+  ): Promise<SetExplorerSettingsResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_SET_SETTINGS, { rootPath, settings }),
 
   /**
    * Returns whether first-workspace setup must be shown

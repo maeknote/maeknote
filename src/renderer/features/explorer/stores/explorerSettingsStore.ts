@@ -1,28 +1,26 @@
 // Explorer Settings Store - per-workspace explorer preferences
 //
-// Persisted to `<workspace>/.maek/explorer-settings.json` so every window and
-// every launch of the same workspace agrees. Other windows on the same
-// workspace are notified through a BroadcastChannel (same renderer origin).
+// Main owns `<workspace>/.maek/explorer-settings.json`: it applies the setting
+// to the workspace scan and the file watcher (see main/fs/explorerSettings.ts).
+// This store mirrors it for the renderer projection. Other windows on the same
+// workspace are notified through a BroadcastChannel (same renderer origin);
+// workspaceStore rescans when the value changes.
 
 import { create } from 'zustand'
+import type { ExplorerSettings } from '@shared/types'
 
-const SETTINGS_FILE = '.maek/explorer-settings.json'
 const CHANNEL_NAME = 'maek-explorer-settings'
-
-export interface ExplorerSettings {
-  /**
-   * Show dot-prefixed files and folders. Defaults to true, which matches the
-   * explorer before this setting existed. `.maek`/`.claude`/`.codex` settings
-   * folders and the fixed exclusions (`.git`, `node_modules`, ...) are not
-   * affected either way.
-   */
-  showHiddenFiles: boolean
-}
 
 const DEFAULT_SETTINGS: ExplorerSettings = { showHiddenFiles: true }
 
 interface ExplorerSettingsState extends ExplorerSettings {
   rootPath: string | null
+  /**
+   * False until the settings for `rootPath` are read. A change while loaded is
+   * a real toggle (rescan); the initial load only re-derives, because main's
+   * open scan already applied the stored setting.
+   */
+  loaded: boolean
   load: (rootPath: string) => Promise<void>
   clear: () => void
   setShowHiddenFiles: (show: boolean) => Promise<boolean>
@@ -43,49 +41,30 @@ function getChannel(): BroadcastChannel | null {
   return channel
 }
 
-function parseSettings(content: string): ExplorerSettings {
-  try {
-    const parsed = JSON.parse(content) as Partial<ExplorerSettings>
-    return {
-      showHiddenFiles:
-        typeof parsed.showHiddenFiles === 'boolean'
-          ? parsed.showHiddenFiles
-          : DEFAULT_SETTINGS.showHiddenFiles
-    }
-  } catch {
-    return DEFAULT_SETTINGS
-  }
-}
-
 export const useExplorerSettingsStore = create<ExplorerSettingsState>()((set, get) => ({
   ...DEFAULT_SETTINGS,
   rootPath: null,
+  loaded: false,
 
   load: async (rootPath) => {
     getChannel()
-    set({ ...DEFAULT_SETTINGS, rootPath })
-    const result = await window.api.readFile(`${rootPath}/${SETTINGS_FILE}`)
+    set({ ...DEFAULT_SETTINGS, rootPath, loaded: false })
+    const result = await window.api.getExplorerSettings(rootPath)
     if (get().rootPath !== rootPath) return
-    if (result.success && 'content' in result) set(parseSettings(result.content))
+    set({ ...(result.success ? result.settings : DEFAULT_SETTINGS), loaded: true })
   },
 
-  clear: () => set({ ...DEFAULT_SETTINGS, rootPath: null }),
+  clear: () => set({ ...DEFAULT_SETTINGS, rootPath: null, loaded: false }),
 
   setShowHiddenFiles: async (show) => {
-    const { rootPath, showHiddenFiles: previous } = get()
+    const { rootPath } = get()
     if (!rootPath) return false
-    set({ showHiddenFiles: show })
-    const settings: ExplorerSettings = { showHiddenFiles: show }
-    const result = await window.api.writeFile(
-      `${rootPath}/${SETTINGS_FILE}`,
-      JSON.stringify(settings, null, 2) + '\n'
-    )
-    if (!result.success) {
-      // Keep the UI truthful when the setting could not be saved.
-      if (get().rootPath === rootPath) set({ showHiddenFiles: previous })
-      return false
-    }
-    getChannel()?.postMessage({ rootPath, settings } satisfies BroadcastMessage)
+    // Main saves the file and re-watches first; the state change below then
+    // triggers a rescan that already sees the new policy.
+    const result = await window.api.setExplorerSettings(rootPath, { showHiddenFiles: show })
+    if (!result.success) return false
+    if (get().rootPath === rootPath) set(result.settings)
+    getChannel()?.postMessage({ rootPath, settings: result.settings } satisfies BroadcastMessage)
     return true
   }
 }))

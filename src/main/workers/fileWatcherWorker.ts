@@ -5,6 +5,7 @@ import type { FileChangeType, RawFileEvent } from '../../shared/types'
 import type { WatchPolicy } from '../fs/watchPolicy'
 import { reconcileWatchers } from '../fs/watchRoots'
 import { HEAVY_DIRECTORY_NAMES } from '../fs/ignorePatterns'
+import { isHiddenWorkspacePath } from '../fs/explorerSettings'
 
 type ParentPort = {
   on: (event: 'message', listener: (event: ParentMessage | { data: ParentMessage }) => void) => void
@@ -79,6 +80,12 @@ function pathHasIgnoredSegment(path: string): boolean {
   return false
 }
 
+/** Dot paths are dropped when the workspace hides them (read from the live policy). */
+function isHiddenForSession(sessionId: string, fallback: WatchPolicy, path: string): boolean {
+  const policy = sessions.get(sessionId)?.policy ?? fallback
+  return policy.showHiddenFiles === false && isHiddenWorkspacePath(policy.rootPath, path)
+}
+
 function createWatcher(
   sessionId: string,
   policy: WatchPolicy,
@@ -88,6 +95,7 @@ function createWatcher(
   const watcher = chokidar.watch(path, {
     ignored: (candidate: string, stats?: Stats) => {
       if (pathHasIgnoredSegment(candidate)) return true
+      if (isHiddenForSession(sessionId, policy, candidate)) return true
       if (!stats) return false
       return !stats.isFile() && !stats.isDirectory()
     },
@@ -103,11 +111,14 @@ function createWatcher(
   })
 
   watcher
-    .on('add', (eventPath) => pushEvent(sessionId, 'add', eventPath))
-    .on('unlink', (eventPath) => pushEvent(sessionId, 'unlink', eventPath))
-    .on('addDir', (eventPath) => pushEvent(sessionId, 'addDir', eventPath))
-    .on('unlinkDir', (eventPath) => pushEvent(sessionId, 'unlinkDir', eventPath))
-    .on('change', (eventPath) => post({ type: 'content-changed', sessionId, path: eventPath }))
+    .on('add', (eventPath) => pushEvent(sessionId, policy, 'add', eventPath))
+    .on('unlink', (eventPath) => pushEvent(sessionId, policy, 'unlink', eventPath))
+    .on('addDir', (eventPath) => pushEvent(sessionId, policy, 'addDir', eventPath))
+    .on('unlinkDir', (eventPath) => pushEvent(sessionId, policy, 'unlinkDir', eventPath))
+    .on('change', (eventPath) => {
+      if (isHiddenForSession(sessionId, policy, eventPath)) return
+      post({ type: 'content-changed', sessionId, path: eventPath })
+    })
     .on('ready', () => post({ type: 'ready', sessionId, rootPath: policy.rootPath }))
     .on('error', (error) =>
       post({
@@ -120,7 +131,13 @@ function createWatcher(
   return watcher
 }
 
-function pushEvent(sessionId: string, type: FileChangeType, path: string): void {
+function pushEvent(
+  sessionId: string,
+  policy: WatchPolicy,
+  type: FileChangeType,
+  path: string
+): void {
+  if (isHiddenForSession(sessionId, policy, path)) return
   post({
     type: 'raw-event',
     sessionId,

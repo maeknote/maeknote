@@ -15,6 +15,9 @@ export const IPC_CHANNELS = {
   WINDOW_OPEN_EXTERNAL_URL: 'window:openExternalUrl',
   // Direct workspace operations (no dialog)
   WORKSPACE_OPEN_PATH: 'workspace:openPath',
+  WORKSPACE_CANCEL_OPEN: 'workspace:cancelOpen',
+  EXPLORER_GET_SETTINGS: 'explorer:getSettings',
+  EXPLORER_SET_SETTINGS: 'explorer:setSettings',
   WORKSPACE_GET_BOOTSTRAP_STATE: 'workspace:getBootstrapState',
   WORKSPACE_CREATE_INITIAL: 'workspace:createInitial',
   // File watcher

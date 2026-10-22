@@ -22,7 +22,7 @@ export interface OpenWorkspaceOptions {
 
 /**
  * Opens a workspace with visible stages. A newer open or a cancel makes this
- * run stale: its scan result is dropped and the current workspace is kept.
+ * run stale: its folder scan is aborted in main and the current workspace is kept.
  * Cancelling is possible until the previous workspace's tabs are closed
  * (stages `choosing` and `scanning`).
  *
@@ -51,8 +51,15 @@ export async function openWorkspace(
     }
 
     useWorkspaceOpenStore.getState().setStage(epoch, 'scanning', path)
-    const result = await window.api.openWorkspacePath(path)
+    const requestId = `open-${epoch}-${Date.now()}`
+    useWorkspaceOpenStore.getState().setScanRequest(epoch, requestId)
+    const result = await window.api.openWorkspacePath(path, requestId)
+    useWorkspaceOpenStore.getState().setScanRequest(epoch, null)
     if (!isCurrent()) return null
+    if (!result.success && result.cancelled) {
+      useWorkspaceOpenStore.getState().finish(epoch)
+      return null
+    }
     if (!result.success) {
       if (result.invalidPath) {
         useSettingsStore.getState().removeMaekWorkspace(path)

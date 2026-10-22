@@ -31,6 +31,7 @@ import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
 import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
 import { rescanDirectoryShallow, scanDirectoryAsync } from './fs/fileSystem'
+import { readExplorerSettings, writeExplorerSettings } from './fs/explorerSettings'
 import { UtilityProcessWatchService } from './fs/watchService'
 import { validateMove } from './fs/moveValidation'
 import type {
@@ -50,6 +51,9 @@ import type {
   OpenExternalUrlResult,
   OpenWorkspacePathRequest,
   OpenWorkspacePathResult,
+  GetExplorerSettingsResult,
+  SetExplorerSettingsRequest,
+  SetExplorerSettingsResult,
   StopWatchingRequest,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
@@ -613,9 +617,21 @@ function getWorkspaceDisplayName(workspacePath: string): string {
   return basename(workspacePath)
 }
 
-async function scanWorkspaceWithTiming(rootPath: string, _reason: string): Promise<FileNode[]> {
+/** In-flight workspace-open scans keyed by the renderer's request id. */
+const workspaceOpenAborts = new Map<string, AbortController>()
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
+}
+
+async function scanWorkspaceWithTiming(
+  rootPath: string,
+  _reason: string,
+  signal?: AbortSignal
+): Promise<FileNode[]> {
   void _reason
-  const files = await scanDirectoryAsync(rootPath)
+  const { showHiddenFiles } = readExplorerSettings(rootPath)
+  const files = await scanDirectoryAsync(rootPath, { showHiddenFiles, signal })
   workspaceScanMetrics.set(rootPath, {
     fileCount: files.length,
     directoryCount: files.filter((file) => file.isDir).length
@@ -1538,6 +1554,8 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     IPC_CHANNELS.WORKSPACE_OPEN_PATH,
     async (_, req: OpenWorkspacePathRequest): Promise<OpenWorkspacePathResult> => {
+      const controller = new AbortController()
+      if (req.requestId) workspaceOpenAborts.set(req.requestId, controller)
       try {
         const { path: rootPath } = req
 
@@ -1554,14 +1572,59 @@ app.whenReady().then(async () => {
 
         const rootName = basename(rootPath)
         await initMaek(rootPath)
-        const files = await scanWorkspaceWithTiming(rootPath, 'open-workspace-path')
+        const files = await scanWorkspaceWithTiming(
+          rootPath,
+          'open-workspace-path',
+          controller.signal
+        )
 
         return { success: true, data: { rootPath, rootName, files } }
       } catch (error) {
+        if (isAbortError(error)) {
+          return { success: false, error: 'Cancelled', cancelled: true }
+        }
         console.error('[IPC] openWorkspacePath error:', error)
         return {
           success: false,
           error: error instanceof Error ? error.message : 'Unknown error occurred'
+        }
+      } finally {
+        if (req.requestId) workspaceOpenAborts.delete(req.requestId)
+      }
+    }
+  )
+
+  // IPC Handler: Abort the scan of an in-flight workspace open
+  ipcMain.handle(IPC_CHANNELS.WORKSPACE_CANCEL_OPEN, (_, req: { requestId: string }): void => {
+    workspaceOpenAborts.get(req.requestId)?.abort()
+  })
+
+  // IPC Handlers: Per-workspace explorer settings (hidden files)
+  ipcMain.handle(
+    IPC_CHANNELS.EXPLORER_GET_SETTINGS,
+    (_, req: { rootPath: string }): GetExplorerSettingsResult => {
+      try {
+        return { success: true, settings: readExplorerSettings(req.rootPath) }
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : 'Failed to read' }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXPLORER_SET_SETTINGS,
+    (_, req: SetExplorerSettingsRequest): SetExplorerSettingsResult => {
+      try {
+        if (!existsSync(req.rootPath)) return { success: false, error: 'Workspace not found' }
+        const settings = writeExplorerSettings(req.rootPath, req.settings)
+        // Every window on this workspace re-watches with the new hidden policy.
+        watchService.applyExplorerSettings(req.rootPath)
+        return { success: true, settings }
+      } catch (err) {
+        console.error('[IPC] set explorer settings error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to save explorer settings'
         }
       }
     }

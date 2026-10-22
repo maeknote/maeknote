@@ -16,6 +16,9 @@ import type {
   OpenInNewWindowResult,
   OpenExternalUrlResult,
   OpenWorkspacePathResult,
+  ExplorerSettings,
+  GetExplorerSettingsResult,
+  SetExplorerSettingsResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
@@ -193,7 +196,19 @@ export interface MaekAPI {
   /**
    * Opens a workspace by path directly (no dialog)
    */
-  openWorkspacePath: (path: string) => Promise<OpenWorkspacePathResult>
+  openWorkspacePath: (path: string, requestId?: string) => Promise<OpenWorkspacePathResult>
+
+  /** Aborts the scan of an in-flight `openWorkspacePath` call. */
+  cancelWorkspaceOpen: (requestId: string) => Promise<void>
+
+  /** Reads the workspace's explorer settings (`.maek/explorer-settings.json`). */
+  getExplorerSettings: (rootPath: string) => Promise<GetExplorerSettingsResult>
+
+  /** Saves explorer settings and applies them to this workspace's watchers. */
+  setExplorerSettings: (
+    rootPath: string,
+    settings: ExplorerSettings
+  ) => Promise<SetExplorerSettingsResult>
 
   /**
    * Returns whether the first-workspace setup modal should be shown

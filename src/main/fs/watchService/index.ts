@@ -17,6 +17,7 @@ import {
   type WatchWorkspaceMetrics
 } from '../watchPolicy'
 import { sameRoots } from '../watchRoots'
+import { readExplorerSettings } from '../explorerSettings'
 
 interface WatchCallbacks {
   onTreeChanges: (changes: FileChangeList) => void
@@ -74,7 +75,7 @@ export class UtilityProcessWatchService {
     const sessionId = `watch-${windowId}-${++this.sessionSeq}-${Date.now()}`
     const metrics = this.getMetrics(rootPath)
     const scope = DEFAULT_WATCH_SCOPE
-    const policy = buildWatchPolicy(rootPath, metrics, scope)
+    const policy = buildWatchPolicy(rootPath, metrics, scope, readExplorerSettings(rootPath))
     const child = utilityProcess.fork(this.getWorkerPath(), [], {
       serviceName: 'Maek Note File Watcher',
       stdio: 'pipe'
@@ -122,13 +123,45 @@ export class UtilityProcessWatchService {
     const session = this.sessions.get(windowId)
     if (!session) return false
     session.scope = scope
-    const policy = buildWatchPolicy(session.rootPath, session.metrics, scope)
+    const policy = buildWatchPolicy(
+      session.rootPath,
+      session.metrics,
+      scope,
+      readExplorerSettings(session.rootPath)
+    )
     // Restarting watchers drops every event in the gap, so only pay that cost
     // when the roots actually differ.
     if (sameRoots(session.appliedRoots, policy.roots)) return true
     session.appliedRoots = policy.roots
     session.child.postMessage({ type: 'updateScope', sessionId: session.sessionId, policy })
     return true
+  }
+
+  /**
+   * Re-applies `.maek/explorer-settings.json` to every session on `rootPath`.
+   * Watchers are recreated so hidden folders stop (or start) being watched.
+   * Returns the window ids whose watcher was restarted.
+   */
+  applyExplorerSettings(rootPath: string): number[] {
+    const restarted: number[] = []
+    for (const session of this.sessions.values()) {
+      if (session.rootPath !== rootPath) continue
+      const policy = buildWatchPolicy(
+        session.rootPath,
+        session.metrics,
+        session.scope,
+        readExplorerSettings(session.rootPath)
+      )
+      session.appliedRoots = policy.roots
+      session.child.postMessage({
+        type: 'start',
+        sessionId: session.sessionId,
+        rootPath: session.rootPath,
+        policy
+      })
+      restarted.push(session.windowId)
+    }
+    return restarted
   }
 
   stop(

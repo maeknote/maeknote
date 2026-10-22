@@ -83,7 +83,28 @@ export interface LastWorkspaceResult {
  */
 export interface OpenWorkspacePathRequest {
   path: string
+  /** Lets the renderer cancel this open's scan via `cancelWorkspaceOpen`. */
+  requestId?: string
 }
+
+/** Per-workspace explorer preferences (`.maek/explorer-settings.json`). */
+export interface ExplorerSettings {
+  /** Show dot-prefixed files/folders. Settings folders and fixed exclusions are unaffected. */
+  showHiddenFiles: boolean
+}
+
+export type GetExplorerSettingsResult =
+  | { success: true; settings: ExplorerSettings }
+  | { success: false; error: string }
+
+export interface SetExplorerSettingsRequest {
+  rootPath: string
+  settings: ExplorerSettings
+}
+
+export type SetExplorerSettingsResult =
+  | { success: true; settings: ExplorerSettings }
+  | { success: false; error: string }
 
 export interface StopWatchingRequest {
   traceId?: string
@@ -96,7 +117,7 @@ export interface StopWatchingRequest {
  */
 export type OpenWorkspacePathResult =
   | { success: true; data: ScanResult }
-  | { success: false; error: string; invalidPath?: boolean }
+  | { success: false; error: string; invalidPath?: boolean; cancelled?: boolean }
 
 export interface WorkspaceBootstrapState {
   requiresSetup: boolean

@@ -30,10 +30,13 @@ interface WorkspaceOpenState {
   targetPath: string | null
   error: string | null
   retry: (() => void) | null
+  /** Request id of the scan in main; cancel/supersede aborts it there. */
+  scanRequestId: string | null
 
   begin: (targetPath: string | null) => number
   isCurrent: (epoch: number) => boolean
   setStage: (epoch: number, stage: WorkspaceOpenStage, targetPath?: string) => void
+  setScanRequest: (epoch: number, requestId: string | null) => void
   finish: (epoch: number) => void
   fail: (epoch: number, error: string, retry: () => void) => void
   /** Cancels a run in a cancellable stage, or dismisses a failure. */
@@ -43,6 +46,11 @@ interface WorkspaceOpenState {
   markRestored: (rootPath: string) => void
 }
 
+/** Stops the folder scan in main for a cancelled or superseded open. */
+function abortScan(requestId: string | null): void {
+  if (requestId) void window.api.cancelWorkspaceOpen(requestId)
+}
+
 export const useWorkspaceOpenStore = create<WorkspaceOpenState>()((set, get) => ({
   epoch: 0,
   status: 'idle',
@@ -50,16 +58,33 @@ export const useWorkspaceOpenStore = create<WorkspaceOpenState>()((set, get) => 
   targetPath: null,
   error: null,
   retry: null,
+  scanRequestId: null,
 
   begin: (targetPath) => {
+    abortScan(get().scanRequestId)
     const epoch = get().epoch + 1
-    set({ epoch, status: 'running', stage: null, targetPath, error: null, retry: null })
+    set({
+      epoch,
+      status: 'running',
+      stage: null,
+      targetPath,
+      error: null,
+      retry: null,
+      scanRequestId: null
+    })
     return epoch
   },
   isCurrent: (epoch) => get().epoch === epoch && get().status === 'running',
   setStage: (epoch, stage, targetPath) => {
     if (!get().isCurrent(epoch)) return
     set({ stage, ...(targetPath !== undefined ? { targetPath } : {}) })
+  },
+  setScanRequest: (epoch, requestId) => {
+    if (get().epoch !== epoch) {
+      abortScan(requestId)
+      return
+    }
+    set({ scanRequestId: requestId })
   },
   finish: (epoch) => {
     if (get().epoch !== epoch) return
@@ -71,13 +96,15 @@ export const useWorkspaceOpenStore = create<WorkspaceOpenState>()((set, get) => 
   },
   cancel: () => {
     if (get().status === 'running' && !get().canCancel()) return
+    abortScan(get().scanRequestId)
     set((s) => ({
       epoch: s.epoch + 1,
       status: 'idle',
       stage: null,
       targetPath: null,
       error: null,
-      retry: null
+      retry: null,
+      scanRequestId: null
     }))
   },
   canCancel: () => {
