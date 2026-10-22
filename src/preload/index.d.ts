@@ -28,6 +28,7 @@ import type {
   PreviewFormat,
   ReadPreviewSourceResult,
   OpenFileInDefaultAppResult,
+  WriteFileOptions,
   WriteFileResult,
   DeleteFileResult,
   CopyFileResult,
@@ -58,6 +59,7 @@ import type {
   GetTabSessionRoleResult,
   TabSessionRoleChangedPayload,
   RecentFilesData,
+  ApplyRecentFilesResult,
   SaveRecentFilesResult,
   LoadRecentFilesResult,
   FolderAppearanceData,
@@ -98,6 +100,11 @@ import type {
   GetOnboardingSeenResult,
   SetOnboardingSeenResult
 } from '../shared/types'
+import type {
+  CollapsedHeadingsPatch,
+  EditorStateData,
+  RecentFileOp
+} from '../shared/workspaceMetadata'
 import type {
   GetRecordingWindowContextResult,
   ImportAudioResult,
@@ -291,9 +298,14 @@ export interface MaekAPI {
   openFileInDefaultApp: (filePath: string) => Promise<OpenFileInDefaultAppResult>
 
   /**
-   * Write content to a file (UTF-8)
+   * Write content to a file (UTF-8). Pass `base` to refuse the write when the
+   * file changed or disappeared since it was read (atomic replacement).
    */
-  writeFile: (filePath: string, content: string) => Promise<WriteFileResult>
+  writeFile: (
+    filePath: string,
+    content: string,
+    options?: WriteFileOptions
+  ) => Promise<WriteFileResult>
 
   deleteFile: (filePath: string) => Promise<DeleteFileResult>
 
@@ -386,6 +398,22 @@ export interface MaekAPI {
   // Recent files (search recency)
   saveRecentFiles: (workspacePath: string, data: RecentFilesData) => Promise<SaveRecentFilesResult>
   loadRecentFiles: (workspacePath: string) => Promise<LoadRecentFilesResult>
+  /** Merge open/remove/clear operations into the shared recent-files file. */
+  applyRecentFileOps: (
+    workspacePath: string,
+    ops: RecentFileOp[]
+  ) => Promise<ApplyRecentFilesResult>
+
+  // Per-note editor UI state (.maek/editor-state.json)
+  loadEditorState: (workspacePath: string) => Promise<EditorStateData | null>
+  patchEditorState: (
+    workspacePath: string,
+    patch: CollapsedHeadingsPatch
+  ) => Promise<{ success: true } | { success: false; error: string }>
+  /** Patches written by other windows on the same workspace. */
+  onEditorStateChanged: (
+    callback: (payload: { workspacePath: string; patch: CollapsedHeadingsPatch }) => void
+  ) => () => void
 
   // Folder appearance (.maek/folder-appearance.json)
   saveFolderAppearance: (

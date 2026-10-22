@@ -31,10 +31,25 @@ type WorkerMessage =
   | { type: 'metrics'; sessionId: string; watchedDirectories: number; watchedEntries: number }
   | { type: 'error'; sessionId: string; error: string }
 
+/**
+ * One utility process per workspace root, shared by every window on that
+ * root. Each window keeps its own session (and its own focused scope) inside
+ * the worker; the process exits when its last session stops.
+ */
+interface WatchWorker {
+  rootPath: string
+  child: UtilityProcess
+  spawned: boolean
+  /** Messages posted before the process finished spawning. */
+  queue: unknown[]
+  sessionIds: Set<string>
+}
+
 interface WatchSession {
   windowId: number
   sessionId: string
   rootPath: string
+  worker: WatchWorker
   child: UtilityProcess
   webContents: WebContents
   dam: EventDam
@@ -44,13 +59,13 @@ interface WatchSession {
   /** Roots last handed to the worker, used to skip no-op scope updates. */
   appliedRoots: WatchRoot[]
   seq: number
-  stopTimer: NodeJS.Timeout | null
 }
 
 const STOP_TIMEOUT_MS = 5000
 
 export class UtilityProcessWatchService {
   private sessions = new Map<number, WatchSession>()
+  private workers = new Map<string, WatchWorker>()
   private sessionSeq = 0
 
   constructor(private readonly getMetrics: (rootPath: string) => WatchWorkspaceMetrics) {}
@@ -75,15 +90,15 @@ export class UtilityProcessWatchService {
     const metrics = this.getMetrics(rootPath)
     const scope = DEFAULT_WATCH_SCOPE
     const policy = buildWatchPolicy(rootPath, metrics, scope)
-    const child = utilityProcess.fork(this.getWorkerPath(), [], {
-      serviceName: 'Maek Note File Watcher',
-      stdio: 'pipe'
-    })
+    const worker = this.acquireWorker(rootPath)
+    const child = worker.child
+    worker.sessionIds.add(sessionId)
 
     const session: WatchSession = {
       windowId,
       sessionId,
       rootPath,
+      worker,
       child,
       webContents,
       dam: new EventDam(rootPath, (changes) => {
@@ -95,23 +110,10 @@ export class UtilityProcessWatchService {
       metrics,
       scope,
       appliedRoots: policy.roots,
-      seq: 0,
-      stopTimer: null
+      seq: 0
     }
 
-    child.on('message', (message) => this.handleWorkerMessage(windowId, message as WorkerMessage))
-    child.on('exit', () => {
-      const current = this.sessions.get(windowId)
-      if (current?.sessionId === sessionId) {
-        current.dam.destroy()
-        this.sessions.delete(windowId)
-      }
-    })
-    child.on('spawn', () => {
-      child.postMessage({ type: 'start', sessionId, rootPath, policy })
-    })
-    child.stdout?.on('data', (chunk) => process.stdout.write(chunk))
-    child.stderr?.on('data', (chunk) => process.stderr.write(chunk))
+    this.post(worker, { type: 'start', sessionId, rootPath, policy })
 
     this.sessions.set(windowId, session)
 
@@ -127,7 +129,7 @@ export class UtilityProcessWatchService {
     // when the roots actually differ.
     if (sameRoots(session.appliedRoots, policy.roots)) return true
     session.appliedRoots = policy.roots
-    session.child.postMessage({ type: 'updateScope', sessionId: session.sessionId, policy })
+    this.post(session.worker, { type: 'updateScope', sessionId: session.sessionId, policy })
     return true
   }
 
@@ -147,30 +149,91 @@ export class UtilityProcessWatchService {
 
     this.sessions.delete(windowId)
     session.dam.destroy()
-    session.child.postMessage({
+    const { worker } = session
+    worker.sessionIds.delete(session.sessionId)
+    this.post(worker, {
       type: 'stop',
       sessionId: session.sessionId,
       traceId: meta.traceId ?? null,
       reason: meta.reason ?? 'unknown'
     })
+
+    // Other windows still use this root's worker (even on a force stop: the
+    // last window's stop, e.g. stopAll at quit, releases it).
+    if (worker.sessionIds.size > 0) return
+    this.releaseWorker(worker, meta, windowId)
+  }
+
+  /** Number of watcher processes and window sessions (diagnostics/tests). */
+  getStats(): { workers: number; sessions: number } {
+    return { workers: this.workers.size, sessions: this.sessions.size }
+  }
+
+  private acquireWorker(rootPath: string): WatchWorker {
+    const existing = this.workers.get(rootPath)
+    if (existing) return existing
+
+    const child = utilityProcess.fork(this.getWorkerPath(), [], {
+      serviceName: 'Maek Note File Watcher',
+      stdio: 'pipe'
+    })
+    const worker: WatchWorker = {
+      rootPath,
+      child,
+      spawned: false,
+      queue: [],
+      sessionIds: new Set()
+    }
+
+    child.on('message', (message) => this.handleWorkerMessage(message as WorkerMessage))
+    child.on('exit', () => {
+      if (this.workers.get(rootPath) === worker) this.workers.delete(rootPath)
+      for (const [windowId, session] of this.sessions) {
+        if (session.worker !== worker) continue
+        session.dam.destroy()
+        this.sessions.delete(windowId)
+      }
+    })
+    child.on('spawn', () => {
+      worker.spawned = true
+      for (const message of worker.queue.splice(0)) child.postMessage(message)
+    })
+    child.stdout?.on('data', (chunk) => process.stdout.write(chunk))
+    child.stderr?.on('data', (chunk) => process.stderr.write(chunk))
+
+    this.workers.set(rootPath, worker)
+    return worker
+  }
+
+  private post(worker: WatchWorker, message: unknown): void {
+    if (worker.spawned) worker.child.postMessage(message)
+    else worker.queue.push(message)
+  }
+
+  private releaseWorker(
+    worker: WatchWorker,
+    meta: { traceId?: string; reason?: string; forceKill?: boolean },
+    windowId: number
+  ): void {
+    // A new window on this root forks a fresh worker instead of reusing one
+    // that is shutting down.
+    if (this.workers.get(worker.rootPath) === worker) this.workers.delete(worker.rootPath)
     if (meta.forceKill) {
-      session.child.kill()
+      worker.child.kill()
       return
     }
-    session.stopTimer = setTimeout(() => {
+    this.post(worker, { type: 'shutdown' })
+    const stopTimer = setTimeout(() => {
       console.warn('[FileWatcher] close timeout, killing worker:', {
         traceId: meta.traceId ?? null,
         reason: meta.reason ?? 'unknown',
         windowId,
-        rootPath: session.rootPath,
-        sessionId: session.sessionId,
+        rootPath: worker.rootPath,
         closeTimeoutMs: STOP_TIMEOUT_MS
       })
-      session.child.kill()
+      worker.child.kill()
     }, STOP_TIMEOUT_MS)
-    session.child.once('exit', () => {
-      if (session.stopTimer) clearTimeout(session.stopTimer)
-    })
+    worker.child.once('exit', () => clearTimeout(stopTimer))
   }
 
   stopAll(meta: { traceId?: string; reason?: string; forceKill?: boolean } = {}): void {
@@ -207,9 +270,15 @@ export class UtilityProcessWatchService {
     }
   }
 
-  private handleWorkerMessage(windowId: number, message: WorkerMessage): void {
-    const session = this.sessions.get(windowId)
-    if (!session || message.sessionId !== session.sessionId) return
+  private handleWorkerMessage(message: WorkerMessage): void {
+    let session: WatchSession | undefined
+    for (const candidate of this.sessions.values()) {
+      if (candidate.sessionId === message.sessionId) {
+        session = candidate
+        break
+      }
+    }
+    if (!session) return
 
     switch (message.type) {
       case 'raw-event':

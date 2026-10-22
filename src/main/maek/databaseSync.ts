@@ -1,8 +1,16 @@
 import type Database from 'better-sqlite3'
 import { existsSync } from 'fs'
-import { readdir, readFile, rename, stat, unlink, writeFile } from 'fs/promises'
+import { readdir, readFile, rename, stat, unlink } from 'fs/promises'
 import path from 'path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import {
+  composeMarkdownFile,
+  patchYamlFields,
+  splitMarkdownFile,
+  type LineEnding
+} from '../../shared/frontmatter'
+import type { FileBaseline } from '../../shared/types'
+import { createBaseline, writeFileSafely } from '../fs/safeWrite'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '../../shared/types'
 import {
   deleteRowByFileName,
@@ -17,57 +25,15 @@ import {
   upsertRow
 } from './databaseDb'
 
-const FRONTMATTER_FENCE = '---'
 const MD_EXTENSION = '.md'
 
 // ========================================
 // Frontmatter parsing / serialization (main-side)
 // ========================================
 
-interface SplitFile {
-  frontmatterRaw: string | null
-  body: string
-  lineEnding: '\n' | '\r\n'
-}
-
-function detectLineEnding(raw: string): '\n' | '\r\n' {
-  return raw.includes('\r\n') ? '\r\n' : '\n'
-}
-
-function trimSingleLeadingBlankLine(raw: string): string {
-  if (raw.startsWith('\r\n')) return raw.slice(2)
-  if (raw.startsWith('\n')) return raw.slice(1)
-  return raw
-}
-
-export function splitFrontmatterFile(rawFile: string): SplitFile {
-  const lineEnding = detectLineEnding(rawFile)
-  if (
-    !rawFile.startsWith(`${FRONTMATTER_FENCE}\n`) &&
-    !rawFile.startsWith(`${FRONTMATTER_FENCE}\r\n`)
-  ) {
-    return { frontmatterRaw: null, body: rawFile, lineEnding }
-  }
-  const match = rawFile.match(/^---(?:\r\n|\n)([\s\S]*?)(?:\r\n|\n)---(?:(?:\r\n|\n)([\s\S]*))?$/)
-  if (!match) return { frontmatterRaw: null, body: rawFile, lineEnding }
-  return {
-    frontmatterRaw: match[1] ?? '',
-    body: trimSingleLeadingBlankLine(match[2] ?? ''),
-    lineEnding
-  }
-}
-
-export function composeMarkdownFile(
-  frontmatterRaw: string | null,
-  body: string,
-  lineEnding: '\n' | '\r\n' = '\n'
-): string {
-  if (frontmatterRaw === null) return body
-  const normalizedBody = body.replace(/^\r?\n+/, '')
-  const block = `${FRONTMATTER_FENCE}${lineEnding}${frontmatterRaw}${lineEnding}${FRONTMATTER_FENCE}`
-  if (!normalizedBody) return block
-  return `${block}${lineEnding}${lineEnding}${normalizedBody}`
-}
+// Split/compose and in-place field patching come from the shared frontmatter
+// contract, so a DB edit and an editor edit treat the same file the same way.
+export { splitMarkdownFile as splitFrontmatterFile, composeMarkdownFile }
 
 /** Parse YAML frontmatter text into a flat key/value map (best-effort). */
 export function parseYamlData(frontmatterRaw: string | null): Record<string, unknown> {
@@ -96,41 +62,67 @@ export function serializeYamlData(data: Record<string, unknown>): string {
 interface ReadFileResult {
   frontmatterRaw: string | null
   body: string
-  lineEnding: '\n' | '\r\n'
+  lineEnding: LineEnding
+  bodySeparator: string
   yamlData: Record<string, unknown>
   mtimeMs: number
+  /** Disk state read; a patch write is refused if the file changes meanwhile. */
+  baseline: FileBaseline
 }
 
 async function readMarkdownWithFrontmatter(absolutePath: string): Promise<ReadFileResult | null> {
   try {
-    const [content, stats] = await Promise.all([
-      readFile(absolutePath, 'utf-8'),
-      stat(absolutePath)
-    ])
-    const { frontmatterRaw, body, lineEnding } = splitFrontmatterFile(content)
+    const [bytes, stats] = await Promise.all([readFile(absolutePath), stat(absolutePath)])
+    const { frontmatterRaw, body, lineEnding, bodySeparator } = splitMarkdownFile(
+      bytes.toString('utf-8')
+    )
     return {
       frontmatterRaw,
       body,
       lineEnding,
+      bodySeparator,
       yamlData: parseYamlData(frontmatterRaw),
-      mtimeMs: Math.floor(stats.mtimeMs)
+      mtimeMs: Math.floor(stats.mtimeMs),
+      baseline: createBaseline(bytes, stats)
     }
   } catch {
     return null
   }
 }
 
+/** Write a brand-new row file in the canonical layout. */
 async function writeMarkdownWithFrontmatter(
   absolutePath: string,
   yamlData: Record<string, unknown>,
   body: string,
-  lineEnding: '\n' | '\r\n'
+  lineEnding: LineEnding
 ): Promise<number> {
   const frontmatterRaw = serializeYamlData(yamlData)
   const content = composeMarkdownFile(frontmatterRaw, body, lineEnding)
-  await writeFile(absolutePath, content, 'utf-8')
-  const stats = await stat(absolutePath)
-  return Math.floor(stats.mtimeMs)
+  // Never replace an existing note: the unique-name pick can race a new file.
+  const baseline = await writeFileSafely(absolutePath, content, { createOnly: true })
+  return baseline.mtimeMs
+}
+
+/**
+ * Change some frontmatter fields of an existing row file. Only those YAML
+ * pairs change: comments, nested values, quoting, the body and the bytes
+ * between the fence and the body stay as they were. `undefined` removes a key.
+ */
+async function patchRowFrontmatter(
+  absolutePath: string,
+  current: ReadFileResult,
+  updates: Record<string, unknown>
+): Promise<number> {
+  const frontmatterRaw = patchYamlFields(current.frontmatterRaw, updates)
+  const content = composeMarkdownFile(
+    frontmatterRaw,
+    current.body,
+    current.lineEnding,
+    current.frontmatterRaw === null ? undefined : current.bodySeparator
+  )
+  const baseline = await writeFileSafely(absolutePath, content, { base: current.baseline })
+  return baseline.mtimeMs
 }
 
 function resolveAbsoluteDatabaseFolder(workspacePath: string, folderPath: string): string {
@@ -325,12 +317,7 @@ export async function updateRowCell(
   }
 
   const nextYamlData: Record<string, unknown> = { ...current.yamlData, [columnName]: value }
-  const mtime = await writeMarkdownWithFrontmatter(
-    absolutePath,
-    nextYamlData,
-    current.body,
-    current.lineEnding
-  )
+  const mtime = await patchRowFrontmatter(absolutePath, current, { [columnName]: value })
 
   return upsertRow(db, {
     databaseId: database.id,
@@ -371,12 +358,7 @@ export async function removeRowCell(
   const nextYamlData: Record<string, unknown> = { ...current.yamlData }
   delete nextYamlData[columnName]
 
-  const mtime = await writeMarkdownWithFrontmatter(
-    absolutePath,
-    nextYamlData,
-    current.body,
-    current.lineEnding
-  )
+  const mtime = await patchRowFrontmatter(absolutePath, current, { [columnName]: undefined })
 
   return upsertRow(db, {
     databaseId: database.id,

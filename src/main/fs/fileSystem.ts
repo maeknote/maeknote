@@ -5,7 +5,7 @@ import { closeSync, existsSync, openSync, readSync, readdirSync, statSync, type 
 import { readdir } from 'fs/promises'
 import { join, basename } from 'path'
 import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
-import { HEAVY_DIRECTORY_NAMES } from './ignorePatterns'
+import { HEAVY_DIRECTORY_NAMES, isAtomicTempName } from './ignorePatterns'
 
 const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
 
@@ -42,7 +42,7 @@ function isWorkspaceSettingsEntry(name: string): boolean {
 
 function shouldIgnore(name: string): boolean {
   if (isWorkspaceSettingsEntry(name)) return false
-  return IGNORED_PATTERNS.has(name)
+  return IGNORED_PATTERNS.has(name) || isAtomicTempName(name)
 }
 
 const MEETING_NOTE_HEADER_BYTES = 16 * 1024
