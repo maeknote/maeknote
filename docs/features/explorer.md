@@ -134,6 +134,37 @@ Flow when the app starts, restores a previous workspace, or opens a launch targe
      │  <────────────── UI Update: modal or file tree ready ───────────────│
 ```
 
+### Opening a Workspace (stages, cancel, retry)
+
+Every open path (startup restore, launch context, Open Folder..., workspace
+list) goes through `utils/openWorkspace.ts`. `stores/workspaceOpenStore.ts`
+tracks the run with an epoch:
+
+| Stage | Work | Cancel |
+|-------|------|--------|
+| `choosing` | Native folder picker (`pickDirectory`) | Picker cancel |
+| `scanning` | `openWorkspacePath` reads the tree in main | Yes: result is dropped, current workspace stays |
+| `preparing` | `.maek` init, register, save and close previous tabs, recent files | No |
+| `restoring` | `useTabPersistence` reopens saved tabs, then calls `markRestored` | No (20s cap) |
+
+`components/WorkspaceOpenProgress.tsx` shows the stages after 300ms (fast opens
+never show it) with Cancel, and Retry/Dismiss after a failure. A newer open
+supersedes an older one; the stale scan result is ignored. The workspace
+selector stays usable while a folder is being read. A folder that no longer
+exists is removed from the list with the existing toast.
+
+### Hidden Files
+
+`stores/explorerSettingsStore.ts` keeps `showHiddenFiles` per workspace in
+`.maek/explorer-settings.json` (default `true`, the behaviour before the
+toggle). The eye button in the Files header toggles it. When off,
+`deriveVisibleFiles` and `deriveSearchableFiles` drop every path with a
+dot-prefixed segment, so the tree and quick search agree. `.maek`, `.claude`
+and `.codex` settings folders are kept, and the fixed scan/watch exclusions
+(`.git`, `node_modules`, ...) are unchanged. Other windows on the same
+workspace follow through a `BroadcastChannel`. The watcher still watches dot
+folders outside the fixed list, so toggling back is instant without a rescan.
+
 ### 2. File Watching Flow
 
 Flow when external file changes are detected and UI updates

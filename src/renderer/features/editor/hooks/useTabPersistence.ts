@@ -11,6 +11,7 @@ import {
 import { isTabSessionOwner, setTabSessionRole } from './tabSessionRole'
 import type { DatabaseMeta, PersistedTab } from '@shared/types'
 import type { TabOpenPayload } from '../types'
+import { useWorkspaceOpenStore } from '../../explorer/stores/workspaceOpenStore'
 
 /** Absolute paths of registered database folders in the current workspace. */
 function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
@@ -232,7 +233,9 @@ export function useTabPersistence(): void {
       return useWorkspaceStore.subscribe(
         (s) => s.rootPath,
         (rootPath) => {
-          void restoreSession(rootPath ?? '')
+          void restoreSession(rootPath ?? '').finally(() => {
+            if (rootPath) useWorkspaceOpenStore.getState().markRestored(rootPath)
+          })
         }
       )
     }

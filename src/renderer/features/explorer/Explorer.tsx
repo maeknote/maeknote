@@ -1,9 +1,8 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { FolderOpen, Loader2, RefreshCw, Search, Settings } from 'lucide-react'
+import { Eye, EyeOff, FolderOpen, Loader2, RefreshCw, Search, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
-import { basename } from '@renderer/lib/pathUtils'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
@@ -12,7 +11,6 @@ import { ExplorerContextMenu, type ContextMenuActionId } from './components/cont
 // File path import (not the editor barrel) keeps explorer free of an import cycle.
 import { FilePicker } from '../editor/components/FilePicker'
 import type { DatabaseViewType } from '@shared/types'
-import { useOpenDirectory } from './hooks/useOpenDirectory'
 import { useFileWatcher } from './hooks/useFileWatcher'
 import { useDatabaseRegistry } from './hooks/useDatabaseRegistry'
 import { useFileOperations } from './hooks/useFileOperations'
@@ -27,14 +25,20 @@ import {
 } from './stores/workspaceStore'
 import { useFolderAppearanceStore } from './stores/folderAppearanceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
-import { prepareWindowWorkspaceContext } from './utils/workspaceContext'
+import { openWorkspace } from './utils/openWorkspace'
+import { useWorkspaceOpenStore } from './stores/workspaceOpenStore'
+import { useExplorerSettingsStore } from './stores/explorerSettingsStore'
 import { resolveCreateTargetDir } from './utils/createTargetDir'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
 
 export function Explorer(): ReactElement {
   const { toggleLeft } = useLayout()
-  const { openDirectory, isLoading, error } = useOpenDirectory()
+  // Only the native picker blocks the selector; while a folder is being read the
+  // user may pick another workspace (the newer open wins).
+  const isLoading = useWorkspaceOpenStore((s) => s.status === 'running' && s.stage === 'choosing')
+  const isOpening = useWorkspaceOpenStore((s) => s.status === 'running')
+  const error = useWorkspaceOpenStore((s) => (s.status === 'failed' ? s.error : null))
 
   // Store selectors (optimized re-renders)
   const files = useFiles()
@@ -44,13 +48,11 @@ export function Explorer(): ReactElement {
   const maekWorkspaces = useMaekWorkspaces()
 
   // Store actions
-  const setWorkspace = useWorkspaceStore((s) => s.setWorkspace)
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
   const rescanWorkspace = useWorkspaceStore((s) => s.rescanWorkspace)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const showHiddenFiles = useExplorerSettingsStore((s) => s.showHiddenFiles)
   const [showFilePicker, setShowFilePicker] = useState(false)
-  const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
-  const removeMaekWorkspace = useSettingsStore((s) => s.removeMaekWorkspace)
   const { showToast } = useToast()
 
   // File operations for root-level actions
@@ -111,47 +113,22 @@ export function Explorer(): ReactElement {
   useEffect(() => {
     if (!rootPath) {
       useFolderAppearanceStore.getState().clear()
+      useExplorerSettingsStore.getState().clear()
       return
     }
     void useFolderAppearanceStore.getState().load(rootPath)
+    void useExplorerSettingsStore.getState().load(rootPath)
   }, [rootPath])
 
   const handleOpenFolder = async (): Promise<void> => {
-    const result = await openDirectory()
-    if (result) {
-      // Initialize .maek folder and register workspace
-      const initResult = await window.api.initMaek(result.rootPath)
-      if (initResult.success) {
-        const workspace = { path: result.rootPath, name: basename(result.rootPath) }
-        await window.api.registerWorkspace(workspace)
-        addMaekWorkspace(workspace)
-      }
-      await prepareWindowWorkspaceContext(result.rootPath)
-      setWorkspace(result)
-    }
+    await openWorkspace()
   }
 
   const handleSelectWorkspace = async (workspace: MaekWorkspace): Promise<void> => {
-    try {
-      const result = await window.api.openWorkspacePath(workspace.path)
-      if (result.success) {
-        // Initialize .maek folder if not exists
-        const initResult = await window.api.initMaek(workspace.path)
-        if (initResult.success) {
-          const ws = { path: workspace.path, name: basename(workspace.path) }
-          await window.api.registerWorkspace(ws)
-          addMaekWorkspace(ws)
-        }
-        await prepareWindowWorkspaceContext(result.data.rootPath)
-        setWorkspace(result.data)
-        await window.api.setLastWorkspace(workspace.path)
-      } else if (result.invalidPath) {
-        removeMaekWorkspace(workspace.path)
-        showToast('Folder not found. It has been removed from the list.', 'info')
-      }
-    } catch (err) {
-      console.error('Failed to open workspace:', err)
-    }
+    await openWorkspace({
+      path: workspace.path,
+      onMissing: () => showToast('Folder not found. It has been removed from the list.', 'info')
+    })
   }
 
   const handleFileSelect = (node: FileNode | null): void => {
@@ -192,6 +169,12 @@ export function Explorer(): ReactElement {
       setIsRefreshing(false)
     }
   }, [isRefreshing, rescanWorkspace, showToast])
+
+  const handleToggleHiddenFiles = useCallback(async (): Promise<void> => {
+    const next = !useExplorerSettingsStore.getState().showHiddenFiles
+    const saved = await useExplorerSettingsStore.getState().setShowHiddenFiles(next)
+    if (!saved) showToast('Could not save the hidden files setting', 'error')
+  }, [showToast])
 
   // Derived state
   const hasWorkspace = rootPath !== null
@@ -249,14 +232,25 @@ export function Explorer(): ReactElement {
           {/* Files header */}
           <div className="h-8 pl-5 pr-3 flex items-center justify-between shrink-0 text-sm font-semibold tracking-wide text-muted-text">
             <span>Files</span>
-            <button
-              onClick={() => void handleRefreshTree()}
-              disabled={isRefreshing}
-              className="icon-button w-6 h-6 disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label="Refresh folder tree"
-            >
-              <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : undefined} />
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => void handleToggleHiddenFiles()}
+                className="icon-button w-6 h-6"
+                aria-label={showHiddenFiles ? 'Hide hidden files' : 'Show hidden files'}
+                aria-pressed={showHiddenFiles}
+              >
+                {showHiddenFiles ? <Eye size={14} /> : <EyeOff size={14} />}
+              </button>
+              <button
+                onClick={() => void handleRefreshTree()}
+                disabled={isRefreshing}
+                className="icon-button w-6 h-6 disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-label="Refresh folder tree"
+              >
+                <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : undefined} />
+              </button>
+            </div>
           </div>
         </>
       )}
@@ -272,7 +266,7 @@ export function Explorer(): ReactElement {
         )}
 
         {/* Error State */}
-        {!isRestoring && error && !isLoading && (
+        {!isRestoring && !hasWorkspace && error && (
           <div className="flex flex-col items-center justify-center h-full text-muted-text">
             <p className="text-sm text-red-500 text-center">{error}</p>
             <button
@@ -285,7 +279,7 @@ export function Explorer(): ReactElement {
         )}
 
         {/* Empty State - No folder selected */}
-        {!isRestoring && !hasWorkspace && !error && (
+        {!isRestoring && !hasWorkspace && !error && !isOpening && (
           <div className="flex flex-col items-center justify-center h-full text-muted-text">
             <FolderOpen className="w-10 h-10 mb-3 opacity-40" />
             <p className="text-sm text-center mb-3">No folder open</p>
