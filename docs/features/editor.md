@@ -408,8 +408,8 @@ JSON Document (Tiptap)                    Markdown File (.md)
 
 ## Tab Bar Appearance
 
-The tab bar keeps its behavior (drag reordering, tab groups, split layout menu,
-save status) and matches the sidebar visually:
+The tab bar keeps its behavior (drag reordering, tab groups, save status) and
+matches the sidebar visually:
 
 - The bar is `h-10 bg-warm-vellum` (40px) with a 1.5px `border-subtle` line at the
   bottom (an inset shadow, so tabs can paint over it).
@@ -435,6 +435,9 @@ save status) and matches the sidebar visually:
   The left toggle has no right divider and
   keeps the group color mixed at 8% into the bar; collapsed groups keep that
   background (16% when holding the active tab). The group name uses the group color.
+- The `+` (new note) button sits right after the last tab, inside the scrolling
+  tab area. The split layout button lives in each pane's file header, next to
+  the copy button (`SplitLayoutControl`).
 - `+`, the split layout button, and the panel toggles use `icon-button` /
   `sidebar-toggle-button`.
 - In the single-pane layout the active pane has no outline, so the document

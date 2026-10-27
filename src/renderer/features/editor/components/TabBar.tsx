@@ -2,7 +2,6 @@ import { useLayout } from '@renderer/context'
 import {
   useCallback,
   useEffect,
-  forwardRef,
   useMemo,
   useRef,
   useState,
@@ -14,16 +13,10 @@ import {
   ChevronDown,
   ChevronRight,
   Check,
-  Columns2,
-  Columns3,
   FolderKanban,
-  Grid2X2,
   MoveRight,
   Pencil,
   Plus,
-  Rows2,
-  Rows3,
-  Square,
   Ungroup
 } from 'lucide-react'
 import { revealInTree } from '@renderer/features/explorer'
@@ -39,7 +32,6 @@ import {
   useTabs,
   useActiveTabId,
   useDuplicateNames,
-  useSplitLayout,
   useTabGroups,
   useTabStore
 } from '../stores/tabStore'
@@ -48,7 +40,7 @@ import { Tab } from './Tab'
 import { NewNoteMenu } from './NewNoteMenu'
 import { FilePicker } from './FilePicker'
 import { createNewNote } from '../utils/createNewNote'
-import type { EditorSplitLayout, TabGroup, TabItem } from '../types'
+import type { TabGroup, TabItem } from '../types'
 import { useDatabaseOperations } from '@renderer/features/explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '@renderer/features/explorer/stores/workspaceStore'
 import { resolveCreateTargetDir } from '@renderer/features/explorer/utils/createTargetDir'
@@ -96,7 +88,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
   const allTabs = useTabs()
   const tabs = useMemo(() => allTabs.filter((t) => !t.isPopup), [allTabs])
   const activeTabId = useActiveTabId()
-  const splitLayout = useSplitLayout()
   const duplicateNames = useDuplicateNames()
   const tabGroups = useTabGroups()
   const { createDatabase } = useDatabaseOperations()
@@ -116,8 +107,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     y: number
     groupId: string
   } | null>(null)
-  const splitButtonRef = useRef<HTMLButtonElement>(null)
-  const [splitMenuPosition, setSplitMenuPosition] = useState<{ x: number; y: number } | null>(null)
 
   const groupByTabId = useMemo(() => {
     const map = new Map<string, TabGroup>()
@@ -429,12 +418,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     setGroupEditMenu({ x: e.clientX, y: e.clientY, groupId })
   }, [])
 
-  const handleToggleSplitMenu = useCallback(() => {
-    const rect = splitButtonRef.current?.getBoundingClientRect()
-    if (!rect) return
-    setSplitMenuPosition((current) => (current ? null : { x: rect.left, y: rect.bottom }))
-  }, [])
-
   const renderTab = useCallback(
     (tab: TabItem) => (
       <Tab
@@ -642,14 +625,9 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
           dropPosition !== dragTopLevelIndex + 1 && (
             <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
           )}
-        {/* Empty space after the tabs: window drag area */}
-        <div className="flex-1 min-w-0 h-full" style={dragStyle} />
-      </div>
-
-      {/* Right fixed tab actions */}
-      <div className="flex items-center gap-0.5 pr-2 shrink-0 h-full" style={dragStyle}>
+        {/* New note button, right after the last tab */}
         {tabs.length > 0 && (
-          <div className="relative shrink-0 flex items-center" style={noDragStyle}>
+          <div className="relative shrink-0 flex items-center px-1" style={noDragStyle}>
             <button
               ref={plusButtonRef}
               onClick={() => setShowMenu((v) => !v)}
@@ -669,11 +647,12 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
             )}
           </div>
         )}
-        <SplitLayoutButton
-          ref={splitButtonRef}
-          isOpen={splitMenuPosition !== null}
-          onClick={handleToggleSplitMenu}
-        />
+        {/* Empty space after the tabs: window drag area */}
+        <div className="flex-1 min-w-0 h-full" style={dragStyle} />
+      </div>
+
+      {/* Right fixed tab actions */}
+      <div className="flex items-center gap-0.5 pr-2 shrink-0 h-full" style={dragStyle}>
         <SaveStatus />
       </div>
 
@@ -698,12 +677,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
           onClose={() => setGroupEditMenu(null)}
         />
       )}
-      <SplitLayoutMenu
-        isOpen={splitMenuPosition !== null}
-        position={splitMenuPosition}
-        layout={splitLayout}
-        onClose={() => setSplitMenuPosition(null)}
-      />
     </div>
   )
 }
@@ -722,84 +695,6 @@ interface TabGroupEditMenuProps {
   y: number
   group: TabGroup | null
   onClose: () => void
-}
-
-interface SplitLayoutButtonProps {
-  isOpen: boolean
-  onClick: () => void
-}
-
-const SPLIT_LAYOUT_OPTIONS: Array<{
-  layout: EditorSplitLayout
-  label: string
-  icon: typeof Square
-}> = [
-  { layout: 'single', label: 'Single Pane', icon: Square },
-  { layout: 'columns-2', label: 'Two Columns', icon: Columns2 },
-  { layout: 'columns-3', label: 'Three Columns', icon: Columns3 },
-  { layout: 'rows-2', label: 'Two Rows', icon: Rows2 },
-  { layout: 'rows-3', label: 'Three Rows', icon: Rows3 },
-  { layout: 'grid-2x2', label: 'Two by Two Grid', icon: Grid2X2 }
-]
-
-const opaqueMenuClass = 'opaque-menu-surface'
-
-const SplitLayoutButton = forwardRef<HTMLButtonElement, SplitLayoutButtonProps>(
-  ({ isOpen, onClick }, ref): ReactElement => {
-    return (
-      <button
-        ref={ref}
-        type="button"
-        className={cn('icon-button', isOpen && 'bg-surface-overlay-strong text-neutral-ink')}
-        style={noDragStyle}
-        aria-label="Editor split layout"
-        onClick={onClick}
-      >
-        <Columns2 className="h-4 w-4" />
-      </button>
-    )
-  }
-)
-SplitLayoutButton.displayName = 'SplitLayoutButton'
-
-interface SplitLayoutMenuProps {
-  isOpen: boolean
-  position: { x: number; y: number } | null
-  layout: EditorSplitLayout
-  onClose: () => void
-}
-
-function SplitLayoutMenu({
-  isOpen,
-  position,
-  layout,
-  onClose
-}: SplitLayoutMenuProps): ReactElement | null {
-  return (
-    <FloatingMenu
-      isOpen={isOpen}
-      position={position}
-      onClose={onClose}
-      minWidth={190}
-      className={opaqueMenuClass}
-    >
-      {SPLIT_LAYOUT_OPTIONS.map((option) => {
-        const Icon = option.icon
-        return (
-          <MenuItem
-            key={option.layout}
-            icon={<Icon className="h-4 w-4" />}
-            label={option.label}
-            selected={option.layout === layout}
-            onClick={() => {
-              useTabStore.getState().setSplitLayout(option.layout)
-              onClose()
-            }}
-          />
-        )
-      })}
-    </FloatingMenu>
-  )
 }
 
 function TabGroupMenu({
@@ -830,13 +725,7 @@ function TabGroupMenu({
   const targetGroups = groups.filter((group) => group.id !== currentGroup?.id)
 
   return (
-    <FloatingMenu
-      isOpen
-      position={{ x, y }}
-      onClose={onClose}
-      minWidth={200}
-      className={opaqueMenuClass}
-    >
+    <FloatingMenu isOpen position={{ x, y }} onClose={onClose} minWidth={200}>
       <MenuItem
         label="Show in File Tree"
         onClick={() => {
@@ -908,13 +797,7 @@ function TabGroupEditMenu({ x, y, group, onClose }: TabGroupEditMenuProps): Reac
   }
 
   return (
-    <FloatingMenu
-      isOpen
-      position={{ x, y }}
-      onClose={onClose}
-      minWidth={240}
-      className={opaqueMenuClass}
-    >
+    <FloatingMenu isOpen position={{ x, y }} onClose={onClose} minWidth={240}>
       <div className="px-2 py-1.5">
         <div className="mb-2 flex items-center gap-2 text-xs font-medium text-neutral-ink">
           <Pencil className="h-3.5 w-3.5 text-muted-text" />

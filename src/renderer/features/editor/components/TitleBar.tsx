@@ -11,6 +11,7 @@ import {
 import { flushEditBuffers } from '../services/editBuffers'
 import { useTabStore } from '../stores/tabStore'
 import { Breadcrumb } from './Breadcrumb'
+import { SplitLayoutControl } from './SplitLayoutControl'
 import { useFileRename } from './file-header/useFileRename'
 
 interface TitleBarProps {
@@ -30,7 +31,7 @@ function getTypeLabel(tab: TabItem): string | undefined {
 /**
  * Shared 32px file header for every viewer (Markdown, previews, databases). Shows the folder path, an inline-editable
  * name with a fixed extension or type label, the format's actions (slot), and
- * the Markdown-only copy / properties controls.
+ * the Markdown-only copy / properties controls, and the split layout control.
  */
 export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps): ReactElement {
   const typeLabel = getTypeLabel(tab)
@@ -157,6 +158,7 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
             {copied ? <Check size={14} /> : <Copy size={14} />}
           </button>
         )}
+        <SplitLayoutControl />
         {actions}
       </div>
     </div>
