@@ -5,12 +5,12 @@ import { useRestoreFocus } from '@renderer/shared/hooks'
 import { useSettingsStore, useSettingsOpen, useActivePage } from '../stores/settingsStore'
 import { SettingsSidebar } from './SettingsSidebar'
 import { GeneralPage } from './GeneralPage'
-import { DataPage } from './DataPage'
+import { WorkspacePage } from './WorkspacePage'
 import { AboutPage } from './AboutPage'
 
 const PAGE_TITLES: Record<string, string> = {
   general: 'General',
-  data: 'Data',
+  workspace: 'Workspace',
   about: 'About'
 }
 
@@ -78,7 +78,7 @@ export function SettingsModal(): ReactElement {
             {/* Page content */}
             <div className="flex-1 overflow-y-auto px-6 py-4">
               {activePage === 'general' && <GeneralPage />}
-              {activePage === 'data' && <DataPage />}
+              {activePage === 'workspace' && <WorkspacePage />}
               {activePage === 'about' && <AboutPage />}
             </div>
           </div>

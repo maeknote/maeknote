@@ -29,13 +29,7 @@ export type PreviewFormat =
   | 'text'
   | 'code'
   | 'html'
-export type TabViewKind =
-  | 'editor'
-  | 'preview'
-  | 'database'
-  | 'meeting'
-  | 'workspace-settings'
-  | 'unsupported'
+export type TabViewKind = 'editor' | 'preview' | 'database' | 'unsupported'
 export type LineEnding = '\n' | '\r\n'
 
 export type { Editor, JSONContent }
@@ -68,8 +62,6 @@ export interface TabOpenPayload {
   diskFileContent: string
   /** Disk state the content was read from; saves are checked against it. */
   diskBaseline: FileBaseline | null
-  /** Absolute note.md path for folder-backed meeting tabs. */
-  meetingNotePath?: string
 }
 
 // Tab types
@@ -107,8 +99,6 @@ export interface TabItem {
   sessionId: string
   /** Per-tab save state; absent means idle. */
   saveState?: TabSaveState
-  /** Absolute note.md path for folder-backed meeting tabs. */
-  meetingNotePath?: string
   /**
    * Body content after Tiptap parse → re-serialize round-trip, captured at mount or after
    * a disk-side change is applied. Empty string when not yet computed.

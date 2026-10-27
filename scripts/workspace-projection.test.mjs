@@ -28,22 +28,14 @@ function node(relative, isDir = false, extra = {}) {
 // ---------------------------------------------------------------------------
 
 function referenceNodeTier(n) {
-  if (n.isWorkspaceSettings) return 0
   if (!n.isDir) return 3
-  return n.isDatabase || n.isMeeting ? 2 : 1
+  return n.isDatabase ? 2 : 1
 }
-
-const SETTINGS_ORDER = { '.maek': 0, '.codex': 1, '.claude': 2 }
 
 function referenceCompare(a, b) {
   const ta = referenceNodeTier(a)
   const tb = referenceNodeTier(b)
   if (ta !== tb) return ta - tb
-  if (a.isWorkspaceSettings && b.isWorkspaceSettings) {
-    const aOrder = SETTINGS_ORDER[a.name] ?? Number.MAX_SAFE_INTEGER
-    const bOrder = SETTINGS_ORDER[b.name] ?? Number.MAX_SAFE_INTEGER
-    if (aOrder !== bOrder) return aOrder - bOrder
-  }
   return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
 }
 
@@ -68,11 +60,10 @@ test('sortTreeNodes matches the previous comparator exactly', () => {
     node('하하.md'),
     node('folder-b', true),
     node('folder-a', true),
-    node('.maek', true, { isWorkspaceSettings: true }),
-    node('.codex', true, { isWorkspaceSettings: true }),
-    node('.claude', true, { isWorkspaceSettings: true }),
-    node('db', true, { isDatabase: true }),
-    node('meeting', true, { isMeeting: true })
+    node('.maek', true),
+    node('.codex', true),
+    node('.claude', true),
+    node('db', true, { isDatabase: true })
   ]
 
   const expected = nodes
@@ -133,28 +124,17 @@ test('deriveVisibleFiles reveals descendants when browsing as folder', () => {
   assert.ok(visible.includes(`${ROOT}/db/nested/deep.md`))
 })
 
-test('deriveVisibleFiles collapses meeting folders the same way', () => {
+test('deriveVisibleFiles agrees with the old prefix scan on nested database folders', () => {
+  // A database folder nested inside a collapsed database folder: both the old
+  // scan and the ancestor walk must hide everything under the outer folder.
   const raw = [
-    node('m', true, { isMeeting: true }),
-    node('m/note.md'),
-    node('m/records', true),
-    node('m/records/record.json')
-  ]
-  const visible = deriveVisibleFiles(raw, ROOT, [], new Set()).map((n) => n.id)
-  assert.deepEqual(visible, [`${ROOT}/m`])
-})
-
-test('deriveVisibleFiles agrees with the old prefix scan on nested note-like folders', () => {
-  // A database folder nested inside a collapsed meeting folder: both the old
-  // scan and the ancestor walk must hide everything under the meeting folder.
-  const raw = [
-    node('m', true, { isMeeting: true }),
+    node('m', true),
     node('m/inner', true),
     node('m/inner/row.md'),
     node('other', true),
     node('other/file.md')
   ]
-  const databases = [{ folderPath: 'm/inner' }]
+  const databases = [{ folderPath: 'm' }, { folderPath: 'm/inner' }]
   const notePaths = new Set([`${ROOT}/m`, `${ROOT}/m/inner`])
 
   const visible = new Set(deriveVisibleFiles(raw, ROOT, databases, new Set()).map((n) => n.id))
@@ -168,27 +148,25 @@ test('deriveVisibleFiles agrees with the old prefix scan on nested note-like fol
   }
 })
 
-test('deriveVisibleFiles hides workspace settings contents unless browsed', () => {
-  const raw = [
-    node('.maek', true, { isWorkspaceSettings: true, workspaceSettingsKind: 'maek' }),
-    node('.maek/config.json')
-  ]
-  const collapsed = deriveVisibleFiles(raw, ROOT, [], new Set()).map((n) => n.id)
-  assert.deepEqual(collapsed, [`${ROOT}/.maek`])
-
-  const browsed = deriveVisibleFiles(raw, ROOT, [], new Set([`${ROOT}/.maek`])).map((n) => n.id)
-  assert.ok(browsed.includes(`${ROOT}/.maek/config.json`))
+test('deriveVisibleFiles shows settings folders as regular folders', () => {
+  const raw = [node('.maek', true), node('.maek/config.json'), node('.claude', true)]
+  const visible = deriveVisibleFiles(raw, ROOT, [], new Set()).map((n) => n.id)
+  assert.deepEqual(visible.sort(), [
+    `${ROOT}/.claude`,
+    `${ROOT}/.maek`,
+    `${ROOT}/.maek/config.json`
+  ])
 })
 
 test('deriveVisibleFiles returns nothing without a workspace root', () => {
   assert.deepEqual(deriveVisibleFiles([node('a.md')], null, [], new Set()), [])
 })
 
-test('deriveSearchableFiles keeps note-like descendants but drops settings', () => {
+test('deriveSearchableFiles keeps database descendants but drops .maek', () => {
   const raw = [
     node('db', true),
     node('db/row-a.md'),
-    node('.maek', true, { isWorkspaceSettings: true }),
+    node('.maek', true),
     node('.maek/config.json'),
     node('plain.md')
   ]
@@ -199,19 +177,18 @@ test('deriveSearchableFiles keeps note-like descendants but drops settings', () 
   assert.ok(!ids.some((id) => id.includes('.maek')), 'settings stay out of search')
 })
 
-test('deriveSearchableFiles tags database and meeting folders', () => {
-  const raw = [node('db', true), node('m', true, { isMeeting: true }), node('plain.md')]
+test('deriveSearchableFiles tags database folders', () => {
+  const raw = [node('db', true), node('plain.md')]
   const byId = new Map(
     deriveSearchableFiles(raw, ROOT, [{ folderPath: 'db' }]).map((n) => [n.id, n])
   )
   assert.equal(byId.get(`${ROOT}/db`).isDatabase, true)
-  assert.equal(byId.get(`${ROOT}/m`).isMeeting, true)
   assert.equal(byId.get(`${ROOT}/plain.md`).isDatabase, false)
 })
 
-test('hidden files toggle drops dot paths but keeps settings folders', () => {
+test('hidden files toggle drops dot paths, settings folders included', () => {
   const raw = [
-    node('.maek', true, { isWorkspaceSettings: true }),
+    node('.maek', true),
     node('.maek/tabs.json'),
     node('.hidden.md'),
     node('.cfg', true),
@@ -222,7 +199,6 @@ test('hidden files toggle drops dot paths but keeps settings folders', () => {
   ]
   const ids = (list) => list.map((n) => n.id.slice(ROOT.length + 1)).sort()
   assert.deepEqual(ids(deriveVisibleFiles(raw, ROOT, [], new Set(), { showHiddenFiles: false })), [
-    '.maek',
     'docs',
     'docs/a.md'
   ])

@@ -69,7 +69,7 @@ top to bottom:
 | Traffic light row | 40px drag region; `sidebar-toggle-button` closes the sidebar |
 | Folder selector | `FolderSelector`, full width |
 | Search | Opens the same file picker as ⌘P |
-| Add new | `ExplorerCreateButton`: a click opens New Note, New Database ▸, New Meeting Note, New Folder (the database submenu opens on hover). ⌘N still creates a note directly |
+| Add new | `ExplorerCreateButton`: a click opens New Note, New Database ▸ (Table, Kanban Board, Timeline, Calendar), New Folder (the database submenu opens on hover). ⌘N still creates a note directly |
 | Files header | Section label with a Refresh `icon-button` (spins while rescanning, then shows a toast) |
 | Tree | `TreeContainer` + `FileTree` |
 | Footer | Settings `icon-button`; no divider above it |
@@ -80,9 +80,9 @@ Search, Add new, and the Files header are hidden until a workspace is open.
 
 - Files use `FileNameLabel`: every file, including `.md`, shows its extension
   as muted text. There are no file type icons.
-- Database and meeting folders show their name followed by a muted
-  `Database` / `Meeting` label.
-- Custom folder icons and the workspace settings rows (logo + badge) stay.
+- Database folders show their name followed by a muted `Database` label.
+- Custom folder icons stay. `.maek`, `.codex` and `.claude` are plain hidden
+  folders; `.maek` still refuses move, rename, delete and drops.
 - Depth guides stop at 10 levels so deep paths keep their names visible.
 - The selected row uses `bg-maek-red/10 text-maek-red`.
 
@@ -155,15 +155,20 @@ exists is removed from the list with the existing toast.
 
 ### Hidden Files
 
-`stores/explorerSettingsStore.ts` keeps `showHiddenFiles` per workspace in
-`.maek/explorer-settings.json` (default `true`, the behaviour before the
-toggle). The eye button in the Files header toggles it. When off,
-`deriveVisibleFiles` and `deriveSearchableFiles` drop every path with a
-dot-prefixed segment, so the tree and quick search agree. `.maek`, `.claude`
-and `.codex` settings folders are kept, and the fixed scan/watch exclusions
-(`.git`, `node_modules`, ...) are unchanged. Other windows on the same
-workspace follow through a `BroadcastChannel`. The watcher still watches dot
-folders outside the fixed list, so toggling back is instant without a rescan.
+`stores/explorerSettingsStore.ts` mirrors `.maek/explorer-settings.json` per
+workspace: `showHiddenFiles` (default `false`) and `shownHiddenPaths`
+(workspace-relative paths). Both are edited in Settings > Workspace > Hidden
+Files, which lists the workspace's dot entries (`window.api.listHiddenEntries`)
+with a switch each, plus a "Show all hidden files" switch.
+
+`src/shared/hiddenPaths.ts` holds the one rule the scanner, the watcher worker
+and `deriveVisibleFiles` / `deriveSearchableFiles` share: a path is hidden when
+one of its dot segments is not in `shownHiddenPaths`. Inside a shown folder,
+nested dot entries are hidden again until shown themselves. `.maek`, `.claude`
+and `.codex` follow the same rule, and `.maek` is never searchable. The fixed
+scan/watch exclusions (`.git`, `node_modules`, `.cache`, ...) never show and are
+never listed. Other windows on the same workspace follow through a
+`BroadcastChannel`; a change re-watches and rescans the workspace.
 
 ### 2. File Watching Flow
 
@@ -509,7 +514,7 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 
 **Tab sync behaviors:**
 - **Rename**: After successful `moveFile`, calls `tabStore.rebasePaths()` to update tab IDs, names, and parent names
-- **Move to Trash**: Every delete entry point (context menu, `Backspace`, `Cmd+Backspace`, Delete Database) opens the shared `ConfirmDialog` via `trashConfirmStore` / `TrashConfirmDialog`. Multi-selection lists the names. While trashing, buttons are locked and Escape/outside click are ignored; a new request is ignored while one is open. Targets that fail stay in the dialog for retry or cancel. Focus returns to the tree row afterwards. Managed workspace-settings folders are skipped with the existing info toast. Before deletion, `deleteFile` checks `tabStore.getTabsUnderPath()` for open tabs. Blocks with toast if any tab has unsaved changes. Closes affected tabs before proceeding.
+- **Move to Trash**: Every delete entry point (context menu, `Backspace`, `Cmd+Backspace`, Delete Database) opens the shared `ConfirmDialog` via `trashConfirmStore` / `TrashConfirmDialog`. Multi-selection lists the names. While trashing, buttons are locked and Escape/outside click are ignored; a new request is ignored while one is open. Targets that fail stay in the dialog for retry or cancel. Focus returns to the tree row afterwards. The managed `.maek` folder is skipped with the existing info toast. Before deletion, `deleteFile` checks `tabStore.getTabsUnderPath()` for open tabs. Blocks with toast if any tab has unsaved changes. Closes affected tabs before proceeding.
 - **Drag-drop move**: After successful `moveFile`, calls `tabStore.rebasePaths()` for each moved item
 
 ---
@@ -587,7 +592,7 @@ All create entry points (header buttons, tree/root context menu, empty-state con
   directory into itself, including a symlink alias, is rejected. A filesystem
   error can leave a partial new copy; the original is retained.
 - Tab context menus include Show in File Tree and Reveal in Finder. Tree reveal
-  opens the sidebar, expands ancestors (including database/meeting folders),
+  opens the sidebar, expands ancestors (including database folders),
   scrolls and selects the target. Hidden paths explain the Show hidden files
   setting; files outside the workspace are reported without changing it.
 - Content-only/idempotent batches retain raw/visible tree identity. Nested tree

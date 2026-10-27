@@ -163,7 +163,7 @@ saveTabSession(sessionId)
   write landing between the final re-check and the rename is overwritten
   (milliseconds).
 - **Writers without a baseline** (workspace settings, templates) keep
-  unconditional (atomic) writes. New notes and meeting files use
+  unconditional (atomic) writes. New notes use
   `createOnly` and never replace an existing file.
 - **Close / rename / workspace switch** run only after a successful save
   (`closeTabsAfterSave`, `runAfterSave`, `runPathChangeAfterSave`,
@@ -424,8 +424,8 @@ save status) and matches the sidebar visually:
   rounded top corners and bottom corners that curve outward into adjacent lines).
   Inactive: `text-muted-text`, `hover:bg-surface-overlay`. No accent color for
   ungrouped tabs. Ephemeral tabs are italic.
-- Names use `FileNameLabel` (muted extension; `Database` / `Meeting` labels).
-  There are no file type icons; workspace settings tabs keep their logo.
+- Names use `FileNameLabel` (muted extension; `Database` label).
+  There are no file type icons.
   Duplicate names still show the parent folder in small muted text.
 - A dirty tab shows a red dot that turns into the close button on hover.
 - Drag reordering shows a 2px `maek-red` drop indicator between items.
@@ -481,7 +481,7 @@ Editor.tsx (Orchestrator)
 | `Editor.tsx` | Main orchestrator, tab bridge, save/rename handlers |
 | `components/TabBar.tsx` | Tab strip, drag-drop reordering, sidebar toggle, context-aware new note |
 | `components/Tab.tsx` | Individual tab (ephemeral state, dirty indicator) |
-| `components/TitleBar.tsx` | Shared 32px file header aligned with the sidebar workspace button: folder path, inline rename (fixed extension or Database/Meeting label), format action slot, Markdown copy and properties toggle, Source/Properties switch |
+| `components/TitleBar.tsx` | Shared 32px file header aligned with the sidebar workspace button: folder path, inline rename (fixed extension or Database label), format action slot, Markdown copy and properties toggle, Source/Properties switch |
 | `components/Breadcrumb.tsx` | Parent folder buttons inside the header; click reveals the folder in the tree |
 | `components/file-header/useFileRename.ts` | Enter commits, Escape reverts without committing, blur commits, failure rolls back |
 | `components/file-header/FileHeaderSlot.tsx` | `FileHeaderActions` portals format actions (PDF page/zoom, text wrap/copy) into the header; renders inline when there is no header |

@@ -1,12 +1,11 @@
 import { useCallback, type DragEvent, type MouseEvent, type ReactElement } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
-import { AiProviderLogo, FileNameLabel, useToast } from '@renderer/shared/components'
+import { FileNameLabel, useToast } from '@renderer/shared/components'
 import { useTabStore } from '../stores/tabStore'
 import type { TabItem } from '../types'
 import { isTabDirty } from '../utils/frontmatter'
 import { closeTabAfterSave, describeUnsavedOutcome } from '../services/tabSaveService'
-import { getWorkspaceSettingsDefinitionByDirName } from '../../explorer/utils/workspaceSettings'
 
 interface TabProps {
   tab: TabItem
@@ -49,12 +48,7 @@ export function Tab({
     [showToast]
   )
   const isDatabase = tab.viewKind === 'database'
-  const isMeeting = tab.viewKind === 'meeting'
-  const isWorkspaceSettings = tab.viewKind === 'workspace-settings'
-  const workspaceSettingsDirName = tab.id.split('/').pop() ?? tab.name
-  const workspaceSettingsLogoProvider =
-    getWorkspaceSettingsDefinitionByDirName(workspaceSettingsDirName)?.logoProviderId
-  const typeLabel = isDatabase ? 'Database' : isMeeting ? 'Meeting' : undefined
+  const typeLabel = isDatabase ? 'Database' : undefined
 
   const handleClick = useCallback(() => {
     setActiveTab(tab.id)
@@ -119,9 +113,6 @@ export function Tab({
           className="tab-selection-outline"
           style={{ borderColor: selectionColor }}
         />
-      )}
-      {isWorkspaceSettings && workspaceSettingsLogoProvider && (
-        <AiProviderLogo providerId={workspaceSettingsLogoProvider} size={14} className="shrink-0" />
       )}
 
       {saveProblem && (

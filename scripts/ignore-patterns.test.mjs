@@ -64,10 +64,10 @@ test('every workspace walker derives from the shared ignore list', () => {
   }
 })
 
-test('workspace settings folders stay visible to the file tree scanner', () => {
-  // .maek / .codex / .claude are surfaced as managed nodes by the scanner even
-  // though the database manifest scan skips them. The shared list must not
-  // decide this either way.
+test('workspace settings folders are not in the shared heavy list', () => {
+  // .maek / .codex / .claude follow the hidden files setting in the scanner
+  // even though the database manifest scan skips them. The shared list must
+  // not decide this either way.
   const shared = read(SHARED)
   for (const name of ['.maek', '.codex', '.claude']) {
     assert.equal(
@@ -76,10 +76,4 @@ test('workspace settings folders stay visible to the file tree scanner', () => {
       `${name} is context-dependent and must not live in the shared list`
     )
   }
-  const scanner = read('src/main/fs/fileSystem.ts')
-  assert.equal(
-    /WORKSPACE_SETTINGS_FOLDERS\s*=\s*new Set\(\['\.maek', '\.codex', '\.claude'\]\)/.test(scanner),
-    true,
-    'expected the scanner to keep treating workspace settings folders as visible'
-  )
 })

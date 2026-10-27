@@ -9,7 +9,6 @@ import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useClipboardStore } from '../stores/clipboardStore'
 import type { FileNode as FileNodeType } from '../types'
 import {
-  getWorkspaceSettingsDefinitionForPath,
   isWorkspaceSettingsPath,
   WORKSPACE_SETTINGS_MANAGED_MESSAGE
 } from '../utils/workspaceSettings'
@@ -100,11 +99,7 @@ export function useExplorerShortcuts<T extends FileNodeType>(
         }
         if (!destDir) return
         if (isWorkspaceSettingsPath(destDir, rootPath)) {
-          showToast(
-            getWorkspaceSettingsDefinitionForPath(destDir, rootPath)?.managedMessage ??
-              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
-            'info'
-          )
+          showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
           return
         }
 
@@ -140,11 +135,7 @@ export function useExplorerShortcuts<T extends FileNodeType>(
       if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
         e.preventDefault()
         if (isWorkspaceSettingsPath(node.id, rootPath)) {
-          showToast(
-            getWorkspaceSettingsDefinitionForPath(node.id, rootPath)?.managedMessage ??
-              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
-            'info'
-          )
+          showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
           return
         }
         node.edit()

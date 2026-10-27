@@ -19,6 +19,7 @@ import type {
   OpenWorkspacePathResult,
   ExplorerSettings,
   GetExplorerSettingsResult,
+  ListHiddenEntriesResult,
   SetExplorerSettingsResult,
   GetWorkspaceBootstrapStateResult,
   CreateInitialWorkspaceRequest,
@@ -109,43 +110,6 @@ import type {
   EditorStateData,
   RecentFileOp
 } from '../shared/workspaceMetadata'
-import type {
-  GetRecordingWindowContextResult,
-  ImportAudioResult,
-  MeetingArtifactSummaryResult,
-  MeetingModelCatalogResult,
-  MeetingModelDownloadRequest,
-  MeetingModelRemoveRequest,
-  MeetingModelStatusesResult,
-  MeetingModelStatus,
-  MeetingModelStatusResult,
-  MeetingNotesResult,
-  MeetingRecordingAudioSourceRequest,
-  MeetingRecordingAudioSourceResult,
-  MeetingRecordingControlRequest,
-  MeetingRecordingFailRequest,
-  MeetingRecordingPermissionSettingsRequest,
-  MeetingRecordingPermissionsRequest,
-  MeetingRecordingRequest,
-  MeetingRecordingSaveRequest,
-  MeetingRecordingStartRequest,
-  MeetingRecordingStatus,
-  MeetingRecordingWindowModeRequest,
-  MeetingRecordDeleteRequest,
-  MeetingRecordDeleteResult,
-  MeetingRecordNameRequest,
-  MeetingRecordNameResult,
-  MeetingTranscriptionControlRequest,
-  MeetingTranscriptionRequest,
-  MeetingTranscriptionStatus,
-  MeetingTranscriptCopyResult,
-  MeetingTranscriptTextRequest,
-  MeetingTranscriptTextResult,
-  OpenRecordingWindowResult,
-  RecordingPermissionsResult,
-  RecordingStatusResult,
-  TranscriptionStatusResult
-} from '../shared/meeting-notes'
 
 /**
  * Type definition for the custom API exposed to renderer
@@ -211,6 +175,9 @@ export interface MaekAPI {
 
   /** Reads the workspace's explorer settings (`.maek/explorer-settings.json`). */
   getExplorerSettings: (rootPath: string) => Promise<GetExplorerSettingsResult>
+
+  /** Lists dot-prefixed files and folders in the workspace for the settings page. */
+  listHiddenEntries: (rootPath: string) => Promise<ListHiddenEntriesResult>
 
   /** Saves explorer settings and applies them to this workspace's watchers. */
   setExplorerSettings: (
@@ -344,54 +311,6 @@ export interface MaekAPI {
   editorReadClipboardSources: () => ReadEditorClipboardSourcesResult
 
   editorImportNoteImages: (req: ImportNoteImagesRequest) => Promise<ImportNoteImagesResult>
-
-  meetingNotes: {
-    getRecordingWindowContext: () => Promise<GetRecordingWindowContextResult>
-    openRecordingWindow: (req: MeetingRecordingRequest) => Promise<OpenRecordingWindowResult>
-    setRecordingWindowMode: (req: MeetingRecordingWindowModeRequest) => Promise<MeetingNotesResult>
-    getRecordingPermissions: (
-      req?: MeetingRecordingPermissionsRequest
-    ) => Promise<RecordingPermissionsResult>
-    requestRecordingPermissions: (
-      req?: MeetingRecordingPermissionsRequest
-    ) => Promise<RecordingPermissionsResult>
-    openRecordingPermissionSettings: (
-      req: MeetingRecordingPermissionSettingsRequest
-    ) => Promise<MeetingNotesResult>
-    importAudio: (req: MeetingRecordingRequest) => Promise<ImportAudioResult>
-    startRecording: (req: MeetingRecordingStartRequest) => Promise<RecordingStatusResult>
-    pauseRecording: (req: MeetingRecordingControlRequest) => Promise<RecordingStatusResult>
-    resumeRecording: (req: MeetingRecordingControlRequest) => Promise<RecordingStatusResult>
-    stopRecording: (req: MeetingRecordingControlRequest) => Promise<RecordingStatusResult>
-    saveRecording: (req: MeetingRecordingSaveRequest) => Promise<RecordingStatusResult>
-    failRecording: (req: MeetingRecordingFailRequest) => Promise<RecordingStatusResult>
-    getRecordingStatus: (req: MeetingRecordingRequest) => Promise<RecordingStatusResult>
-    getRecordingAudioSource: (
-      req: MeetingRecordingAudioSourceRequest
-    ) => Promise<MeetingRecordingAudioSourceResult>
-    updateRecordName: (req: MeetingRecordNameRequest) => Promise<MeetingRecordNameResult>
-    deleteRecord: (req: MeetingRecordDeleteRequest) => Promise<MeetingRecordDeleteResult>
-    getArtifactSummary: (req: MeetingRecordingRequest) => Promise<MeetingArtifactSummaryResult>
-    getTranscriptText: (req: MeetingTranscriptTextRequest) => Promise<MeetingTranscriptTextResult>
-    copyTranscriptText: (req: MeetingTranscriptTextRequest) => Promise<MeetingTranscriptCopyResult>
-    getTranscriptionStatus: (req: MeetingTranscriptionRequest) => Promise<TranscriptionStatusResult>
-    startTranscription: (req: MeetingTranscriptionRequest) => Promise<TranscriptionStatusResult>
-    cancelTranscription: (
-      req: MeetingTranscriptionControlRequest
-    ) => Promise<TranscriptionStatusResult>
-    getModelCatalog: () => Promise<MeetingModelCatalogResult>
-    getModelStatuses: () => Promise<MeetingModelStatusesResult>
-    getModelStatus: (req: MeetingModelDownloadRequest) => Promise<MeetingModelStatusResult>
-    downloadModel: (req: MeetingModelDownloadRequest) => Promise<MeetingModelStatusResult>
-    cancelModelDownload: (req: MeetingModelDownloadRequest) => Promise<MeetingModelStatusResult>
-    removeModel: (req: MeetingModelRemoveRequest) => Promise<MeetingModelStatusResult>
-    openModelDirectory: () => Promise<MeetingNotesResult>
-    onRecordingStatusChanged: (callback: (status: MeetingRecordingStatus) => void) => () => void
-    onTranscriptionStatusChanged: (
-      callback: (status: MeetingTranscriptionStatus) => void
-    ) => () => void
-    onModelStatusChanged: (callback: (status: MeetingModelStatus) => void) => () => void
-  }
 
   // Settings - App Settings
   getAppSettings: () => Promise<GetAppSettingsResult>

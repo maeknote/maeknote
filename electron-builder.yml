@@ -10,16 +10,6 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-extraResources:
-  - from: resources/native/darwin/MaekNoteRecorder.app
-    to: native/darwin/MaekNoteRecorder.app
-    filter:
-      - '**/*'
-  - from: resources/meeting-notes
-    to: meeting-notes
-    filter:
-      - '**/*'
-      - '!models/*.bin'
 win:
   executableName: maeknote-app
 nsis:
@@ -30,9 +20,6 @@ nsis:
 mac:
   category: public.app-category.productivity
   artifactName: maeknote-${version}-mac.${ext}
-  extendInfo:
-    NSMicrophoneUsageDescription: Maek Note needs microphone access to record meeting audio into your local meeting note folder.
-    NSAudioCaptureUsageDescription: Maek Note needs system audio access to record calls, lectures, and shared audio into your local meeting note folder.
   target:
     - dmg
     - zip

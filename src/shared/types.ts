@@ -18,12 +18,6 @@ export interface FileNode {
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder in the tree */
   browseAsFolder?: boolean
-  /** True if this directory is a meeting folder backed by note.md */
-  isMeeting?: boolean
-  /** True for a managed settings folder */
-  isWorkspaceSettings?: boolean
-  /** Specific managed settings folder type when known */
-  workspaceSettingsKind?: 'maek' | 'codex' | 'claude'
 }
 
 /**
@@ -89,9 +83,22 @@ export interface OpenWorkspacePathRequest {
 
 /** Per-workspace explorer preferences (`.maek/explorer-settings.json`). */
 export interface ExplorerSettings {
-  /** Show dot-prefixed files/folders. Settings folders and fixed exclusions are unaffected. */
+  /** Show every dot-prefixed file/folder. Fixed exclusions (`.git`, ...) are unaffected. */
   showHiddenFiles: boolean
+  /** Workspace-relative paths of hidden entries shown even when `showHiddenFiles` is off. */
+  shownHiddenPaths: string[]
 }
+
+/** A dot-prefixed entry found in the workspace, for the settings list. */
+export interface HiddenEntry {
+  /** Workspace-relative, '/'-separated path. */
+  path: string
+  isDir: boolean
+}
+
+export type ListHiddenEntriesResult =
+  | { success: true; entries: HiddenEntry[]; truncated: boolean }
+  | { success: false; error: string }
 
 export type GetExplorerSettingsResult =
   | { success: true; settings: ExplorerSettings }
@@ -803,9 +810,8 @@ export interface PersistedTab {
    * can be restored without re-running `FILE_GET_VIEW_KIND`, which rejects non-files.
    * Optional for backward compatibility with sessions saved before this field existed.
    */
-  viewKind?: 'editor' | 'preview' | 'database' | 'meeting' | 'workspace-settings' | 'unsupported'
-  /** Absolute note.md path for folder-backed meeting tabs. */
-  meetingNotePath?: string
+  /** Older sessions may also hold the removed 'meeting' and 'workspace-settings' kinds. */
+  viewKind?: string
 }
 
 export interface PersistedTabGroup {

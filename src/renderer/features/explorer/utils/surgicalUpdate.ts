@@ -36,8 +36,7 @@ function isRemovedBy(id: string, deletePaths: Set<string>): boolean {
  * full-size batch froze the renderer for seconds on a large workspace.
  *
  * Array order is not maintained here. Nothing downstream depends on it: both
- * tree and search projections re-sort, and the only other consumer
- * (WorkspaceSettingsView) sorts for itself. The old insertion-point search
+ * tree and search projections re-sort. The old insertion-point search
  * existed solely to serve its own binary search.
  *
  * Ordering semantics that *are* preserved, because callers rely on them:
@@ -110,12 +109,7 @@ export function applyChanges(files: FileNode[], changeList: FileChangeList): App
     if (existingIndex !== undefined) {
       const existing = result[existingIndex]
       const nextNode = { ...existing, ...node }
-      if (
-        existing.isMeeting !== nextNode.isMeeting ||
-        existing.isDatabase !== nextNode.isDatabase ||
-        existing.isWorkspaceSettings !== nextNode.isWorkspaceSettings ||
-        existing.workspaceSettingsKind !== nextNode.workspaceSettingsKind
-      ) {
+      if (existing.isDatabase !== nextNode.isDatabase) {
         result[existingIndex] = nextNode
       }
       continue

@@ -99,11 +99,11 @@ export function isTabDirty(tab: TabItem): boolean {
 }
 
 export function isEditableMarkdownTab(tab: TabItem): boolean {
-  return tab.viewKind === 'editor' || tab.viewKind === 'meeting'
+  return tab.viewKind === 'editor'
 }
 
 export function getTabSavePath(tab: TabItem): string {
-  return tab.viewKind === 'meeting' ? (tab.meetingNotePath ?? `${tab.id}/note.md`) : tab.id
+  return tab.id
 }
 
 export function getTabFileContent(tab: TabItem): string {

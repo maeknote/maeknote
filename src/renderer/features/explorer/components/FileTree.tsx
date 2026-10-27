@@ -23,7 +23,6 @@ import { useDatabaseOperations } from '../hooks/useDatabaseOperations'
 import { useRequestTrash } from '../hooks/useRequestTrash'
 import { useTrashConfirmStore } from '../stores/trashConfirmStore'
 import { TrashConfirmDialog } from './TrashConfirmDialog'
-import { useMeetingNoteOperations } from '../../meeting-notes'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useClipboardStore } from '../stores/clipboardStore'
@@ -33,10 +32,7 @@ import { useWatchScopeStore } from '../stores/watchScopeStore'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 import {
-  getWorkspaceSettingsDefinitionByDirName,
-  getWorkspaceSettingsDefinitionForPath,
   isWorkspaceSettingsPath,
-  WORKSPACE_SETTINGS_DISPLAY_NAME,
   WORKSPACE_SETTINGS_MANAGED_MESSAGE
 } from '../utils/workspaceSettings'
 
@@ -68,9 +64,7 @@ function buildTree(flatData: FileNodeType[], previous: TreeNode[]): TreeNode[] {
     children.set(file.parent, siblings)
   }
   const build = (file: FileNodeType): TreeNode => {
-    const leaf =
-      !file.isDir ||
-      ((file.isWorkspaceSettings || file.isDatabase || file.isMeeting) && !file.browseAsFolder)
+    const leaf = !file.isDir || (file.isDatabase === true && !file.browseAsFolder)
     const nested = leaf ? undefined : (children.get(file.id) ?? []).map(build)
     const existing = old.get(file.id)
     const sameChildren =
@@ -114,7 +108,6 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   } = useFileOperations()
   const { createDatabase, renameDatabase } = useDatabaseOperations()
   const requestTrash = useRequestTrash()
-  const { createMeetingNote } = useMeetingNoteOperations()
   const databases = useWorkspaceStore((s) => s.databases)
   const onToggleWatchScope = useWatchScopeStore((s) => s.onToggle)
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
@@ -204,11 +197,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
       const destDir = parentId ?? rootPath
       if (isWorkspaceSettingsPath(destDir, rootPath)) {
-        showToast(
-          getWorkspaceSettingsDefinitionForPath(destDir, rootPath)?.managedMessage ??
-            WORKSPACE_SETTINGS_MANAGED_MESSAGE,
-          'info'
-        )
+        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
         return
       }
 
@@ -232,11 +221,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       if (moveItems.length === 0) {
         const settingsDragId = dragIds.find((id) => isWorkspaceSettingsPath(id, rootPath))
         if (settingsDragId) {
-          showToast(
-            getWorkspaceSettingsDefinitionForPath(settingsDragId, rootPath)?.managedMessage ??
-              WORKSPACE_SETTINGS_MANAGED_MESSAGE,
-            'info'
-          )
+          showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
         }
         return
       }
@@ -251,11 +236,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const handleRename: RenameHandler<TreeNode> = useCallback(
     async ({ id, name, node }) => {
       if (isWorkspaceSettingsPath(id, rootPath)) {
-        showToast(
-          getWorkspaceSettingsDefinitionForPath(id, rootPath)?.managedMessage ??
-            WORKSPACE_SETTINGS_MANAGED_MESSAGE,
-          'info'
-        )
+        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
         return
       }
       if (node.data.isDatabase) {
@@ -292,10 +273,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const copiedItemsLength = useClipboardStore((s) => s.copiedItems.length)
   const browsingIds = useBrowseAsFolderStore((s) => s.browsingIds)
   const contextMenuTargetAppearance = useFolderAppearanceStore((s) =>
-    contextMenuTarget?.isDir &&
-    !contextMenuTarget.isDatabase &&
-    !contextMenuTarget.isMeeting &&
-    !contextMenuTarget.isWorkspaceSettings
+    contextMenuTarget?.isDir && !contextMenuTarget.isDatabase
       ? s.getAppearance(contextMenuTarget.id)
       : null
   )
@@ -319,9 +297,6 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           case 'newDatabase':
             await createDatabase(rootPath)
             break
-          case 'newMeetingNote':
-            await createMeetingNote(rootPath)
-            break
           case 'paste':
             await pasteFile(rootPath)
             break
@@ -329,22 +304,13 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
         return
       }
 
-      const targetIsWorkspaceSettings = isWorkspaceSettingsPath(targetNode.id, rootPath)
-      const targetWorkspaceSettingsDefinition = getWorkspaceSettingsDefinitionForPath(
-        targetNode.id,
-        rootPath
-      )
       if (
-        targetIsWorkspaceSettings &&
+        isWorkspaceSettingsPath(targetNode.id, rootPath) &&
         actionId !== 'copy' &&
         actionId !== 'reveal' &&
-        actionId !== 'openInNewWindow' &&
-        actionId !== 'browseAsFolder'
+        actionId !== 'openInNewWindow'
       ) {
-        showToast(
-          targetWorkspaceSettingsDefinition?.managedMessage ?? WORKSPACE_SETTINGS_MANAGED_MESSAGE,
-          'info'
-        )
+        showToast(WORKSPACE_SETTINGS_MANAGED_MESSAGE, 'info')
         return
       }
 
@@ -369,7 +335,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           const selected = treeRef.current?.selectedNodes ?? []
           await duplicateFiles(
             selected.some((node) => node.id === targetNode.id)
-              ? selected.filter((node) => !node.data.isWorkspaceSettings).map((node) => node.id)
+              ? selected
+                  .filter((node) => !isWorkspaceSettingsPath(node.id, rootPath))
+                  .map((node) => node.id)
               : [targetNode.id]
           )
           break
@@ -388,10 +356,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           break
         }
         case 'paste': {
-          // Note-like folders are treated as leaves — paste into their parent,
+          // Database folders are treated as leaves — paste into their parent,
           // unless they are in browse-as-folder mode.
-          const isTargetCollapsedFolder =
-            targetNode.isDatabase === true || targetNode.isMeeting === true
+          const isTargetCollapsedFolder = targetNode.isDatabase === true
           const isBrowsing = targetNode.browseAsFolder === true
           const destDir =
             targetNode.isDir && (!isTargetCollapsedFolder || isBrowsing)
@@ -429,25 +396,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           await createDatabase(parentDir)
           break
         }
-        case 'newMeetingNote': {
-          const parentDir = targetNode.isDir ? targetNode.id : (targetNode.parent ?? rootPath)
-          await createMeetingNote(parentDir)
-          break
-        }
         case 'browseAsFolder': {
           useBrowseAsFolderStore.getState().toggle(targetNode.id)
           useWorkspaceStore.getState().refreshVisibleFiles()
-          if (targetIsWorkspaceSettings) {
-            requestAnimationFrame(() => {
-              const treeNode = treeRef.current?.get(targetNode.id)
-              if (!treeNode) return
-              if (useBrowseAsFolderStore.getState().isBrowsing(targetNode.id)) {
-                treeNode.open()
-              } else {
-                treeNode.close()
-              }
-            })
-          }
           break
         }
         case 'deleteDatabase': {
@@ -477,7 +428,6 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       createNewFileInContext,
       createNewFolderInContext,
       createDatabase,
-      createMeetingNote,
       databases,
       rootPath,
       showToast
@@ -500,13 +450,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const handleSaveFolderAppearance = useCallback(
     async (appearance: FolderAppearance): Promise<boolean> => {
       const targetNode = useContextMenuStore.getState().targetNode
-      if (
-        !targetNode?.isDir ||
-        targetNode.isDatabase ||
-        targetNode.isMeeting ||
-        targetNode.isWorkspaceSettings
-      )
-        return false
+      if (!targetNode?.isDir || targetNode.isDatabase) return false
       const ok = await useFolderAppearanceStore.getState().setAppearance(targetNode.id, appearance)
       if (!ok) showToast('Failed to save folder customization', 'error')
       return ok
@@ -516,13 +460,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
   const handleResetFolderAppearance = useCallback(async (): Promise<boolean> => {
     const targetNode = useContextMenuStore.getState().targetNode
-    if (
-      !targetNode?.isDir ||
-      targetNode.isDatabase ||
-      targetNode.isMeeting ||
-      targetNode.isWorkspaceSettings
-    )
-      return false
+    if (!targetNode?.isDir || targetNode.isDatabase) return false
     const ok = await useFolderAppearanceStore.getState().resetAppearance(targetNode.id)
     if (!ok) showToast('Failed to reset folder customization', 'error')
     return ok
@@ -575,11 +513,8 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       // Cannot drop on a file (only folders)
       if (!parentNode.data.isDir) return true
 
-      // Cannot drop into a note-like folder (unless browsing as folder)
-      if (
-        (parentNode.data.isDatabase || parentNode.data.isMeeting) &&
-        !parentNode.data.browseAsFolder
-      ) {
+      // Cannot drop into a database folder (unless browsing as folder)
+      if (parentNode.data.isDatabase && !parentNode.data.browseAsFolder) {
         return true
       }
 
@@ -664,24 +599,12 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           position={contextMenuPosition}
           isDir={contextMenuTarget.isDir}
           isDatabase={contextMenuTarget.isDatabase === true}
-          isMeeting={contextMenuTarget.isMeeting === true}
           isBrowsingAsFolder={
-            (contextMenuTarget.isDatabase === true ||
-              contextMenuTarget.isMeeting === true ||
-              contextMenuTarget.isWorkspaceSettings === true) &&
-            browsingIds.has(contextMenuTarget.id)
-          }
-          isWorkspaceSettings={contextMenuTarget.isWorkspaceSettings === true}
-          workspaceSettingsLabel={
-            getWorkspaceSettingsDefinitionByDirName(contextMenuTarget.name)?.displayName ??
-            WORKSPACE_SETTINGS_DISPLAY_NAME
+            contextMenuTarget.isDatabase === true && browsingIds.has(contextMenuTarget.id)
           }
           hasCopied={copiedItemsLength > 0 || copiedPath !== null}
           folderName={
-            contextMenuTarget.isDir &&
-            !contextMenuTarget.isDatabase &&
-            !contextMenuTarget.isMeeting &&
-            !contextMenuTarget.isWorkspaceSettings
+            contextMenuTarget.isDir && !contextMenuTarget.isDatabase
               ? contextMenuTarget.name
               : undefined
           }

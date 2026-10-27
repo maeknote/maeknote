@@ -7,11 +7,7 @@ import {
   useHeadingCollapseStore
 } from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
-import {
-  createDatabaseTabOpenPayload,
-  createMeetingTabOpenPayload,
-  createWorkspaceSettingsTabOpenPayload
-} from '../utils/readFileView'
+import { createDatabaseTabOpenPayload } from '../utils/readFileView'
 import { isTabSessionOwner, setTabSessionRole } from './tabSessionRole'
 import type { DatabaseMeta, PersistedTab } from '@shared/types'
 import type { TabOpenPayload } from '../types'
@@ -36,14 +32,16 @@ function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set
  * sessions saved before that, we fall back to matching the tab path against the
  * workspace's registered database folders.
  */
+const LEGACY_VIEW_KINDS = new Set(['meeting', 'workspace-settings'])
+
 async function resolvePersistedTabPayload(
   tab: PersistedTab,
   databasePaths: Set<string>
 ): Promise<TabOpenPayload | null> {
   const isDatabase = tab.viewKind === 'database' || databasePaths.has(tab.id)
   if (isDatabase) return createDatabaseTabOpenPayload()
-  if (tab.viewKind === 'meeting') return createMeetingTabOpenPayload(tab.id)
-  if (tab.viewKind === 'workspace-settings') return createWorkspaceSettingsTabOpenPayload()
+  // Meeting and settings-folder tabs from older sessions no longer have a viewer.
+  if (LEGACY_VIEW_KINDS.has(tab.viewKind ?? '')) return null
   return resolveTabOpenPayload(tab.id)
 }
 

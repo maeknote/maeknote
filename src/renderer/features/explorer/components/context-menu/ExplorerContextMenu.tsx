@@ -11,9 +11,7 @@ import {
   ExternalLink,
   Palette,
   Table,
-  FolderOpen,
-  FolderCog,
-  AudioLines
+  FolderOpen
 } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { DatabaseContextMenuItem } from '../DatabaseTypeSubmenu'
@@ -30,7 +28,6 @@ export type ContextMenuActionId =
   | 'newFile'
   | 'newFolder'
   | 'newDatabase'
-  | 'newMeetingNote'
   | 'deleteDatabase'
   | 'browseAsFolder'
   | 'openInNewWindow'
@@ -51,13 +48,8 @@ interface ExplorerContextMenuProps {
   isDir: boolean
   /** True if the target node is a registered database folder (leaf in the tree). */
   isDatabase?: boolean
-  /** True if the target node is a meeting folder (leaf in the tree). */
-  isMeeting?: boolean
   /** True if the note-like folder is currently in browse-as-folder mode. */
   isBrowsingAsFolder?: boolean
-  /** True for the workspace-scoped .maek settings folder. */
-  isWorkspaceSettings?: boolean
-  workspaceSettingsLabel?: string
   isRoot?: boolean
   hasCopied: boolean
   onAction: (actionId: ContextMenuActionId) => void
@@ -73,10 +65,7 @@ export function ExplorerContextMenu({
   position,
   isDir,
   isDatabase = false,
-  isMeeting = false,
   isBrowsingAsFolder = false,
-  isWorkspaceSettings = false,
-  workspaceSettingsLabel = 'Workspace Settings',
   isRoot = false,
   hasCopied,
   onAction,
@@ -89,42 +78,14 @@ export function ExplorerContextMenu({
 }: ExplorerContextMenuProps): ReactElement {
   let actions: MenuAction[]
 
-  if (isWorkspaceSettings) {
+  if (isDatabase) {
+    // Database folders are treated as single notes in the tree.
     actions = [
       {
         id: 'browseAsFolder',
-        label: isBrowsingAsFolder ? `View as ${workspaceSettingsLabel}` : 'Browse as Folder',
+        label: isBrowsingAsFolder ? 'View as Database' : 'Browse as Folder',
         icon: isBrowsingAsFolder ? (
-          <FolderCog className="w-3.5 h-3.5" />
-        ) : (
-          <FolderOpen className="w-3.5 h-3.5" />
-        ),
-        shortcut: ''
-      },
-      {
-        id: 'copy',
-        label: 'Copy',
-        icon: <Copy className="w-3.5 h-3.5" />,
-        shortcut: '⌘C',
-        separator: true
-      },
-      {
-        id: 'openInNewWindow',
-        label: 'Open in New Window',
-        icon: <ExternalLink className="w-3.5 h-3.5" />,
-        shortcut: ''
-      }
-    ]
-  } else if (isDatabase || isMeeting) {
-    const leafLabel = isMeeting ? 'Meeting Note' : 'Database'
-    const LeafIcon = isMeeting ? AudioLines : Table
-    // Dedicated menu for note-like folders — they are treated as single notes in the tree.
-    actions = [
-      {
-        id: 'browseAsFolder',
-        label: isBrowsingAsFolder ? `View as ${leafLabel}` : 'Browse as Folder',
-        icon: isBrowsingAsFolder ? (
-          <LeafIcon className="w-3.5 h-3.5" />
+          <Table className="w-3.5 h-3.5" />
         ) : (
           <FolderOpen className="w-3.5 h-3.5" />
         ),
@@ -132,14 +93,14 @@ export function ExplorerContextMenu({
       },
       {
         id: 'rename',
-        label: `Rename ${leafLabel}`,
+        label: 'Rename Database',
         icon: <Pencil className="w-3.5 h-3.5" />,
         shortcut: 'Enter',
         separator: true
       },
       {
-        id: isMeeting ? 'delete' : 'deleteDatabase',
-        label: isMeeting ? 'Move to Trash' : 'Delete Database',
+        id: 'deleteDatabase',
+        label: 'Delete Database',
         icon: <Trash2 className="w-3.5 h-3.5" />,
         shortcut: '',
         destructive: true
@@ -157,12 +118,6 @@ export function ExplorerContextMenu({
         id: 'newDatabase',
         label: 'New Database',
         icon: <Table className="w-3.5 h-3.5" />,
-        shortcut: ''
-      },
-      {
-        id: 'newMeetingNote',
-        label: 'New Meeting Note',
-        icon: <AudioLines className="w-3.5 h-3.5" />,
         shortcut: ''
       },
       {
@@ -194,12 +149,6 @@ export function ExplorerContextMenu({
               id: 'newDatabase' as const,
               label: 'New Database',
               icon: <Table className="w-3.5 h-3.5" />,
-              shortcut: ''
-            },
-            {
-              id: 'newMeetingNote' as const,
-              label: 'New Meeting Note',
-              icon: <AudioLines className="w-3.5 h-3.5" />,
               shortcut: ''
             },
             {
@@ -273,13 +222,12 @@ export function ExplorerContextMenu({
       icon: <FolderOpen className="w-3.5 h-3.5" />,
       shortcut: ''
     })
-    if (!isWorkspaceSettings)
-      actions.push({
-        id: 'duplicate',
-        label: 'Duplicate',
-        icon: <Copy className="w-3.5 h-3.5" />,
-        shortcut: '⌘D'
-      })
+    actions.push({
+      id: 'duplicate',
+      label: 'Duplicate',
+      icon: <Copy className="w-3.5 h-3.5" />,
+      shortcut: '⌘D'
+    })
   }
 
   return (

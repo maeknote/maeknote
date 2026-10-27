@@ -24,24 +24,20 @@ interface TitleBarProps {
 
 function getTypeLabel(tab: TabItem): string | undefined {
   if (tab.viewKind === 'database') return 'Database'
-  if (tab.viewKind === 'meeting') return 'Meeting'
   return undefined
 }
 
 /**
- * Shared 32px file header for every viewer (Markdown, previews, databases,
- * meeting notes, settings folders). Shows the folder path, an inline-editable
+ * Shared 32px file header for every viewer (Markdown, previews, databases). Shows the folder path, an inline-editable
  * name with a fixed extension or type label, the format's actions (slot), and
  * the Markdown-only copy / properties controls.
  */
 export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps): ReactElement {
   const typeLabel = getTypeLabel(tab)
-  const canRename = tab.viewKind !== 'workspace-settings'
   const rename = useFileRename({
     fileName: tab.name,
     onRename,
-    preserveExtension: !typeLabel,
-    disabled: !canRename
+    preserveExtension: !typeLabel
   })
   const [copied, setCopied] = useState(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -51,7 +47,7 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
   const setFrontmatterViewMode = useTabStore((s) => s.setFrontmatterViewMode)
 
   const isMarkdown = isEditableMarkdownTab(tab)
-  const hasFrontmatter = isMarkdown && tab.viewKind !== 'meeting' && tab.frontmatter.hasFrontmatter
+  const hasFrontmatter = isMarkdown && tab.frontmatter.hasFrontmatter
   const isFrontmatterInvalid = Boolean(tab.frontmatter.validationError)
   const frontmatterMode = tab.frontmatter.viewMode ?? 'properties'
   const propertyCount = hasFrontmatter ? getFrontmatterLineCount(tab.frontmatter.raw) : 0
@@ -95,7 +91,6 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
             onBlur={rename.onBlur}
             onKeyDown={rename.onKeyDown}
             disabled={rename.isSubmitting}
-            readOnly={!canRename}
             spellCheck={false}
             aria-label={typeLabel ? `${typeLabel} name` : 'File name'}
             className="absolute inset-0 m-0 h-full w-full border-none bg-transparent p-0 text-xs font-medium text-neutral-ink caret-neutral-ink placeholder:text-muted-text disabled:opacity-50"

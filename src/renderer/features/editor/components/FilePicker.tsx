@@ -9,7 +9,7 @@ import {
   type ReactElement
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Search, AudioLines, File, Folder, Table, X } from 'lucide-react'
+import { Search, File, Folder, Table, X } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useSearchableFiles, useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { useTabStore } from '../stores/tabStore'
@@ -115,13 +115,13 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
     async (file: FileNode) => {
       const parentName = file.parent ? (file.parent.split('/').pop() ?? '') : ''
 
-      if (file.isDatabase || file.isMeeting) {
+      if (file.isDatabase) {
         setFileOpenIntent({
           fileId: file.id,
           fileName: file.name,
           parentName,
           mode: 'preview',
-          kind: file.isMeeting ? 'meeting' : 'database'
+          kind: 'database'
         })
         onClose()
         return
@@ -264,13 +264,7 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
                 const displayName = file.isDir ? file.name : getDisplayName(file.name)
                 const nameIndices = getNameMatchIndices(matches)
                 const pathIndices = getPathMatchIndices(matches, relativePath)
-                const Icon = file.isMeeting
-                  ? AudioLines
-                  : file.isDatabase
-                    ? Table
-                    : file.isDir
-                      ? Folder
-                      : File
+                const Icon = file.isDatabase ? Table : file.isDir ? Folder : File
                 return (
                   <div
                     key={file.id}

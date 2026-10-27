@@ -14,7 +14,8 @@ features/settings/
 │   ├── SettingsModal.tsx      # Radix Dialog, min(760px,92vw) × min(560px,80vh), focus trap
 │   ├── SettingsSidebar.tsx    # Left sidebar navigation (3 pages)
 │   ├── GeneralPage.tsx        # Appearance, editor, keybindings
-│   ├── DataPage.tsx           # Workspace folders, GitHub, import
+│   ├── WorkspacePage.tsx      # Workspace folders + hidden files section
+│   ├── HiddenFilesSection.tsx # Show all switch and per-item hidden entry switches
 │   └── AboutPage.tsx          # App info and links
 ├── hooks/
 │   └── useInitializeSettings.ts # Load settings on app start
@@ -38,7 +39,7 @@ features/settings/
 | Page | Description |
 |------|-------------|
 | General | Appearance (theme as System/Light/Dark icon cards, key color as round swatches), editor settings (font, size, spacing), keybinding reference |
-| Data | Workspace folder management (.maek), GitHub connection, import options |
+| Workspace | Workspace folder management (.maek); hidden files of the open workspace (show all, or pick items from the list) |
 | About | App version, website/GitHub links |
 
 ### Removed: Intelligence Page and AI Chat
@@ -50,8 +51,6 @@ removed together with AI chat and the terminal.
   The app no longer reads or writes them.
 - `defaultModel`, `enabledModels`, `layout.isRightCollapsed`, and
   `layout.rightWidth` in older settings files are ignored.
-- Meeting transcription models can still be downloaded from the recording
-  window's model menu.
 
 ---
 

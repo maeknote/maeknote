@@ -1,12 +1,11 @@
 import { useEffect, useState, type ReactElement, type RefObject } from 'react'
-import { AudioLines, FilePlus, FolderOpen, Table } from 'lucide-react'
+import { FilePlus, FolderOpen, Table } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 
 interface NewNoteMenuProps {
   onClose: () => void
   onCreateNote: () => void
   onCreateDatabase: () => void
-  onCreateMeetingNote: () => void
   onOpenFilePicker: () => void
   anchorRef: RefObject<HTMLButtonElement | null>
 }
@@ -15,7 +14,6 @@ export function NewNoteMenu({
   onClose,
   onCreateNote,
   onCreateDatabase,
-  onCreateMeetingNote,
   onOpenFilePicker,
   anchorRef
 }: NewNoteMenuProps): ReactElement {
@@ -53,14 +51,6 @@ export function NewNoteMenu({
         label="New Database"
         onClick={() => {
           onCreateDatabase()
-          onClose()
-        }}
-      />
-      <MenuItem
-        icon={<AudioLines className="w-4 h-4" />}
-        label="New Meeting Note"
-        onClick={() => {
-          onCreateMeetingNote()
           onClose()
         }}
       />

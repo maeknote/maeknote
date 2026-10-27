@@ -21,9 +21,7 @@ import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
 import { PreviewPane } from './components/preview'
-import { WorkspaceSettingsView } from './components/WorkspaceSettingsView'
 import { DatabaseViewContainer } from '../database'
-import { MeetingNoteActions } from '../meeting-notes'
 import {
   ResizableHandle,
   ResizablePanel,
@@ -399,8 +397,7 @@ function EditorPaneHost({
         <div className="min-h-0 flex-1 overflow-hidden">
           {isEditableMarkdownTab(tab) ? (
             <div className="flex h-full min-h-0 flex-col overflow-hidden">
-              {tab.viewKind === 'meeting' && <MeetingNoteActions tab={tab} />}
-              {tab.viewKind !== 'meeting' && tab.frontmatter.hasFrontmatter && (
+              {tab.frontmatter.hasFrontmatter && (
                 <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
               )}
               <div className="min-h-0 flex-1 overflow-hidden">
@@ -431,8 +428,6 @@ function EditorPaneHost({
             </div>
           ) : tab.viewKind === 'database' ? (
             <DatabaseViewContainer databaseFolderPath={tab.id} />
-          ) : tab.viewKind === 'workspace-settings' ? (
-            <WorkspaceSettingsView settingsPath={tab.id} settingsName={tab.name} />
           ) : (
             <UnsupportedFileView />
           )}

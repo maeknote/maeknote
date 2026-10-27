@@ -2,54 +2,53 @@ import { readDirectoryIndexed } from './directoryIndex'
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
-import { closeSync, existsSync, openSync, readSync, readdirSync, statSync, type Dirent } from 'fs'
+import { readdirSync, statSync, type Dirent } from 'fs'
 import { join, basename } from 'path'
-import type { FileChange, FileChangeList, FileNode } from '../../shared/types'
+import type { FileChange, FileChangeList, FileNode, HiddenEntry } from '../../shared/types'
 import { HEAVY_DIRECTORY_NAMES, isAtomicTempName } from './ignorePatterns'
-import { isHiddenEntryName, readExplorerSettings } from './explorerSettings'
-
-const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
-
-function getWorkspaceSettingsKind(
-  name: string
-): NonNullable<FileNode['workspaceSettingsKind']> | null {
-  if (name === '.maek') return 'maek'
-  if (name === '.codex') return 'codex'
-  if (name === '.claude') return 'claude'
-  return null
-}
+import { isHiddenEntryName, readExplorerSettings, toWorkspaceRelative } from './explorerSettings'
 
 /**
  * Names to ignore during scanning.
  *
  * Heavy dependency/build/cache directories come from the shared list so the
  * scanner, the watcher worker, and the database manifest scan stay in sync.
- * The two entries below are workspace marker files that are managed metadata,
- * not user content, and must never surface as tree nodes.
+ * The marker file below is managed metadata, not user content, and must never
+ * surface as a tree node.
  */
 const IGNORED_PATTERNS = new Set<string>([
   ...HEAVY_DIRECTORY_NAMES,
   '.DS_Store',
-  '.maek-database.json',
-  '.maek-meeting.json'
+  '.maek-database.json'
 ])
 
 /**
  * Check if a file/folder name should be ignored
  */
-function isWorkspaceSettingsEntry(name: string): boolean {
-  return WORKSPACE_SETTINGS_FOLDERS.has(name)
-}
-
-function shouldIgnore(name: string, showHiddenFiles = true): boolean {
-  if (isWorkspaceSettingsEntry(name)) return false
-  if (!showHiddenFiles && isHiddenEntryName(name)) return true
+function shouldIgnore(name: string): boolean {
   return isAtomicTempName(name) || IGNORED_PATTERNS.has(name)
 }
 
+interface HiddenRule {
+  rootPath: string
+  showHiddenFiles: boolean
+  shown: ReadonlySet<string>
+}
+
+/**
+ * Whether a dot entry is hidden. Its parent was already let through, so only
+ * the entry's own segment needs checking.
+ */
+function hidesEntry(rule: HiddenRule, fullPath: string, name: string): boolean {
+  if (rule.showHiddenFiles || !isHiddenEntryName(name)) return false
+  return !rule.shown.has(toWorkspaceRelative(rule.rootPath, fullPath))
+}
+
 export interface ScanOptions {
-  /** When false, dot-prefixed entries are skipped (settings folders kept). */
+  /** When false, dot-prefixed entries are skipped unless listed in `shownHiddenPaths`. */
   showHiddenFiles?: boolean
+  /** Workspace-relative hidden paths that stay visible while hidden files are off. */
+  shownHiddenPaths?: readonly string[]
   /** Aborts the scan; the promise rejects with an `AbortError`. */
   signal?: AbortSignal
 }
@@ -60,75 +59,6 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
     error.name = 'AbortError'
     throw error
   }
-}
-
-const MEETING_NOTE_HEADER_BYTES = 16 * 1024
-const MEETING_MARKER_FILE = '.maek-meeting.json'
-
-function readFileHeaderSync(filePath: string): string | null {
-  let fd: number | null = null
-  try {
-    fd = openSync(filePath, 'r')
-    const buffer = Buffer.alloc(MEETING_NOTE_HEADER_BYTES)
-    const bytesRead = readSync(fd, buffer, 0, buffer.length, 0)
-    return buffer.subarray(0, bytesRead).toString('utf8')
-  } catch {
-    return null
-  } finally {
-    if (fd !== null) closeSync(fd)
-  }
-}
-
-function hasMeetingFrontmatter(notePath: string): boolean {
-  const header = readFileHeaderSync(notePath)
-  if (!header?.startsWith('---')) return false
-
-  const end = header.indexOf('\n---', 3)
-  if (end === -1) return false
-
-  const frontmatter = header.slice(3, end)
-  return frontmatter
-    .split(/\r?\n/)
-    .some((line) => /^type\s*:\s*['"]?meeting['"]?\s*(?:#.*)?$/i.test(line.trim()))
-}
-
-function hasMeetingMarker(folderPath: string): boolean {
-  const marker = readFileHeaderSync(join(folderPath, MEETING_MARKER_FILE))
-  if (!marker) return false
-
-  try {
-    const parsed = JSON.parse(marker) as { version?: unknown; type?: unknown }
-    return parsed.version === 1 && parsed.type === 'meeting'
-  } catch {
-    return false
-  }
-}
-
-function hasMeetingRecords(folderPath: string): boolean {
-  if (existsSync(join(folderPath, 'artifacts', 'transcript.raw.json'))) return true
-
-  const recordsPath = join(folderPath, 'records')
-  if (!existsSync(recordsPath)) return false
-
-  try {
-    return readdirSync(recordsPath).some((entry) =>
-      existsSync(join(recordsPath, entry, 'record.json'))
-    )
-  } catch {
-    return false
-  }
-}
-
-export function isMeetingFolderPath(
-  folderPath: string,
-  _folderName = basename(folderPath)
-): boolean {
-  const notePath = join(folderPath, 'note.md')
-  if (!existsSync(notePath)) return false
-
-  return (
-    hasMeetingMarker(folderPath) || hasMeetingFrontmatter(notePath) || hasMeetingRecords(folderPath)
-  )
 }
 
 /**
@@ -180,18 +110,11 @@ export function scanDirectory(rootPath: string): FileNode[] {
       }
 
       // Add current node to results
-      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry)
-      const workspaceSettingsKind = getWorkspaceSettingsKind(entry)
-      const isMeeting = isDirectory && isMeetingFolderPath(fullPath, entry)
       const node: FileNode = {
         id: fullPath,
         name: entry,
         parent: parentId,
-        isDir: isDirectory,
-        ...(isMeeting ? { isMeeting: true } : {}),
-        ...(isWorkspaceSettings && workspaceSettingsKind
-          ? { isWorkspaceSettings: true, workspaceSettingsKind }
-          : {})
+        isDir: isDirectory
       }
       results.push(node)
 
@@ -230,7 +153,8 @@ export async function scanDirectoryAsync(
   rootPath: string,
   options: ScanOptions = {}
 ): Promise<FileNode[]> {
-  const { showHiddenFiles = true, signal } = options
+  const { showHiddenFiles = true, shownHiddenPaths = [], signal } = options
+  const rule: HiddenRule = { rootPath, showHiddenFiles, shown: new Set(shownHiddenPaths) }
   const results: FileNode[] = []
   const pending: Array<{ currentPath: string; parentId: string | null }> = [
     { currentPath: rootPath, parentId: null }
@@ -250,23 +174,17 @@ export async function scanDirectoryAsync(
     }
 
     for (const entry of entries) {
-      if (shouldIgnore(entry.name, showHiddenFiles)) continue
+      if (shouldIgnore(entry.name)) continue
       if (!entry.isFile() && !entry.isDirectory()) continue
 
       const fullPath = join(currentPath, entry.name)
+      if (hidesEntry(rule, fullPath, entry.name)) continue
       const isDirectory = entry.isDirectory()
-      const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name)
-      const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
-      const isMeeting = isDirectory && isMeetingFolderPath(fullPath, entry.name)
       results.push({
         id: fullPath,
         name: entry.name,
         parent: parentId,
-        isDir: isDirectory,
-        ...(isMeeting ? { isMeeting: true } : {}),
-        ...(isWorkspaceSettings && workspaceSettingsKind
-          ? { isWorkspaceSettings: true, workspaceSettingsKind }
-          : {})
+        isDir: isDirectory
       })
 
       if (isDirectory) {
@@ -289,6 +207,59 @@ export async function scanDirectoryAsync(
   })
 
   return results
+}
+
+const HIDDEN_LIST_MAX_ENTRIES = 500
+const HIDDEN_LIST_MAX_DIRECTORIES = 20_000
+
+/**
+ * Lists dot-prefixed entries in the workspace for the settings page.
+ *
+ * Walks visible folders, plus hidden folders the user already shows (so their
+ * own dot entries can be listed too). Fixed exclusions (`.git`, ...) are never
+ * listed. Stops early on very large workspaces and reports `truncated`.
+ */
+export async function listHiddenEntries(
+  rootPath: string,
+  shownHiddenPaths: readonly string[] = []
+): Promise<{ entries: HiddenEntry[]; truncated: boolean }> {
+  const shown = new Set(shownHiddenPaths)
+  const entries: HiddenEntry[] = []
+  const pending: string[] = [rootPath]
+  let visited = 0
+  let truncated = false
+
+  while (pending.length > 0) {
+    if (entries.length >= HIDDEN_LIST_MAX_ENTRIES || visited >= HIDDEN_LIST_MAX_DIRECTORIES) {
+      truncated = true
+      break
+    }
+    const currentPath = pending.pop()!
+    visited += 1
+    let dirents: Dirent[]
+    try {
+      dirents = await readDirectoryIndexed(currentPath)
+    } catch {
+      continue
+    }
+    for (const entry of dirents) {
+      if (shouldIgnore(entry.name)) continue
+      if (!entry.isFile() && !entry.isDirectory()) continue
+      const fullPath = join(currentPath, entry.name)
+      const relativePath = toWorkspaceRelative(rootPath, fullPath)
+      const isDir = entry.isDirectory()
+      if (isHiddenEntryName(entry.name)) {
+        entries.push({ path: relativePath, isDir })
+        if (isDir && shown.has(relativePath)) pending.push(fullPath)
+      } else if (isDir) {
+        pending.push(fullPath)
+      }
+    }
+    if (visited % 200 === 0) await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+
+  entries.sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()))
+  return { entries, truncated }
 }
 
 /**
@@ -330,25 +301,20 @@ export async function rescanDirectoryShallow(
   }
 
   const changes: FileChange[] = []
-  const { showHiddenFiles } = readExplorerSettings(rootPath)
+  const { showHiddenFiles, shownHiddenPaths } = readExplorerSettings(rootPath)
+  const rule: HiddenRule = { rootPath, showHiddenFiles, shown: new Set(shownHiddenPaths) }
   for (const entry of entries) {
-    if (shouldIgnore(entry.name, showHiddenFiles)) continue
+    if (shouldIgnore(entry.name)) continue
     if (!entry.isFile() && !entry.isDirectory()) continue
 
     const fullPath = join(absPath, entry.name)
+    if (hidesEntry(rule, fullPath, entry.name)) continue
     const isDir = entry.isDirectory()
-    const isWorkspaceSettings = isWorkspaceSettingsEntry(entry.name)
-    const workspaceSettingsKind = getWorkspaceSettingsKind(entry.name)
-    const isMeeting = isDir && isMeetingFolderPath(fullPath, entry.name)
     const node: FileNode = {
       id: fullPath,
       name: entry.name,
       parent: absPath === rootPath ? null : absPath,
-      isDir,
-      ...(isMeeting ? { isMeeting: true } : {}),
-      ...(isWorkspaceSettings && workspaceSettingsKind
-        ? { isWorkspaceSettings: true, workspaceSettingsKind }
-        : {})
+      isDir
     }
     changes.push({ op: 'add', node, isDir })
   }

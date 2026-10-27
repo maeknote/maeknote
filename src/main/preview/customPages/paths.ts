@@ -93,8 +93,7 @@ const IGNORED_NAMES = new Set<string>([
   ...HEAVY_DIRECTORY_NAMES,
   '.maek',
   '.maek-data',
-  '.DS_Store',
-  '.maek-meeting.json'
+  '.DS_Store'
 ])
 
 export function isIgnoredPath(relativePath: string): boolean {

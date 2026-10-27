@@ -80,10 +80,22 @@ function pathHasIgnoredSegment(path: string): boolean {
   return false
 }
 
+const shownHiddenSets = new WeakMap<WatchPolicy, ReadonlySet<string>>()
+
+function shownHiddenSet(policy: WatchPolicy): ReadonlySet<string> {
+  let set = shownHiddenSets.get(policy)
+  if (!set) {
+    set = new Set(policy.shownHiddenPaths ?? [])
+    shownHiddenSets.set(policy, set)
+  }
+  return set
+}
+
 /** Dot paths are dropped when the workspace hides them (read from the live policy). */
 function isHiddenForSession(sessionId: string, fallback: WatchPolicy, path: string): boolean {
   const policy = sessions.get(sessionId)?.policy ?? fallback
-  return policy.showHiddenFiles === false && isHiddenWorkspacePath(policy.rootPath, path)
+  if (policy.showHiddenFiles !== false) return false
+  return isHiddenWorkspacePath(policy.rootPath, path, shownHiddenSet(policy))
 }
 
 function createWatcher(

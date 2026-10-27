@@ -7,11 +7,11 @@ export interface UseFileRenameOptions {
   /** Persists the new full name. Throw (or reject) to roll the input back. */
   onRename: (newFileName: string) => Promise<void>
   /**
-   * Keep the extension fixed and edit only the stem. Database and meeting
-   * folders pass false so dots in their names are not treated as extensions.
+   * Keep the extension fixed and edit only the stem. Database folders pass
+   * false so dots in their names are not treated as extensions.
    */
   preserveExtension?: boolean
-  /** Read-only names (e.g. managed settings folders) never commit. */
+  /** Read-only names never commit. */
   disabled?: boolean
 }
 

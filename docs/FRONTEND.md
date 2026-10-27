@@ -40,7 +40,6 @@ src/
 ├── shared/                   # [Shared] Main + Renderer common code
 │   ├── types.ts              # - IPC interfaces, domain models
 │   ├── constants.ts          # - IPC channel names
-│   └── meeting-notes/        # - Meeting notes extension contracts
 │                             # Note: Electron-free shared contracts and logic only
 │
 └── renderer/                 # [Renderer] React UI

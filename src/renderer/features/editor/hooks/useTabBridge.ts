@@ -2,11 +2,7 @@ import { useEffect } from 'react'
 import { useWorkspaceStore } from '../../explorer'
 import { useTabStore } from '../stores/tabStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
-import {
-  createDatabaseTabOpenPayload,
-  createMeetingTabOpenPayload,
-  createWorkspaceSettingsTabOpenPayload
-} from '../utils/readFileView'
+import { createDatabaseTabOpenPayload } from '../utils/readFileView'
 
 /**
  * Bridges file selection in the Explorer to the tab system in the Editor.
@@ -42,22 +38,6 @@ export function useTabBridge(): void {
         if (kind === 'database') {
           const databasePayload = createDatabaseTabOpenPayload()
           useTabStore.getState().openTab(fileId, fileName, parentName, databasePayload, isEphemeral)
-          return
-        }
-
-        if (kind === 'meeting') {
-          const meetingPayload = await createMeetingTabOpenPayload(fileId)
-          if (!meetingPayload) {
-            console.error('[useTabBridge] Failed to resolve meeting payload for:', fileId)
-            return
-          }
-          useTabStore.getState().openTab(fileId, fileName, parentName, meetingPayload, isEphemeral)
-          return
-        }
-
-        if (kind === 'workspace-settings') {
-          const settingsPayload = createWorkspaceSettingsTabOpenPayload()
-          useTabStore.getState().openTab(fileId, fileName, parentName, settingsPayload, isEphemeral)
           return
         }
 

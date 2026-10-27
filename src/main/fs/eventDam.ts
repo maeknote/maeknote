@@ -4,19 +4,8 @@
 import { existsSync, statSync } from 'fs'
 import { basename, dirname } from 'path'
 import type { RawFileEvent, FileChange, FileChangeList, FileNode } from '../../shared/types'
-import { isMeetingFolderPath } from './fileSystem'
 
-const WORKSPACE_SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
-const IGNORED_FILES = new Set(['.maek-database.json', '.maek-meeting.json'])
-
-function getWorkspaceSettingsKind(
-  name: string
-): NonNullable<FileNode['workspaceSettingsKind']> | null {
-  if (name === '.maek') return 'maek'
-  if (name === '.codex') return 'codex'
-  if (name === '.claude') return 'claude'
-  return null
-}
+const IGNORED_FILES = new Set(['.maek-database.json'])
 
 interface EventDamConfig {
   /** Debounce delay in ms (default: 100) */
@@ -162,27 +151,8 @@ export class EventDam {
       }
     }
 
-    this.appendMeetingFolderRefreshes(changes)
-
     // Order: deletes first (from deepest to shallowest), then adds
     return this.orderChanges(changes)
-  }
-
-  private appendMeetingFolderRefreshes(changes: FileChange[]): void {
-    const refreshedFolderPaths = new Set<string>()
-
-    for (const change of changes) {
-      if (change.op !== 'add' || change.isDir || change.node?.name !== 'note.md') continue
-
-      const folderPath = change.node.parent
-      if (!folderPath || refreshedFolderPaths.has(folderPath)) continue
-
-      const folderNode = this.createFileNode(folderPath, true)
-      if (!folderNode?.isMeeting) continue
-
-      refreshedFolderPaths.add(folderPath)
-      changes.push({ op: 'add', node: folderNode, isDir: true })
-    }
   }
 
   /**
@@ -206,19 +176,11 @@ export class EventDam {
     const parent = dirname(path)
     // If parent is the root path, set parent to null (root-level items)
     const parentId = parent === this.rootPath ? null : parent
-    const name = basename(path)
-    const workspaceSettingsKind = getWorkspaceSettingsKind(name)
-    const isMeeting = isDir && isMeetingFolderPath(path, name)
-
     return {
       id: path,
-      name,
+      name: basename(path),
       parent: parentId,
-      isDir,
-      ...(isMeeting ? { isMeeting: true } : {}),
-      ...(WORKSPACE_SETTINGS_FOLDERS.has(name) && workspaceSettingsKind
-        ? { isWorkspaceSettings: true, workspaceSettingsKind }
-        : {})
+      isDir
     }
   }
 

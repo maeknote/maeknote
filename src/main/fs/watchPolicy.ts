@@ -24,10 +24,12 @@ export interface WatchPolicy {
   metrics: WatchWorkspaceMetrics
   scope: WatchScope
   /**
-   * When false, the worker ignores dot-prefixed paths below the root (except
-   * `.maek`/`.claude`/`.codex`). Undefined means true (watch dotfiles).
+   * When false, the worker ignores dot-prefixed paths below the root,
+   * settings folders included. Undefined means true (watch dotfiles).
    */
   showHiddenFiles?: boolean
+  /** Workspace-relative hidden paths still watched while `showHiddenFiles` is false. */
+  shownHiddenPaths?: string[]
 }
 
 export const DEFAULT_WATCH_SCOPE: WatchScope = {
@@ -71,9 +73,10 @@ export function buildWatchPolicy(
   rootPath: string,
   metrics: WatchWorkspaceMetrics,
   scope: WatchScope = DEFAULT_WATCH_SCOPE,
-  options: { showHiddenFiles?: boolean } = {}
+  options: { showHiddenFiles?: boolean; shownHiddenPaths?: string[] } = {}
 ): WatchPolicy {
   const showHiddenFiles = options.showHiddenFiles ?? true
+  const shownHiddenPaths = options.shownHiddenPaths ?? []
   const normalizedRoot = resolve(rootPath)
   const normalizedScope: WatchScope = {
     openFilePaths: uniqueInside(normalizedRoot, scope.openFilePaths),
@@ -89,7 +92,8 @@ export function buildWatchPolicy(
       roots: [{ path: normalizedRoot, kind: 'workspace-root' }],
       metrics,
       scope: normalizedScope,
-      showHiddenFiles
+      showHiddenFiles,
+      shownHiddenPaths
     }
   }
 
@@ -133,6 +137,7 @@ export function buildWatchPolicy(
     roots: Array.from(deduped.values()),
     metrics,
     scope: normalizedScope,
-    showHiddenFiles
+    showHiddenFiles,
+    shownHiddenPaths
   }
 }

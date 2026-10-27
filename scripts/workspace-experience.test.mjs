@@ -177,7 +177,7 @@ test('closing a group retains documents; rename and file close update every grou
 const explorer = await loadTs('scripts/fixtures/workspace-experience/entry.ts', {
   alias: { '@shared': resolve('src/shared'), '@renderer': resolve('src/renderer') }
 })
-test('reveal expands database ancestors, keeps settings projection and guides hidden paths', () => {
+test('reveal expands database ancestors and guides hidden paths, settings folders included', () => {
   const { useWorkspaceStore, useBrowseAsFolderStore, useExplorerSettingsStore, revealInTree } =
     explorer
   useExplorerSettingsStore.setState({ loaded: false, showHiddenFiles: false })
@@ -185,14 +185,7 @@ test('reveal expands database ancestors, keeps settings projection and guides hi
     { id: '/w/db', name: 'db', isDir: true, parent: null },
     { id: '/w/db/nested', name: 'nested', isDir: true, parent: '/w/db' },
     { id: '/w/db/nested/a.md', name: 'a.md', isDir: false, parent: '/w/db/nested' },
-    {
-      id: '/w/.maek',
-      name: '.maek',
-      isDir: true,
-      parent: null,
-      isWorkspaceSettings: true,
-      workspaceSettingsKind: 'maek'
-    }
+    { id: '/w/.maek', name: '.maek', isDir: true, parent: null }
   ]
   useWorkspaceStore.getState().setWorkspace({ rootPath: '/w', rootName: 'w', files: raw })
   useWorkspaceStore.getState().setDatabases([{ id: 'db', folderPath: 'db' }])
@@ -207,8 +200,8 @@ test('reveal expands database ancestors, keeps settings projection and guides hi
     useWorkspaceStore.getState().files.some((file) => file.id === '/w/db/nested/a.md'),
     true
   )
-  assert.match(revealInTree('/w/.hidden/a.md'), /Show hidden files/)
-  assert.equal(revealInTree('/w/.maek'), null)
+  assert.match(revealInTree('/w/.hidden/a.md'), /Show this hidden item/)
+  assert.match(revealInTree('/w/.maek'), /Show this hidden item/)
   assert.match(revealInTree('/outside/a.md'), /outside the workspace/)
 })
 

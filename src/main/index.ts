@@ -22,7 +22,7 @@ import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
 import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
-import { rescanDirectoryShallow, scanDirectoryAsync } from './fs/fileSystem'
+import { listHiddenEntries, rescanDirectoryShallow, scanDirectoryAsync } from './fs/fileSystem'
 import { readExplorerSettings, writeExplorerSettings } from './fs/explorerSettings'
 import { UtilityProcessWatchService } from './fs/watchService'
 import { validateMove } from './fs/moveValidation'
@@ -50,6 +50,7 @@ import type {
   OpenWorkspacePathRequest,
   OpenWorkspacePathResult,
   GetExplorerSettingsResult,
+  ListHiddenEntriesResult,
   SetExplorerSettingsRequest,
   SetExplorerSettingsResult,
   StopWatchingRequest,
@@ -166,13 +167,11 @@ import { BrowserPageServers } from './preview/customPages/browserServer'
 import { CustomPageHost } from './preview/customPages/host'
 import { PageError } from './preview/customPages/errors'
 import { withPreviewActivity } from './preview/customPages/activity'
-import { registerMeetingNotesHandlers } from './extensions/meeting-notes'
 
 const HTML_PREVIEW_PROTOCOL = 'maek-preview'
 
 if (is.dev) {
   app.commandLine.appendSwitch('disable-gpu-sandbox')
-  app.commandLine.appendSwitch('disable-features', 'AudioServiceSandbox')
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -654,8 +653,8 @@ async function scanWorkspaceWithTiming(
   signal?: AbortSignal
 ): Promise<FileNode[]> {
   void _reason
-  const { showHiddenFiles } = readExplorerSettings(rootPath)
-  const files = await scanDirectoryAsync(rootPath, { showHiddenFiles, signal })
+  const { showHiddenFiles, shownHiddenPaths } = readExplorerSettings(rootPath)
+  const files = await scanDirectoryAsync(rootPath, { showHiddenFiles, shownHiddenPaths, signal })
   workspaceScanMetrics.set(rootPath, {
     fileCount: files.length,
     directoryCount: files.filter((file) => file.isDir).length
@@ -1635,6 +1634,24 @@ app.whenReady().then(async () => {
         return { success: true, settings: readExplorerSettings(req.rootPath) }
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : 'Failed to read' }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXPLORER_LIST_HIDDEN,
+    async (_, req: { rootPath: string }): Promise<ListHiddenEntriesResult> => {
+      try {
+        if (!existsSync(req.rootPath)) return { success: false, error: 'Workspace not found' }
+        const { shownHiddenPaths } = readExplorerSettings(req.rootPath)
+        const { entries, truncated } = await listHiddenEntries(req.rootPath, shownHiddenPaths)
+        return { success: true, entries, truncated }
+      } catch (err) {
+        console.error('[IPC] list hidden entries error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to list hidden files'
+        }
       }
     }
   )
@@ -2960,11 +2977,6 @@ app.whenReady().then(async () => {
 
   registerDatabaseHandlers(ipcMain)
   registerCsvHandlers(ipcMain)
-  registerMeetingNotesHandlers(ipcMain, {
-    rendererHtmlPath: join(__dirname, '../renderer/index.html'),
-    rendererDevUrl: process.env['ELECTRON_RENDERER_URL'],
-    preloadPath: join(__dirname, '../preload/index.js')
-  })
 
   // IPC Handler: Onboarding seen flag
   ipcMain.handle(IPC_CHANNELS.ONBOARDING_GET_SEEN, (): GetOnboardingSeenResult => {

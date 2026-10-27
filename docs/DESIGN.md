@@ -230,7 +230,7 @@ keep that background (16% when the group holds the active tab).
 
 `FileNameLabel` (`shared/components`) renders a file name with a muted
 extension (`note` + muted `.md`). With `typeLabel` it renders the name followed
-by a muted label, used for `Database` and `Meeting` folders. The tree and the
+by a muted label, used for `Database` folders. The tree and the
 tab bar show no file type icons.
 
 ### Chrome Buttons

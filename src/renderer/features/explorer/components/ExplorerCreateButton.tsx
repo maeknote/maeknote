@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AudioLines,
   Calendar,
   ChevronRight,
   Columns3,
@@ -17,7 +16,6 @@ import type { DatabaseViewType } from '@shared/types'
 interface ExplorerCreateButtonProps {
   onCreateNote: () => void
   onCreateDatabase: (viewType: DatabaseViewType) => void
-  onCreateMeetingNote: () => void
   onCreateFolder: () => void
 }
 
@@ -57,7 +55,6 @@ const DATABASE_TYPE_OPTIONS: DatabaseTypeOption[] = [
 export function ExplorerCreateButton({
   onCreateNote,
   onCreateDatabase,
-  onCreateMeetingNote,
   onCreateFolder
 }: ExplorerCreateButtonProps): ReactElement {
   const buttonRef = useRef<HTMLButtonElement | null>(null)
@@ -151,12 +148,6 @@ export function ExplorerCreateButton({
                 <ChevronRight className="w-3 h-3 text-muted-text" />
               </button>
             </div>
-            <MenuItem
-              icon={<AudioLines className="w-4 h-4" />}
-              label="New Meeting Note"
-              onMouseEnter={closeDatabaseSubmenu}
-              onClick={() => runAndClose(onCreateMeetingNote)}
-            />
             <MenuItem
               icon={<FolderPlus className="w-4 h-4" />}
               label="New Folder"

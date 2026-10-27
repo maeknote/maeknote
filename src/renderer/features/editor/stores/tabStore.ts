@@ -544,7 +544,6 @@ export const useTabStore = create<TabState>()(
         isEphemeral,
         diskFileContent: payload.diskFileContent,
         diskBaseline: payload.diskBaseline,
-        meetingNotePath: payload.meetingNotePath,
         diskNormalizedBody: ''
       }
 
@@ -948,12 +947,7 @@ export const useTabStore = create<TabState>()(
             ...t,
             id: newId,
             name: newName,
-            parentName: newParentName,
-            meetingNotePath:
-              t.meetingNotePath &&
-              (t.meetingNotePath === oldPrefix || t.meetingNotePath.startsWith(oldPrefix + '/'))
-                ? newPrefix + t.meetingNotePath.slice(oldPrefix.length)
-                : t.meetingNotePath
+            parentName: newParentName
           }
         }
         return t
@@ -1393,8 +1387,7 @@ export const useTabStore = create<TabState>()(
         viewKind: tab.viewKind,
         previewFormat: tab.previewFormat,
         diskFileContent: tab.diskFileContent,
-        diskBaseline: tab.diskBaseline,
-        meetingNotePath: tab.meetingNotePath
+        diskBaseline: tab.diskBaseline
       }
 
       const wasOpen = get().tabs.some((candidate) => candidate.id === tab.id)
@@ -1465,8 +1458,7 @@ export const useTabStore = create<TabState>()(
             name: t.name,
             parentName: t.parentName,
             isEphemeral: t.isEphemeral,
-            viewKind: t.viewKind,
-            meetingNotePath: t.meetingNotePath
+            viewKind: t.viewKind
           }))
       }
     }

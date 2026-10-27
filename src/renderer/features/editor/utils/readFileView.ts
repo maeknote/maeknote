@@ -31,21 +31,3 @@ export function createPreviewTabOpenPayload(format: PreviewFormat): TabOpenPaylo
 export function createDatabaseTabOpenPayload(): TabOpenPayload {
   return { ...createEmptyTabOpenPayload(), viewKind: 'database' }
 }
-
-export async function createMeetingTabOpenPayload(
-  meetingFolderPath: string
-): Promise<TabOpenPayload | null> {
-  const meetingNotePath = `${meetingFolderPath}/note.md`
-  const result = await window.api.readFile(meetingNotePath)
-  if (!result.success || result.kind !== 'markdown') return null
-
-  return {
-    ...toTabOpenPayload(result),
-    viewKind: 'meeting',
-    meetingNotePath
-  }
-}
-
-export function createWorkspaceSettingsTabOpenPayload(): TabOpenPayload {
-  return { ...createEmptyTabOpenPayload(), viewKind: 'workspace-settings' }
-}

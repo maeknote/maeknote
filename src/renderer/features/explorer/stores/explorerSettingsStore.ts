@@ -11,7 +11,7 @@ import type { ExplorerSettings } from '@shared/types'
 
 const CHANNEL_NAME = 'maek-explorer-settings'
 
-const DEFAULT_SETTINGS: ExplorerSettings = { showHiddenFiles: true }
+const DEFAULT_SETTINGS: ExplorerSettings = { showHiddenFiles: false, shownHiddenPaths: [] }
 
 interface ExplorerSettingsState extends ExplorerSettings {
   rootPath: string | null
@@ -24,6 +24,8 @@ interface ExplorerSettingsState extends ExplorerSettings {
   load: (rootPath: string) => Promise<void>
   clear: () => void
   setShowHiddenFiles: (show: boolean) => Promise<boolean>
+  /** Shows or hides one hidden entry (workspace-relative path) while hidden files are off. */
+  setHiddenPathShown: (path: string, show: boolean) => Promise<boolean>
 }
 
 type BroadcastMessage = { rootPath: string; settings: ExplorerSettings }
@@ -39,6 +41,22 @@ function getChannel(): BroadcastChannel | null {
     }
   }
   return channel
+}
+
+/**
+ * Main saves the file and re-watches first; the state change then triggers a
+ * rescan that already sees the new policy.
+ */
+async function save(settings: ExplorerSettings): Promise<boolean> {
+  const { rootPath } = useExplorerSettingsStore.getState()
+  if (!rootPath) return false
+  const result = await window.api.setExplorerSettings(rootPath, settings)
+  if (!result.success) return false
+  if (useExplorerSettingsStore.getState().rootPath === rootPath) {
+    useExplorerSettingsStore.setState(result.settings)
+  }
+  getChannel()?.postMessage({ rootPath, settings: result.settings } satisfies BroadcastMessage)
+  return true
 }
 
 export const useExplorerSettingsStore = create<ExplorerSettingsState>()((set, get) => ({
@@ -57,14 +75,15 @@ export const useExplorerSettingsStore = create<ExplorerSettingsState>()((set, ge
   clear: () => set({ ...DEFAULT_SETTINGS, rootPath: null, loaded: false }),
 
   setShowHiddenFiles: async (show) => {
-    const { rootPath } = get()
-    if (!rootPath) return false
-    // Main saves the file and re-watches first; the state change below then
-    // triggers a rescan that already sees the new policy.
-    const result = await window.api.setExplorerSettings(rootPath, { showHiddenFiles: show })
-    if (!result.success) return false
-    if (get().rootPath === rootPath) set(result.settings)
-    getChannel()?.postMessage({ rootPath, settings: result.settings } satisfies BroadcastMessage)
-    return true
+    const { shownHiddenPaths } = get()
+    return save({ showHiddenFiles: show, shownHiddenPaths })
+  },
+
+  setHiddenPathShown: async (path, show) => {
+    const { showHiddenFiles, shownHiddenPaths } = get()
+    const next = show
+      ? [...shownHiddenPaths, path]
+      : shownHiddenPaths.filter((item) => item !== path && !item.startsWith(`${path}/`))
+    return save({ showHiddenFiles, shownHiddenPaths: next })
   }
 }))

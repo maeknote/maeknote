@@ -4,14 +4,21 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, renameSync } from 'fs'
 import { join, relative, sep } from 'path'
 import type { ExplorerSettings } from '../../shared/types'
+import {
+  isHiddenEntryName,
+  isHiddenRelativePath,
+  normalizeShownHiddenPaths
+} from '../../shared/hiddenPaths'
+
+export { isHiddenEntryName }
 
 export const EXPLORER_SETTINGS_FILE = join('.maek', 'explorer-settings.json')
 
-/** Workspace settings folders keep their own projection and are never "hidden". */
-const SETTINGS_FOLDERS = new Set(['.maek', '.codex', '.claude'])
-
-/** Defaults match the explorer before the toggle existed: dotfiles are shown. */
-export const DEFAULT_EXPLORER_SETTINGS: ExplorerSettings = { showHiddenFiles: true }
+/** Dot files and folders are hidden until the user shows them. */
+export const DEFAULT_EXPLORER_SETTINGS: ExplorerSettings = {
+  showHiddenFiles: false,
+  shownHiddenPaths: []
+}
 
 const cache = new Map<string, { mtimeMs: number; settings: ExplorerSettings }>()
 
@@ -25,7 +32,8 @@ function normalize(value: unknown): ExplorerSettings {
     showHiddenFiles:
       typeof parsed.showHiddenFiles === 'boolean'
         ? parsed.showHiddenFiles
-        : DEFAULT_EXPLORER_SETTINGS.showHiddenFiles
+        : DEFAULT_EXPLORER_SETTINGS.showHiddenFiles,
+    shownHiddenPaths: normalizeShownHiddenPaths(parsed.shownHiddenPaths)
   }
 }
 
@@ -57,14 +65,22 @@ export function writeExplorerSettings(rootPath: string, next: ExplorerSettings):
   return settings
 }
 
-/** A dot-prefixed entry name other than a workspace settings folder. */
-export function isHiddenEntryName(name: string): boolean {
-  return name.startsWith('.') && !SETTINGS_FOLDERS.has(name)
+/** Workspace-relative, '/'-separated form of `candidate` ('' for the root itself). */
+export function toWorkspaceRelative(rootPath: string, candidate: string): string {
+  const rel = relative(rootPath, candidate)
+  if (!rel || rel.startsWith('..')) return ''
+  return sep === '/' ? rel : rel.split(sep).join('/')
 }
 
-/** Whether a path below `rootPath` has a hidden segment (root's own segments ignored). */
-export function isHiddenWorkspacePath(rootPath: string, candidate: string): boolean {
-  const rel = relative(rootPath, candidate)
-  if (!rel || rel.startsWith('..')) return false
-  return rel.split(sep).some(isHiddenEntryName)
+/**
+ * Whether a path below `rootPath` has a hidden segment that is not in
+ * `shown` (root's own segments ignored).
+ */
+export function isHiddenWorkspacePath(
+  rootPath: string,
+  candidate: string,
+  shown: ReadonlySet<string> = new Set()
+): boolean {
+  const rel = toWorkspaceRelative(rootPath, candidate)
+  return rel !== '' && isHiddenRelativePath(rel, shown)
 }

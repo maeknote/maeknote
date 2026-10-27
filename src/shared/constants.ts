@@ -19,6 +19,7 @@ export const IPC_CHANNELS = {
   WORKSPACE_CANCEL_OPEN: 'workspace:cancelOpen',
   EXPLORER_GET_SETTINGS: 'explorer:getSettings',
   EXPLORER_SET_SETTINGS: 'explorer:setSettings',
+  EXPLORER_LIST_HIDDEN: 'explorer:listHidden',
   WORKSPACE_GET_BOOTSTRAP_STATE: 'workspace:getBootstrapState',
   WORKSPACE_CREATE_INITIAL: 'workspace:createInitial',
   // File watcher

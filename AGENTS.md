@@ -189,7 +189,6 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
 | Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings and workspace management |
 | Database | [docs/features/database.md](./docs/features/database.md) | Notion-style database views (table, kanban, calendar, timeline) backed by SQLite index |
-| Meeting Notes | [docs/features/meeting-notes.md](./docs/features/meeting-notes.md) | Optional local transcription extension with strict folder isolation and thin app wiring |
 | Onboarding | [docs/features/onboarding.md](./docs/features/onboarding.md) | First-launch onboarding modal walkthrough |
 | Updater | [docs/features/updater.md](./docs/features/updater.md) | Auto-update banner and main-process update state |
 

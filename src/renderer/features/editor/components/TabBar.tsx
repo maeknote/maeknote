@@ -50,7 +50,6 @@ import { FilePicker } from './FilePicker'
 import { createNewNote } from '../utils/createNewNote'
 import type { EditorSplitLayout, TabGroup, TabItem } from '../types'
 import { useDatabaseOperations } from '@renderer/features/explorer/hooks/useDatabaseOperations'
-import { useMeetingNoteOperations } from '@renderer/features/meeting-notes'
 import { useWorkspaceStore } from '@renderer/features/explorer/stores/workspaceStore'
 import { resolveCreateTargetDir } from '@renderer/features/explorer/utils/createTargetDir'
 
@@ -96,7 +95,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
   const duplicateNames = useDuplicateNames()
   const tabGroups = useTabGroups()
   const { createDatabase } = useDatabaseOperations()
-  const { createMeetingNote } = useMeetingNoteOperations()
 
   // Drag & Drop state
   const [dragItem, setDragItem] = useState<DragItem | null>(null)
@@ -412,10 +410,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     void createDatabase(getCreateTargetDir(), 'table')
   }, [createDatabase, getCreateTargetDir])
 
-  const handleCreateMeetingNote = useCallback(() => {
-    void createMeetingNote(getCreateTargetDir())
-  }, [createMeetingNote, getCreateTargetDir])
-
   const handleOpenFilePicker = useCallback(() => {
     setShowFilePicker(true)
   }, [])
@@ -666,7 +660,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                 onClose={() => setShowMenu(false)}
                 onCreateNote={handleCreateNote}
                 onCreateDatabase={handleCreateDatabase}
-                onCreateMeetingNote={handleCreateMeetingNote}
                 onOpenFilePicker={handleOpenFilePicker}
                 anchorRef={plusButtonRef}
               />

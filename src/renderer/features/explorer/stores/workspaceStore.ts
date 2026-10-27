@@ -24,11 +24,13 @@ let searchableMemo: {
   rootPath: string | null
   databases: DatabaseMeta[]
   showHiddenFiles: boolean
+  shownHiddenPaths: string[]
   result: FileNode[]
 } | null = null
 
-function projectionOptions(): { showHiddenFiles: boolean } {
-  return { showHiddenFiles: useExplorerSettingsStore.getState().showHiddenFiles }
+function projectionOptions(): { showHiddenFiles: boolean; shownHiddenPaths: string[] } {
+  const { showHiddenFiles, shownHiddenPaths } = useExplorerSettingsStore.getState()
+  return { showHiddenFiles, shownHiddenPaths }
 }
 
 function computeSearchableFiles(
@@ -36,18 +38,22 @@ function computeSearchableFiles(
   rootPath: string | null,
   databases: DatabaseMeta[]
 ): FileNode[] {
-  const { showHiddenFiles } = projectionOptions()
+  const { showHiddenFiles, shownHiddenPaths } = projectionOptions()
   if (
     searchableMemo &&
     searchableMemo.showHiddenFiles === showHiddenFiles &&
+    searchableMemo.shownHiddenPaths === shownHiddenPaths &&
     searchableMemo.rawFiles === rawFiles &&
     searchableMemo.rootPath === rootPath &&
     searchableMemo.databases === databases
   ) {
     return searchableMemo.result
   }
-  const result = deriveSearchableFiles(rawFiles, rootPath, databases, { showHiddenFiles })
-  searchableMemo = { rawFiles, rootPath, databases, showHiddenFiles, result }
+  const result = deriveSearchableFiles(rawFiles, rootPath, databases, {
+    showHiddenFiles,
+    shownHiddenPaths
+  })
+  searchableMemo = { rawFiles, rootPath, databases, showHiddenFiles, shownHiddenPaths, result }
   return result
 }
 
@@ -68,7 +74,7 @@ export interface FileOpenIntent {
   parentName: string
   mode: 'preview' | 'pin'
   /** What kind of content this intent targets. Defaults to 'file'. */
-  kind?: 'file' | 'database' | 'meeting' | 'workspace-settings'
+  kind?: 'file' | 'database'
 }
 
 interface WorkspaceState {
@@ -381,12 +387,13 @@ export const useSearchableFiles = (): FileNode[] => {
   const rawFiles = useWorkspaceStore((s) => s.rawFiles)
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const databases = useWorkspaceStore((s) => s.databases)
-  // Subscribed so the memo recomputes when the hidden-files toggle changes.
+  // Subscribed so the memo recomputes when the hidden-files settings change.
   const showHiddenFiles = useExplorerSettingsStore((s) => s.showHiddenFiles)
+  const shownHiddenPaths = useExplorerSettingsStore((s) => s.shownHiddenPaths)
   return useMemo(
     () => computeSearchableFiles(rawFiles, rootPath, databases),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read inside via projectionOptions()
-    [rawFiles, rootPath, databases, showHiddenFiles]
+    [rawFiles, rootPath, databases, showHiddenFiles, shownHiddenPaths]
   )
 }
 export const useRootPath = (): string | null => useWorkspaceStore((s) => s.rootPath)
@@ -403,7 +410,11 @@ export const usePendingEditNodeId = (): string | null =>
 // instant), then rescan so the raw list matches main's scan policy (showing
 // needs dot entries that the hidden scan never read).
 useExplorerSettingsStore.subscribe((state, previous) => {
-  if (state.showHiddenFiles === previous.showHiddenFiles) return
+  if (
+    state.showHiddenFiles === previous.showHiddenFiles &&
+    state.shownHiddenPaths === previous.shownHiddenPaths
+  )
+    return
   const workspace = useWorkspaceStore.getState()
   if (!workspace.rootPath || state.rootPath !== workspace.rootPath) return
   workspace.refreshVisibleFiles()

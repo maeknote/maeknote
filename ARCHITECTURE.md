@@ -156,7 +156,7 @@ maeknote-app/
 │   ├── shared/          # IPC contracts
 │   └── renderer/        # React UI
 │       ├── shared/      # Design system & shared components
-│       ├── features/    # Feature modules (editor, explorer, settings, database, search, onboarding, updater, meeting-notes)
+│       ├── features/    # Feature modules (editor, explorer, settings, database, search, onboarding, updater)
 │       └── layouts/     # MainLayout (sidebar + document area)
 │
 └── docs/                # Documentation (see AGENTS.md for navigation)

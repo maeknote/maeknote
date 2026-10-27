@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { Eye, EyeOff, FolderOpen, Loader2, RefreshCw, Search, Settings } from 'lucide-react'
+import { FolderOpen, Loader2, RefreshCw, Search, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
 import { useLayout } from '@renderer/context'
 import { FolderSelector } from './components/FolderSelector'
@@ -15,7 +15,6 @@ import { useFileWatcher } from './hooks/useFileWatcher'
 import { useDatabaseRegistry } from './hooks/useDatabaseRegistry'
 import { useFileOperations } from './hooks/useFileOperations'
 import { useDatabaseOperations } from './hooks/useDatabaseOperations'
-import { useMeetingNoteOperations } from '../meeting-notes'
 import {
   useWorkspaceStore,
   useFiles,
@@ -28,7 +27,6 @@ import { useSettingsStore, useMaekWorkspaces } from '../settings'
 import { openWorkspace } from './utils/openWorkspace'
 import { useWorkspaceOpenStore } from './stores/workspaceOpenStore'
 import { useExplorerSettingsStore } from './stores/explorerSettingsStore'
-import { resolveCreateTargetDir } from './utils/createTargetDir'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
 
@@ -51,14 +49,12 @@ export function Explorer(): ReactElement {
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
   const rescanWorkspace = useWorkspaceStore((s) => s.rescanWorkspace)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const showHiddenFiles = useExplorerSettingsStore((s) => s.showHiddenFiles)
   const [showFilePicker, setShowFilePicker] = useState(false)
   const { showToast } = useToast()
 
   // File operations for root-level actions
   const { createNewFileInContext, createNewFolderInContext, pasteFile } = useFileOperations()
   const { createDatabase } = useDatabaseOperations()
-  const { createMeetingNote } = useMeetingNoteOperations()
 
   // Empty state context menu
   const [emptyContextMenu, setEmptyContextMenu] = useState<{ x: number; y: number } | null>(null)
@@ -80,22 +76,12 @@ export function Explorer(): ReactElement {
         case 'newDatabase':
           await createDatabase(rootPath)
           break
-        case 'newMeetingNote':
-          await createMeetingNote(rootPath)
-          break
         case 'paste':
           if (rootPath) await pasteFile(rootPath)
           break
       }
     },
-    [
-      createNewFileInContext,
-      createNewFolderInContext,
-      createDatabase,
-      createMeetingNote,
-      pasteFile,
-      rootPath
-    ]
+    [createNewFileInContext, createNewFolderInContext, createDatabase, pasteFile, rootPath]
   )
 
   const handleEmptyCreateDatabase = useCallback(
@@ -150,11 +136,6 @@ export function Explorer(): ReactElement {
     [createDatabase, rootPath]
   )
 
-  const handleCreateMeetingNoteFromHeader = useCallback(() => {
-    const { rootPath, files, createContextDir } = useWorkspaceStore.getState()
-    void createMeetingNote(resolveCreateTargetDir({ rootPath, files, createContextDir }))
-  }, [createMeetingNote])
-
   const handleRefreshTree = useCallback(async (): Promise<void> => {
     if (isRefreshing) return
     setIsRefreshing(true)
@@ -169,12 +150,6 @@ export function Explorer(): ReactElement {
       setIsRefreshing(false)
     }
   }, [isRefreshing, rescanWorkspace, showToast])
-
-  const handleToggleHiddenFiles = useCallback(async (): Promise<void> => {
-    const next = !useExplorerSettingsStore.getState().showHiddenFiles
-    const saved = await useExplorerSettingsStore.getState().setShowHiddenFiles(next)
-    if (!saved) showToast('Could not save the hidden files setting', 'error')
-  }, [showToast])
 
   // Derived state
   const hasWorkspace = rootPath !== null
@@ -224,7 +199,6 @@ export function Explorer(): ReactElement {
             <ExplorerCreateButton
               onCreateNote={handleCreateFileFromContext}
               onCreateDatabase={handleCreateDatabaseFromHeader}
-              onCreateMeetingNote={handleCreateMeetingNoteFromHeader}
               onCreateFolder={handleCreateFolderFromContext}
             />
           </div>
@@ -233,15 +207,6 @@ export function Explorer(): ReactElement {
           <div className="h-8 pl-5 pr-3 flex items-center justify-between shrink-0 text-sm font-semibold tracking-wide text-muted-text">
             <span>Files</span>
             <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => void handleToggleHiddenFiles()}
-                className="icon-button w-6 h-6"
-                aria-label={showHiddenFiles ? 'Hide hidden files' : 'Show hidden files'}
-                aria-pressed={showHiddenFiles}
-              >
-                {showHiddenFiles ? <Eye size={14} /> : <EyeOff size={14} />}
-              </button>
               <button
                 onClick={() => void handleRefreshTree()}
                 disabled={isRefreshing}

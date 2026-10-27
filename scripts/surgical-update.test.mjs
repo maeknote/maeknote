@@ -100,12 +100,7 @@ function referenceApplyChanges(files, changeList) {
       if (existingIndex !== undefined) {
         const existing = result[existingIndex]
         const nextNode = { ...existing, ...change.node }
-        if (
-          existing.isMeeting !== nextNode.isMeeting ||
-          existing.isDatabase !== nextNode.isDatabase ||
-          existing.isWorkspaceSettings !== nextNode.isWorkspaceSettings ||
-          existing.workspaceSettingsKind !== nextNode.workspaceSettingsKind
-        ) {
+        if (existing.isDatabase !== nextNode.isDatabase) {
           result[existingIndex] = nextNode
         }
         continue
@@ -205,15 +200,15 @@ test('adds are idempotent — re-adding an existing id does not duplicate it', (
 
 test('re-adding an existing id refreshes note-like flags', () => {
   const before = [node('m', true)]
-  const changes = batch([add(node('m', true, { isMeeting: true }))])
+  const changes = batch([add(node('m', true, { isDatabase: true }))])
   const actual = applyChanges(before, changes)
   assertSameResult(actual, referenceApplyChanges(before, changes), 'flag refresh', before)
-  assert.equal(actual.files.find((f) => f.id === `${ROOT}/m`).isMeeting, true)
+  assert.equal(actual.files.find((f) => f.id === `${ROOT}/m`).isDatabase, true)
 })
 
 test('an unchanged re-add keeps the same node object', () => {
-  const existing = node('m', true, { isMeeting: true })
-  const actual = applyChanges([existing], batch([add(node('m', true, { isMeeting: true }))]))
+  const existing = node('m', true, { isDatabase: true })
+  const actual = applyChanges([existing], batch([add(node('m', true, { isDatabase: true }))]))
   assert.equal(
     actual.files[0],
     existing,
@@ -350,7 +345,7 @@ test('randomized batches agree with the previous implementation', () => {
       const relative = pick(paths)
       const isDir = !relative.endsWith('.md')
       if (rand() < 0.4) changes.push(del(`${ROOT}/${relative}`, isDir))
-      else changes.push(add(node(relative, isDir, rand() < 0.2 ? { isMeeting: true } : {})))
+      else changes.push(add(node(relative, isDir, rand() < 0.2 ? { isDatabase: true } : {})))
     }
     // EventDam guarantees deletes precede adds, but app-initiated operations
     // emit change lists directly, so exercise both orderings.

@@ -7,7 +7,7 @@ import { loadTs } from './lib/loadTs.mjs'
 
 const settings = await loadTs('src/main/fs/explorerSettings.ts')
 const { buildWatchPolicy } = await loadTs('src/main/fs/watchPolicy.ts')
-const { scanDirectoryAsync } = await loadTs('src/main/fs/fileSystem.ts')
+const { scanDirectoryAsync, listHiddenEntries } = await loadTs('src/main/fs/fileSystem.ts')
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'maek-hidden-'))
@@ -21,26 +21,39 @@ function fixture() {
   return root
 }
 
-test('hidden entry rules keep workspace settings folders', () => {
+test('hidden entry rules treat settings folders as hidden', () => {
   assert.equal(settings.isHiddenEntryName('.env'), true)
-  assert.equal(settings.isHiddenEntryName('.maek'), false)
-  assert.equal(settings.isHiddenEntryName('.claude'), false)
-  assert.equal(settings.isHiddenEntryName('.codex'), false)
+  assert.equal(settings.isHiddenEntryName('.maek'), true)
+  assert.equal(settings.isHiddenEntryName('.claude'), true)
+  assert.equal(settings.isHiddenEntryName('.codex'), true)
   assert.equal(settings.isHiddenEntryName('notes.md'), false)
   // Dot segments in the workspace root itself do not count.
   assert.equal(settings.isHiddenWorkspacePath('/u/.config/ws', '/u/.config/ws/a.md'), false)
   assert.equal(settings.isHiddenWorkspacePath('/u/ws', '/u/ws/docs/.draft.md'), true)
-  assert.equal(settings.isHiddenWorkspacePath('/u/ws', '/u/ws/.maek/tabs.json'), false)
+  assert.equal(settings.isHiddenWorkspacePath('/u/ws', '/u/ws/.maek/tabs.json'), true)
 })
 
-test('settings default to shown and round-trip through the file', () => {
+test('settings default to hidden and round-trip through the file', () => {
   const root = fixture()
   try {
-    assert.deepEqual(settings.readExplorerSettings(root), { showHiddenFiles: true })
-    settings.writeExplorerSettings(root, { showHiddenFiles: false })
-    assert.deepEqual(settings.readExplorerSettings(root), { showHiddenFiles: false })
+    const hidden = { showHiddenFiles: false, shownHiddenPaths: [] }
+    assert.deepEqual(settings.readExplorerSettings(root), hidden)
+    settings.writeExplorerSettings(root, {
+      showHiddenFiles: false,
+      shownHiddenPaths: ['.claude', '.claude', 'docs/.draft.md', '../escape', 42]
+    })
+    assert.deepEqual(settings.readExplorerSettings(root), {
+      showHiddenFiles: false,
+      shownHiddenPaths: ['.claude', 'docs/.draft.md']
+    })
+    // Files written before the list existed keep working.
+    writeFileSync(join(root, '.maek', 'explorer-settings.json'), '{"showHiddenFiles":true}')
+    assert.deepEqual(settings.readExplorerSettings(root), {
+      showHiddenFiles: true,
+      shownHiddenPaths: []
+    })
     writeFileSync(join(root, '.maek', 'explorer-settings.json'), '{broken')
-    assert.deepEqual(settings.readExplorerSettings(root), { showHiddenFiles: true })
+    assert.deepEqual(settings.readExplorerSettings(root), hidden)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -61,12 +74,7 @@ test('scan skips dot entries only when hidden, fixed exclusions always', async (
       'docs/.draft.md',
       'docs/a.md'
     ])
-    assert.deepEqual(await names({ showHiddenFiles: false }), [
-      '.claude',
-      '.maek',
-      'docs',
-      'docs/a.md'
-    ])
+    assert.deepEqual(await names({ showHiddenFiles: false }), ['docs', 'docs/a.md'])
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -80,6 +88,55 @@ test('scan honours an abort signal', async () => {
     await assert.rejects(scanDirectoryAsync(root, { signal: controller.signal }), {
       name: 'AbortError'
     })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('scan and watcher show only the picked hidden entries', async () => {
+  const root = fixture()
+  mkdirSync(join(root, '.claude', 'skills'))
+  writeFileSync(join(root, '.claude', 'skills', 'a.md'), 'x')
+  writeFileSync(join(root, '.claude', '.env'), 'x')
+  try {
+    const shownHiddenPaths = ['.claude', 'docs/.draft.md']
+    const names = (await scanDirectoryAsync(root, { showHiddenFiles: false, shownHiddenPaths }))
+      .map((n) => n.id.slice(root.length + 1))
+      .sort()
+    assert.deepEqual(names, [
+      '.claude',
+      '.claude/skills',
+      '.claude/skills/a.md',
+      'docs',
+      'docs/.draft.md',
+      'docs/a.md'
+    ])
+    const shown = new Set(shownHiddenPaths)
+    assert.equal(
+      settings.isHiddenWorkspacePath(root, join(root, '.claude/skills/a.md'), shown),
+      false
+    )
+    assert.equal(settings.isHiddenWorkspacePath(root, join(root, '.claude/.env'), shown), true)
+    assert.equal(settings.isHiddenWorkspacePath(root, join(root, '.maek/tabs.json'), shown), true)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('hidden entry listing skips fixed exclusions and opens shown folders', async () => {
+  const root = fixture()
+  writeFileSync(join(root, '.claude', '.env'), 'x')
+  try {
+    const list = async (shown) =>
+      (await listHiddenEntries(root, shown)).entries.map((e) => `${e.path}${e.isDir ? '/' : ''}`)
+    assert.deepEqual(await list([]), [
+      '.cfg/',
+      '.claude/',
+      '.hidden.md',
+      '.maek/',
+      'docs/.draft.md'
+    ])
+    assert.ok((await list(['.claude'])).includes('.claude/.env'))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

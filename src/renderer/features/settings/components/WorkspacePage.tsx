@@ -1,21 +1,15 @@
-import { FolderOpen, Github, Upload, Plus, X, FileText } from 'lucide-react'
+import type { ReactElement } from 'react'
+import { FolderOpen, Plus, X, FileText } from 'lucide-react'
 import { basename } from '@renderer/lib/pathUtils'
 import { useSettingsStore, useMaekWorkspaces } from '../stores/settingsStore'
+import { HiddenFilesSection } from './HiddenFilesSection'
 
-// Import source options
-const IMPORT_SOURCES = [
-  { id: 'notion', label: 'Notion', description: 'Import from Notion workspace' },
-  { id: 'obsidian', label: 'Obsidian', description: 'Import Obsidian vault' },
-  { id: 'apple-notes', label: 'Apple Notes', description: 'Import from Apple Notes' },
-  { id: 'markdown', label: 'Markdown', description: 'Import Markdown files' }
-]
-
-export function DataPage() {
+export function WorkspacePage(): ReactElement {
   const maekWorkspaces = useMaekWorkspaces()
   const addMaekWorkspace = useSettingsStore((s) => s.addMaekWorkspace)
   const removeMaekWorkspace = useSettingsStore((s) => s.removeMaekWorkspace)
 
-  const handleAddFolder = async () => {
+  const handleAddFolder = async (): Promise<void> => {
     try {
       const result = await window.api.openDirectory()
       if (result.success) {
@@ -35,7 +29,7 @@ export function DataPage() {
     }
   }
 
-  const handleRemoveFolder = async (folderPath: string) => {
+  const handleRemoveFolder = async (folderPath: string): Promise<void> => {
     try {
       // Persist to electron-store
       await window.api.unregisterWorkspace(folderPath)
@@ -50,10 +44,9 @@ export function DataPage() {
     <div className="space-y-8">
       {/* Workspace Folders Section */}
       <section>
-        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Workspace</h3>
+        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Folders</h3>
 
         <div className="space-y-2">
-          {/* Folder List */}
           {maekWorkspaces.map((workspace) => (
             <div
               key={workspace.path}
@@ -74,7 +67,6 @@ export function DataPage() {
             </div>
           ))}
 
-          {/* Empty State */}
           {maekWorkspaces.length === 0 && (
             <div className="flex items-center gap-3 px-3 py-4 rounded-lg border border-dashed border-[var(--color-input-border)] bg-[var(--color-overlay-bg)]">
               <FileText className="w-4 h-4 text-muted-text/50 shrink-0" />
@@ -82,7 +74,6 @@ export function DataPage() {
             </div>
           )}
 
-          {/* Add Folder Button */}
           <button
             onClick={handleAddFolder}
             className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-dashed border-[var(--color-input-border)] bg-[var(--color-overlay-bg)] text-sm text-muted-text hover:text-neutral-ink hover:border-[var(--color-input-border-focus)] hover:bg-[var(--color-input-bg)] transition-colors w-full"
@@ -93,41 +84,10 @@ export function DataPage() {
         </div>
       </section>
 
-      {/* GitHub Connection */}
+      {/* Hidden files for the open workspace */}
       <section>
-        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">GitHub</h3>
-        <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-input-bg)]">
-          <Github className="w-4 h-4 text-muted-text shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm text-neutral-ink">Connect GitHub account</p>
-            <p className="text-xs text-muted-text">Sync notes with a GitHub repository</p>
-          </div>
-          <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider rounded-full bg-[var(--color-overlay-bg)] text-muted-text">
-            Coming soon
-          </span>
-        </div>
-      </section>
-
-      {/* Import Section */}
-      <section>
-        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Import</h3>
-        <div className="space-y-2">
-          {IMPORT_SOURCES.map((source) => (
-            <div
-              key={source.id}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-input-bg)]"
-            >
-              <Upload className="w-4 h-4 text-muted-text shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-neutral-ink">{source.label}</p>
-                <p className="text-xs text-muted-text">{source.description}</p>
-              </div>
-              <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider rounded-full bg-[var(--color-overlay-bg)] text-muted-text">
-                Coming soon
-              </span>
-            </div>
-          ))}
-        </div>
+        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Hidden Files</h3>
+        <HiddenFilesSection />
       </section>
     </div>
   )
