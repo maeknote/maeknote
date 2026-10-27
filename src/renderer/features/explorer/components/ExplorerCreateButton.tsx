@@ -2,7 +2,6 @@ import { useCallback, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AudioLines,
-  BarChart3,
   Calendar,
   ChevronRight,
   Columns3,
@@ -48,8 +47,7 @@ const DATABASE_TYPE_OPTIONS: DatabaseTypeOption[] = [
     label: 'Calendar',
     icon: <Calendar className="w-3.5 h-3.5" />,
     enabled: true
-  },
-  { type: 'chart', label: 'Chart', icon: <BarChart3 className="w-3.5 h-3.5" />, enabled: false }
+  }
 ]
 
 /**

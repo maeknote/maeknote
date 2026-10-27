@@ -13,7 +13,7 @@
 
 import { type ReactElement, useRef, useState, useCallback, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Table, Columns3, GanttChart, Calendar, BarChart3, ChevronRight } from 'lucide-react'
+import { Table, Columns3, GanttChart, Calendar, ChevronRight } from 'lucide-react'
 import { MenuItem } from '@renderer/shared/components'
 import type { DatabaseViewType } from '@shared/types'
 
@@ -43,8 +43,7 @@ const DATABASE_TYPE_OPTIONS: DatabaseTypeOption[] = [
     label: 'Calendar',
     icon: <Calendar className="w-3.5 h-3.5" />,
     enabled: true
-  },
-  { type: 'chart', label: 'Chart', icon: <BarChart3 className="w-3.5 h-3.5" />, enabled: false }
+  }
 ]
 
 /** Shared hook: portal submenu with hover-stable open/close. */
