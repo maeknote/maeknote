@@ -59,6 +59,7 @@ interface TabBarProps {
 }
 
 const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+const dragStyle = { WebkitAppRegion: 'drag' } as React.CSSProperties
 
 // Same short right divider as a tab (see Tab.tsx).
 const GROUP_HEADER_DIVIDER =
@@ -460,13 +461,12 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
   )
 
   return (
-    <div
-      className="h-10 flex items-center shrink-0 bg-warm-vellum relative w-full"
-      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-    >
+    // Only the empty areas move the window. Tabs stay outside any drag region:
+    // on macOS a tab drag that starts inside one also moves the whole window.
+    <div className="h-10 flex items-center shrink-0 bg-warm-vellum relative w-full">
       {/* Left collapsed area: space for Mac traffic lights + open toggle */}
       {isLeftCollapsed && (
-        <div className="flex items-center pl-[82px] pr-1 h-full shrink-0">
+        <div className="flex items-center pl-[82px] pr-1 h-full shrink-0" style={dragStyle}>
           <button
             onClick={toggleLeft}
             className="sidebar-toggle-button"
@@ -642,10 +642,12 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
           dropPosition !== dragTopLevelIndex + 1 && (
             <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
           )}
+        {/* Empty space after the tabs: window drag area */}
+        <div className="flex-1 min-w-0 h-full" style={dragStyle} />
       </div>
 
       {/* Right fixed tab actions */}
-      <div className="flex items-center gap-0.5 pr-2 shrink-0 h-full">
+      <div className="flex items-center gap-0.5 pr-2 shrink-0 h-full" style={dragStyle}>
         {tabs.length > 0 && (
           <div className="relative shrink-0 flex items-center" style={noDragStyle}>
             <button
