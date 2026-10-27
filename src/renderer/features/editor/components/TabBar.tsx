@@ -457,7 +457,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
 
   return (
     <div
-      className="h-10 flex items-center shrink-0 bg-warm-stone relative w-full"
+      className="h-10 flex items-center shrink-0 bg-warm-vellum relative w-full"
       // Bottom line drawn under the tabs; the active tab paints over it.
       style={
         {

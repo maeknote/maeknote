@@ -22,7 +22,7 @@ function MainLayoutContent({ explorer, editor }: MainLayoutProps) {
     <div className="w-screen h-screen overflow-hidden flex bg-surface">
       {!isLeftCollapsed && (
         <div className="relative h-full shrink-0" style={{ width: leftWidth }}>
-          <aside className="h-full w-full overflow-hidden bg-warm-stone">{explorer}</aside>
+          <aside className="h-full w-full overflow-hidden bg-warm-vellum">{explorer}</aside>
           <SidePanelResizer
             width={leftWidth}
             minWidth={SIDEBAR_WIDTH_RULES.collapseBelow}
