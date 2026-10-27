@@ -1,6 +1,8 @@
-import { TextSelection } from '@tiptap/pm/state'
+import { TextSelection, type Transaction } from '@tiptap/pm/state'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Editor as TiptapEditor } from '@tiptap/react'
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { HEADING_TOGGLE_PLUGIN_KEY } from '../extensions/heading'
 
 interface HeadingRailProps {
   editor: TiptapEditor
@@ -9,15 +11,16 @@ interface HeadingRailProps {
 
 type HeadingLevel = 1 | 2 | 3
 
+/** Document-derived rail entry. Changes only when the document changes. */
 interface HeadingRailItem {
   id: string
   level: HeadingLevel
   pos: number
-  targetScrollTop: number
   text: string
 }
 
 const ACTIVE_SCROLL_OFFSET_PX = 56
+const NO_HEADINGS: HeadingRailItem[] = []
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
@@ -37,47 +40,23 @@ function getFallbackScrollRatio(pos: number, docSize: number): number {
 function getHeadingTargetScrollTop(
   editor: TiptapEditor,
   scrollContainer: HTMLDivElement,
+  containerTop: number,
+  maxScrollTop: number,
   pos: number,
-  fallbackRatio: number
+  docSize: number
 ): number {
-  const maxScrollTop = Math.max(scrollContainer.scrollHeight - scrollContainer.clientHeight, 0)
   if (maxScrollTop <= 0) return 0
 
   const headingElement = getElementFromDomNode(editor.view.nodeDOM(pos))
   if (!headingElement) {
-    return fallbackRatio * maxScrollTop
+    return getFallbackScrollRatio(pos, docSize) * maxScrollTop
   }
 
-  const headingRect = headingElement.getBoundingClientRect()
-  const containerRect = scrollContainer.getBoundingClientRect()
-  const targetScrollTop = headingRect.top - containerRect.top + scrollContainer.scrollTop
-
-  return clamp(targetScrollTop, 0, maxScrollTop)
+  const headingTop = headingElement.getBoundingClientRect().top
+  return clamp(headingTop - containerTop + scrollContainer.scrollTop, 0, maxScrollTop)
 }
 
-function getActiveHeadingPos(
-  headings: HeadingRailItem[],
-  scrollContainer: HTMLDivElement | null
-): number | null {
-  if (headings.length === 0 || !scrollContainer) return null
-
-  const currentScrollTop = scrollContainer.scrollTop + ACTIVE_SCROLL_OFFSET_PX
-  let activePos = headings[0].pos
-
-  for (const heading of headings) {
-    if (heading.targetScrollTop > currentScrollTop) break
-    activePos = heading.pos
-  }
-
-  return activePos
-}
-
-function collectHeadingRailItems(
-  editor: TiptapEditor,
-  scrollContainer: HTMLDivElement
-): HeadingRailItem[] {
-  const { doc } = editor.state
-  const docSize = doc.content.size
+function collectHeadingRailItems(doc: ProseMirrorNode): HeadingRailItem[] {
   const headings: HeadingRailItem[] = []
 
   doc.descendants((node, pos) => {
@@ -86,41 +65,67 @@ function collectHeadingRailItems(
     const level = Number(node.attrs.level)
     if (level !== 1 && level !== 2 && level !== 3) return
 
-    const fallbackRatio = getFallbackScrollRatio(pos, docSize)
-    const targetScrollTop = getHeadingTargetScrollTop(editor, scrollContainer, pos, fallbackRatio)
     const text = node.textContent.trim() || `Untitled heading`
-
-    headings.push({
-      id: `${pos}-${level}-${text}`,
-      level,
-      pos,
-      targetScrollTop,
-      text
-    })
+    headings.push({ id: `${pos}-${level}-${text}`, level, pos, text })
   })
 
   return headings
 }
 
+function sameHeadings(a: HeadingRailItem[], b: HeadingRailItem[]): boolean {
+  return a.length === b.length && a.every((item, index) => item.id === b[index].id)
+}
+
+/** Scroll offsets of each heading, measured from the current layout. */
+function measureHeadingOffsets(
+  editor: TiptapEditor,
+  scrollContainer: HTMLDivElement,
+  headings: HeadingRailItem[]
+): number[] {
+  if (headings.length === 0) return []
+  const containerTop = scrollContainer.getBoundingClientRect().top
+  const maxScrollTop = Math.max(scrollContainer.scrollHeight - scrollContainer.clientHeight, 0)
+  const docSize = editor.state.doc.content.size
+  return headings.map((heading) =>
+    getHeadingTargetScrollTop(
+      editor,
+      scrollContainer,
+      containerTop,
+      maxScrollTop,
+      heading.pos,
+      docSize
+    )
+  )
+}
+
+function getActiveHeadingPos(
+  headings: HeadingRailItem[],
+  offsets: number[],
+  scrollContainer: HTMLDivElement | null
+): number | null {
+  if (headings.length === 0 || !scrollContainer) return null
+
+  const currentScrollTop = scrollContainer.scrollTop + ACTIVE_SCROLL_OFFSET_PX
+  let activePos = headings[0].pos
+
+  for (let index = 0; index < headings.length; index += 1) {
+    if ((offsets[index] ?? 0) > currentScrollTop) break
+    activePos = headings[index].pos
+  }
+
+  return activePos
+}
+
 export function HeadingRail({ editor, scrollContainerRef }: HeadingRailProps): ReactElement | null {
-  const [headings, setHeadings] = useState<HeadingRailItem[]>([])
+  const [headings, setHeadings] = useState<HeadingRailItem[]>(NO_HEADINGS)
   const [activeHeadingPos, setActiveHeadingPos] = useState<number | null>(null)
-  const headingsRef = useRef<HeadingRailItem[]>([])
-
-  const refreshHeadings = useCallback((): void => {
-    if (editor.isDestroyed) return
-
-    const scrollContainer = scrollContainerRef.current
-    if (!scrollContainer) return
-
-    const nextHeadings = collectHeadingRailItems(editor, scrollContainer)
-    headingsRef.current = nextHeadings
-    setHeadings(nextHeadings)
-    setActiveHeadingPos(getActiveHeadingPos(nextHeadings, scrollContainer))
-  }, [editor, scrollContainerRef])
+  const headingsRef = useRef<HeadingRailItem[]>(NO_HEADINGS)
+  const offsetsRef = useRef<number[]>([])
 
   const refreshActiveHeading = useCallback((): void => {
-    setActiveHeadingPos(getActiveHeadingPos(headingsRef.current, scrollContainerRef.current))
+    setActiveHeadingPos(
+      getActiveHeadingPos(headingsRef.current, offsetsRef.current, scrollContainerRef.current)
+    )
   }, [scrollContainerRef])
 
   useEffect(() => {
@@ -128,37 +133,59 @@ export function HeadingRail({ editor, scrollContainerRef }: HeadingRailProps): R
     if (!scrollContainer || editor.isDestroyed) return
 
     let frameId: number | null = null
+    let needsList = true
 
-    const scheduleRefreshHeadings = (): void => {
-      if (frameId !== null) return
-      frameId = requestAnimationFrame(() => {
-        frameId = null
-        refreshHeadings()
-      })
-    }
-
-    const handleScroll = (): void => {
+    const refresh = (): void => {
+      frameId = null
+      if (editor.isDestroyed) return
+      if (needsList) {
+        needsList = false
+        const next = collectHeadingRailItems(editor.state.doc)
+        if (!sameHeadings(headingsRef.current, next)) {
+          headingsRef.current = next.length === 0 ? NO_HEADINGS : next
+          setHeadings(headingsRef.current)
+        }
+      }
+      offsetsRef.current = measureHeadingOffsets(editor, scrollContainer, headingsRef.current)
       refreshActiveHeading()
     }
 
-    editor.on('transaction', scheduleRefreshHeadings)
-    scrollContainer.addEventListener('scroll', handleScroll, { passive: true })
+    const schedule = (): void => {
+      if (frameId === null) frameId = requestAnimationFrame(refresh)
+    }
 
-    const resizeObserver = new ResizeObserver(scheduleRefreshHeadings)
+    // Document edits change the list and positions; heading folds change only
+    // the layout. Selection-only transactions need no work here: the active
+    // heading follows the scroll position.
+    const handleTransaction = ({ transaction }: { transaction: Transaction }): void => {
+      if (transaction.docChanged) {
+        needsList = true
+        schedule()
+      } else if (transaction.getMeta(HEADING_TOGGLE_PLUGIN_KEY)) {
+        schedule()
+      }
+    }
+
+    editor.on('transaction', handleTransaction)
+    scrollContainer.addEventListener('scroll', refreshActiveHeading, { passive: true })
+
+    // Size changes (window, sidebar, split, folds) move headings. Offsets are
+    // stored in a ref, so a resize re-renders only if the active heading moves.
+    const resizeObserver = new ResizeObserver(schedule)
     resizeObserver.observe(scrollContainer)
     resizeObserver.observe(editor.view.dom)
 
-    scheduleRefreshHeadings()
+    schedule()
 
     return () => {
-      editor.off('transaction', scheduleRefreshHeadings)
-      scrollContainer.removeEventListener('scroll', handleScroll)
+      editor.off('transaction', handleTransaction)
+      scrollContainer.removeEventListener('scroll', refreshActiveHeading)
       resizeObserver.disconnect()
       if (frameId !== null) {
         cancelAnimationFrame(frameId)
       }
     }
-  }, [editor, refreshActiveHeading, refreshHeadings, scrollContainerRef])
+  }, [editor, refreshActiveHeading, scrollContainerRef])
 
   const jumpToHeading = useCallback(
     (pos: number): void => {
@@ -173,8 +200,14 @@ export function HeadingRail({ editor, scrollContainerRef }: HeadingRailProps): R
       const scrollContainer = scrollContainerRef.current
       if (!scrollContainer) return
 
-      const fallbackRatio = getFallbackScrollRatio(pos, editor.state.doc.content.size)
-      const targetScrollTop = getHeadingTargetScrollTop(editor, scrollContainer, pos, fallbackRatio)
+      const targetScrollTop = getHeadingTargetScrollTop(
+        editor,
+        scrollContainer,
+        scrollContainer.getBoundingClientRect().top,
+        Math.max(scrollContainer.scrollHeight - scrollContainer.clientHeight, 0),
+        pos,
+        editor.state.doc.content.size
+      )
 
       requestAnimationFrame(() => {
         scrollContainer.scrollTo({ top: targetScrollTop })

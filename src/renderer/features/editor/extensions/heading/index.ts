@@ -5,11 +5,14 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import {
   getHeadingSectionRange,
   getTopLevelBlocks,
-  isCollapsibleHeadingBlock
+  isCollapsibleHeadingBlock,
+  isHeadingSectionStart
 } from './sectionRanges'
 
 interface HeadingCollapsePluginState {
   collapsedHeadingPositions: number[]
+  /** Built for the current document and fold state; reused until either changes. */
+  decorations: DecorationSet
 }
 
 interface HeadingToggleMeta {
@@ -29,15 +32,20 @@ export const HEADING_TOGGLE_PLUGIN_KEY = new PluginKey<HeadingCollapsePluginStat
 )
 
 function isCollapsedHeadingPosition(doc: ProseMirrorNode, pos: number): boolean {
-  const section = getHeadingSectionRange(doc, pos)
-  return section !== null
+  return isHeadingSectionStart(doc, pos)
 }
 
+function samePositions(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((position, index) => position === b[index])
+}
+
+/** Maps folds through an edit. Returns the same array when nothing moved. */
 function mapCollapsedHeadingPositions(
   doc: ProseMirrorNode,
   positions: number[],
   tr: Transaction
 ): number[] {
+  if (positions.length === 0 || !tr.docChanged) return positions
   const nextPositions: number[] = []
 
   for (const position of positions) {
@@ -51,7 +59,7 @@ function mapCollapsedHeadingPositions(
     }
   }
 
-  return nextPositions
+  return samePositions(positions, nextPositions) ? positions : nextPositions
 }
 
 function moveSelectionOutOfCollapsedContent(view: EditorView, headingPos: number): void {
@@ -202,12 +210,24 @@ function buildHeadingDecorations(
 }
 
 function createCollapsibleHeadingPlugin(): Plugin<HeadingCollapsePluginState> {
+  const withPositions = (
+    previous: HeadingCollapsePluginState | null,
+    doc: ProseMirrorNode,
+    collapsedHeadingPositions: number[],
+    docChanged: boolean
+  ): HeadingCollapsePluginState => {
+    if (previous && !docChanged && previous.collapsedHeadingPositions === collapsedHeadingPositions)
+      return previous
+    return {
+      collapsedHeadingPositions,
+      decorations: buildHeadingDecorations(doc, collapsedHeadingPositions)
+    }
+  }
+
   return new Plugin<HeadingCollapsePluginState>({
     key: HEADING_TOGGLE_PLUGIN_KEY,
     state: {
-      init: () => ({
-        collapsedHeadingPositions: []
-      }),
+      init: (_config, state) => withPositions(null, state.doc, [], true),
       apply(tr, pluginState) {
         let collapsedHeadingPositions = mapCollapsedHeadingPositions(
           tr.doc,
@@ -216,42 +236,26 @@ function createCollapsibleHeadingPlugin(): Plugin<HeadingCollapsePluginState> {
         )
 
         const meta = tr.getMeta(HEADING_TOGGLE_PLUGIN_KEY) as HeadingPluginMeta | undefined
-        if (!meta) {
-          return { collapsedHeadingPositions }
-        }
 
-        if (meta.type === 'restore') {
+        if (meta?.type === 'restore') {
           const validPositions = meta.collapsedHeadingPositions.filter((pos) =>
             isCollapsedHeadingPosition(tr.doc, pos)
           )
-          return { collapsedHeadingPositions: validPositions }
+          collapsedHeadingPositions = samePositions(collapsedHeadingPositions, validPositions)
+            ? collapsedHeadingPositions
+            : validPositions
+        } else if (meta?.type === 'toggle' && isCollapsedHeadingPosition(tr.doc, meta.headingPos)) {
+          collapsedHeadingPositions = collapsedHeadingPositions.includes(meta.headingPos)
+            ? collapsedHeadingPositions.filter((position) => position !== meta.headingPos)
+            : [...collapsedHeadingPositions, meta.headingPos].sort((a, b) => a - b)
         }
 
-        if (meta.type !== 'toggle') {
-          return { collapsedHeadingPositions }
-        }
-
-        if (!isCollapsedHeadingPosition(tr.doc, meta.headingPos)) {
-          return { collapsedHeadingPositions }
-        }
-
-        if (collapsedHeadingPositions.includes(meta.headingPos)) {
-          collapsedHeadingPositions = collapsedHeadingPositions.filter(
-            (position) => position !== meta.headingPos
-          )
-        } else {
-          collapsedHeadingPositions = [...collapsedHeadingPositions, meta.headingPos].sort(
-            (a, b) => a - b
-          )
-        }
-
-        return { collapsedHeadingPositions }
+        return withPositions(pluginState, tr.doc, collapsedHeadingPositions, tr.docChanged)
       }
     },
     props: {
       decorations(state) {
-        const pluginState = HEADING_TOGGLE_PLUGIN_KEY.getState(state)
-        return buildHeadingDecorations(state.doc, pluginState?.collapsedHeadingPositions ?? [])
+        return HEADING_TOGGLE_PLUGIN_KEY.getState(state)?.decorations ?? DecorationSet.empty
       }
     }
   })

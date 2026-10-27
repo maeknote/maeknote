@@ -21,18 +21,35 @@ export interface HeadingSectionRange {
   contentTo: number | null
 }
 
-export function getTopLevelBlocks(doc: ProseMirrorNode): TopLevelBlockInfo[] {
+/**
+ * Top-level blocks and heading sections of one document, computed once.
+ * `sectionEnd[i]` is the exclusive block index where the section of the
+ * heading at block `i` ends (the next heading of the same or higher level).
+ */
+interface HeadingSectionIndex {
+  blocks: TopLevelBlockInfo[]
+  indexByPos: Map<number, number>
+  sectionEnd: Int32Array
+}
+
+// ProseMirror documents are immutable, so an index keyed by the document stays
+// valid for that document and is dropped together with it.
+const sectionIndexCache = new WeakMap<ProseMirrorNode, HeadingSectionIndex>()
+
+function headingLevel(node: ProseMirrorNode): 1 | 2 | 3 | undefined {
+  return node.type.name === 'heading' &&
+    (node.attrs.level === 1 || node.attrs.level === 2 || node.attrs.level === 3)
+    ? (node.attrs.level as 1 | 2 | 3)
+    : undefined
+}
+
+function buildSectionIndex(doc: ProseMirrorNode): HeadingSectionIndex {
   const blocks: TopLevelBlockInfo[] = []
+  const indexByPos = new Map<number, number>()
 
   doc.forEach((node, offset, index) => {
     const from = offset
     const to = from + node.nodeSize
-    const level =
-      node.type.name === 'heading' &&
-      (node.attrs.level === 1 || node.attrs.level === 2 || node.attrs.level === 3)
-        ? (node.attrs.level as 1 | 2 | 3)
-        : undefined
-
     blocks.push({
       index,
       from,
@@ -40,11 +57,39 @@ export function getTopLevelBlocks(doc: ProseMirrorNode): TopLevelBlockInfo[] {
       contentFrom: from + 1,
       contentTo: to - 1,
       node,
-      level
+      level: headingLevel(node)
     })
+    indexByPos.set(from, index)
   })
 
-  return blocks
+  // Open headings form a stack of strictly increasing levels. A new heading
+  // closes every open heading of the same or deeper level.
+  const sectionEnd = new Int32Array(blocks.length).fill(blocks.length)
+  const open: number[] = []
+  for (let index = 0; index < blocks.length; index += 1) {
+    const level = blocks[index].level
+    if (level === undefined) continue
+    while (open.length > 0 && (blocks[open[open.length - 1]].level as number) >= level) {
+      sectionEnd[open.pop() as number] = index
+    }
+    open.push(index)
+  }
+
+  return { blocks, indexByPos, sectionEnd }
+}
+
+function getSectionIndex(doc: ProseMirrorNode): HeadingSectionIndex {
+  let index = sectionIndexCache.get(doc)
+  if (!index) {
+    index = buildSectionIndex(doc)
+    sectionIndexCache.set(doc, index)
+  }
+  return index
+}
+
+/** Top-level blocks of `doc`. The returned array is shared; do not mutate it. */
+export function getTopLevelBlocks(doc: ProseMirrorNode): TopLevelBlockInfo[] {
+  return getSectionIndex(doc).blocks
 }
 
 export function isCollapsibleHeadingBlock(block: TopLevelBlockInfo): block is HeadingBlockInfo {
@@ -56,14 +101,21 @@ export function isCollapsibleHeadingBlock(block: TopLevelBlockInfo): block is He
   return level === 1 || level === 2 || level === 3
 }
 
+/** True when `headingPos` starts a top-level heading block with a section. */
+export function isHeadingSectionStart(doc: ProseMirrorNode, headingPos: number): boolean {
+  const { blocks, indexByPos } = getSectionIndex(doc)
+  const index = indexByPos.get(headingPos)
+  return index !== undefined && isCollapsibleHeadingBlock(blocks[index])
+}
+
 export function getHeadingSectionRange(
   doc: ProseMirrorNode,
   headingPos: number
 ): HeadingSectionRange | null {
-  const blocks = getTopLevelBlocks(doc)
-  const headingIndex = blocks.findIndex((block) => block.from === headingPos)
+  const { blocks, indexByPos, sectionEnd } = getSectionIndex(doc)
+  const headingIndex = indexByPos.get(headingPos)
 
-  if (headingIndex === -1) {
+  if (headingIndex === undefined) {
     return null
   }
 
@@ -72,17 +124,7 @@ export function getHeadingSectionRange(
     return null
   }
 
-  const contentBlocks: TopLevelBlockInfo[] = []
-
-  for (let index = headingIndex + 1; index < blocks.length; index += 1) {
-    const block = blocks[index]
-
-    if (isCollapsibleHeadingBlock(block) && block.level <= headingBlock.level) {
-      break
-    }
-
-    contentBlocks.push(block)
-  }
+  const contentBlocks = blocks.slice(headingIndex + 1, sectionEnd[headingIndex])
 
   return {
     heading: headingBlock,

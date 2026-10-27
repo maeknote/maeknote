@@ -21,9 +21,49 @@ interface TableData {
   rect: DOMRect
 }
 
+const NO_TABLES: TableData[] = []
+
+function sameRect(a: DOMRect, b: DOMRect): boolean {
+  return a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height
+}
+
+function sameTables(a: TableData[], b: TableData[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((table, index) => {
+      const other = b[index]
+      return (
+        table.tableEl === other.tableEl &&
+        table.tablePos === other.tablePos &&
+        sameRect(table.rect, other.rect) &&
+        table.rows.length === other.rows.length &&
+        table.rows.every(
+          (row, rowIndex) =>
+            row.top === other.rows[rowIndex].top && row.height === other.rows[rowIndex].height
+        ) &&
+        table.columns.length === other.columns.length &&
+        table.columns.every(
+          (column, columnIndex) =>
+            column.left === other.columns[columnIndex].left &&
+            column.width === other.columns[columnIndex].width
+        )
+      )
+    })
+  )
+}
+
 export function TableOverlay({ editor }: TableOverlayProps) {
-  const [tables, setTables] = useState<TableData[]>([])
+  const [tables, setTablesState] = useState<TableData[]>(NO_TABLES)
+  const tablesRef = useRef<TableData[]>(NO_TABLES)
   const containerRef = useRef<HTMLDivElement>(null)
+
+  // Compares before scheduling, so an unchanged table list never re-renders.
+  const setTables = useCallback((next: TableData[]): void => {
+    const current = tablesRef.current
+    if (current === next || sameTables(current, next)) return
+    tablesRef.current = next
+    setTablesState(next)
+  }, [])
 
   const {
     menuOpen,
@@ -43,29 +83,32 @@ export function TableOverlay({ editor }: TableOverlayProps) {
 
   // Calculate table positions and grip positions
   const updateTableData = useCallback(() => {
-    if (!editor || !editor.view) return
+    if (!editor || !editor.view || editor.isDestroyed) return
 
     const editorEl = editor.view.dom
-    const tableEls = editorEl.querySelectorAll('table.maek-table')
+    const tableEls = editorEl.querySelectorAll<HTMLTableElement>('table.maek-table')
+    if (tableEls.length === 0) {
+      // Keep the shared empty array so a table-free document never re-renders.
+      setTables(NO_TABLES)
+      return
+    }
+
+    // One document pass maps each table node's DOM to its position.
+    const tablePositions: Array<{ dom: HTMLElement; pos: number }> = []
+    editor.state.doc.descendants((node, pos): boolean => {
+      if (node.type.name !== 'table') return true
+      const domNode = editor.view.nodeDOM(pos)
+      if (domNode instanceof HTMLElement) tablePositions.push({ dom: domNode, pos })
+      return false
+    })
+
     const newTables: TableData[] = []
 
-    tableEls.forEach((tableEl) => {
-      const table = tableEl as HTMLTableElement
+    tableEls.forEach((table) => {
       const rect = table.getBoundingClientRect()
 
       // Get table position in ProseMirror document
-      let tablePos = -1
-      editor.state.doc.descendants((node, pos): boolean => {
-        if (node.type.name === 'table') {
-          const domNode = editor.view.nodeDOM(pos)
-          if (domNode && (domNode as HTMLElement).contains(table)) {
-            tablePos = pos
-            return false
-          }
-        }
-        return true
-      })
-
+      const tablePos = tablePositions.find(({ dom }) => dom.contains(table))?.pos ?? -1
       if (tablePos === -1) return
 
       // Calculate row grips
@@ -105,34 +148,52 @@ export function TableOverlay({ editor }: TableOverlayProps) {
       })
     })
 
-    setTables(newTables)
-  }, [editor])
+    setTables(newTables.length === 0 ? NO_TABLES : newTables)
+  }, [editor, setTables])
 
-  // Update on editor changes
+  const hasTables = tables.length > 0
+
+  // Document and selection changes can add or remove tables.
   useEffect(() => {
     if (!editor) return
 
     updateTableData()
-
-    // Listen for editor updates
     editor.on('update', updateTableData)
     editor.on('selectionUpdate', updateTableData)
-
-    // Also update on scroll/resize
-    const handleScrollResize = () => {
-      requestAnimationFrame(updateTableData)
-    }
-
-    window.addEventListener('scroll', handleScrollResize, true)
-    window.addEventListener('resize', handleScrollResize)
 
     return () => {
       editor.off('update', updateTableData)
       editor.off('selectionUpdate', updateTableData)
-      window.removeEventListener('scroll', handleScrollResize, true)
-      window.removeEventListener('resize', handleScrollResize)
     }
   }, [editor, updateTableData])
+
+  // Geometry tracking runs only while the document has tables. Scroll, window
+  // resize, and editor size changes (sidebar or split resize) are merged into
+  // one measurement per frame.
+  useEffect(() => {
+    if (!editor || !hasTables || editor.isDestroyed) return
+
+    let frame: number | null = null
+    const schedule = (): void => {
+      if (frame === null)
+        frame = requestAnimationFrame(() => {
+          frame = null
+          updateTableData()
+        })
+    }
+
+    window.addEventListener('scroll', schedule, true)
+    window.addEventListener('resize', schedule)
+    const observer = new ResizeObserver(schedule)
+    observer.observe(editor.view.dom)
+
+    return () => {
+      window.removeEventListener('scroll', schedule, true)
+      window.removeEventListener('resize', schedule)
+      observer.disconnect()
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [editor, hasTables, updateTableData])
 
   // Handle row menu open
   const handleRowMenuOpen = useCallback(

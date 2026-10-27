@@ -24,6 +24,11 @@ type PagedPreviewNavigationAction =
 interface UsePagedPreviewNavigationResult {
   itemInput: string
   scrollContainerRef: RefObject<HTMLDivElement | null>
+  /**
+   * Index of the item a page-number jump is scrolling to, until the scroll
+   * ends. Lets a pane whose item sizes change mid-scroll keep the target.
+   */
+  navigationTargetRef: RefObject<number | null>
   setItemRef: (index: number, element: HTMLDivElement | null) => void
   setItemInput: (value: string) => void
   startEditingItemInput: () => void
@@ -39,6 +44,11 @@ function reducePagedPreviewNavigation(
     case 'reset':
       return { currentItem: 1, itemInput: '1', isEditingItemInput: false }
     case 'syncVisibleItem':
+      if (
+        state.currentItem === action.item &&
+        (state.isEditingItemInput || state.itemInput === String(action.item))
+      )
+        return state
       return {
         currentItem: action.item,
         itemInput: state.isEditingItemInput ? state.itemInput : String(action.item),
@@ -99,38 +109,76 @@ export function usePagedPreviewNavigation({
     const container = scrollContainerRef.current
     if (!container) return
 
+    // Items are stacked top to bottom, so their tops increase with the index.
+    // A binary search reads O(log n) rects instead of every page per scroll.
     const updateCurrentItem = (): void => {
-      const containerRect = container.getBoundingClientRect()
-      let bestItem = 1
-      let bestDistance = Number.POSITIVE_INFINITY
-
-      for (let index = 0; index < itemCount; index += 1) {
-        const itemElement = itemRefs.current[index]
-        if (!itemElement) continue
-
-        const rect = itemElement.getBoundingClientRect()
-        const distance = Math.abs(rect.top - containerRect.top - scrollOffset)
-        if (distance < bestDistance) {
-          bestDistance = distance
-          bestItem = index + 1
-        }
+      frame = null
+      const target = container.getBoundingClientRect().top + scrollOffset
+      const topOf = (index: number): number | null =>
+        itemRefs.current[index]?.getBoundingClientRect().top ?? null
+      let low = 0
+      let high = itemCount - 1
+      while (low < high) {
+        const middle = (low + high) >> 1
+        const top = topOf(middle)
+        if (top === null) return
+        if (top < target) low = middle + 1
+        else high = middle
       }
+      let bestItem = low
+      const lowTop = topOf(low)
+      const previousTop = low > 0 ? topOf(low - 1) : null
+      if (
+        lowTop !== null &&
+        previousTop !== null &&
+        Math.abs(previousTop - target) <= Math.abs(lowTop - target)
+      )
+        bestItem = low - 1
 
-      dispatch({ type: 'syncVisibleItem', item: bestItem })
+      dispatch({ type: 'syncVisibleItem', item: bestItem + 1 })
+    }
+
+    let frame: number | null = null
+    const schedule = (): void => {
+      if (frame === null) frame = requestAnimationFrame(updateCurrentItem)
     }
 
     updateCurrentItem()
-    container.addEventListener('scroll', updateCurrentItem, { passive: true })
-    window.addEventListener('resize', updateCurrentItem)
+    container.addEventListener('scroll', schedule, { passive: true })
+    // Covers window, sidebar, and split resizes of this pane.
+    const observer = new ResizeObserver(schedule)
+    observer.observe(container)
 
     return () => {
-      container.removeEventListener('scroll', updateCurrentItem)
-      window.removeEventListener('resize', updateCurrentItem)
+      container.removeEventListener('scroll', schedule)
+      observer.disconnect()
+      if (frame !== null) cancelAnimationFrame(frame)
     }
   }, [itemCount, layoutVersion, scrollOffset])
 
+  const navigationTargetRef = useRef<number | null>(null)
+  const clearNavigationRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => clearNavigationRef.current?.(), [])
+
   const scrollToItem = (itemNumber: number): void => {
-    itemRefs.current[itemNumber - 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const element = itemRefs.current[itemNumber - 1]
+    const container = scrollContainerRef.current
+    if (!element) return
+    clearNavigationRef.current?.()
+    navigationTargetRef.current = itemNumber - 1
+    if (container) {
+      // A jump that needs no scrolling fires no scrollend; the timer covers it.
+      const clear = (): void => {
+        navigationTargetRef.current = null
+        container.removeEventListener('scrollend', clear)
+        clearTimeout(timer)
+        clearNavigationRef.current = null
+      }
+      const timer = setTimeout(clear, 3000)
+      container.addEventListener('scrollend', clear)
+      clearNavigationRef.current = clear
+    }
+    element.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const commitItemInput = (): void => {
@@ -172,6 +220,7 @@ export function usePagedPreviewNavigation({
   return {
     itemInput: state.itemInput,
     scrollContainerRef,
+    navigationTargetRef,
     setItemRef,
     setItemInput: updateItemInput,
     startEditingItemInput,
