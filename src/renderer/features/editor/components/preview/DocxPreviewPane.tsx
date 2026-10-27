@@ -8,6 +8,7 @@ import { DocumentViewer } from './DocumentViewer'
 import { PreviewSurface } from './PreviewSurface'
 import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
 import { useTabPreviewScale } from '../../hooks/useTabPreviewScale'
+import { stringBytes, useReportRenderBytes } from './previewResources'
 
 const MIN_SCALE = 0.6
 const MAX_SCALE = 2.4
@@ -37,6 +38,8 @@ export function DocxPreviewPane({ tab, source }: PreviewFormatProps) {
     setScale,
     clampScale
   })
+
+  useReportRenderBytes(stringBytes(state.html))
 
   useEffect(() => {
     let cancelled = false

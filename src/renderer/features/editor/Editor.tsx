@@ -20,7 +20,14 @@ import { BrowserPagesPanel } from './components/BrowserPagesPanel'
 import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
-import { PreviewPane } from './components/preview'
+import {
+  PreviewPane,
+  planRetainedPreviews,
+  releasePreviewSource,
+  RETAINED_PREVIEW_LIMITS,
+  type PreviewResourceReport
+} from './components/preview'
+import { isCsvBusy } from '../spreadsheet'
 import { DatabaseViewContainer } from '../database'
 import {
   ResizableHandle,
@@ -342,7 +349,7 @@ interface EditorPaneHostProps {
   onRename: (tab: TabItem, newFileName: string) => Promise<void>
   onOpenExisting: () => void
   isVisible?: boolean
-  onSourceSize?: (bytes: number) => void
+  onResources?: (report: PreviewResourceReport) => void
 }
 
 function EditorPaneHost({
@@ -354,7 +361,7 @@ function EditorPaneHost({
   onRename,
   onOpenExisting,
   isVisible = true,
-  onSourceSize
+  onResources
 }: EditorPaneHostProps): ReactElement {
   const handleActivatePane = useCallback(() => {
     useTabStore.getState().setActivePane(paneId)
@@ -423,7 +430,7 @@ function EditorPaneHost({
                   tab.previewFormat === 'html' ? 'bg-white' : 'glass-surface'
                 )}
               >
-                <PreviewPane tab={tab} isActive={isVisible} onSourceSize={onSourceSize} />
+                <PreviewPane tab={tab} isActive={isVisible} onResources={onResources} />
               </div>
             </div>
           ) : tab.viewKind === 'database' ? (
@@ -474,8 +481,22 @@ interface PreviewPlacement {
   width: number
   height: number
 }
-const MAX_RETAINED_PREVIEWS = 8
-const RETAINED_SOURCE_BUDGET = 128 * 1024 * 1024
+function samePlacements(a: PreviewPlacement[], b: PreviewPlacement[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((item, index) => {
+      const other = b[index]
+      return (
+        item.key === other.key &&
+        item.paneId === other.paneId &&
+        item.left === other.left &&
+        item.top === other.top &&
+        item.width === other.width &&
+        item.height === other.height
+      )
+    })
+  )
+}
 
 export function RetainedPreviewLayer({
   panes,
@@ -484,17 +505,42 @@ export function RetainedPreviewLayer({
 }: Omit<SplitPaneLayoutProps, 'layout' | 'activePaneId'> & { tabs: TabItem[] }): ReactElement {
   const focusedPaneId = useActivePaneId()
   const [placements, setPlacements] = useState<PreviewPlacement[]>([])
-  const [sourceSizes, setSourceSizes] = useState<Record<string, number>>({})
-  const reportSize = useCallback((key: string, bytes: number): void => {
-    setSourceSizes((current) => (current[key] === bytes ? current : { ...current, [key]: bytes }))
-  }, [])
+  // Resource reports live in a ref: most updates (a PDF scrolling to new
+  // pages) change no eviction decision, so they must not re-render every
+  // retained pane. A report that pushes totals over a limit re-plans.
   const visitClock = useRef(0)
   const visited = useRef(new Map<string, { sessionId: string; paneId: string; lastUsed: number }>())
+  const reports = useRef(new Map<string, PreviewResourceReport>())
+  const [, setPlanVersion] = useState(0)
+  const reportResources = useCallback((key: string, report: PreviewResourceReport): void => {
+    // Unmounting views report a final zero; a dropped view must stay dropped.
+    if (!visited.current.has(key)) return
+    const previous = reports.current.get(key)
+    if (previous?.source === report.source && previous.renderBytes === report.renderBytes) return
+    reports.current.set(key, report)
+    const sources = new Set<ArrayBuffer>()
+    let renderBytes = 0
+    for (const entry of reports.current.values()) {
+      if (entry.source) sources.add(entry.source)
+      renderBytes += entry.renderBytes
+    }
+    const sourceBytes = [...sources].reduce((total, source) => total + source.byteLength, 0)
+    if (
+      sourceBytes > RETAINED_PREVIEW_LIMITS.sourceBytes ||
+      sourceBytes + renderBytes > RETAINED_PREVIEW_LIMITS.totalBytes
+    )
+      setPlanVersion((version) => version + 1)
+  }, [])
+  const evicted = useRef<
+    Array<{ sessionId: string; filePath: string; format: TabItem['previewFormat'] }>
+  >([])
   const active = panes.filter((entry) => entry.tab?.viewKind === 'preview')
   const activeKeys = new Set(active.map(({ tab, pane }) => `${tab!.sessionId}:${pane.id}`))
   for (const [key, entry] of visited.current)
-    if (!tabs.some((tab) => tab.sessionId === entry.sessionId && tab.viewKind === 'preview'))
+    if (!tabs.some((tab) => tab.sessionId === entry.sessionId && tab.viewKind === 'preview')) {
       visited.current.delete(key)
+      reports.current.delete(key)
+    }
   for (const { tab, pane } of active) {
     const key = `${tab!.sessionId}:${pane.id}`
     visited.current.set(key, {
@@ -503,57 +549,106 @@ export function RetainedPreviewLayer({
       lastUsed: ++visitClock.current
     })
   }
-  let retainedBytes = [...visited.current.keys()].reduce(
-    (total, key) => total + (sourceSizes[key] ?? 0),
-    0
-  )
-  for (const [key] of [...visited.current].sort((a, b) => a[1].lastUsed - b[1].lastUsed)) {
-    if (visited.current.size <= MAX_RETAINED_PREVIEWS && retainedBytes <= RETAINED_SOURCE_BUDGET)
-      break
-    if (!activeKeys.has(key)) {
-      visited.current.delete(key)
-      retainedBytes -= sourceSizes[key] ?? 0
-    }
-  }
-  useEffect(() => {
-    setSourceSizes((current) => {
-      const kept = Object.fromEntries(
-        Object.entries(current).filter(([key]) => visited.current.has(key))
-      )
-      return Object.keys(kept).length === Object.keys(current).length ? current : kept
+  const plan = planRetainedPreviews(
+    [...visited.current].map(([key, entry]) => {
+      const tab = tabs.find((candidate) => candidate.sessionId === entry.sessionId)
+      return {
+        key,
+        format: tab?.previewFormat ?? null,
+        lastUsed: entry.lastUsed,
+        active: activeKeys.has(key),
+        // An unsaved or saving CSV keeps its view; the session also holds the draft.
+        pinned: tab?.previewFormat === 'csv' && isCsvBusy(tab.id),
+        report: reports.current.get(key)
+      }
     })
-  }, [tabs])
+  )
+  for (const key of plan.evict) {
+    const entry = visited.current.get(key)
+    const tab = entry && tabs.find((candidate) => candidate.sessionId === entry.sessionId)
+    visited.current.delete(key)
+    reports.current.delete(key)
+    if (entry && tab)
+      evicted.current.push({
+        sessionId: entry.sessionId,
+        filePath: tab.id,
+        format: tab.previewFormat
+      })
+  }
+  // Evicted views also drop their cached source unless another pane still shows the file.
+  useEffect(() => {
+    const pending = evicted.current
+    evicted.current = []
+    for (const item of pending) {
+      const stillShown = [...visited.current.values()].some(
+        (entry) => entry.sessionId === item.sessionId
+      )
+      if (!stillShown) releasePreviewSource(item.filePath, item.format)
+    }
+  })
+  const overBudget = plan.overBudget
+  useEffect(() => {
+    if (overBudget)
+      console.warn(
+        '[RetainedPreviewLayer] Views that cannot be evicted exceed the preview memory budget',
+        { sourceBytes: plan.sourceBytes, totalBytes: plan.totalBytes }
+      )
+    // Log once per transition into the over-budget state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overBudget])
+  const hasActivePreview = active.length > 0
   useLayoutEffect(() => {
+    // Without a shown preview there is nothing to place; skip observers and
+    // DOM reads entirely, and clear stale placements once.
+    if (!hasActivePreview) {
+      setPlacements((current) => (current.length === 0 ? current : []))
+      return
+    }
     const root = document.getElementById('editor-content-area')
     if (!root) return
-    const update = (): void => {
+    const measure = (): void => {
       const origin = root.getBoundingClientRect()
-      setPlacements(
-        panes.flatMap(({ tab, pane }) => {
-          const slot = [...root.querySelectorAll<HTMLElement>('[data-preview-slot]')].find(
-            (element) => element.dataset.previewSlot === pane.id
-          )
-          if (tab?.viewKind !== 'preview' || !slot) return []
-          const rect = slot.getBoundingClientRect()
-          return [
-            {
-              key: `${tab.sessionId}:${pane.id}`,
-              paneId: pane.id,
-              left: rect.left - origin.left,
-              top: rect.top - origin.top,
-              width: rect.width,
-              height: rect.height
-            }
-          ]
-        })
+      const slots = new Map(
+        [...root.querySelectorAll<HTMLElement>('[data-preview-slot]')].map((element) => [
+          element.dataset.previewSlot,
+          element
+        ])
       )
+      const next = panes.flatMap(({ tab, pane }) => {
+        const slot = slots.get(pane.id)
+        if (tab?.viewKind !== 'preview' || !slot) return []
+        const rect = slot.getBoundingClientRect()
+        return [
+          {
+            key: `${tab.sessionId}:${pane.id}`,
+            paneId: pane.id,
+            left: rect.left - origin.left,
+            top: rect.top - origin.top,
+            width: rect.width,
+            height: rect.height
+          }
+        ]
+      })
+      setPlacements((current) => (samePlacements(current, next) ? current : next))
     }
-    update()
-    const observer = new ResizeObserver(update)
+    // The first placement is measured synchronously before paint so a newly
+    // shown preview does not flash at the wrong position.
+    measure()
+    let frame: number | null = null
+    const observer = new ResizeObserver(() => {
+      if (frame === null)
+        frame = requestAnimationFrame(() => {
+          frame = null
+          measure()
+        })
+    })
     observer.observe(root)
     root.querySelectorAll('[data-preview-slot]').forEach((slot) => observer.observe(slot))
-    return () => observer.disconnect()
-  }, [panes])
+    return () => {
+      observer.disconnect()
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [panes, hasActivePreview])
   return (
     <>
       {[...visited.current].map(([key, entry]) => {
@@ -564,6 +659,7 @@ export function RetainedPreviewLayer({
         return (
           <div
             key={key}
+            data-retained-preview={key}
             aria-hidden={!shown}
             inert={!shown}
             className="absolute overflow-hidden bg-surface"
@@ -582,7 +678,7 @@ export function RetainedPreviewLayer({
               tab={tab}
               isActivePane={shown && panes.length > 1 && entry.paneId === focusedPaneId}
               isVisible={shown}
-              onSourceSize={(bytes) => reportSize(key, bytes)}
+              onResources={(report) => reportResources(key, report)}
               {...handlers}
             />
           </div>

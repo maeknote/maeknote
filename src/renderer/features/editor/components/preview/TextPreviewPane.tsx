@@ -6,6 +6,7 @@ import type { PreviewFormatProps } from './types'
 import { DocumentViewer } from './DocumentViewer'
 import { PreviewSurface } from './PreviewSurface'
 import { useTabStore } from '../../stores/tabStore'
+import { stringBytes, useReportRenderBytes } from './previewResources'
 
 const lowlight = createLowlight(common)
 
@@ -51,6 +52,9 @@ export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
     const decoder = new TextDecoder('utf-8')
     return decoder.decode(new Uint8Array(source.bytes))
   }, [source.bytes])
+
+  // Highlighted output roughly doubles the decoded text.
+  useReportRenderBytes(stringBytes(content) * (source.originalFormat === 'code' ? 2 : 1))
 
   const language = useMemo(() => {
     if (source.originalFormat !== 'code') return null

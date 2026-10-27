@@ -1,9 +1,13 @@
 import type { PreviewFormat, TabItem } from '../../types'
 import type { ReadPreviewSourceResult } from '@shared/types'
+import type { PreviewResourceReport } from './retainedPreviewBudget'
+
+export type { PreviewResourceReport }
 
 export interface PreviewPaneProps {
   tab: TabItem
-  onSourceSize?: (bytes: number) => void
+  /** Source buffer and render memory estimate, reported when either changes. */
+  onResources?: (report: PreviewResourceReport) => void
   /**
    * False while the preview stays mounted but is not shown (e.g. a retained
    * background tab). HTML pages pause recurring timers while inactive.

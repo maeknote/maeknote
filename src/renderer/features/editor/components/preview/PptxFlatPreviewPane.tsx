@@ -16,6 +16,7 @@ import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
 import { usePagedPreviewNavigation } from './usePagedPreviewNavigation'
 import { DocumentViewer } from './DocumentViewer'
 import { useTabPreviewScale } from '../../hooks/useTabPreviewScale'
+import { stringBytes, useReportRenderBytes } from './previewResources'
 
 const EMU_PER_PX = 9525
 const MIN_SCALE = 0.6
@@ -293,6 +294,27 @@ export function PptxFlatPreviewPane({ tab, source }: PreviewFormatProps): ReactE
   })
 
   useAnchoredPreviewZoom({ scrollContainerRef, scale, setScale, clampScale })
+
+  const deckBytes = useMemo(
+    () =>
+      deck?.slides.reduce(
+        (total, slide) =>
+          total +
+          slide.blocks.reduce(
+            (blockTotal, block) =>
+              blockTotal +
+              (block.kind === 'image'
+                ? stringBytes(block.dataUrl)
+                : block.kind === 'text'
+                  ? stringBytes(block.text)
+                  : block.rows.flat().reduce((cells, cell) => cells + stringBytes(cell), 0)),
+            0
+          ),
+        0
+      ) ?? 0,
+    [deck]
+  )
+  useReportRenderBytes(deckBytes)
 
   useEffect(() => {
     let cancelled = false

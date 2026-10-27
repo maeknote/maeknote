@@ -111,6 +111,10 @@ export class SheetSession {
     this.version++
     this.listeners.forEach((listener) => listener())
   }
+  /** Unsaved edits or a save in progress: the view must stay mounted. */
+  get busy(): boolean {
+    return this.dirty || this.saving !== null || this.pendingSaveContent !== null
+  }
   get dirty(): boolean {
     return (
       this.raw !== this.saved ||
@@ -312,6 +316,9 @@ export function useSheet(session: SheetSession): SheetSession {
 }
 export function hasCsvSession(path: string): boolean {
   return sessions.has(path)
+}
+export function isCsvBusy(path: string): boolean {
+  return sessions.get(path)?.busy ?? false
 }
 export function isCsvDirty(path: string): boolean {
   return sessions.get(path)?.dirty ?? false

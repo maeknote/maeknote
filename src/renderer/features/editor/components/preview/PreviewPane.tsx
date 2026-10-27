@@ -1,28 +1,40 @@
-import { useEffect, useRef, type ReactElement } from 'react'
-import type { PreviewPaneProps } from './types'
+import { useCallback, useEffect, useRef, type ReactElement } from 'react'
+import type { PreviewPaneProps, PreviewSource } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
 import { PreviewLoadingView } from './PreviewLoadingView'
 import { usePreviewSource } from './usePreviewSource'
-import { PdfPreviewPane } from './PdfPreviewPane'
-import { DocxPreviewPane } from './DocxPreviewPane'
+import { PreviewRenderBytesContext } from './previewResources'
+import { usePreviewRenderer, type LazyPreviewRenderer } from './previewRenderers'
 import { SheetPreviewPane } from './SheetPreviewPane'
-import { PptxFlatPreviewPane } from './PptxFlatPreviewPane'
 import { ImagePreviewPane } from './ImagePreviewPane'
 import { TextPreviewPane } from './TextPreviewPane'
 import { HtmlPreviewPane } from './HtmlPreviewPane'
 
-export function PreviewPane({
-  tab,
-  isActive = true,
-  onSourceSize
-}: PreviewPaneProps): ReactElement {
+export function PreviewPane({ tab, isActive = true, onResources }: PreviewPaneProps): ReactElement {
   const { source, loading, error } = usePreviewSource(tab.id, tab.previewNonce, tab.previewFormat)
 
-  const sizeCallback = useRef(onSourceSize)
-  sizeCallback.current = onSourceSize
+  // Reports go straight to the owner without re-rendering this pane.
+  const resourcesCallback = useRef(onResources)
+  resourcesCallback.current = onResources
+  const sourceRef = useRef(source)
+  sourceRef.current = source
+  const renderBytesRef = useRef(0)
+
+  const lazyKind = source ? lazyRendererFor(source, tab.previewFormat) : null
+  const { Renderer, error: rendererError } = usePreviewRenderer(lazyKind)
+
   useEffect(() => {
-    if (source) sizeCallback.current?.(source.bytes.byteLength)
+    resourcesCallback.current?.({
+      source: source?.bytes ?? null,
+      renderBytes: renderBytesRef.current
+    })
   }, [source])
+
+  const reportRenderBytes = useCallback((bytes: number): void => {
+    if (renderBytesRef.current === bytes) return
+    renderBytesRef.current = bytes
+    resourcesCallback.current?.({ source: sourceRef.current?.bytes ?? null, renderBytes: bytes })
+  }, [])
 
   if (!tab.previewFormat) {
     return <PreviewErrorView message="Missing preview format metadata." />
@@ -36,33 +48,57 @@ export function PreviewPane({
     return <PreviewErrorView message={error ?? 'Failed to read preview source.'} />
   }
 
-  if (source.rendererKind === 'pdf') {
-    return <PdfPreviewPane tab={tab} source={source} />
+  if (rendererError) {
+    return <PreviewErrorView message={rendererError} />
   }
 
-  if (source.rendererKind === 'docx-html') {
-    return <DocxPreviewPane tab={tab} source={source} />
+  if (lazyKind && !Renderer) {
+    return <PreviewLoadingView label={`Preparing ${tab.previewFormat.toUpperCase()} preview...`} />
   }
 
-  if (source.rendererKind === 'sheet') {
-    return <SheetPreviewPane tab={tab} source={source} />
-  }
+  return (
+    <PreviewRenderBytesContext.Provider value={reportRenderBytes}>
+      {renderFormat()}
+    </PreviewRenderBytesContext.Provider>
+  )
 
-  if (source.rendererKind === 'pptx-flat') {
-    return <PptxFlatPreviewPane tab={tab} source={source} />
+  function renderFormat(): ReactElement {
+    if (Renderer) {
+      return <Renderer tab={tab} source={source!} isActive={isActive} />
+    }
+    switch (source!.rendererKind) {
+      case 'sheet':
+        return <SheetPreviewPane tab={tab} source={source!} />
+      case 'image':
+        return <ImagePreviewPane tab={tab} source={source!} />
+      case 'text':
+        return <TextPreviewPane tab={tab} source={source!} />
+      case 'html':
+        return <HtmlPreviewPane tab={tab} source={source!} isActive={isActive} />
+      default:
+        return (
+          <PreviewErrorView message="This file format is not currently supported for preview." />
+        )
+    }
   }
+}
 
-  if (source.rendererKind === 'image') {
-    return <ImagePreviewPane tab={tab} source={source} />
+/** Formats whose renderer lives in a separate chunk (see previewRenderers.ts). */
+function lazyRendererFor(
+  source: PreviewSource,
+  format: PreviewPaneProps['tab']['previewFormat']
+): LazyPreviewRenderer | null {
+  switch (source.rendererKind) {
+    case 'pdf':
+      return 'pdf'
+    case 'docx-html':
+      return 'docx'
+    case 'pptx-flat':
+      return 'pptx'
+    case 'sheet':
+      // CSV uses the spreadsheet editor, which is already loaded.
+      return format === 'csv' ? null : 'xlsx'
+    default:
+      return null
   }
-
-  if (source.rendererKind === 'text') {
-    return <TextPreviewPane tab={tab} source={source} />
-  }
-
-  if (source.rendererKind === 'html') {
-    return <HtmlPreviewPane tab={tab} source={source} isActive={isActive} />
-  }
-
-  return <PreviewErrorView message="This file format is not currently supported for preview." />
 }

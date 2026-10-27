@@ -33,6 +33,17 @@ function getSourceCacheKey(filePath: string, preferredFormat: PreviewFormat | nu
   return `${filePath}::${preferredFormat ?? 'auto'}`
 }
 
+/**
+ * Drop a cached source so an evicted preview holds no bytes. The next visit
+ * reads the file again.
+ */
+export function releasePreviewSource(
+  filePath: string,
+  preferredFormat: PreviewFormat | null
+): void {
+  sourceCache.delete(getSourceCacheKey(filePath, preferredFormat))
+}
+
 function shouldCachePreviewSource(preferredFormat: PreviewFormat | null): boolean {
   return preferredFormat !== 'html'
 }

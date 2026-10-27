@@ -1,2 +1,2 @@
 export { SpreadsheetEditor } from './SpreadsheetEditor'
-export { hasCsvSession, isCsvDirty, flushCsv, closeCsv, rebaseCsv } from './session'
+export { hasCsvSession, isCsvBusy, isCsvDirty, flushCsv, closeCsv, rebaseCsv } from './session'

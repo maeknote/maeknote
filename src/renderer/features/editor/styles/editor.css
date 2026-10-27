@@ -1796,7 +1796,9 @@
   position: absolute;
   opacity: 0;
   background: color-mix(in srgb, var(--color-text-dim) 30%, transparent);
-  transition: opacity 160ms ease, background 160ms ease;
+  transition:
+    opacity 160ms ease,
+    background 160ms ease;
   z-index: 2;
 }
 
@@ -1897,4 +1899,65 @@
   background: color-mix(in srgb, var(--color-surface-overlay) 52%, white);
   color: var(--color-muted-text);
   font-size: 0.85rem;
+}
+
+/* ===========================================
+   PDF text layer
+   Subset of pdfjs-dist/web/pdf_viewer.css. Spans are transparent and exist for
+   selection and copy; the scale variables are set per page by PdfPreviewPane.
+   =========================================== */
+.maek-pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.maek-pdf-text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.maek-pdf-text-layer > :not(.markedContent),
+.maek-pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.maek-pdf-text-layer .markedContent {
+  display: contents;
+}
+
+.maek-pdf-text-layer ::selection {
+  background: color-mix(in srgb, AccentColor, transparent 75%);
+}
+
+.maek-pdf-text-layer br::selection {
+  background: transparent;
+}
+
+.maek-pdf-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
 }
