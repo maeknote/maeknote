@@ -83,7 +83,7 @@
   --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, 'Fira Code', ui-monospace, monospace;
 
   /* ========== Effects - Glass ========== */
-  --glass-bg: var(--color-warm-vellum);
+  --glass-bg: var(--color-warm-stone);
   --glass-border: rgba(242, 241, 238, 0.4);
   --glass-blur: blur(28px) saturate(2);
   --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.04);
@@ -217,7 +217,7 @@
   --color-text: var(--color-neutral-ink);
 
   /* Glass */
-  --glass-bg: var(--color-warm-vellum);
+  --glass-bg: var(--color-warm-stone);
   --glass-border: rgba(255, 255, 255, 0.08);
   --glass-blur: blur(32px) saturate(1.5);
   --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
