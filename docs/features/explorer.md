@@ -555,7 +555,7 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 
 | Package | Purpose |
 |---------|---------|
-| `react-arborist` | Virtualized tree component |
+| `react-arborist` | Virtualized tree component. `patches/react-arborist+3.4.3.patch` (ESM and CJS builds) adds folder-only drop targets, outer-area drop, padding-aware drop container, and a selective `TreeApi.update`: only `data`, accessors and `disableDrag` rebuild nodes; open state and search rebuild the visible list; width/height-only changes skip row re-renders. Covered by `npm run test:resize-memory`. |
 | `react-virtualized-auto-sizer` | Responsive sizing |
 | `chokidar` | File system watching (Main) |
 | `zustand` | State management |

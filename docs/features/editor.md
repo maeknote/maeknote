@@ -493,11 +493,16 @@ Editor.tsx (Orchestrator)
 | `components/image/ImageView.tsx` | Image node view with blob-URL rendering, session-scoped resize handles, and inline delete button |
 | `components/math-inline/MathInlineView.tsx` | Inline math node view with edit/preview toggle |
 | `components/preview/DocumentViewer.tsx` | Shared read-only preview shell with glass background, right-aligned page controls, and zoom controls |
-| `components/preview/PreviewPane.tsx` | Read-only preview router for supported non-markdown formats |
-| `components/preview/ImagePreviewPane.tsx` | Read-only image preview for PNG/JPG/JPEG/GIF/WEBP files |
-| `components/preview/PdfPreviewPane.tsx` | PDF.js-backed paged document preview with text layer, page navigation, and zoom |
+| `components/preview/PreviewPane.tsx` | Preview router for supported non-markdown formats; loads heavy renderers on demand and reports resource use |
+| `components/preview/previewRenderers.ts` | On-demand loading of the PDF, DOCX, PPTX and XLSX renderer chunks |
+| `components/preview/retainedPreviewBudget.ts` | Eviction plan for retained preview views (view count, source and render byte budgets) |
+| `components/preview/previewResources.ts` | `useReportRenderBytes` for per-format render memory estimates |
+| `components/preview/pdfRenderQueue.ts` | Two-slot render queue with abort for PDF pages |
+| `components/preview/ImagePreviewPane.tsx` | Read-only image preview (object URL, revoked on unmount) |
+| `components/preview/PdfPreviewPane.tsx` | PDF.js-backed paged preview with virtualized pages, text layer, page navigation, and zoom |
 | `components/preview/DocxPreviewPane.tsx` | Mammoth + DOMPurify document preview rendered inside the shared preview shell with zoom controls |
-| `components/preview/SheetPreviewPane.tsx` | CSV/XLSX read-only table preview rendered inside the shared preview shell with zoom controls |
+| `components/preview/SheetPreviewPane.tsx` | CSV spreadsheet editor entry |
+| `components/preview/XlsxPreviewPane.tsx` | XLSX read-only table preview rendered inside the shared preview shell with zoom controls |
 | `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview built from OOXML parts and rendered inside the shared preview shell |
 | `components/preview/TextPreviewPane.tsx` | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action |
 | `components/preview/HtmlPreviewPane.tsx` | Sandboxed iframe preview for HTML pages on per-page `maek-preview://` origins, with the save permission banner and lock button |
@@ -683,16 +688,47 @@ and iframe identity. Inactive previews are hidden and inert; HTML gets
 save timeouts and requests. Closing a tab disposes its view and HTML mount.
 Markdown editors retain the existing single-active-editor behavior.
 
-Retention has an LRU limit of eight runtimes and a 128 MiB source-byte budget.
-Currently visible panes are protected; an oversized active preview may exceed
-the byte budget until it becomes inactive. Evicted HTML runtime state restarts
-when revisited. CSV drafts, selection and undo history continue to live in the
-shared CSV session even when a runtime is evicted. The separate source cache
-holds at most eight entries/128 MiB and drops closed paths. Decoded PDF canvases,
-DOM and application heap are not included in the source-byte accounting.
+Retention (`components/preview/retainedPreviewBudget.ts`) keeps at most eight
+runtimes, 128 MiB of unique source bytes, and 256 MiB of source plus render
+estimates. A source buffer shared by the cache and one or more views counts once.
+Each pane reports its render estimate through `useReportRenderBytes`: canvas
+pixels × 4 for shown PDF pages plus the PDF.js worker copy, the blob copy and
+decoded pixels × 4 for images, and 2 bytes per character for converted DOCX
+HTML, PPTX data, XLSX cells, and text. These are estimates; GPU textures, DOM
+nodes and engine overhead are not counted.
 
-SVG files use the image preview's inert `<img>` decoder/data URL, not inline SVG,
+Least recently used inactive views are evicted first. The count limit applies to
+every format. The byte budgets evict only views that can be rebuilt from their
+source (PDF, image, DOCX, PPTX, XLSX, text, code), so HTML keeps its iframe
+identity and CSV its editor view. A CSV view with unsaved edits or a save in
+progress is never evicted. Shown panes are never evicted; when they alone exceed
+a budget the layer logs a warning. An evicted view releases its PDF document and
+worker, object URLs, converted output, observers and its cached source (unless
+another pane shows the same file), so a revisit reads the file again. CSV drafts,
+selection and undo history live in the shared CSV session and survive eviction.
+The source cache also holds at most eight entries/128 MiB and drops closed paths.
+
+PDF pages are virtualized. Every page keeps a sized placeholder; only visible
+pages and one page on each side get a canvas and text layer, with at most two
+renders in flight per document. Pages leaving that range cancel their render and
+release the canvas backing store. Page sizes are read in the background in
+batches and the page at the top of the viewport stays in place while they
+settle. Canvases are capped at 2^25 pixels (the PDF.js viewer limit) by lowering
+the pixel ratio. A hidden PDF keeps placeholders, scroll position and zoom but no
+canvases. The text layer uses the PDF.js text-layer rules in `editor.css`
+(`.maek-pdf-text-layer`).
+
+The PDF, DOCX, PPTX and XLSX renderers (PDF.js, Mammoth, JSZip, SheetJS) are
+separate chunks loaded the first time the format is shown
+(`components/preview/previewRenderers.ts`); the existing loading and error views
+cover the load. A failed chunk load is retried on the next open. CSV, image, text
+and HTML previews stay in the main bundle.
+
+SVG files use the image preview's inert `<img>` decoder/object URL, not inline SVG,
 `object` or the HTML runtime. Script in an SVG is not executed in the app origin.
 
-Regression commands: `node --test scripts/workspace-experience.test.mjs` and
-`node scripts/workspace-experience-ui.mjs` (isolated Electron fixture).
+Regression commands: `node --test scripts/workspace-experience.test.mjs`,
+`node scripts/workspace-experience-ui.mjs` (isolated Electron fixture), and
+`npm run test:resize-memory`. `npm run perf:resize` runs the resize and preview
+memory scenarios in an isolated profile (see
+`docs/exec-plans/active/resize-and-memory-performance.md`).
