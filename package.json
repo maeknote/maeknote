@@ -18,6 +18,8 @@
     "test:projection": "node --test scripts/workspace-projection.test.mjs",
     "test:explorer-settings": "node --test scripts/explorer-settings.test.mjs",
     "test:surgical-update": "node --test scripts/surgical-update.test.mjs",
+    "test:resize-memory": "node --test scripts/tree-update.test.mjs scripts/heading-sections.test.mjs scripts/pdf-render-queue.test.mjs scripts/retained-preview-budget.test.mjs",
+    "perf:resize": "node scripts/resize-performance.mjs",
     "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs scripts/preview-activity.test.mjs",
     "test:watch-service": "node --test scripts/watch-service.test.mjs",
     "test:save-safety": "node --test scripts/save-safety.test.mjs scripts/save-pipeline.test.mjs scripts/frontmatter-contract.test.mjs scripts/workspace-metadata.test.mjs",
