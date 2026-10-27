@@ -43,12 +43,11 @@ function computeDropTarget(
   const visibleNodes = tree.visibleNodes
   if (!visibleNodes || visibleNodes.length === 0) return { dropTarget: null, destDir: null }
 
-  // Get scroll offset from the tree's internal list
-  const scrollContainer = containerEl.querySelector('[role="tree"]')
-  const scrollTop = scrollContainer?.scrollTop ?? 0
-
-  const containerRect = containerEl.getBoundingClientRect()
-  const relativeY = e.clientY - containerRect.top + scrollTop
+  // Rows are positioned inside react-window's scroll element, which sits in a
+  // sticky window below the sidebar headers, not at the container's top.
+  const listEl = tree.listEl.current
+  const listRect = (listEl ?? containerEl).getBoundingClientRect()
+  const relativeY = e.clientY - listRect.top + (listEl?.scrollTop ?? 0)
   const rowIndex = Math.floor(relativeY / ROW_HEIGHT)
 
   // Beyond visible nodes → root drop

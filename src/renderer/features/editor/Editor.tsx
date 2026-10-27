@@ -37,6 +37,7 @@ import {
 } from '@renderer/shared/components'
 import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
+import { useFavoritesStore } from '../explorer/stores/favoritesStore'
 import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave } from './hooks/useAutoSave'
@@ -128,7 +129,8 @@ export function Editor(): ReactElement {
           if (!result.success) throw new Error(result.error)
           useTabStore.getState().rebasePaths(oldPath, newPath)
         })
-        if (!renamed.ok) message = describeUnsavedOutcome(renamed.outcome)
+        if (renamed.ok) void useFavoritesStore.getState().rebasePath(oldPath, newPath)
+        else message = describeUnsavedOutcome(renamed.outcome)
       } catch (err) {
         message = err instanceof Error ? err.message : 'Failed to rename'
       }

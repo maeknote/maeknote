@@ -89,6 +89,9 @@ export const IPC_CHANNELS = {
   // Folder appearance (.maek/folder-appearance.json)
   FOLDER_APPEARANCE_SAVE: 'explorer:folderAppearance:save',
   FOLDER_APPEARANCE_LOAD: 'explorer:folderAppearance:load',
+  // Sidebar favorites (.maek/favorites.json)
+  FAVORITES_SAVE: 'explorer:favorites:save',
+  FAVORITES_LOAD: 'explorer:favorites:load',
   // App version
   GET_APP_VERSION: 'app:getVersion',
   // Auto-update events (main → renderer)

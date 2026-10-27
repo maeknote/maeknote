@@ -70,11 +70,47 @@ top to bottom:
 | Folder selector | `FolderSelector`, full width |
 | Search | Opens the same file picker as ⌘P |
 | Add new | `ExplorerCreateButton`: a click opens New Note, New Database ▸ (Table, Kanban Board, Timeline, Calendar), New Folder (the database submenu opens on hover). ⌘N still creates a note directly |
+| Favorites | Sticky header + `FavoritesList` rows; hidden while there are no favorites |
 | Files header | Section label with a Refresh `icon-button` (spins while rescanning, then shows a toast) |
 | Tree | `TreeContainer` + `FileTree` |
 | Footer | Settings `icon-button`; no divider above it |
 
 Search, Add new, and the Files header are hidden until a workspace is open.
+
+### Favorites and the Shared Scroller
+
+- Any tree item can be a favorite: notes and other files, folders, databases.
+  Toggle it from the tree context menu (Add to / Remove from Favorites).
+  Clicking a favorite file or database opens it (double-click pins); clicking a
+  folder reveals it in Files. The row context menu has Show in Files and
+  Remove from Favorites.
+- Drag a favorite to reorder it (5px threshold like the tree; the dragged row
+  dims and a red line marks the drop slot; Escape cancels). The release does
+  not also open the row.
+- Drop tree items onto Favorites to add them at the marked slot (multi-select
+  drags add all; existing favorites move). Nothing moves on disk. While a tree
+  drag is active and there are no favorites, the section shows a
+  "Drop here to add to Favorites" zone. The tree drag is react-dnd HTML5: its
+  window dragover handler refuses drops outside the tree, so `FavoritesList`
+  adds a window listener at drag start (after react-dnd's) that re-allows the
+  drop only for events inside the Favorites zone. `dragStore` carries the
+  dragged ids (`dragIds`) and `isOverFavorites` (suppresses the Files root-drop
+  highlight).
+- Hovering a favorite shows an × button that removes it.
+- Stored per workspace in `.maek/favorites.json` (`{ version: 1, items }`,
+  workspace-relative paths in display order) via `explorer:favorites:*`.
+  In-app rename, move and delete update the entries; items missing from the
+  tree are kept on disk but not shown. Other windows sync over a
+  BroadcastChannel.
+- Favorites and Files share one scroller (`.explorer-content-scroll`). Both
+  section headers are its direct children and `sticky`, stacked at top 0 and
+  32px, so only the labels stay pinned while the content scrolls.
+- The tree stays virtualized: `FileTree` renders it in a sticky window under
+  the headers, inside a section as tall as the full tree.
+  `useUnifiedSidebarScroll` maps the shared scrollTop to the tree's own offset,
+  mirrors keyboard/`scrollTo` scrolls back, forwards wheel input over the tree,
+  and keeps visible tree rows still when favorites change. The math lives in
+  `utils/unifiedScroll.ts` (`npm run test:unified-scroll`).
 
 ### Names in the Tree
 

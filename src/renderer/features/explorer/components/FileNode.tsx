@@ -53,10 +53,14 @@ export function FileNode({
   const setDropTarget = useDragStore((s) => s.setDropTarget)
   const setDragging = useDragStore((s) => s.setDragging)
 
-  // Update global dragging state
+  // Update global dragging state (with the dragged ids, so the Favorites
+  // section can accept a tree drag)
   useLayoutEffect(() => {
-    setDragging(somethingIsDragging)
-  }, [somethingIsDragging, setDragging])
+    setDragging(
+      somethingIsDragging,
+      somethingIsDragging ? node.tree.dragNodes.map((dragNode) => dragNode.id) : []
+    )
+  }, [somethingIsDragging, setDragging, node.tree])
 
   // Ref for the element (only dragHandle needed now, no dropRef)
   const elementRef = useRef<HTMLDivElement>(null)

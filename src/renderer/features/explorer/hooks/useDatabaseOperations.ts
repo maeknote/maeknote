@@ -22,6 +22,7 @@ import type {
 } from '@shared/types'
 import { useBrowseAsFolderStore } from '../stores/browseAsFolderStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
+import { useFavoritesStore } from '../stores/favoritesStore'
 
 interface DatabaseOperations {
   /** Create a new database inside `parentDir`. Pass `null` to use the workspace root. */
@@ -193,6 +194,9 @@ export function useDatabaseOperations(): DatabaseOperations {
       // Migrate any open tab whose id was the old absolute folder path.
       if (result.oldAbsolutePath !== result.newAbsolutePath) {
         useTabStore.getState().rebasePaths(result.oldAbsolutePath, result.newAbsolutePath)
+        await useFavoritesStore
+          .getState()
+          .rebasePath(result.oldAbsolutePath, result.newAbsolutePath)
       }
 
       return result.database

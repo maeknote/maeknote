@@ -2,11 +2,13 @@ import type { ReactElement } from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { FolderOpen, Loader2, RefreshCw, Search, Settings } from 'lucide-react'
 import { PanelIcon, useToast } from '@renderer/shared/components'
+import { cn } from '@renderer/lib/utils'
 import { useLayout } from '@renderer/context'
 import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
 import { ExplorerCreateButton } from './components/ExplorerCreateButton'
+import { FavoritesList, useVisibleFavorites } from './components/FavoritesSection'
 import { ExplorerContextMenu, type ContextMenuActionId } from './components/context-menu'
 // File path import (not the editor barrel) keeps explorer free of an import cycle.
 import { FilePicker } from '../editor/components/FilePicker'
@@ -15,6 +17,8 @@ import { useFileWatcher } from './hooks/useFileWatcher'
 import { useDatabaseRegistry } from './hooks/useDatabaseRegistry'
 import { useFileOperations } from './hooks/useFileOperations'
 import { useDatabaseOperations } from './hooks/useDatabaseOperations'
+import { useUnifiedSidebarScroll } from './hooks/useUnifiedSidebarScroll'
+import { SECTION_HEADER_HEIGHT } from './utils/unifiedScroll'
 import {
   useWorkspaceStore,
   useFiles,
@@ -27,8 +31,15 @@ import { useSettingsStore, useMaekWorkspaces } from '../settings'
 import { openWorkspace } from './utils/openWorkspace'
 import { useWorkspaceOpenStore } from './stores/workspaceOpenStore'
 import { useExplorerSettingsStore } from './stores/explorerSettingsStore'
+import { useFavoritesStore } from './stores/favoritesStore'
+import { useIsDragging } from './stores/dragStore'
 import type { FileNode } from './types'
 import type { MaekWorkspace } from '@shared/types'
+
+// Section headers stick to the top of the shared sidebar scroller and stack:
+// Favorites first, Files right below it.
+const SECTION_HEADER_CLASS =
+  'sticky pl-5 pr-3 flex items-center justify-between shrink-0 bg-warm-vellum text-sm font-semibold tracking-wide text-muted-text'
 
 export function Explorer(): ReactElement {
   const { toggleLeft } = useLayout()
@@ -100,10 +111,12 @@ export function Explorer(): ReactElement {
     if (!rootPath) {
       useFolderAppearanceStore.getState().clear()
       useExplorerSettingsStore.getState().clear()
+      useFavoritesStore.getState().clear()
       return
     }
     void useFolderAppearanceStore.getState().load(rootPath)
     void useExplorerSettingsStore.getState().load(rootPath)
+    void useFavoritesStore.getState().load(rootPath)
   }, [rootPath])
 
   const handleOpenFolder = async (): Promise<void> => {
@@ -157,6 +170,12 @@ export function Explorer(): ReactElement {
   // Derived state
   const hasWorkspace = rootPath !== null
   const hasFiles = files.length > 0
+  const favorites = useVisibleFavorites()
+  // While a tree item is dragged, an empty Favorites section shows a drop zone.
+  const isTreeDragging = useIsDragging()
+  const showFavorites = hasWorkspace && (favorites.length > 0 || (isTreeDragging && hasFiles))
+  const headerStackHeight = hasWorkspace ? SECTION_HEADER_HEIGHT * (showFavorites ? 2 : 1) : 0
+  const sidebarScroll = useUnifiedSidebarScroll(headerStackHeight)
 
   return (
     <div className="h-full flex flex-col">
@@ -188,26 +207,52 @@ export function Explorer(): ReactElement {
       </div>
 
       {hasWorkspace && (
-        <>
-          {/* Search + Add new */}
-          <div className="px-3 pb-2 space-y-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowFilePicker(true)}
-              className="w-full h-8 px-2 rounded-md flex items-center gap-2 text-sm text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-            >
-              <Search size={15} className="shrink-0" />
-              <span>Search</span>
-            </button>
-            <ExplorerCreateButton
-              onCreateNote={handleCreateFileFromContext}
-              onCreateDatabase={handleCreateDatabaseFromHeader}
-              onCreateFolder={handleCreateFolderFromContext}
-            />
-          </div>
+        /* Search + Add new */
+        <div className="px-3 pb-2 space-y-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowFilePicker(true)}
+            className="w-full h-8 px-2 rounded-md flex items-center gap-2 text-sm text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+          >
+            <Search size={15} className="shrink-0" />
+            <span>Search</span>
+          </button>
+          <ExplorerCreateButton
+            onCreateNote={handleCreateFileFromContext}
+            onCreateDatabase={handleCreateDatabaseFromHeader}
+            onCreateFolder={handleCreateFolderFromContext}
+          />
+        </div>
+      )}
 
-          {/* Files header */}
-          <div className="h-8 pl-5 pr-3 flex items-center justify-between shrink-0 text-sm font-semibold tracking-wide text-muted-text">
+      {/* One scroller holds Favorites and Files. Section headers are direct
+          children so each stays pinned across the whole scroll range, stacked
+          Favorites (top: 0) then Files (top: 32). */}
+      <div
+        ref={sidebarScroll.scrollRef}
+        onScroll={sidebarScroll.onScroll}
+        className="explorer-content-scroll flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden"
+      >
+        {showFavorites && (
+          <>
+            <div
+              className={cn(SECTION_HEADER_CLASS, 'z-30')}
+              style={{ top: 0, height: SECTION_HEADER_HEIGHT }}
+            >
+              <span>Favorites</span>
+            </div>
+            <FavoritesList favorites={favorites} rootPath={rootPath!} />
+          </>
+        )}
+
+        {hasWorkspace && (
+          <div
+            className={cn(SECTION_HEADER_CLASS, 'z-20')}
+            style={{
+              top: showFavorites ? SECTION_HEADER_HEIGHT : 0,
+              height: SECTION_HEADER_HEIGHT
+            }}
+          >
             <span>Files</span>
             <div className="flex items-center gap-0.5">
               <button
@@ -220,74 +265,79 @@ export function Explorer(): ReactElement {
               </button>
             </div>
           </div>
-        </>
-      )}
-
-      {/* Main Content Area - TreeContainer provides adaptive padding and sizing */}
-      <TreeContainer>
-        {/* Restoring State */}
-        {isRestoring && (
-          <div className="flex flex-col items-center justify-center h-full text-muted-text">
-            <Loader2 className="w-6 h-6 animate-spin mb-2" />
-            <p className="text-sm">Restoring workspace...</p>
-          </div>
         )}
 
-        {/* Error State */}
-        {!isRestoring && !hasWorkspace && error && (
-          <div className="flex flex-col items-center justify-center h-full text-muted-text">
-            <p className="text-sm text-red-500 text-center">{error}</p>
-            <button
-              onClick={handleOpenFolder}
-              className="mt-2 text-sm text-maek-red hover:underline"
-            >
-              Try again
-            </button>
-          </div>
-        )}
+        {/* Files section body - TreeContainer provides padding and root drop highlight */}
+        <TreeContainer>
+          {/* Restoring State */}
+          {isRestoring && (
+            <div className="flex flex-col items-center justify-center flex-1 text-muted-text">
+              <Loader2 className="w-6 h-6 animate-spin mb-2" />
+              <p className="text-sm">Restoring workspace...</p>
+            </div>
+          )}
 
-        {/* Empty State - No folder selected */}
-        {!isRestoring && !hasWorkspace && !error && !isOpening && (
-          <div className="flex flex-col items-center justify-center h-full text-muted-text">
-            <FolderOpen className="w-10 h-10 mb-3 opacity-40" />
-            <p className="text-sm text-center mb-3">No folder open</p>
-            <button
-              onClick={handleOpenFolder}
-              className="px-4 py-2 text-sm bg-maek-red text-white rounded-lg hover:bg-maek-red/90 transition-colors"
-            >
-              Open Folder
-            </button>
-          </div>
-        )}
-
-        {/* File Tree - Workspace loaded */}
-        {!isRestoring && hasWorkspace && (
-          <>
-            {hasFiles ? (
-              <FileTree data={files} rootPath={rootPath!} onSelect={handleFileSelect} />
-            ) : (
-              <div
-                className="flex flex-col items-center justify-center h-full text-muted-text"
-                onContextMenu={handleEmptyContextMenu}
+          {/* Error State */}
+          {!isRestoring && !hasWorkspace && error && (
+            <div className="flex flex-col items-center justify-center flex-1 text-muted-text">
+              <p className="text-sm text-red-500 text-center">{error}</p>
+              <button
+                onClick={handleOpenFolder}
+                className="mt-2 text-sm text-maek-red hover:underline"
               >
-                <p className="text-sm">No files found</p>
+                Try again
+              </button>
+            </div>
+          )}
 
-                {emptyContextMenu && (
-                  <ExplorerContextMenu
-                    position={emptyContextMenu}
-                    isDir={true}
-                    isRoot={true}
-                    hasCopied={false}
-                    onAction={handleEmptyContextMenuAction}
-                    onCreateDatabase={handleEmptyCreateDatabase}
-                    onClose={() => setEmptyContextMenu(null)}
-                  />
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </TreeContainer>
+          {/* Empty State - No folder selected */}
+          {!isRestoring && !hasWorkspace && !error && !isOpening && (
+            <div className="flex flex-col items-center justify-center flex-1 text-muted-text">
+              <FolderOpen className="w-10 h-10 mb-3 opacity-40" />
+              <p className="text-sm text-center mb-3">No folder open</p>
+              <button
+                onClick={handleOpenFolder}
+                className="px-4 py-2 text-sm bg-maek-red text-white rounded-lg hover:bg-maek-red/90 transition-colors"
+              >
+                Open Folder
+              </button>
+            </div>
+          )}
+
+          {/* File Tree - Workspace loaded */}
+          {!isRestoring && hasWorkspace && (
+            <>
+              {hasFiles ? (
+                <FileTree
+                  data={files}
+                  rootPath={rootPath!}
+                  onSelect={handleFileSelect}
+                  scroll={sidebarScroll.tree}
+                />
+              ) : (
+                <div
+                  className="flex flex-col items-center justify-center flex-1 text-muted-text"
+                  onContextMenu={handleEmptyContextMenu}
+                >
+                  <p className="text-sm">No files found</p>
+
+                  {emptyContextMenu && (
+                    <ExplorerContextMenu
+                      position={emptyContextMenu}
+                      isDir={true}
+                      isRoot={true}
+                      hasCopied={false}
+                      onAction={handleEmptyContextMenuAction}
+                      onCreateDatabase={handleEmptyCreateDatabase}
+                      onClose={() => setEmptyContextMenu(null)}
+                    />
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </TreeContainer>
+      </div>
 
       {/* Footer - Settings */}
       <div className="px-3 py-2 shrink-0 flex items-center">

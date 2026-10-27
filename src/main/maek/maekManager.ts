@@ -2,6 +2,7 @@ import { existsSync } from 'fs'
 import { mkdir, readFile } from 'fs/promises'
 import { join, basename, dirname } from 'path'
 import type {
+  FavoritesData,
   FolderAppearanceData,
   MaekWorkspaceConfig,
   RecentFilesData,
@@ -26,6 +27,8 @@ export const FOLDER_APPEARANCE_FILE = 'folder-appearance.json'
 export const EDITOR_STATE_FILE = 'editor-state.json'
 export const RECENT_FILES_VERSION = 1
 export const FOLDER_APPEARANCE_VERSION = 1
+export const FAVORITES_FILE = 'favorites.json'
+export const FAVORITES_VERSION = 1
 
 // ----------------------------------------------------------------------------
 // Metadata writes
@@ -277,6 +280,34 @@ export async function loadFolderAppearance(
       return null
     }
     return parsed as FolderAppearanceData
+  } catch {
+    return null
+  }
+}
+
+/** Save sidebar favorites to .maek/favorites.json */
+export async function saveFavorites(workspacePath: string, data: FavoritesData): Promise<void> {
+  await writeMetadataJson(join(workspacePath, MAEK_FOLDER, FAVORITES_FILE), data)
+}
+
+/** Load sidebar favorites from .maek/favorites.json */
+export async function loadFavorites(workspacePath: string): Promise<FavoritesData | null> {
+  const filePath = join(workspacePath, MAEK_FOLDER, FAVORITES_FILE)
+  if (!existsSync(filePath)) return null
+  try {
+    const parsed = JSON.parse(await readFile(filePath, 'utf-8'))
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      parsed.version !== FAVORITES_VERSION ||
+      !Array.isArray(parsed.items)
+    ) {
+      return null
+    }
+    const items = (parsed.items as unknown[]).filter(
+      (item): item is string => typeof item === 'string' && item.length > 0
+    )
+    return { version: FAVORITES_VERSION, items: Array.from(new Set(items)) }
   } catch {
     return null
   }

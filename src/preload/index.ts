@@ -72,6 +72,9 @@ import type {
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
+  FavoritesData,
+  SaveFavoritesResult,
+  LoadFavoritesResult,
   UpdateEventPayload,
   CheckForUpdatesResult,
   UpdateStateChangedPayload,
@@ -509,6 +512,13 @@ const api = {
 
   loadFolderAppearance: (workspacePath: string): Promise<LoadFolderAppearanceResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FOLDER_APPEARANCE_LOAD, { workspacePath }),
+
+  // Sidebar favorites (.maek/favorites.json)
+  saveFavorites: (workspacePath: string, data: FavoritesData): Promise<SaveFavoritesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FAVORITES_SAVE, { workspacePath, data }),
+
+  loadFavorites: (workspacePath: string): Promise<LoadFavoritesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FAVORITES_LOAD, { workspacePath }),
 
   // App version
   getAppVersion: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),

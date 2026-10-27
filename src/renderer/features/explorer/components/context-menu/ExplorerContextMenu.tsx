@@ -11,7 +11,9 @@ import {
   ExternalLink,
   Palette,
   Table,
-  FolderOpen
+  FolderOpen,
+  Star,
+  StarOff
 } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { DatabaseContextMenuItem } from '../DatabaseTypeSubmenu'
@@ -32,6 +34,7 @@ export type ContextMenuActionId =
   | 'browseAsFolder'
   | 'openInNewWindow'
   | 'customizeFolder'
+  | 'toggleFavorite'
 
 interface MenuAction {
   id: ContextMenuActionId
@@ -51,6 +54,8 @@ interface ExplorerContextMenuProps {
   /** True if the note-like folder is currently in browse-as-folder mode. */
   isBrowsingAsFolder?: boolean
   isRoot?: boolean
+  /** True if the target is already in Favorites. */
+  isFavorite?: boolean
   hasCopied: boolean
   onAction: (actionId: ContextMenuActionId) => void
   onCreateDatabase?: (viewType: DatabaseViewType) => void
@@ -67,6 +72,7 @@ export function ExplorerContextMenu({
   isDatabase = false,
   isBrowsingAsFolder = false,
   isRoot = false,
+  isFavorite = false,
   hasCopied,
   onAction,
   onCreateDatabase,
@@ -77,6 +83,13 @@ export function ExplorerContextMenu({
   onClose
 }: ExplorerContextMenuProps): ReactElement {
   let actions: MenuAction[]
+
+  const favoriteAction: MenuAction = {
+    id: 'toggleFavorite',
+    label: isFavorite ? 'Remove from Favorites' : 'Add to Favorites',
+    icon: isFavorite ? <StarOff className="w-3.5 h-3.5" /> : <Star className="w-3.5 h-3.5" />,
+    shortcut: ''
+  }
 
   if (isDatabase) {
     // Database folders are treated as single notes in the tree.
@@ -91,6 +104,7 @@ export function ExplorerContextMenu({
         ),
         shortcut: ''
       },
+      favoriteAction,
       {
         id: 'rename',
         label: 'Rename Database',
@@ -159,12 +173,13 @@ export function ExplorerContextMenu({
             }
           ]
         : []),
+      { ...favoriteAction, separator: isDir },
       {
         id: 'copy',
         label: 'Copy',
         icon: <Copy className="w-3.5 h-3.5" />,
         shortcut: '⌘C',
-        separator: isDir
+        separator: true
       },
       {
         id: 'paste',

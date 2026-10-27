@@ -1020,6 +1020,17 @@ export type LoadFolderAppearanceResult =
   | { success: true; data: FolderAppearanceData }
   | { success: false; error: string }
 
+/** Sidebar favorites (.maek/favorites.json). Items are workspace-relative paths in display order. */
+export interface FavoritesData {
+  version: number
+  items: string[]
+}
+
+export type SaveFavoritesResult = { success: true } | { success: false; error: string }
+export type LoadFavoritesResult =
+  | { success: true; data: FavoritesData }
+  | { success: false; error: string }
+
 // Legacy types (for migration compatibility)
 export type GetWorkspaceFoldersResult =
   | { success: true; folders: string[] }

@@ -8,6 +8,7 @@ import {
   runPathChangeAfterSave
 } from '../../editor/services/tabSaveService'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
+import { useFavoritesStore } from '../stores/favoritesStore'
 
 interface MoveItem {
   sourcePath: string
@@ -55,6 +56,7 @@ export function useMoveFile(): UseMoveFileReturn {
         }
 
         await useFolderAppearanceStore.getState().rebasePath(sourcePath, destPath)
+        await useFavoritesStore.getState().rebasePath(sourcePath, destPath)
         return true
       } catch {
         showToast('An error occurred while moving file', 'error')
@@ -88,6 +90,7 @@ export function useMoveFile(): UseMoveFileReturn {
 
           if (result.success) {
             await useFolderAppearanceStore.getState().rebasePath(item.sourcePath, item.destPath)
+            await useFavoritesStore.getState().rebasePath(item.sourcePath, item.destPath)
             success++
           } else {
             failed++

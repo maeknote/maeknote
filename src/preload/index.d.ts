@@ -70,6 +70,9 @@ import type {
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
+  FavoritesData,
+  SaveFavoritesResult,
+  LoadFavoritesResult,
   UpdateEventPayload,
   CheckForUpdatesResult,
   UpdateStateChangedPayload,
@@ -360,6 +363,10 @@ export interface MaekAPI {
     data: FolderAppearanceData
   ) => Promise<SaveFolderAppearanceResult>
   loadFolderAppearance: (workspacePath: string) => Promise<LoadFolderAppearanceResult>
+
+  // Sidebar favorites (.maek/favorites.json)
+  saveFavorites: (workspacePath: string, data: FavoritesData) => Promise<SaveFavoritesResult>
+  loadFavorites: (workspacePath: string) => Promise<LoadFavoritesResult>
 
   // App version
   getAppVersion: () => Promise<string>

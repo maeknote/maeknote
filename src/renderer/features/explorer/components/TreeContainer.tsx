@@ -1,6 +1,12 @@
 import { useRef, useEffect, type ReactNode, type ReactElement } from 'react'
 import { cn } from '@renderer/lib/utils'
-import { useDragStore, useIsDragging, useIsExternalDrag, useDropTarget } from '../stores/dragStore'
+import {
+  useDragStore,
+  useIsDragging,
+  useIsExternalDrag,
+  useDropTarget,
+  useIsOverFavorites
+} from '../stores/dragStore'
 
 interface TreeContainerProps {
   children: ReactNode
@@ -8,16 +14,15 @@ interface TreeContainerProps {
 }
 
 /**
- * TreeContainer - Adaptive container for the folder tree
+ * TreeContainer - Files section body inside the sidebar's shared scroller
  *
  * Provides:
  * - 8px horizontal padding that lines up rows with the sidebar sections
- * - Flexible sizing that adapts to panel/window resize
- * - Modular wrapper for all tree-related content
+ * - Grows to fill the space left below the sections above it
  * - Root level drop highlighting based on dragStore state
  *
- * Note: Scrolling is handled by react-arborist's Tree component (react-window),
- * so this container does not handle overflow scrolling.
+ * Note: The sidebar scroller owns vertical scrolling; FileTree pins the
+ * virtual tree in a sticky window inside this container.
  * Note: This component is outside DndProvider, so it uses dragStore for drop state.
  */
 export function TreeContainer({ children, className }: TreeContainerProps): ReactElement {
@@ -28,9 +33,11 @@ export function TreeContainer({ children, className }: TreeContainerProps): Reac
   const isDragging = useIsDragging()
   const isExternalDrag = useIsExternalDrag()
   const dropTarget = useDropTarget()
+  const isOverFavorites = useIsOverFavorites()
 
   // Root drop detection: dragging but no specific folder is targeted
-  const isRootDrop = (isDragging || isExternalDrag) && dropTarget === null
+  // (a drag over Favorites adds a favorite instead of moving anything)
+  const isRootDrop = (isDragging || isExternalDrag) && dropTarget === null && !isOverFavorites
 
   // Update container left position on mount and resize
   useEffect(() => {
@@ -50,12 +57,10 @@ export function TreeContainer({ children, className }: TreeContainerProps): Reac
     <div
       ref={containerRef}
       className={cn(
-        // Fill available space in flex parent
-        'flex-1 min-h-0',
+        // Fill the rest of the shared scroller, never shrink below the tree
+        'flex-1 shrink-0 flex flex-col',
         // Horizontal padding only; the Files header sits directly above
         'px-2 pt-0 pb-0',
-        // Hidden overflow - Tree handles its own scrolling
-        'overflow-hidden',
         'relative',
         // Root drop highlighting border
         isRootDrop && 'border-l-2',
@@ -70,8 +75,7 @@ export function TreeContainer({ children, className }: TreeContainerProps): Reac
           : undefined
       }
     >
-      {/* Inner wrapper provides height context for Tree component */}
-      <div className="h-full w-full">{children}</div>
+      {children}
     </div>
   )
 }

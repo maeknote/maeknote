@@ -12,6 +12,7 @@ import { isTabDirty } from '@renderer/features/editor/utils/frontmatter'
 import { useClipboardStore, type ClipboardItem } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
+import { useFavoritesStore } from '../stores/favoritesStore'
 import { dirname, join } from '../../../lib/pathUtils'
 import { resolveCreateTargetDir } from '../utils/createTargetDir'
 
@@ -82,6 +83,7 @@ export function useFileOperations(): UseFileOperationsReturn {
         }
 
         await useFolderAppearanceStore.getState().removePath(filePath)
+        await useFavoritesStore.getState().removePath(filePath)
         useHeadingCollapseStore.getState().forgetPath(filePath)
         if (hadOpenTabs) {
           showToast('Moved to Trash', 'info')
@@ -167,6 +169,7 @@ export function useFileOperations(): UseFileOperationsReturn {
           return false
         }
         await useFolderAppearanceStore.getState().rebasePath(oldPath, newPath)
+        await useFavoritesStore.getState().rebasePath(oldPath, newPath)
         return true
       } catch {
         showToast('An error occurred while renaming', 'error')

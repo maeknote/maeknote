@@ -771,6 +771,16 @@
   border-radius: 999px;
 }
 
+/* The virtual tree keeps its own scroll offset (driven by the shared sidebar
+   scroller) but must not show a second scrollbar. */
+.unified-tree-scroll {
+  scrollbar-width: none;
+}
+
+.unified-tree-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 /* ========== Dark Theme Overrides ========== */
 [data-theme='dark'] .glass-panel {
   border-color: transparent;

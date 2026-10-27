@@ -29,6 +29,8 @@ import { useClipboardStore } from '../stores/clipboardStore'
 import { useBrowseAsFolderStore } from '../stores/browseAsFolderStore'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { useWatchScopeStore } from '../stores/watchScopeStore'
+import { useFavoritesStore, useIsFavorite } from '../stores/favoritesStore'
+import type { UnifiedTreeScroll } from '../hooks/useUnifiedSidebarScroll'
 import { join } from '../../../lib/pathUtils'
 import type { FileNode as FileNodeType } from '../types'
 import {
@@ -45,6 +47,8 @@ interface FileTreeProps {
   data: FileNodeType[]
   rootPath: string
   onSelect?: (node: FileNodeType | null) => void
+  /** Geometry and wiring for the sidebar's shared scroller. */
+  scroll: UnifiedTreeScroll
 }
 
 // Preserve unaffected branches across structural batches.
@@ -92,7 +96,7 @@ function buildTree(flatData: FileNodeType[], previous: TreeNode[]): TreeNode[] {
 // Folder highlight replaces the line cursor (see FolderHighlight).
 const renderNoCursor = (): null => null
 
-export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElement {
+export function FileTree({ data, rootPath, onSelect, scroll }: FileTreeProps): ReactElement {
   const previousTree = useRef<TreeNode[]>([])
   const treeData = useMemo(() => {
     const next = buildTree(data, previousTree.current)
@@ -121,12 +125,18 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   // callback. Children's DOM refs commit before the parent's imperative handle,
   // so by the time this fires, tree.listEl.current is already populated by
   // react-window's FixedSizeList outerRef.
-  const handleTreeRef = useCallback((tree: TreeApi<TreeNode> | null | undefined): void => {
-    const nextTree = tree ?? null
-    treeRef.current = nextTree
-    setTreeApi(nextTree)
-    setScrollContainer(nextTree?.listEl.current ?? null)
-  }, [])
+  const { attachList, revealRow } = scroll
+  const handleTreeRef = useCallback(
+    (tree: TreeApi<TreeNode> | null | undefined): void => {
+      const nextTree = tree ?? null
+      const listEl = nextTree?.listEl.current ?? null
+      treeRef.current = nextTree
+      setTreeApi(nextTree)
+      setScrollContainer(listEl)
+      attachList(listEl)
+    },
+    [attachList]
+  )
 
   // Keyboard shortcuts
   useExplorerShortcuts(treeRef)
@@ -160,6 +170,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     const finish = (): void => {
       if (cancelled) return
       tree.select(focusNodeId)
+      // The row may still sit below the fold of the shared sidebar scroller.
+      const rowIndex = tree.get(focusNodeId)?.rowIndex
+      if (rowIndex != null) revealRow(rowIndex)
       setFocusNodeId(null)
     }
 
@@ -174,7 +187,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     return () => {
       cancelled = true
     }
-  }, [focusNodeId, setFocusNodeId, data, treeApi])
+  }, [focusNodeId, setFocusNodeId, data, treeApi, revealRow])
 
   // Inline edit activation after file/folder creation
   const pendingEditNodeId = useWorkspaceStore((s) => s.pendingEditNodeId)
@@ -188,9 +201,10 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
     node.openParents()
     treeRef.current.scrollTo(pendingEditNodeId)
+    if (node.rowIndex != null) revealRow(node.rowIndex)
     requestAnimationFrame(() => node.edit())
     setPendingEditNodeId(null)
-  }, [pendingEditNodeId, setPendingEditNodeId, treeData])
+  }, [pendingEditNodeId, setPendingEditNodeId, treeData, revealRow])
 
   // Handle drag-and-drop move
   // parentId comes directly from react-arborist (via patched compute-drop.js)
@@ -275,6 +289,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
   const copiedPath = useClipboardStore((s) => s.copiedPath)
   const copiedItemsLength = useClipboardStore((s) => s.copiedItems.length)
   const browsingIds = useBrowseAsFolderStore((s) => s.browsingIds)
+  const contextMenuTargetIsFavorite = useIsFavorite(contextMenuTarget?.id)
   const contextMenuTargetAppearance = useFolderAppearanceStore((s) =>
     contextMenuTarget?.isDir && !contextMenuTarget.isDatabase
       ? s.getAppearance(contextMenuTarget.id)
@@ -347,6 +362,11 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
         }
         case 'customizeFolder':
           break
+        case 'toggleFavorite': {
+          const ok = await useFavoritesStore.getState().toggle(targetNode.id)
+          if (!ok) showToast('Failed to update favorites', 'error')
+          break
+        }
         case 'copy': {
           const selectedNodes = treeRef.current?.selectedNodes ?? []
           const shouldCopySelection = selectedNodes.some((node) => node.id === targetNode.id)
@@ -552,7 +572,9 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
 
   return (
     <div
-      className="h-full"
+      ref={scroll.sectionRef}
+      className="relative flex-1"
+      style={{ minHeight: scroll.contentHeight }}
       onClick={handleRootClick}
       onContextMenu={handleRootContextMenu}
       onDragEnter={externalDrop.onDragEnter}
@@ -560,46 +582,51 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
       onDragLeave={externalDrop.onDragLeave}
       onDrop={externalDrop.onDrop}
     >
-      <AutoSizer
-        renderProp={({ height, width }) => {
-          // AutoSizer may return undefined during initial render
-          if (!height || !width) return null
+      {/* Sticky, viewport-sized window holding the virtual tree. The section
+          around it is the tree's full logical height, so the shared sidebar
+          scroller scrolls through it while the window stays pinned. */}
+      <div className="sticky" style={{ top: scroll.stickyTop, height: scroll.viewportHeight }}>
+        <AutoSizer
+          renderProp={({ height, width }) => {
+            // AutoSizer may return undefined during initial render
+            if (!height || !width) return null
 
-          return (
-            <div className="relative" style={{ height, width }}>
-              {/* Folder drop zone highlight overlay (portaled into the scroll container) */}
-              <FolderHighlight container={scrollContainer} />
+            return (
+              <div className="relative" style={{ height, width }}>
+                {/* Folder drop zone highlight overlay (portaled into the scroll container) */}
+                <FolderHighlight container={scrollContainer} />
 
-              <Tree<TreeNode>
-                ref={handleTreeRef}
-                data={treeData}
-                idAccessor="id"
-                openByDefault={false}
-                width={width}
-                height={height}
-                rowHeight={28}
-                indent={12}
-                overscanCount={5}
-                paddingBottom={100}
-                selection="multi"
-                onMove={handleMove}
-                onRename={handleRename}
-                onDelete={handleDelete}
-                onToggle={onToggleWatchScope}
-                disableDrag={handleDisableDrag}
-                disableEdit={handleDisableEdit}
-                disableDrop={handleDisableDrop}
-                renderCursor={renderNoCursor}
-                className="explorer-content-scroll"
-                rowClassName="!outline-none !border-none"
-                onSelect={handleSelect}
-              >
-                {FileNode}
-              </Tree>
-            </div>
-          )
-        }}
-      />
+                <Tree<TreeNode>
+                  ref={handleTreeRef}
+                  data={treeData}
+                  idAccessor="id"
+                  openByDefault={false}
+                  width={width}
+                  height={height}
+                  rowHeight={28}
+                  indent={12}
+                  overscanCount={5}
+                  paddingBottom={100}
+                  selection="multi"
+                  onMove={handleMove}
+                  onRename={handleRename}
+                  onDelete={handleDelete}
+                  onToggle={onToggleWatchScope}
+                  disableDrag={handleDisableDrag}
+                  disableEdit={handleDisableEdit}
+                  disableDrop={handleDisableDrop}
+                  renderCursor={renderNoCursor}
+                  className="unified-tree-scroll"
+                  rowClassName="!outline-none !border-none"
+                  onSelect={handleSelect}
+                >
+                  {FileNode}
+                </Tree>
+              </div>
+            )
+          }}
+        />
+      </div>
 
       {/* Context menu */}
       {contextMenuIsOpen && contextMenuTarget && (
@@ -610,6 +637,7 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
           isBrowsingAsFolder={
             contextMenuTarget.isDatabase === true && browsingIds.has(contextMenuTarget.id)
           }
+          isFavorite={contextMenuTargetIsFavorite}
           hasCopied={copiedItemsLength > 0 || copiedPath !== null}
           folderName={
             contextMenuTarget.isDir && !contextMenuTarget.isDatabase

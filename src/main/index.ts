@@ -126,6 +126,9 @@ import type {
   FolderAppearanceData,
   SaveFolderAppearanceResult,
   LoadFolderAppearanceResult,
+  FavoritesData,
+  SaveFavoritesResult,
+  LoadFavoritesResult,
   CheckForUpdatesResult,
   PersistedUpdateState,
   GetUpdateStateResult,
@@ -154,7 +157,9 @@ import {
   loadEditorState,
   patchEditorState,
   saveFolderAppearance,
-  loadFolderAppearance
+  loadFolderAppearance,
+  saveFavorites,
+  loadFavorites
 } from './maek/maekManager'
 import { seedOnboardingGuide } from './onboarding/guideSeeder'
 import { registerDatabaseHandlers } from './maek/databaseHandlers'
@@ -2887,6 +2892,44 @@ app.whenReady().then(async () => {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to load folder appearance'
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Save sidebar favorites to .maek/favorites.json
+  ipcMain.handle(
+    IPC_CHANNELS.FAVORITES_SAVE,
+    async (
+      _,
+      req: { workspacePath: string; data: FavoritesData }
+    ): Promise<SaveFavoritesResult> => {
+      try {
+        await saveFavorites(req.workspacePath, req.data)
+        return { success: true }
+      } catch (err) {
+        console.error('[IPC] save favorites error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to save favorites'
+        }
+      }
+    }
+  )
+
+  // IPC Handler: Load sidebar favorites from .maek/favorites.json
+  ipcMain.handle(
+    IPC_CHANNELS.FAVORITES_LOAD,
+    async (_, req: { workspacePath: string }): Promise<LoadFavoritesResult> => {
+      try {
+        const data = await loadFavorites(req.workspacePath)
+        if (!data) return { success: false, error: 'No favorites found' }
+        return { success: true, data }
+      } catch (err) {
+        console.error('[IPC] load favorites error:', err)
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to load favorites'
         }
       }
     }
