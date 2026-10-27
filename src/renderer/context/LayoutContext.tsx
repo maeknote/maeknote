@@ -4,6 +4,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   type ReactNode
 } from 'react'
@@ -27,11 +28,16 @@ const DEFAULT_LAYOUT: SidebarLayout = {
   leftWidth: SIDEBAR_WIDTH_RULES.defaultWidth
 }
 
+/** Collapse state and toggle. Does not change while the sidebar is resized. */
 interface LayoutContextValue {
   isLeftCollapsed: boolean
-  /** Rendered sidebar width, clamped to the current window. */
-  leftWidth: number
   toggleLeft: () => void
+}
+
+/** Width state for the shell and the resizer only. Changes on every resize step. */
+interface SidebarWidthContextValue {
+  /** Rendered sidebar width, clamped to the current window. 0 while collapsed. */
+  leftWidth: number
   /** Largest width the sidebar can take while keeping the document area usable. */
   getMaxSidebarWidth: () => number
   /** Updates the width in memory. Call `saveLayout` when the change is done. */
@@ -41,6 +47,7 @@ interface LayoutContextValue {
 }
 
 const LayoutContext = createContext<LayoutContextValue | null>(null)
+const SidebarWidthContext = createContext<SidebarWidthContextValue | null>(null)
 
 function readWidth(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
@@ -52,6 +59,17 @@ function maxSidebarWidth(windowWidth: number): number {
   return Math.min(windowWidth * MAX_SIDEBAR_VIEWPORT_RATIO, windowWidth - MIN_MAIN_WIDTH)
 }
 
+// The saved width stays as the user left it; the rendered width fits the window.
+function renderedSidebarWidth(layout: SidebarLayout, windowWidth: number): number {
+  if (layout.isLeftCollapsed) return 0
+  return Math.round(
+    Math.max(
+      SIDEBAR_WIDTH_RULES.collapseBelow,
+      Math.min(layout.leftWidth, maxSidebarWidth(windowWidth))
+    )
+  )
+}
+
 interface LayoutProviderProps {
   children: ReactNode
 }
@@ -59,13 +77,20 @@ interface LayoutProviderProps {
 export function LayoutProvider({ children }: LayoutProviderProps) {
   const [layout, setLayout] = useState<SidebarLayout>(DEFAULT_LAYOUT)
   const layoutRef = useRef(layout)
-  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth)
+  // Latest window width. State only changes when the rendered width would.
+  const windowWidthRef = useRef(window.innerWidth)
+  const [, setWindowWidth] = useState(() => window.innerWidth)
 
   // settings:set merges top-level keys only, so `layout` is always sent whole.
   const updateLayout = useCallback((patch: Partial<SidebarLayout>, persist: boolean) => {
     const next = { ...layoutRef.current, ...patch }
-    layoutRef.current = next
-    setLayout(next)
+    const changed =
+      next.isLeftCollapsed !== layoutRef.current.isLeftCollapsed ||
+      next.leftWidth !== layoutRef.current.leftWidth
+    if (changed) {
+      layoutRef.current = next
+      setLayout(next)
+    }
     if (persist) void window.api.setAppSettings({ layout: next })
   }, [])
 
@@ -84,21 +109,34 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     })
   }, [updateLayout])
 
+  // Coalesce window resize events to one check per frame, and re-render only
+  // when the clamped sidebar width actually changes.
   useEffect(() => {
-    const handleResize = (): void => setWindowWidth(window.innerWidth)
+    let frame: number | null = null
+    const apply = (): void => {
+      frame = null
+      const next = window.innerWidth
+      const previous = windowWidthRef.current
+      if (next === previous) return
+      windowWidthRef.current = next
+      if (
+        renderedSidebarWidth(layoutRef.current, next) !==
+        renderedSidebarWidth(layoutRef.current, previous)
+      ) {
+        setWindowWidth(next)
+      }
+    }
+    const handleResize = (): void => {
+      if (frame === null) frame = requestAnimationFrame(apply)
+    }
     window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
   }, [])
 
-  // The saved width stays as the user left it; the rendered width fits the window.
-  const leftWidth = layout.isLeftCollapsed
-    ? 0
-    : Math.round(
-        Math.max(
-          SIDEBAR_WIDTH_RULES.collapseBelow,
-          Math.min(layout.leftWidth, maxSidebarWidth(windowWidth))
-        )
-      )
+  const leftWidth = renderedSidebarWidth(layout, windowWidthRef.current)
 
   const getMaxSidebarWidth = useCallback(() => maxSidebarWidth(window.innerWidth), [])
 
@@ -120,27 +158,37 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     updateLayout({ isLeftCollapsed: !layoutRef.current.isLeftCollapsed }, true)
   }, [updateLayout])
 
+  const layoutValue = useMemo(
+    () => ({ isLeftCollapsed: layout.isLeftCollapsed, toggleLeft }),
+    [layout.isLeftCollapsed, toggleLeft]
+  )
+
+  const widthValue = useMemo(
+    () => ({ leftWidth, getMaxSidebarWidth, setSidebarWidth, collapseLeft, saveLayout }),
+    [leftWidth, getMaxSidebarWidth, setSidebarWidth, collapseLeft, saveLayout]
+  )
+
   return (
-    <LayoutContext.Provider
-      value={{
-        isLeftCollapsed: layout.isLeftCollapsed,
-        leftWidth,
-        toggleLeft,
-        getMaxSidebarWidth,
-        setSidebarWidth,
-        collapseLeft,
-        saveLayout
-      }}
-    >
-      {children}
+    <LayoutContext.Provider value={layoutValue}>
+      <SidebarWidthContext.Provider value={widthValue}>{children}</SidebarWidthContext.Provider>
     </LayoutContext.Provider>
   )
 }
 
-export function useLayout() {
+/** Collapse state and toggle. Safe for any component; unaffected by resizing. */
+export function useLayout(): LayoutContextValue {
   const context = useContext(LayoutContext)
   if (!context) {
     throw new Error('useLayout must be used within a LayoutProvider')
+  }
+  return context
+}
+
+/** Sidebar width and resize actions. Only the shell and its resizer should use this. */
+export function useSidebarWidth(): SidebarWidthContextValue {
+  const context = useContext(SidebarWidthContext)
+  if (!context) {
+    throw new Error('useSidebarWidth must be used within a LayoutProvider')
   }
   return context
 }

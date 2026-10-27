@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { SidePanelResizer } from '../shared/components'
-import { LayoutProvider, SIDEBAR_WIDTH_RULES, useLayout } from '../context'
+import { LayoutProvider, SIDEBAR_WIDTH_RULES, useLayout, useSidebarWidth } from '../context'
 import { useAutoUpdate } from '../features/updater'
 
 interface MainLayoutProps {
@@ -8,15 +8,12 @@ interface MainLayoutProps {
   editor: ReactNode
 }
 
+// `explorer` and `editor` are elements created by the parent, so re-rendering
+// this shell for a width change does not re-render either of them.
 function MainLayoutContent({ explorer, editor }: MainLayoutProps) {
-  const {
-    isLeftCollapsed,
-    leftWidth,
-    getMaxSidebarWidth,
-    setSidebarWidth,
-    collapseLeft,
-    saveLayout
-  } = useLayout()
+  const { isLeftCollapsed } = useLayout()
+  const { leftWidth, getMaxSidebarWidth, setSidebarWidth, collapseLeft, saveLayout } =
+    useSidebarWidth()
   useAutoUpdate()
 
   // Flat two-column shell: the sidebar sits on the warm chrome surface and

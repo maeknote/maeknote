@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
 
 const KEYBOARD_STEP = 16
 
@@ -18,6 +18,9 @@ interface SidePanelResizerProps {
 /**
  * Invisible 12px hit area on the boundary between the sidebar and the
  * document area. Drag or use ←/→ to resize; drag past the minimum to collapse.
+ *
+ * Pointer moves are coalesced: only the latest position is applied, once per
+ * animation frame. Pointer up applies a still-pending position before saving.
  */
 export function SidePanelResizer({
   width,
@@ -29,22 +32,55 @@ export function SidePanelResizer({
 }: SidePanelResizerProps): ReactElement {
   // Width when the drag started, so a collapse reopens at the last chosen width.
   const dragStartWidthRef = useRef(width)
+  const pendingXRef = useRef<number | null>(null)
+  const frameRef = useRef<number | null>(null)
+  const lastAppliedRef = useRef<number | null>(null)
+  const collapsedRef = useRef(false)
+
+  // Read the latest callbacks from the frame callback without re-subscribing.
+  const callbacksRef = useRef({ getMaxWidth, onResize, onCollapse, minWidth })
+  callbacksRef.current = { getMaxWidth, onResize, onCollapse, minWidth }
+
+  const cancelFrame = (): void => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+    frameRef.current = null
+  }
+
+  const applyPending = (): void => {
+    frameRef.current = null
+    const next = pendingXRef.current
+    pendingXRef.current = null
+    if (next === null || collapsedRef.current) return
+    const { getMaxWidth: readMax, onResize: resize, onCollapse: collapse } = callbacksRef.current
+    const min = callbacksRef.current.minWidth
+    const max = readMax()
+    if (next < min || max < min) {
+      collapsedRef.current = true
+      resize(dragStartWidthRef.current)
+      collapse()
+      return
+    }
+    const clamped = Math.round(Math.min(max, next))
+    if (clamped === lastAppliedRef.current) return
+    lastAppliedRef.current = clamped
+    resize(clamped)
+  }
+
+  // A frame scheduled before unmount (e.g. after a collapse) must not run.
+  useEffect(() => () => cancelFrame(), [])
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>): void => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-    const next = event.clientX
-    const max = getMaxWidth()
-    if (next < minWidth || max < minWidth) {
-      onResize(dragStartWidthRef.current)
-      onCollapse()
-      return
-    }
-    onResize(Math.min(max, next))
+    pendingXRef.current = event.clientX
+    if (frameRef.current === null) frameRef.current = requestAnimationFrame(applyPending)
   }
 
-  const handlePointerEnd = (event: PointerEvent<HTMLDivElement>): void => {
+  const finishDrag = (event: PointerEvent<HTMLDivElement>, applyLast: boolean): void => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
     event.currentTarget.releasePointerCapture(event.pointerId)
+    cancelFrame()
+    if (applyLast) applyPending()
+    pendingXRef.current = null
     onResizeEnd()
   }
 
@@ -67,12 +103,17 @@ export function SidePanelResizer({
       onPointerDown={(event) => {
         if (event.button !== 0) return
         event.preventDefault()
+        cancelFrame()
         dragStartWidthRef.current = width
+        lastAppliedRef.current = width
+        pendingXRef.current = null
+        collapsedRef.current = false
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
+      onPointerUp={(event) => finishDrag(event, true)}
+      // A cancelled drag keeps the width already shown and drops the queued move.
+      onPointerCancel={(event) => finishDrag(event, false)}
       onKeyDown={handleKeyDown}
     />
   )
