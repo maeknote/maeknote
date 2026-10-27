@@ -111,7 +111,14 @@ export function Tab({
         <span
           aria-hidden="true"
           className="tab-selection-outline"
-          style={{ borderColor: selectionColor }}
+          style={
+            selectionColor
+              ? ({
+                  borderColor: selectionColor,
+                  '--tab-outline-width': '1px'
+                } as React.CSSProperties)
+              : undefined
+          }
         />
       )}
 

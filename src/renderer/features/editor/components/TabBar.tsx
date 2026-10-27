@@ -59,6 +59,10 @@ interface TabBarProps {
 }
 
 const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+
+// Same short right divider as a tab (see Tab.tsx).
+const GROUP_HEADER_DIVIDER =
+  'after:pointer-events-none after:absolute after:right-0 after:inset-y-[12px] after:w-[1.5px] after:bg-[var(--color-border-subtle)]'
 const GROUP_DROP_CENTER_RATIO = 0.28
 const TAB_GROUP_COLOR_OPTIONS = [
   { label: 'Red', value: '#C04E3E' },
@@ -163,17 +167,17 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     return items
   }, [activeTabId, groupByTabId, tabById, tabs])
 
-  // The tab rendered directly left of the active tab. Its divider is hidden so
-  // the active tab has no short line on either side. Group header buttons sit
-  // between groups and tabs, so they break adjacency.
-  const tabBeforeActiveId = useMemo(() => {
+  // The tab or group header rendered directly left of the active tab (a group
+  // header is keyed by its group id). Its divider is hidden so the active tab
+  // has no short line on either side.
+  const itemBeforeActiveId = useMemo(() => {
     const slots: (string | null)[] = []
     for (const item of tabBarItems) {
       if (item.type === 'tab') {
         slots.push(item.tab.id)
         continue
       }
-      slots.push(null)
+      slots.push(item.group.id)
       if (!item.group.collapsed) slots.push(...item.tabs.map((groupTab) => groupTab.id))
     }
     const activeIndex = activeTabId ? slots.indexOf(activeTabId) : -1
@@ -436,7 +440,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
         key={tab.id}
         tab={tab}
         isActive={tab.id === activeTabId}
-        hideDivider={tab.id === activeTabId || tab.id === tabBeforeActiveId}
+        hideDivider={tab.id === activeTabId || tab.id === itemBeforeActiveId}
         selectionColor={groupByTabId.get(tab.id)?.color}
         showParentName={duplicateNames.has(tab.name)}
         onDragStart={handleDragStart}
@@ -451,20 +455,14 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
       handleDragEnd,
       handleDragStart,
       handleTabContextMenu,
-      tabBeforeActiveId
+      itemBeforeActiveId
     ]
   )
 
   return (
     <div
       className="h-10 flex items-center shrink-0 bg-warm-vellum relative w-full"
-      // Bottom line drawn under the tabs; the active tab paints over it.
-      style={
-        {
-          WebkitAppRegion: 'drag',
-          boxShadow: 'inset 0 -1.5px 0 var(--color-border-subtle)'
-        } as React.CSSProperties
-      }
+      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       {/* Left collapsed area: space for Mac traffic lights + open toggle */}
       {isLeftCollapsed && (
@@ -519,7 +517,8 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                   <button
                     type="button"
                     className={cn(
-                      'flex h-full items-center gap-1.5 px-3 text-xs transition-colors hover:bg-surface-overlay',
+                      'relative flex h-full items-center gap-1.5 px-3 text-xs transition-colors hover:bg-surface-overlay',
+                      group.id !== itemBeforeActiveId && GROUP_HEADER_DIVIDER,
                       isGroupDropTarget && 'bg-surface-overlay-strong'
                     )}
                     style={{ ...noDragStyle, color: group.color }}
@@ -560,7 +559,10 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                 >
                   <button
                     type="button"
-                    className="relative flex h-full items-center gap-1.5 px-3 text-xs transition-colors hover:bg-surface-overlay"
+                    className={cn(
+                      'relative flex h-full items-center gap-1.5 px-3 text-xs transition-colors hover:bg-surface-overlay',
+                      group.id !== itemBeforeActiveId && GROUP_HEADER_DIVIDER
+                    )}
                     style={{
                       color: group.color
                     }}
@@ -581,7 +583,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                     <span className="max-w-[96px] truncate">{group.title}</span>
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px]"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
                       style={{ backgroundColor: group.color }}
                     />
                   </button>
@@ -602,7 +604,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                       {groupTab.id !== activeTabId && (
                         <span
                           aria-hidden="true"
-                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px]"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
                           style={{ backgroundColor: group.color }}
                         />
                       )}

@@ -572,12 +572,13 @@
 /* Selected tabs curve outward at the bottom to meet adjacent tab underlines. */
 .tab-selection-outline {
   /* An opaque stroke prevents overlapping corner pixels from becoming darker. */
+  --tab-outline-width: 1.5px;
   --tab-outline-color: color-mix(in srgb, var(--color-neutral-ink) 6%, var(--color-paper-white));
   position: absolute;
   inset: 0 0 4px;
   z-index: 1;
   pointer-events: none;
-  border: 1.5px solid var(--tab-outline-color);
+  border: var(--tab-outline-width) solid var(--tab-outline-color);
   border-bottom-width: 0;
   border-radius: 4px 4px 0 0;
 }
@@ -595,21 +596,21 @@
   height: 4px;
   border: 0 solid;
   border-color: inherit;
-  border-bottom-width: 1.5px;
+  border-bottom-width: var(--tab-outline-width);
   /* Keep the document fill outside the rounded border, inside this 4px square. */
   clip-path: inset(0);
 }
 
 .tab-selection-outline::before {
   left: -4px;
-  border-right-width: 1.5px;
+  border-right-width: var(--tab-outline-width);
   border-bottom-right-radius: 4px;
   box-shadow: 2px 2px 0 2px var(--color-paper-white);
 }
 
 .tab-selection-outline::after {
   right: -4px;
-  border-left-width: 1.5px;
+  border-left-width: var(--tab-outline-width);
   border-bottom-left-radius: 4px;
   box-shadow: -2px 2px 0 2px var(--color-paper-white);
 }
