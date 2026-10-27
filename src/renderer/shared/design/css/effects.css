@@ -16,21 +16,12 @@
   box-shadow: var(--glass-shadow), var(--glass-shadow-inset);
 }
 
-/* Glass modal effect for settings modal and file picker */
-.glass-modal {
+/* Dialogs and compact menus share the same translucent surface and blur. */
+.glass-modal,
+.opaque-menu-surface {
   background: var(--modal-bg);
   backdrop-filter: var(--modal-blur);
   -webkit-backdrop-filter: var(--modal-blur);
-  border: 1px solid var(--modal-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--modal-shadow);
-}
-
-/* Compact dropdowns share the menu background with modal borders and shadows. */
-.opaque-menu-surface {
-  background: var(--glass-bg);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border: 1px solid var(--modal-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--modal-shadow);

@@ -83,7 +83,7 @@
   --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, 'Fira Code', ui-monospace, monospace;
 
   /* ========== Effects - Glass ========== */
-  --glass-bg: var(--color-warm-vellum);
+  --glass-bg: color-mix(in srgb, var(--color-warm-vellum) 70%, transparent);
   --glass-border: rgba(242, 241, 238, 0.4);
   --glass-blur: blur(28px) saturate(2);
   --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.04);
@@ -92,7 +92,7 @@
   /* ========== Effects - Modal Glass ========== */
   --modal-bg: var(--glass-bg);
   --modal-border: rgba(255, 255, 255, 0.50);
-  --modal-blur: blur(24px) saturate(1.8);
+  --modal-blur: var(--glass-blur);
   --modal-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
 
   /* ========== Effects - Shadows ========== */
@@ -217,7 +217,7 @@
   --color-text: var(--color-neutral-ink);
 
   /* Glass */
-  --glass-bg: var(--color-warm-vellum);
+  --glass-bg: color-mix(in srgb, var(--color-warm-vellum) 70%, transparent);
   --glass-border: rgba(255, 255, 255, 0.08);
   --glass-blur: blur(32px) saturate(1.5);
   --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
@@ -226,7 +226,7 @@
   /* Modal Glass */
   --modal-bg: var(--glass-bg);
   --modal-border: rgba(255, 255, 255, 0.10);
-  --modal-blur: blur(32px) saturate(1.5);
+  --modal-blur: var(--glass-blur);
   --modal-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2);
 
   /* Shadows */

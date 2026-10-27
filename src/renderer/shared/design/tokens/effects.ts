@@ -58,9 +58,9 @@ export const effects = {
 
   // Liquid glass preset values
   glass: {
-    background: 'rgba(245, 244, 241, 0.28)',
-    border: 'rgba(242, 241, 238, 0.4)',
-    backdropFilter: 'blur(28px) saturate(2)'
+    background: 'var(--glass-bg)',
+    border: 'var(--glass-border)',
+    backdropFilter: 'var(--glass-blur)'
   },
 
   // Transitions
