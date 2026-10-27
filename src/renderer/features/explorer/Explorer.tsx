@@ -117,9 +117,12 @@ export function Explorer(): ReactElement {
     })
   }
 
-  const handleFileSelect = (node: FileNode | null): void => {
-    setSelectedFile(node)
-  }
+  const handleFileSelect = useCallback(
+    (node: FileNode | null): void => {
+      setSelectedFile(node)
+    },
+    [setSelectedFile]
+  )
 
   const handleCreateFileFromContext = useCallback(() => {
     void createNewFileInContext()

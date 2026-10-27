@@ -89,6 +89,9 @@ function buildTree(flatData: FileNodeType[], previous: TreeNode[]): TreeNode[] {
     : roots
 }
 
+// Folder highlight replaces the line cursor (see FolderHighlight).
+const renderNoCursor = (): null => null
+
 export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElement {
   const previousTree = useRef<TreeNode[]>([])
   const treeData = useMemo(() => {
@@ -534,6 +537,14 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
     [rootPath]
   )
 
+  // Stable identities keep geometry-only renders (AutoSizer width/height) from
+  // looking like prop changes to react-arborist.
+  const onSelectRef = useRef(onSelect)
+  onSelectRef.current = onSelect
+  const handleSelect = useCallback((nodes: NodeApi<TreeNode>[]): void => {
+    onSelectRef.current?.(nodes[0]?.data ?? null)
+  }, [])
+
   const handleDisableEdit = useCallback(
     (node: TreeNode): boolean => isWorkspaceSettingsPath(node.id, rootPath),
     [rootPath]
@@ -578,13 +589,10 @@ export function FileTree({ data, rootPath, onSelect }: FileTreeProps): ReactElem
                 disableDrag={handleDisableDrag}
                 disableEdit={handleDisableEdit}
                 disableDrop={handleDisableDrop}
-                renderCursor={() => null}
+                renderCursor={renderNoCursor}
                 className="explorer-content-scroll"
                 rowClassName="!outline-none !border-none"
-                onSelect={(nodes) => {
-                  const selected = nodes[0]?.data ?? null
-                  onSelect?.(selected)
-                }}
+                onSelect={handleSelect}
               >
                 {FileNode}
               </Tree>

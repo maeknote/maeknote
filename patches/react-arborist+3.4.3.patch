@@ -1,3 +1,261 @@
+diff --git a/node_modules/react-arborist/dist/main/components/list-outer-element.js b/node_modules/react-arborist/dist/main/components/list-outer-element.js
+index dec4a48..5e90aa9 100644
+--- a/node_modules/react-arborist/dist/main/components/list-outer-element.js
++++ b/node_modules/react-arborist/dist/main/components/list-outer-element.js
+@@ -28,11 +28,16 @@ exports.ListOuterElement = (0, react_1.forwardRef)(function Outer(props, ref) {
+ });
+ const DropContainer = () => {
+     const tree = (0, context_1.useTreeApi)();
++    const paddingTop = tree.props.paddingTop ?? tree.props.padding ?? 0;
++    const paddingBottom = tree.props.paddingBottom ?? tree.props.padding ?? 0;
++    const totalHeight = tree.visibleNodes.length * tree.rowHeight + paddingTop + paddingBottom;
+     return ((0, jsx_runtime_1.jsx)("div", { style: {
+-            height: tree.visibleNodes.length * tree.rowHeight,
++            height: totalHeight,
+             width: "100%",
+             position: "absolute",
+             left: "0",
+             right: "0",
++            top: -paddingTop,
++            pointerEvents: "none",
+         }, children: (0, jsx_runtime_1.jsx)(cursor_1.Cursor, {}) }));
+ };
+diff --git a/node_modules/react-arborist/dist/main/components/provider.js b/node_modules/react-arborist/dist/main/components/provider.js
+index b58346e..1579eb6 100644
+--- a/node_modules/react-arborist/dist/main/components/provider.js
++++ b/node_modules/react-arborist/dist/main/components/provider.js
+@@ -27,8 +27,9 @@ function TreeProvider({ treeProps, imperativeHandle, children, }) {
+     /* Make sure the tree instance stays in sync */
+     const updateCount = (0, react_1.useRef)(0);
+     (0, react_1.useMemo)(() => {
+-        updateCount.current += 1;
+-        api.update(treeProps);
++        /* Patched: geometry-only updates do not re-render rows. */
++        if (api.update(treeProps) !== false)
++            updateCount.current += 1;
+     }, [...Object.values(treeProps), state.nodes.open]);
+     /* Expose the tree api */
+     (0, react_1.useImperativeHandle)(imperativeHandle, () => api);
+diff --git a/node_modules/react-arborist/dist/main/dnd/compute-drop.js b/node_modules/react-arborist/dist/main/dnd/compute-drop.js
+index b5e6ace..ce7f445 100644
+--- a/node_modules/react-arborist/dist/main/dnd/compute-drop.js
++++ b/node_modules/react-arborist/dist/main/dnd/compute-drop.js
+@@ -73,70 +73,64 @@ function walkUpFrom(node, level) {
+     return { parentId, index };
+ }
+ /**
+- * This is the most complex, tricky function in the whole repo.
++ * Find the containing folder at or above the given level.
++ * Used for X-position based dynamic outdent.
++ */
++function findContainingFolderAtLevel(node, targetLevel) {
++    if (!node) return null;
++    let current = node;
++    // Walk up to find a folder at or above target level
++    while (current && current.level > targetLevel) {
++        current = current.parent;
++    }
++    // If current is a file, go to its parent folder
++    if (current && !current.isInternal) current = current.parent;
++    return current;
++}
++/**
++ * Modified computeDrop for folder-only drop targeting.
++ * Always returns folder highlight instead of line cursor.
+  */
+ function computeDrop(args) {
+-    var _a;
+     const hover = measureHover(args.element, args.offset);
+     const indent = args.indent;
+     const hoverLevel = Math.round(Math.max(0, hover.x - indent) / indent);
+-    const { node, nextNode, prevNode } = args;
+-    const [above, below] = getNodesAroundCursor(node, prevNode, nextNode, hover);
+-    /* Hovering over the middle of a folder */
+-    if (node && node.isInternal && hover.inMiddle) {
+-        return {
+-            drop: dropAt(node.id, null),
+-            cursor: highlightCursor(node.id),
+-        };
+-    }
+-    /*
+-     * Now we only need to care about the node above the cursor
+-     * -----------                            -------
+-     */
+-    /* There is no node above the cursor line */
+-    if (!above) {
++    const { node } = args;
++
++    /* No node under cursor - hovering over empty space (outer area) */
++    if (!node) {
+         return {
+-            drop: dropAt((_a = below === null || below === void 0 ? void 0 : below.parent) === null || _a === void 0 ? void 0 : _a.id, 0),
+-            cursor: lineCursor(0, 0),
++            drop: dropAt(null, 0),
++            cursor: noCursor(),
+         };
+     }
+-    /* The node above the cursor line is an item */
+-    if ((0, utils_1.isItem)(above)) {
+-        const level = (0, utils_1.bound)(hoverLevel, (below === null || below === void 0 ? void 0 : below.level) || 0, above.level);
++
++    const targetNode = node;
++
++    /* For folders: drop into that folder */
++    if (targetNode.isInternal) {
++        // Check if we should go to a parent folder based on mouse X position
++        const folder = findContainingFolderAtLevel(targetNode, hoverLevel);
++        const dropFolder = folder || targetNode;
+         return {
+-            drop: walkUpFrom(above, level),
+-            cursor: lineCursor(above.rowIndex + 1, level),
++            drop: dropAt(dropFolder.id, null),
++            cursor: highlightCursor(dropFolder.id),
+         };
+     }
+-    /* The node above the cursor line is a closed folder */
+-    if ((0, utils_1.isClosed)(above)) {
+-        const level = (0, utils_1.bound)(hoverLevel, (below === null || below === void 0 ? void 0 : below.level) || 0, above.level);
++
++    /* For files: drop into the containing folder */
++    // Find the containing folder, respecting mouse X position for outdent
++    const folder = findContainingFolderAtLevel(targetNode, hoverLevel);
++    if (folder) {
+         return {
+-            drop: walkUpFrom(above, level),
+-            cursor: lineCursor(above.rowIndex + 1, level),
++            drop: dropAt(folder.id, null),
++            cursor: highlightCursor(folder.id),
+         };
+     }
+-    /* The node above the cursor line is an open folder with no children */
+-    if ((0, utils_1.isOpenWithEmptyChildren)(above)) {
+-        const level = (0, utils_1.bound)(hoverLevel, 0, above.level + 1);
+-        if (level > above.level) {
+-            /* Will be the first child of the empty folder */
+-            return {
+-                drop: dropAt(above.id, 0),
+-                cursor: lineCursor(above.rowIndex + 1, level),
+-            };
+-        }
+-        else {
+-            /* Will be a sibling or grandsibling of the empty folder */
+-            return {
+-                drop: walkUpFrom(above, level),
+-                cursor: lineCursor(above.rowIndex + 1, level),
+-            };
+-        }
+-    }
+-    /* The node above the cursor is a an open folder with children */
++
++    /* Fallback: drop to root */
+     return {
+-        drop: dropAt(above === null || above === void 0 ? void 0 : above.id, 0),
+-        cursor: lineCursor(above.rowIndex + 1, above.level + 1),
++        drop: dropAt(null, 0),
++        cursor: noCursor(),
+     };
+ }
+diff --git a/node_modules/react-arborist/dist/main/dnd/outer-drop-hook.js b/node_modules/react-arborist/dist/main/dnd/outer-drop-hook.js
+index b81f07d..b9715ec 100644
+--- a/node_modules/react-arborist/dist/main/dnd/outer-drop-hook.js
++++ b/node_modules/react-arborist/dist/main/dnd/outer-drop-hook.js
+@@ -5,6 +5,8 @@ const react_dnd_1 = require("react-dnd");
+ const context_1 = require("../context");
+ const compute_drop_1 = require("./compute-drop");
+ const dnd_slice_1 = require("../state/dnd-slice");
++const utils_1 = require("../utils");
++const create_root_1 = require("../data/create-root");
+ function useOuterDrop() {
+     const tree = (0, context_1.useTreeApi)();
+     // In case we drop an item at the bottom of the list
+@@ -39,6 +41,19 @@ function useOuterDrop() {
+                 tree.hideCursor();
+             }
+         },
++        drop: (_, m) => {
++            if (!m.canDrop())
++                return null;
++            let { parentId, index, dragIds } = tree.state.dnd;
++            (0, utils_1.safeRun)(tree.props.onMove, {
++                dragIds,
++                parentId: parentId === create_root_1.ROOT_ID ? null : parentId,
++                index: index === null ? 0 : index,
++                dragNodes: tree.dragNodes,
++                parentNode: tree.get(parentId),
++            });
++            if (parentId) tree.open(parentId);
++        },
+     }), [tree]);
+     drop(tree.listEl);
+ }
+diff --git a/node_modules/react-arborist/dist/main/interfaces/tree-api.js b/node_modules/react-arborist/dist/main/interfaces/tree-api.js
+index 8fcdc0d..2cd9325 100644
+--- a/node_modules/react-arborist/dist/main/interfaces/tree-api.js
++++ b/node_modules/react-arborist/dist/main/interfaces/tree-api.js
+@@ -60,13 +60,58 @@ class TreeApi {
+         this.root = (0, create_root_1.createRoot)(this);
+         this.visibleNodes = (0, create_list_1.createList)(this);
+         this.idToIndex = (0, create_index_1.createIndex)(this.visibleNodes);
+-    }
+-    /* Changes here must also be made in constructor() */
++        this.listOpenState = store.getState().nodes.open;
++    }
++    /*
++     * Patched: rebuild only what a prop change can affect.
++     * - data, idAccessor, childrenAccessor, disableDrag: NodeApi objects (and
++     *   their stored isDraggable) are created from these, so the whole node
++     *   tree, visible list and index are rebuilt.
++     * - searchTerm, searchMatch, openByDefault, open state: only the visible
++     *   list and id index are recomputed from the existing nodes.
++     * - Everything else (width, height, rowHeight, indent, callbacks, ...) is
++     *   read from this.props on demand, so only the props are replaced.
++     * Returns false when only width/height changed: rows do not read them, so
++     * the provider skips the row re-render signal (DataUpdatesContext).
++     * globalThis.__MAEK_TREE_STATS__, when present, counts rebuilds for tests
++     * and performance measurements.
++     */
+     update(props) {
++        const prev = this.props;
++        const openState = this.state.nodes.open;
+         this.props = props;
+-        this.root = (0, create_root_1.createRoot)(this);
+-        this.visibleNodes = (0, create_list_1.createList)(this);
+-        this.idToIndex = (0, create_index_1.createIndex)(this.visibleNodes);
++        const stats = globalThis.__MAEK_TREE_STATS__;
++        if (stats)
++            stats.update = (stats.update || 0) + 1;
++        const structural = !prev ||
++            prev.data !== props.data ||
++            prev.idAccessor !== props.idAccessor ||
++            prev.childrenAccessor !== props.childrenAccessor ||
++            prev.disableDrag !== props.disableDrag;
++        const visibility = structural ||
++            prev.searchTerm !== props.searchTerm ||
++            prev.searchMatch !== props.searchMatch ||
++            prev.openByDefault !== props.openByDefault ||
++            this.listOpenState !== openState;
++        if (structural) {
++            this.root = (0, create_root_1.createRoot)(this);
++            if (stats)
++                stats.root = (stats.root || 0) + 1;
++        }
++        if (visibility) {
++            this.visibleNodes = (0, create_list_1.createList)(this);
++            this.idToIndex = (0, create_index_1.createIndex)(this.visibleNodes);
++            this.listOpenState = openState;
++            if (stats)
++                stats.list = (stats.list || 0) + 1;
++        }
++        if (visibility || !prev)
++            return true;
++        for (const key of new Set([...Object.keys(prev), ...Object.keys(props)])) {
++            if (key !== "width" && key !== "height" && prev[key] !== props[key])
++                return true;
++        }
++        return false;
+     }
+     /* Store helpers */
+     dispatch(action) {
 diff --git a/node_modules/react-arborist/dist/module/components/list-outer-element.js b/node_modules/react-arborist/dist/module/components/list-outer-element.js
 index d726f57..e52a8ff 100644
 --- a/node_modules/react-arborist/dist/module/components/list-outer-element.js
@@ -20,6 +278,22 @@ index d726f57..e52a8ff 100644
 +            pointerEvents: "none",
          }, children: _jsx(Cursor, {}) }));
  };
+diff --git a/node_modules/react-arborist/dist/module/components/provider.js b/node_modules/react-arborist/dist/module/components/provider.js
+index 454aac4..bc37b5b 100644
+--- a/node_modules/react-arborist/dist/module/components/provider.js
++++ b/node_modules/react-arborist/dist/module/components/provider.js
+@@ -24,8 +24,9 @@ export function TreeProvider({ treeProps, imperativeHandle, children, }) {
+     /* Make sure the tree instance stays in sync */
+     const updateCount = useRef(0);
+     useMemo(() => {
+-        updateCount.current += 1;
+-        api.update(treeProps);
++        /* Patched: geometry-only updates do not re-render rows. */
++        if (api.update(treeProps) !== false)
++            updateCount.current += 1;
+     }, [...Object.values(treeProps), state.nodes.open]);
+     /* Expose the tree api */
+     useImperativeHandle(imperativeHandle, () => api);
 diff --git a/node_modules/react-arborist/dist/module/dnd/compute-drop.js b/node_modules/react-arborist/dist/module/dnd/compute-drop.js
 index a50f4f3..710c6c8 100644
 --- a/node_modules/react-arborist/dist/module/dnd/compute-drop.js
@@ -179,3 +453,71 @@ index 7923010..8cf73e3 100644
      }), [tree]);
      drop(tree.listEl);
  }
+diff --git a/node_modules/react-arborist/dist/module/interfaces/tree-api.js b/node_modules/react-arborist/dist/module/interfaces/tree-api.js
+index 232d298..073061a 100644
+--- a/node_modules/react-arborist/dist/module/interfaces/tree-api.js
++++ b/node_modules/react-arborist/dist/module/interfaces/tree-api.js
+@@ -34,13 +34,58 @@ export class TreeApi {
+         this.root = createRoot(this);
+         this.visibleNodes = createList(this);
+         this.idToIndex = createIndex(this.visibleNodes);
+-    }
+-    /* Changes here must also be made in constructor() */
++        this.listOpenState = store.getState().nodes.open;
++    }
++    /*
++     * Patched: rebuild only what a prop change can affect.
++     * - data, idAccessor, childrenAccessor, disableDrag: NodeApi objects (and
++     *   their stored isDraggable) are created from these, so the whole node
++     *   tree, visible list and index are rebuilt.
++     * - searchTerm, searchMatch, openByDefault, open state: only the visible
++     *   list and id index are recomputed from the existing nodes.
++     * - Everything else (width, height, rowHeight, indent, callbacks, ...) is
++     *   read from this.props on demand, so only the props are replaced.
++     * Returns false when only width/height changed: rows do not read them, so
++     * the provider skips the row re-render signal (DataUpdatesContext).
++     * globalThis.__MAEK_TREE_STATS__, when present, counts rebuilds for tests
++     * and performance measurements.
++     */
+     update(props) {
++        const prev = this.props;
++        const openState = this.state.nodes.open;
+         this.props = props;
+-        this.root = createRoot(this);
+-        this.visibleNodes = createList(this);
+-        this.idToIndex = createIndex(this.visibleNodes);
++        const stats = globalThis.__MAEK_TREE_STATS__;
++        if (stats)
++            stats.update = (stats.update || 0) + 1;
++        const structural = !prev ||
++            prev.data !== props.data ||
++            prev.idAccessor !== props.idAccessor ||
++            prev.childrenAccessor !== props.childrenAccessor ||
++            prev.disableDrag !== props.disableDrag;
++        const visibility = structural ||
++            prev.searchTerm !== props.searchTerm ||
++            prev.searchMatch !== props.searchMatch ||
++            prev.openByDefault !== props.openByDefault ||
++            this.listOpenState !== openState;
++        if (structural) {
++            this.root = createRoot(this);
++            if (stats)
++                stats.root = (stats.root || 0) + 1;
++        }
++        if (visibility) {
++            this.visibleNodes = createList(this);
++            this.idToIndex = createIndex(this.visibleNodes);
++            this.listOpenState = openState;
++            if (stats)
++                stats.list = (stats.list || 0) + 1;
++        }
++        if (visibility || !prev)
++            return true;
++        for (const key of new Set([...Object.keys(prev), ...Object.keys(props)])) {
++            if (key !== "width" && key !== "height" && prev[key] !== props[key])
++                return true;
++        }
++        return false;
+     }
+     /* Store helpers */
+     dispatch(action) {
