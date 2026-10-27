@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 // Keep in sync with the slides in OnboardingModal.
-const TOTAL_STEPS = 3
+const TOTAL_STEPS = 2
 
 interface OnboardingState {
   isOpen: boolean
