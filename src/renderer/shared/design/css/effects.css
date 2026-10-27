@@ -16,9 +16,8 @@
   box-shadow: var(--glass-shadow), var(--glass-shadow-inset);
 }
 
-/* Dialogs and compact menus share the same translucent surface and blur. */
-.glass-modal,
-.opaque-menu-surface {
+/* Dialogs share the menu's translucent surface and blur. */
+.glass-modal {
   background: var(--modal-bg);
   backdrop-filter: var(--modal-blur);
   -webkit-backdrop-filter: var(--modal-blur);

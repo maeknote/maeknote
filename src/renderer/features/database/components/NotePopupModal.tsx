@@ -300,7 +300,10 @@ export function NotePopupModal({
   return createPortal(
     <div ref={containerRef} className="absolute inset-0 z-50">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/15" onClick={() => void requestClose()} />
+      <div
+        className="absolute inset-0 bg-black/20 backdrop-blur-sm"
+        onClick={() => void requestClose()}
+      />
 
       {/* Page panel — inset from edges so it reads as a modal */}
       <div className="absolute inset-3 flex flex-col overflow-hidden glass-modal">

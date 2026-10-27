@@ -69,10 +69,11 @@ Dropdowns, popovers, and modals use the current theme's warm vellum color at
 70% opacity with backdrop blur. `--glass-bg` mixes `--color-warm-vellum` with
 transparent, and `--modal-bg` and `--modal-blur` share the glass values.
 Use `glass-surface` for menus and popovers and `glass-modal` for dialogs.
-The legacy `opaque-menu-surface` class also uses this translucent surface,
-with modal borders and shadows. Avoid overriding these surfaces with white
-or document backgrounds. Apply transparency to the background only so text
-and controls remain fully opaque.
+Every `FloatingMenu` uses `glass-surface` as is; do not layer another surface
+class on top, so all menus share the same 14px radius, border, and shadow.
+Dialog backdrops use `bg-black/20 backdrop-blur-sm`. Avoid overriding these
+surfaces with white or document backgrounds. Apply transparency to the
+background only so text and controls remain fully opaque.
 
 ```css
 .my-popover {
