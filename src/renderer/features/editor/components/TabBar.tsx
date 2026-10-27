@@ -519,18 +519,10 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                   <button
                     type="button"
                     className={cn(
-                      'flex h-full items-center gap-1.5 px-3 text-[11px] transition-colors',
-                      item.hasActive
-                        ? 'text-neutral-ink'
-                        : 'text-muted-text hover:text-neutral-ink',
-                      isGroupDropTarget && 'bg-surface-overlay-strong text-neutral-ink'
+                      'flex h-full items-center gap-1.5 px-3 text-xs transition-colors hover:bg-surface-overlay',
+                      isGroupDropTarget && 'bg-surface-overlay-strong'
                     )}
-                    style={{
-                      ...noDragStyle,
-                      backgroundColor: isGroupDropTarget
-                        ? undefined
-                        : groupTint(group.color, item.hasActive ? 16 : 8)
-                    }}
+                    style={{ ...noDragStyle, color: group.color }}
                     onClick={() => useTabStore.getState().toggleTabGroupCollapsed(group.id)}
                     onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
                     draggable
@@ -542,7 +534,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
                     <span
-                      className="h-2 w-2 rounded-full"
+                      className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: group.color }}
                     />
                     <span className="max-w-[96px] truncate">{group.title}</span>
@@ -568,11 +560,9 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                 >
                   <button
                     type="button"
-                    className="flex h-full items-center gap-1 px-2 text-[10px] font-medium hover:bg-surface-overlay"
+                    className="relative flex h-full items-center gap-1.5 px-3 text-xs transition-colors hover:bg-surface-overlay"
                     style={{
-                      color: group.color,
-                      backgroundColor: isGroupDropTarget ? undefined : groupTint(group.color, 8),
-                      boxShadow: `inset 0 -1.5px 0 ${group.color}`
+                      color: group.color
                     }}
                     onClick={() => useTabStore.getState().toggleTabGroupCollapsed(group.id)}
                     onContextMenu={(e) => handleGroupContextMenu(e, group.id)}
@@ -583,8 +573,17 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                     onDrop={(e) => handleGroupDrop(e, group)}
                     title={`Collapse ${group.title}`}
                   >
-                    <ChevronDown className="h-3 w-3" />
-                    <span className="max-w-[82px] truncate">{group.title}</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: group.color }}
+                    />
+                    <span className="max-w-[96px] truncate">{group.title}</span>
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px]"
+                      style={{ backgroundColor: group.color }}
+                    />
                   </button>
                   {groupTabs.map((groupTab, groupTabIndex) => (
                     <div
@@ -981,9 +980,4 @@ function SaveStatus(): ReactElement {
       {label}
     </span>
   )
-}
-
-/** Tab group background: the group color mixed into the bar at `percent`. */
-function groupTint(color: string, percent: number): string {
-  return `color-mix(in srgb, ${color} ${percent}%, transparent)`
 }
