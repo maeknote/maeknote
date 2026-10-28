@@ -2,16 +2,13 @@ appId: com.maeknote.app
 productName: Maek Note
 directories:
   buildResources: build
+# Allowlist: ship only what the app loads at runtime. Production node_modules
+# (package.json "dependencies") are added by electron-builder on top of this.
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!scripts/**'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-  # Local, gitignored artifacts of the removed meeting notes recorder.
-  - '!resources/{meeting-notes,native}/**'
+  - out/**
+  - package.json
+  - resources/icon.png
+  - resources/onboarding-guide/Maek Note Guide/**
 win:
   executableName: maeknote-app
 nsis:
