@@ -1,4 +1,6 @@
-import { getTreeIndex } from '@renderer/features/explorer'
+import { getTreeIndex, revealInTree } from '@renderer/features/explorer'
+import { useLayout } from '@renderer/context'
+import { useToast } from '@renderer/shared/components'
 import {
   useState,
   useMemo,
@@ -40,6 +42,8 @@ const LIST_ID = 'file-picker-results'
 const optionId = (index: number): string => `${LIST_ID}-option-${index}`
 
 export function FilePicker({ onClose }: FilePickerProps): ReactElement {
+  const { isLeftCollapsed, toggleLeft } = useLayout()
+  const { showToast } = useToast()
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [focusedIndex, setFocusedIndex] = useState(-1)
@@ -128,7 +132,13 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
       }
 
       if (file.isDir) {
+        const error = revealInTree(file.id)
+        if (error) {
+          showToast(error, 'info')
+          return
+        }
         setSelectedFile(file)
+        if (isLeftCollapsed) toggleLeft()
         onClose()
         return
       }
@@ -139,7 +149,7 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
       useTabStore.getState().openTab(file.id, file.name, parentName, tabPayload, false)
       onClose()
     },
-    [onClose, setFileOpenIntent, setSelectedFile]
+    [onClose, setFileOpenIntent, setSelectedFile, isLeftCollapsed, toggleLeft, showToast]
   )
 
   // Keyboard navigation
