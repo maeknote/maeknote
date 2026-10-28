@@ -1,16 +1,6 @@
-# Settings and AI Providers
+# Settings and Workspaces
 
-Use Settings to configure workspace behavior and AI providers.
-
-## AI Provider Setup
-
-Open Settings and add the API key for the provider you want to use.
-
-After adding a key:
-
-1. Choose a default model.
-2. Run a smoke test if available.
-3. Start with a small prompt before using long file context.
+Use Settings to adjust the theme, key color, and editor text, and to manage your workspaces.
 
 ## Workspace Management
 

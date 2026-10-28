@@ -1,6 +1,6 @@
-# Files, Workspaces, and Terminal
+# Files and Workspaces
 
-Maek Note combines a file explorer, editor, database views, chat, and terminal in one desktop workspace.
+Maek Note combines a file explorer, editor, document previews, and database views in one desktop workspace.
 
 ## File Explorer
 
@@ -24,20 +24,6 @@ References/
 Archive/
 ```
 
-## Terminal
-
-The terminal runs inside the app and is useful for local commands, scripts, Git workflows, and AI coding agents.
-
-Examples:
-
-```sh
-git status
-```
-
-```sh
-npm run build
-```
-
 ## Keep the Workspace Understandable
 
-Name folders and notes clearly. A workspace that is easy for you to scan is also easier to search, link, and use with AI context.
+Name folders and notes clearly. A workspace that is easy for you to scan is also easier to search and link.
