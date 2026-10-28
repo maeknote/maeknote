@@ -1,3 +1,4 @@
+import type { FileChangeList } from '@shared/types'
 // useFileWatcher - Hook that manages file watcher subscription for the current workspace
 
 import { useEffect, useRef } from 'react'
@@ -22,7 +23,7 @@ export function useFileWatcher(): void {
   const databaseFolderPathsKey = useWorkspaceStore((s) =>
     s.databases.map((db) => db.folderPath).join('\n')
   )
-  const applyFileChanges = useWorkspaceStore((s) => s.applyFileChanges)
+  const applyFileChanges = useWorkspaceStore((s) => s.applyFileChangeBatches)
   const unsubscribeRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -37,6 +38,8 @@ export function useFileWatcher(): void {
       return
     }
 
+    let frame: number | null = null
+    let pending: FileChangeList[] = []
     // Start watching new workspace
     const startWatching = async (): Promise<void> => {
       // Stop previous watcher
@@ -46,7 +49,14 @@ export function useFileWatcher(): void {
 
       // Subscribe to changes
       unsubscribeRef.current = window.api.onFileChanges((changes) => {
-        applyFileChanges(changes)
+        pending.push(changes)
+        if (frame !== null) return
+        frame = requestAnimationFrame(() => {
+          frame = null
+          const batches = pending
+          pending = []
+          applyFileChanges(batches)
+        })
       })
 
       // Start watcher in main process
@@ -57,6 +67,8 @@ export function useFileWatcher(): void {
 
     // Cleanup on unmount or workspace change
     return () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+      pending = []
       if (unsubscribeRef.current) {
         unsubscribeRef.current()
         unsubscribeRef.current = null

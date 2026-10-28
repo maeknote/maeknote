@@ -14,6 +14,7 @@ import { ExplorerContextMenu, type ContextMenuActionId } from './components/cont
 import { FilePicker } from '../editor/components/FilePicker'
 import type { DatabaseViewType } from '@shared/types'
 import { useFileWatcher } from './hooks/useFileWatcher'
+import { useTreeSync } from './hooks/useTreeSync'
 import { useDatabaseRegistry } from './hooks/useDatabaseRegistry'
 import { useFileOperations } from './hooks/useFileOperations'
 import { useDatabaseOperations } from './hooks/useDatabaseOperations'
@@ -24,6 +25,7 @@ import {
   useFiles,
   useRootPath,
   useRootName,
+  useRootStatus,
   useWorkspaceRestoring
 } from './stores/workspaceStore'
 import { useFolderAppearanceStore } from './stores/folderAppearanceStore'
@@ -53,6 +55,7 @@ export function Explorer(): ReactElement {
   const files = useFiles()
   const rootPath = useRootPath()
   const rootName = useRootName()
+  const rootStatus = useRootStatus()
   const isRestoring = useWorkspaceRestoring()
   const maekWorkspaces = useMaekWorkspaces()
 
@@ -104,6 +107,8 @@ export function Explorer(): ReactElement {
 
   // Start file watcher when workspace changes
   useFileWatcher()
+  // Catch what the watcher misses and recover from watcher crashes
+  useTreeSync(showToast)
   // Load database registry for the current workspace
   useDatabaseRegistry()
 
@@ -268,6 +273,21 @@ export function Explorer(): ReactElement {
         )}
 
         {/* Files section body - TreeContainer provides padding and root drop highlight */}
+        {hasWorkspace && rootStatus === 'missing' && (
+          <div className="mx-3 mb-2 rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            <p>
+              Workspace folder not found. It may have been moved, renamed, or on a disconnected
+              drive. Waiting for it to come back.
+            </p>
+            <button
+              onClick={handleOpenFolder}
+              className="mt-1.5 text-amber-900 underline underline-offset-2 hover:no-underline dark:text-amber-100"
+            >
+              Open Folder…
+            </button>
+          </div>
+        )}
+
         <TreeContainer>
           {/* Restoring State */}
           {isRestoring && (

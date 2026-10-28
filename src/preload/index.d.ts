@@ -27,6 +27,9 @@ import type {
   FileChangeList,
   RescanDirectoryResult,
   RescanWorkspaceResult,
+  ReconcileDirectoriesRequest,
+  ReconcileDirectoriesResult,
+  WatchStatusEvent,
   MoveFileResult,
   ReadFileResult,
   GetFileViewKindResult,
@@ -226,6 +229,17 @@ export interface MaekAPI {
   rescanWorkspace: () => Promise<RescanWorkspaceResult>
 
   /**
+   * Compare visible folders with disk; returns the missing adds/deletes.
+   */
+  reconcileDirectories: (req: ReconcileDirectoriesRequest) => Promise<ReconcileDirectoriesResult>
+  pathsExist: (paths: string[]) => Promise<boolean[]>
+
+  /**
+   * Subscribe to watcher health (restart recovered / gave up).
+   */
+  onWatchStatus: (callback: (event: WatchStatusEvent) => void) => () => void
+
+  /**
    * Subscribe to file change events
    * @returns Unsubscribe function
    */
@@ -296,7 +310,17 @@ export interface MaekAPI {
     options?: WriteFileOptions
   ) => Promise<WriteFileResult>
 
-  deleteFile: (filePath: string) => Promise<DeleteFileResult>
+  deleteFile: (
+    filePath: string,
+    captureUndo?: boolean,
+    options?: { permanent?: boolean; requireUndo?: boolean }
+  ) => Promise<DeleteFileResult>
+  restoreSnapshot: (token: string) => Promise<import('../shared/types').RestoreSnapshotResult>
+  discardSnapshots: (tokens: string[]) => Promise<void>
+  validateFileUndo: (
+    paths: string[],
+    tokens: string[]
+  ) => Promise<import('../shared/types').UndoValidationResult>
 
   revealFile: (filePath: string) => Promise<import('../shared/types').RevealFileResult>
   copyFile: (sourcePath: string, destDir: string) => Promise<CopyFileResult>

@@ -12,6 +12,25 @@ interface ValidationResult {
 }
 
 /**
+ * Whether two paths refer to the same on-disk entry.
+ *
+ * On a case-insensitive volume (macOS APFS/HFS+), a case-only rename like
+ * `note.md` → `Note.md` makes the destination "exist" (it resolves to the
+ * source). Comparing `dev`/`ino` plus the lower-cased paths tells a case-only
+ * rename of the same file apart from a genuine conflict with a different file.
+ */
+function isSameEntry(source: string, dest: string): boolean {
+  if (source.toLowerCase() !== dest.toLowerCase()) return false
+  try {
+    const a = statSync(source)
+    const b = statSync(dest)
+    return a.dev === b.dev && a.ino === b.ino
+  } catch {
+    return false
+  }
+}
+
+/**
  * Validates a file/folder move operation before execution.
  *
  * Checks:
@@ -30,8 +49,10 @@ export function validateMove(sourcePath: string, destPath: string): ValidationRe
     }
   }
 
-  // 2. Check for name conflict at destination
-  if (existsSync(destPath)) {
+  // 2. Check for name conflict at destination. A case-only rename of the same
+  // entry (note.md -> Note.md) resolves to the source on a case-insensitive
+  // volume, so it must not be treated as a conflict.
+  if (existsSync(destPath) && !isSameEntry(sourcePath, destPath)) {
     return {
       valid: false,
       errorCode: 'NAME_CONFLICT',

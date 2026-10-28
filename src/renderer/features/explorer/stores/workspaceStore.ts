@@ -1,3 +1,4 @@
+import { coalesceFileBatches } from '../utils/coalesceFileBatches'
 // Workspace Store - Zustand store for file tree state management
 // Handles workspace data and surgical updates from file watcher
 
@@ -5,7 +6,10 @@ import { useMemo } from 'react'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { DatabaseMeta, FileNode, ScanResult, FileChangeList } from '@shared/types'
-import { applyChanges } from '../utils/surgicalUpdate'
+import { applyChanges, isStaleBatch } from '../utils/surgicalUpdate'
+import { collectReconcileDirectories } from '../utils/treeReconcile'
+import { createDeferQueue } from '../utils/deferQueue'
+import { emitTreeBatchApplied } from '../utils/treeBatchEvents'
 import { deriveSearchableFiles, deriveVisibleFiles } from '../utils/workspaceProjection'
 import { useBrowseAsFolderStore } from './browseAsFolderStore'
 import { useExplorerSettingsStore } from './explorerSettingsStore'
@@ -96,6 +100,15 @@ interface WorkspaceState {
   isRestoring: boolean
   error: string | null
   lastChangeSeq: number
+  /** Watcher session that produced `lastChangeSeq`. */
+  lastChangeSessionId: string | null
+  /**
+   * Whether the workspace root folder is currently present. `missing` when the
+   * watcher reported the root disappeared (moved/renamed/unmounted). The tree
+   * stays visible but read-only while missing.
+   */
+  rootStatus: 'ok' | 'missing'
+  setRootStatus: (status: 'ok' | 'missing') => void
 
   // Actions
   setWorkspace: (result: ScanResult) => void
@@ -116,14 +129,38 @@ interface WorkspaceState {
   pendingEditNodeId: string | null
   setPendingEditNodeId: (id: string | null) => void
 
+  /**
+   * True while the user is renaming a node inline. Tree change batches are
+   * deferred (queued) and replayed in order when editing ends, so external
+   * changes never disturb the input (#112293).
+   */
+  treeEditing: boolean
+  setTreeEditing: (editing: boolean) => void
+  /** Set when a reconcile/rescan was wanted during editing; consumed when editing ends. */
+  refreshAfterEditing: boolean
+
   // Re-derive visible files (e.g. after browse-as-folder toggle)
   refreshVisibleFiles: () => void
 
   // Surgical update action
-  applyFileChanges: (changeList: FileChangeList, options?: { fromRescan?: boolean }) => void
+  applyFileChangeBatches: (batches: FileChangeList[]) => void
+  applyFileChanges: (
+    changeList: FileChangeList,
+    options?: { fromRescan?: boolean; appliedBatches?: FileChangeList[] }
+  ) => void
 
   // Manual full rescan triggered by the refresh button.
   rescanWorkspace: () => Promise<{ success: boolean; error?: string; total?: number }>
+
+  /**
+   * Compare the given folders (plus the root unless `includeRoot` is false)
+   * with disk and apply the difference. A result is dropped when the tree
+   * changed while it was computed; the next run picks the folders up again.
+   */
+  reconcileFolders: (
+    folderPaths: string[],
+    options?: { includeRoot?: boolean; alwaysInclude?: string[] }
+  ) => Promise<void>
 }
 
 /**
@@ -136,6 +173,12 @@ interface WorkspaceState {
 const RESCAN_DEBOUNCE_MS = 200
 const orphanRescanTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const orphanRescanInFlight = new Set<string>()
+
+/**
+ * Batches deferred while the tree is being edited inline. Module-scoped so it
+ * survives re-renders. Replayed in order by `setTreeEditing(false)`.
+ */
+const deferredBatches = createDeferQueue<FileChangeList>()
 
 export const useWorkspaceStore = create<WorkspaceState>()(
   subscribeWithSelector((set, get) => ({
@@ -152,13 +195,25 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     isRestoring: true,
     error: null,
     lastChangeSeq: 0,
+    lastChangeSessionId: null,
     focusNodeId: null,
     pendingEditNodeId: null,
+    treeEditing: false,
+    refreshAfterEditing: false,
+    rootStatus: 'ok',
 
     setWorkspace: (result) => {
+      deferredBatches.drain()
+      for (const timer of orphanRescanTimers.values()) clearTimeout(timer)
+      orphanRescanTimers.clear()
       // When loading a new workspace, reset the database list until it is re-fetched.
       const databases: DatabaseMeta[] = []
       set({
+        rootStatus: 'ok',
+        treeEditing: false,
+        refreshAfterEditing: false,
+        pendingEditNodeId: null,
+        focusNodeId: null,
         rootPath: result.rootPath,
         rootName: result.rootName,
         rawFiles: result.files,
@@ -173,12 +228,21 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         selectedFile: null,
         createContextDir: null,
         error: null,
-        lastChangeSeq: 0
+        lastChangeSeq: 0,
+        lastChangeSessionId: null
       })
     },
 
-    clearWorkspace: () =>
+    clearWorkspace: () => {
+      deferredBatches.drain()
+      for (const timer of orphanRescanTimers.values()) clearTimeout(timer)
+      orphanRescanTimers.clear()
       set({
+        rootStatus: 'ok',
+        treeEditing: false,
+        refreshAfterEditing: false,
+        pendingEditNodeId: null,
+        focusNodeId: null,
         rootPath: null,
         rootName: null,
         rawFiles: [],
@@ -187,8 +251,10 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         selectedFile: null,
         createContextDir: null,
         error: null,
-        lastChangeSeq: 0
-      }),
+        lastChangeSeq: 0,
+        lastChangeSessionId: null
+      })
+    },
 
     setDatabases: (databases) => {
       const state = get()
@@ -235,6 +301,35 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
     setPendingEditNodeId: (id) => set({ pendingEditNodeId: id }),
 
+    setRootStatus: (status) => set({ rootStatus: status }),
+
+    setTreeEditing: (editing) => {
+      if (editing) {
+        set({ treeEditing: true })
+        return
+      }
+      // Editing ended: replay queued batches in order, then clear the flag.
+      const overflowed = deferredBatches.overflowed()
+      const batches = deferredBatches.drain()
+      set({ treeEditing: false })
+      if (overflowed) {
+        // Too many changes accumulated; a single rescan is cheaper and safer
+        // than replaying them all.
+        void get().rescanWorkspace()
+      } else {
+        for (const batch of batches) {
+          get().applyFileChanges(
+            batch.list,
+            batch.options as { fromRescan?: boolean; appliedBatches?: FileChangeList[] } | undefined
+          )
+        }
+      }
+      if (get().refreshAfterEditing) {
+        set({ refreshAfterEditing: false })
+        if (!overflowed) void get().rescanWorkspace()
+      }
+    },
+
     refreshVisibleFiles: () => {
       const state = get()
       const browsingIds = useBrowseAsFolderStore.getState().browsingIds
@@ -249,14 +344,22 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       })
     },
 
-    applyFileChanges: (changeList, options) => {
+    applyFileChangeBatches: (batches) => {
       const state = get()
-
-      // Validate sequence (ignore stale/duplicate batches)
-      if (changeList.seq <= state.lastChangeSeq) {
-        console.warn('[WorkspaceStore] Ignoring stale change batch:', changeList.seq)
+      if (state.treeEditing) {
+        for (const batch of batches) state.applyFileChanges(batch)
         return
       }
+      const merged = coalesceFileBatches(batches, state.rootPath, {
+        seq: state.lastChangeSeq,
+        sessionId: state.lastChangeSessionId
+      })
+      if (merged) state.applyFileChanges(merged.combined, { appliedBatches: merged.applied })
+    },
+
+    applyFileChanges: (changeList, options) => {
+      const state = get()
+      const fromRescan = options?.fromRescan === true
 
       // Validate workspace match
       if (changeList.rootPath !== state.rootPath) {
@@ -264,11 +367,48 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         return
       }
 
+      // While the user renames inline, hold incoming batches and replay them in
+      // order when editing ends. Rescan-originated batches are the replay/resync
+      // path itself, so they are never deferred.
+      if (state.treeEditing && !fromRescan) {
+        deferredBatches.push({ list: changeList, options })
+        return
+      }
+
+      // While the root is missing, a batch that is only deletes is the root
+      // loss echoing through; don't empty the tree. Adds (the root returning)
+      // and rescans still apply.
+      if (
+        state.rootStatus === 'missing' &&
+        !fromRescan &&
+        changeList.changes.length > 0 &&
+        changeList.changes.every((c) => c.op === 'delete')
+      ) {
+        return
+      }
+
+      // Rescan batches are idempotent snapshots outside the watcher sequence.
+      // Letting their seq into the cursor used to drop every later watcher
+      // batch as stale, freezing the tree until the workspace was reopened.
+      const cursor = { seq: state.lastChangeSeq, sessionId: state.lastChangeSessionId }
+      if (!fromRescan && isStaleBatch(changeList, cursor)) {
+        console.warn('[WorkspaceStore] Ignoring stale change batch:', changeList.seq)
+        return
+      }
+      const nextCursor = fromRescan
+        ? {}
+        : {
+            lastChangeSeq: changeList.seq,
+            lastChangeSessionId: changeList.sessionId ?? state.lastChangeSessionId
+          }
+
       // Apply surgical updates to the raw (unfiltered) file list.
       const { files: nextRawFiles, orphanParents } = applyChanges(state.rawFiles, changeList)
 
       if (nextRawFiles === state.rawFiles) {
-        set({ lastChangeSeq: changeList.seq })
+        set(nextCursor)
+        for (const batch of options?.appliedBatches ?? [changeList])
+          emitTreeBatchApplied({ changeList: batch })
         return
       }
 
@@ -301,8 +441,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         files: nextFiles,
         selectedFile: newSelectedFile,
         createContextDir,
-        lastChangeSeq: changeList.seq
+        ...nextCursor
       })
+
+      for (const batch of options?.appliedBatches ?? [changeList])
+        emitTreeBatchApplied({ changeList: batch })
 
       // Orphan recovery: when chokidar drops `addDir`, the child node lands
       // in `rawFiles` but `buildTree` cannot place it. Ask main to rescan
@@ -310,7 +453,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       // batch only fills the gap. Do not recurse from rescan-originated
       // batches to avoid infinite loops if the parent path is genuinely
       // unreadable.
-      if (!options?.fromRescan && orphanParents.length > 0 && state.rootPath) {
+      if (!fromRescan && orphanParents.length > 0 && state.rootPath) {
         console.warn('[WorkspaceStore] orphan parents detected, scheduling rescan:', orphanParents)
         const rootPath = state.rootPath
         for (const parent of orphanParents) {
@@ -343,7 +486,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
     rescanWorkspace: async () => {
       const state = get()
-      if (!state.rootPath) {
+      if (state.treeEditing) {
+        set({ refreshAfterEditing: true })
+        return { success: true }
+      }
+      if (!state.rootPath || state.rootStatus === 'missing') {
         return { success: false, error: 'No active workspace' }
       }
       try {
@@ -355,6 +502,20 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         // Workspace may have been switched while the scan was in flight.
         if (rootPath !== get().rootPath) {
           return { success: false, error: 'Workspace changed during rescan' }
+        }
+        if (get().rootStatus === 'missing')
+          return { success: false, error: 'Workspace folder not found' }
+        if (get().treeEditing) {
+          set({ refreshAfterEditing: true })
+          return { success: true }
+        }
+        // A watcher batch or an app operation may be newer than the snapshot.
+        // Retry after quiet instead of overwriting those newer tree changes.
+        if (get().rawFiles !== state.rawFiles) {
+          setTimeout(() => {
+            if (get().rootPath === rootPath) void get().rescanWorkspace()
+          }, 200)
+          return { success: true }
         }
         const databases = get().databases
         const browsingIds = useBrowseAsFolderStore.getState().browsingIds
@@ -371,11 +532,48 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           rawFiles: files,
           files: nextFiles
         })
+        const ids = new Set(files.map((file) => file.id))
+        emitTreeBatchApplied({
+          changeList: {
+            rootPath,
+            seq: 0,
+            origin: 'rescan',
+            changes: [
+              ...state.rawFiles
+                .filter((file) => !ids.has(file.id))
+                .map((file) => ({ op: 'delete' as const, path: file.id, isDir: file.isDir })),
+              ...files.map((node) => ({ op: 'add' as const, node, isDir: node.isDir }))
+            ]
+          }
+        })
         return { success: true, total: files.length }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown error'
         console.error('[WorkspaceStore] rescanWorkspace error:', error)
         return { success: false, error: message }
+      }
+    },
+
+    reconcileFolders: async (folderPaths, options) => {
+      const { rootPath, rawFiles } = get()
+      if (!rootPath) return
+      const directories = collectReconcileDirectories(rawFiles, rootPath, folderPaths, options)
+      if (directories.length === 0) return
+      try {
+        const res = await window.api.reconcileDirectories({ rootPath, directories })
+        if (!res.success) {
+          console.warn('[WorkspaceStore] reconcileDirectories failed:', res.error)
+          return
+        }
+        // Any batch applied meanwhile may be newer than the disk read; applying
+        // this diff on top could resurrect a just-deleted node.
+        const current = get()
+        if (current.rootPath !== rootPath || current.rawFiles !== rawFiles) return
+        if (res.changes.changes.length === 0) return
+        console.info('[WorkspaceStore] reconcile fixed tree drift:', res.changes.changes.length)
+        current.applyFileChanges(res.changes, { fromRescan: true })
+      } catch (error) {
+        console.warn('[WorkspaceStore] reconcileDirectories threw:', error)
       }
     }
   }))
@@ -398,6 +596,7 @@ export const useSearchableFiles = (): FileNode[] => {
 }
 export const useRootPath = (): string | null => useWorkspaceStore((s) => s.rootPath)
 export const useRootName = (): string | null => useWorkspaceStore((s) => s.rootName)
+export const useRootStatus = (): 'ok' | 'missing' => useWorkspaceStore((s) => s.rootStatus)
 export const useSelectedFile = (): FileNode | null => useWorkspaceStore((s) => s.selectedFile)
 export const useWorkspaceLoading = (): boolean => useWorkspaceStore((s) => s.isLoading)
 export const useWorkspaceRestoring = (): boolean => useWorkspaceStore((s) => s.isRestoring)
@@ -412,7 +611,10 @@ export const usePendingEditNodeId = (): string | null =>
 useExplorerSettingsStore.subscribe((state, previous) => {
   if (
     state.showHiddenFiles === previous.showHiddenFiles &&
-    state.shownHiddenPaths === previous.shownHiddenPaths
+    state.shownHiddenPaths === previous.shownHiddenPaths &&
+    state.excludePatterns === previous.excludePatterns &&
+    state.respectGitignore === previous.respectGitignore &&
+    state.watchMode === previous.watchMode
   )
     return
   const workspace = useWorkspaceStore.getState()

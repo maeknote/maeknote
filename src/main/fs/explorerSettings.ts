@@ -17,7 +17,10 @@ export const EXPLORER_SETTINGS_FILE = join('.maek', 'explorer-settings.json')
 /** Dot files and folders are hidden until the user shows them. */
 export const DEFAULT_EXPLORER_SETTINGS: ExplorerSettings = {
   showHiddenFiles: false,
-  shownHiddenPaths: []
+  shownHiddenPaths: [],
+  watchMode: 'native',
+  excludePatterns: [],
+  respectGitignore: false
 }
 
 const cache = new Map<string, { mtimeMs: number; settings: ExplorerSettings }>()
@@ -33,7 +36,14 @@ function normalize(value: unknown): ExplorerSettings {
       typeof parsed.showHiddenFiles === 'boolean'
         ? parsed.showHiddenFiles
         : DEFAULT_EXPLORER_SETTINGS.showHiddenFiles,
-    shownHiddenPaths: normalizeShownHiddenPaths(parsed.shownHiddenPaths)
+    shownHiddenPaths: normalizeShownHiddenPaths(parsed.shownHiddenPaths),
+    watchMode: parsed.watchMode === 'polling' ? 'polling' : 'native',
+    excludePatterns: Array.isArray(parsed.excludePatterns)
+      ? parsed.excludePatterns.filter(
+          (p): p is string => typeof p === 'string' && p.trim().length > 0
+        )
+      : [],
+    respectGitignore: parsed.respectGitignore === true
   }
 }
 

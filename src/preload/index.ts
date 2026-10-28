@@ -29,6 +29,9 @@ import type {
   FileChangeList,
   RescanDirectoryResult,
   RescanWorkspaceResult,
+  ReconcileDirectoriesRequest,
+  ReconcileDirectoriesResult,
+  WatchStatusEvent,
   MoveFileResult,
   ReadFileResult,
   GetFileViewKindResult,
@@ -258,6 +261,32 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.FS_RESCAN_WORKSPACE),
 
   /**
+   * Compare visible folders with disk; returns the missing adds/deletes.
+   */
+  reconcileDirectories: (req: ReconcileDirectoriesRequest): Promise<ReconcileDirectoriesResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FS_RECONCILE_DIRECTORIES, req),
+
+  /**
+   * Exact-case existence check for a batch of paths (inside the workspace).
+   * Used to confirm an external delete before orphaning a tab.
+   */
+  pathsExist: (paths: string[]): Promise<boolean[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FS_PATHS_EXIST, paths),
+
+  /**
+   * Subscribe to watcher health (restart recovered / gave up).
+   */
+  onWatchStatus: (callback: (event: WatchStatusEvent) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: WatchStatusEvent): void => {
+      callback(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.WATCH_STATUS, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.WATCH_STATUS, handler)
+    }
+  },
+
+  /**
    * Subscribe to file change events
    * @param callback - Function to call when changes are received
    * @returns Unsubscribe function
@@ -385,8 +414,26 @@ const api = {
   ): Promise<WriteFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, { filePath, content, ...options }),
 
-  deleteFile: (filePath: string): Promise<DeleteFileResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.FILE_DELETE, { filePath }),
+  deleteFile: (
+    filePath: string,
+    captureUndo = false,
+    options: { permanent?: boolean; requireUndo?: boolean } = {}
+  ): Promise<DeleteFileResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_DELETE, {
+      filePath,
+      captureUndo,
+      permanent: options.permanent,
+      requireUndo: options.requireUndo
+    }),
+  restoreSnapshot: (token: string): Promise<import('../shared/types').RestoreSnapshotResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_RESTORE_SNAPSHOT, { token }),
+  discardSnapshots: (tokens: string[]): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_DISCARD_SNAPSHOTS, { tokens }),
+  validateFileUndo: (
+    paths: string[],
+    tokens: string[]
+  ): Promise<import('../shared/types').UndoValidationResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FILE_VALIDATE_UNDO, { paths, tokens }),
 
   revealFile: (filePath: string): Promise<import('../shared/types').RevealFileResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_REVEAL, { filePath }),

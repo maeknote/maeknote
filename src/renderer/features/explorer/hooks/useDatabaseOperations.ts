@@ -1,3 +1,5 @@
+import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
+import { useFileUndoStore } from '../stores/fileUndoStore'
 // useDatabaseOperations - High-level database CRUD operations wired to the workspace store.
 //
 // Provides:
@@ -28,7 +30,11 @@ interface DatabaseOperations {
   /** Create a new database inside `parentDir`. Pass `null` to use the workspace root. */
   createDatabase: (parentDir: string | null, viewType?: DatabaseViewType) => Promise<void>
   /** Rename a database. Returns the updated meta on success, `null` on failure. */
-  renameDatabase: (databaseId: string, newName: string) => Promise<DatabaseMeta | null>
+  renameDatabase: (
+    databaseId: string,
+    newName: string,
+    options?: { recordUndo?: boolean }
+  ) => Promise<DatabaseMeta | null>
   /** Resolves false when the database record could not be removed. */
   deleteDatabase: (databaseId: string) => Promise<boolean>
 }
@@ -164,7 +170,11 @@ export function useDatabaseOperations(): DatabaseOperations {
   )
 
   const renameDatabase = useCallback(
-    async (databaseId: string, newName: string): Promise<DatabaseMeta | null> => {
+    async (
+      databaseId: string,
+      newName: string,
+      options: { recordUndo?: boolean } = {}
+    ): Promise<DatabaseMeta | null> => {
       const rootPath = useWorkspaceStore.getState().rootPath
       if (!rootPath) {
         showToast('No workspace open', 'error')
@@ -197,8 +207,17 @@ export function useDatabaseOperations(): DatabaseOperations {
         await useFavoritesStore
           .getState()
           .rebasePath(result.oldAbsolutePath, result.newAbsolutePath)
+        await useFolderAppearanceStore
+          .getState()
+          .rebasePath(result.oldAbsolutePath, result.newAbsolutePath)
       }
 
+      if (options.recordUndo !== false && result.oldAbsolutePath !== result.newAbsolutePath)
+        useFileUndoStore
+          .getState()
+          .record(`Rename ${trimmed}`, [
+            { kind: 'move', from: result.oldAbsolutePath, to: result.newAbsolutePath, databaseId }
+          ])
       return result.database
     },
     [showToast]
@@ -220,6 +239,7 @@ export function useDatabaseOperations(): DatabaseOperations {
         return false
       }
 
+      useFileUndoStore.getState().clearRedo()
       // Clean up the folder on disk (move to trash) so that re-creating a
       // database with the same default name doesn't collide.
       if (dbMeta) {

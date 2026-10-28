@@ -1,3 +1,4 @@
+import { ExcludedFilesSection } from './ExcludedFilesSection'
 import type { ReactElement } from 'react'
 import { FolderOpen, Plus, X, FileText } from 'lucide-react'
 import { basename } from '@renderer/lib/pathUtils'
@@ -88,6 +89,12 @@ export function WorkspacePage(): ReactElement {
       <section>
         <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Hidden Files</h3>
         <HiddenFilesSection />
+      </section>
+      <section>
+        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">
+          Excluded Files and Watching
+        </h3>
+        <ExcludedFilesSection />
       </section>
     </div>
   )

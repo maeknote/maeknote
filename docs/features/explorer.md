@@ -64,16 +64,16 @@
 The explorer fills the left side panel on the flat `warm-vellum` surface. From
 top to bottom:
 
-| Row | Content |
-|-----|---------|
-| Traffic light row | 40px drag region; `sidebar-toggle-button` closes the sidebar |
-| Folder selector | `FolderSelector`, full width |
-| Search | Opens the same file picker as ⌘P |
-| Add new | `ExplorerCreateButton`: a click opens New Note, New Database ▸ (Table, Kanban Board, Timeline, Calendar), New Folder (the database submenu opens on hover). ⌘N still creates a note directly |
-| Favorites | Sticky header + `FavoritesList` rows; hidden while there are no favorites |
-| Files header | Section label with a Refresh `icon-button` (spins while rescanning, then shows a toast) |
-| Tree | `TreeContainer` + `FileTree` |
-| Footer | Settings `icon-button`; no divider above it |
+| Row               | Content                                                                                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Traffic light row | 40px drag region; `sidebar-toggle-button` closes the sidebar                                                                                                                                 |
+| Folder selector   | `FolderSelector`, full width                                                                                                                                                                 |
+| Search            | Opens the same file picker as ⌘P                                                                                                                                                             |
+| Add new           | `ExplorerCreateButton`: a click opens New Note, New Database ▸ (Table, Kanban Board, Timeline, Calendar), New Folder (the database submenu opens on hover). ⌘N still creates a note directly |
+| Favorites         | Sticky header + `FavoritesList` rows; hidden while there are no favorites                                                                                                                    |
+| Files header      | Section label with a Refresh `icon-button` (spins while rescanning, then shows a toast)                                                                                                      |
+| Tree              | `TreeContainer` + `FileTree`                                                                                                                                                                 |
+| Footer            | Settings `icon-button`; no divider above it                                                                                                                                                  |
 
 Search, Add new, and the Files header are hidden until a workspace is open.
 
@@ -176,15 +176,20 @@ Every open path (startup restore, launch context, Open Folder..., workspace
 list) goes through `utils/openWorkspace.ts`. `stores/workspaceOpenStore.ts`
 tracks the run with an epoch:
 
-| Stage | Work | Cancel |
-|-------|------|--------|
-| `choosing` | Native folder picker (`pickDirectory`) | Picker cancel |
-| `scanning` | `openWorkspacePath` reads the tree in main | Yes: result is dropped, current workspace stays |
-| `preparing` | `.maek` init, register, save and close previous tabs, recent files | No |
-| `restoring` | `useTabPersistence` reopens saved tabs, then calls `markRestored` | No (20s cap) |
+| Stage       | Work                                                               | Cancel                                          |
+| ----------- | ------------------------------------------------------------------ | ----------------------------------------------- |
+| `choosing`  | Native folder picker (`pickDirectory`)                             | Picker cancel                                   |
+| `scanning`  | `openWorkspacePath` reads the tree in main                         | Yes: result is dropped, current workspace stays |
+| `preparing` | `.maek` init, register, save and close previous tabs, recent files | No                                              |
+| `restoring` | `useTabPersistence` reopens saved tabs, then calls `markRestored`  | No (20s cap)                                    |
 
-`components/WorkspaceOpenProgress.tsx` shows the stages after 300ms (fast opens
-never show it) with Cancel, and Retry/Dismiss after a failure. A newer open
+`components/WorkspaceOpenProgress.tsx` uses the shared bottom-right toast stack only
+when opening takes more than one second, measured across stages without resetting
+the delay. Fast opens never show it. Cancel is available during scanning, with
+Retry/Dismiss after a failure. The persistent toast shows a spinner and current
+stage, updates in place, and disappears on completion; it shares the existing
+toast colors, actions, spacing, and stacking. Initial and subsequent tab restores
+both report completion so the notification closes promptly. A newer open
 supersedes an older one; the stale scan result is ignored. The workspace
 selector stays usable while a folder is being read. A folder that no longer
 exists is removed from the list with the existing toast.
@@ -257,8 +262,28 @@ react-arborist folder toggles.
 
 If an add event references a parent missing from the flat tree, `workspaceStore.applyFileChanges`
 schedules a debounced `fs:rescan:directory` call for that parent and feeds the returned
-`FileChangeList` through the same surgical update path. The Explorer refresh button calls
+`FileChangeList` through the same surgical update path. The rescan re-adds the missing folder
+chain from the root down, then the parent's children. The Explorer refresh button calls
 `fs:rescan:workspace`, replacing the raw file list with a fresh async scan.
+
+Batch ordering: watcher batches carry a `seq` that counts up within one watch session
+(`sessionId`). The renderer drops a batch only when its `seq` is not newer within the same
+session (`isStaleBatch`). Rescan and reconcile batches are applied with `fromRescan` and never
+move the cursor, since their `seq` comes from a separate counter.
+
+App-initiated adds (create, move, copy, import) of a folder include its whole subtree, because
+the watcher may not watch deep enough (reduced mode) to report the children itself.
+
+Safety net (`hooks/useTreeSync.ts`):
+
+- **Reconcile**: `fs:reconcile:directories` compares the root and every expanded folder with
+  disk one level deep, returning deletes for vanished children and adds (with subtrees) for new
+  ones. It runs on window focus (at most every 3s), every 30s while focused, and for folders
+  right after they expand. A result is dropped if the tree changed while it was computed.
+- **Watcher crash**: an unexpected worker exit keeps the sessions and restarts them in a fresh
+  worker with backoff (1s, 2s, 4s, 8s within 60s). Once the new watcher is ready, main sends
+  `fs:watch:status` `recovered` and the renderer runs a full rescan to cover the gap. Past the
+  cap it sends `stopped` and the renderer shows an error toast; the refresh button retries.
 
 ### 3. Drag and Drop Flow
 
@@ -502,53 +527,55 @@ Explorer.tsx (Orchestrator)
 
 ## File Reference
 
-| File | Purpose |
-|------|---------|
-| `Explorer.tsx` | Main explorer UI, workspace actions, layout |
-| `WorkspaceStartupGate.tsx` | Resolves launch context, restores the last workspace, or blocks on initial workspace creation |
-| `components/FirstWorkspaceSetupModal.tsx` | First-launch modal that defaults to Desktop and requires workspace creation before continuing |
-| `components/FileTree.tsx` | react-arborist wrapper, flat->nested, all handlers |
-| `components/FileNode.tsx` | Node renderer, context menu, inline rename |
-| `components/FolderSelector.tsx` | Workspace selection dropdown |
-| `components/ExplorerCreateButton.tsx` | "Add new" sidebar row and its create menu |
-| `components/FolderHighlight.tsx` | Drop target overlay |
-| `components/TreeContainer.tsx` | Tree container with root drop highlight (no bottom fade) |
-| `components/context-menu/ExplorerContextMenu.tsx` | Right-click context menu (Liquid Glass) |
-| `hooks/useOpenDirectory.ts` | Directory picker IPC wrapper |
-| `hooks/useFileWatcher.ts` | File change subscription lifecycle |
-| `hooks/useMoveFile.ts` | File move IPC + toast notifications + tab path sync |
-| `hooks/useFileOperations.ts` | File operations + unified context-based create actions |
-| `hooks/useExplorerShortcuts.ts` | Keyboard shortcuts (Cmd+C, Cmd+V with internal/system clipboard priority, Enter, Cmd+Backspace) |
-| `hooks/useExternalDrop.ts` | Finder-to-tree drag-and-drop import with folder highlight feedback |
-| `stores/workspaceStore.ts` | Zustand - workspace state + create target context |
-| `stores/watchScopeStore.ts` | Zustand - expanded folder paths used for focused large-workspace watching |
-| `stores/dragStore.ts` | Zustand - drag state |
-| `stores/contextMenuStore.ts` | Zustand - context menu state |
-| `stores/clipboardStore.ts` | Zustand - clipboard for copy/paste |
-| `utils/createTargetDir.ts` | Shared resolver for context-first create target directory |
-| `utils/surgicalUpdate.ts` | Efficient array update (O(1) lookup, sort preservation) |
-| `utils/workspaceContext.ts` | Saves current tabs before workspace switches and updates window workspace context |
-| `styles/explorer.css` | Context menu Liquid Glass styling |
+| File                                              | Purpose                                                                                         |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `Explorer.tsx`                                    | Main explorer UI, workspace actions, layout                                                     |
+| `WorkspaceStartupGate.tsx`                        | Resolves launch context, restores the last workspace, or blocks on initial workspace creation   |
+| `components/FirstWorkspaceSetupModal.tsx`         | First-launch modal that defaults to Desktop and requires workspace creation before continuing   |
+| `components/FileTree.tsx`                         | react-arborist wrapper, flat->nested, all handlers                                              |
+| `components/FileNode.tsx`                         | Node renderer, context menu, inline rename                                                      |
+| `components/FolderSelector.tsx`                   | Workspace selection dropdown                                                                    |
+| `components/ExplorerCreateButton.tsx`             | "Add new" sidebar row and its create menu                                                       |
+| `components/FolderHighlight.tsx`                  | Drop target overlay                                                                             |
+| `components/TreeContainer.tsx`                    | Tree container with root drop highlight (no bottom fade)                                        |
+| `components/context-menu/ExplorerContextMenu.tsx` | Right-click context menu (Liquid Glass)                                                         |
+| `hooks/useOpenDirectory.ts`                       | Directory picker IPC wrapper                                                                    |
+| `hooks/useFileWatcher.ts`                         | File change subscription lifecycle                                                              |
+| `hooks/useTreeSync.ts`                            | Tree/disk reconcile triggers and watcher crash recovery handling                                |
+| `hooks/useMoveFile.ts`                            | File move IPC + toast notifications + tab path sync                                             |
+| `hooks/useFileOperations.ts`                      | File operations + unified context-based create actions                                          |
+| `hooks/useExplorerShortcuts.ts`                   | Keyboard shortcuts (Cmd+C, Cmd+V with internal/system clipboard priority, Enter, Cmd+Backspace) |
+| `hooks/useExternalDrop.ts`                        | Finder-to-tree drag-and-drop import with folder highlight feedback                              |
+| `stores/workspaceStore.ts`                        | Zustand - workspace state + create target context                                               |
+| `stores/watchScopeStore.ts`                       | Zustand - expanded folder paths used for focused large-workspace watching                       |
+| `stores/dragStore.ts`                             | Zustand - drag state                                                                            |
+| `stores/contextMenuStore.ts`                      | Zustand - context menu state                                                                    |
+| `stores/clipboardStore.ts`                        | Zustand - clipboard for copy/paste                                                              |
+| `utils/createTargetDir.ts`                        | Shared resolver for context-first create target directory                                       |
+| `utils/surgicalUpdate.ts`                         | Efficient array update (O(1) lookup, sort preservation)                                         |
+| `utils/workspaceContext.ts`                       | Saves current tabs before workspace switches and updates window workspace context               |
+| `styles/explorer.css`                             | Context menu Liquid Glass styling                                                               |
 
 ---
 
 ## Context Menu Actions
 
-| Action | Folder | File | Root Area | Shortcut | IPC Channel |
-|--------|:------:|:----:|:---------:|----------|-------------|
-| New File | O | X | O | - | `fs:file:create` |
-| New Database | O | X | O | - | `database:create` (hover → view-type submenu) |
-| New Folder | O | X | O | - | `fs:folder:create` |
-| Copy | O | O | X | `Cmd+C` | (in-memory clipboard) |
-| Paste | O | O | O | `Cmd+V` | `fs:file:copy` (internal) / `fs:file:import` (system clipboard) |
-| Rename | O | O | X | `Enter` | `fs:file:move` |
-| Move to Trash | O | O | X | `Cmd+Backspace` / `Backspace` (after confirmation) | `fs:file:delete` |
+| Action        | Folder | File | Root Area | Shortcut                                           | IPC Channel                                                     |
+| ------------- | :----: | :--: | :-------: | -------------------------------------------------- | --------------------------------------------------------------- |
+| New File      |   O    |  X   |     O     | -                                                  | `fs:file:create`                                                |
+| New Database  |   O    |  X   |     O     | -                                                  | `database:create` (hover → view-type submenu)                   |
+| New Folder    |   O    |  X   |     O     | -                                                  | `fs:folder:create`                                              |
+| Copy          |   O    |  O   |     X     | `Cmd+C`                                            | (in-memory clipboard)                                           |
+| Paste         |   O    |  O   |     O     | `Cmd+V`                                            | `fs:file:copy` (internal) / `fs:file:import` (system clipboard) |
+| Rename        |   O    |  O   |     X     | `Enter`                                            | `fs:file:move`                                                  |
+| Move to Trash |   O    |  O   |     X     | `Cmd+Backspace` / `Backspace` (after confirmation) | `fs:file:delete`                                                |
 
 Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show New File / New Database / New Folder / Paste actions. Paste is disabled when no copied path is available.
 
 All create entry points (header buttons, tree/root context menu, empty-state context menu, editor `⌘N`/new note) now resolve target directory through the same context-first rule.
 
 **Tab sync behaviors:**
+
 - **Rename**: After successful `moveFile`, calls `tabStore.rebasePaths()` to update tab IDs, names, and parent names
 - **Move to Trash**: Every delete entry point (context menu, `Backspace`, `Cmd+Backspace`, Delete Database) opens the shared `ConfirmDialog` via `trashConfirmStore` / `TrashConfirmDialog`. Multi-selection lists the names. While trashing, buttons are locked and Escape/outside click are ignored; a new request is ignored while one is open. Targets that fail stay in the dialog for retry or cancel. Focus returns to the tree row afterwards. The managed `.maek` folder is skipped with the existing info toast. Before deletion, `deleteFile` checks `tabStore.getTabsUnderPath()` for open tabs. Blocks with toast if any tab has unsaved changes. Closes affected tabs before proceeding.
 - **Drag-drop move**: After successful `moveFile`, calls `tabStore.rebasePaths()` for each moved item
@@ -557,31 +584,33 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 
 ## IPC Channels
 
-| Channel | Direction | Purpose |
-|---------|-----------|---------|
-| `dialog:openDirectory` | R->M | Open folder picker |
-| `dialog:pickDirectory` | R->M | Pick a parent folder without opening it as a workspace |
-| `session:getLastWorkspace` | R->M | Get saved path |
-| `session:setLastWorkspace` | R->M | Save workspace path |
-| `window:getLaunchContext` | R->M | Resolve workspace/file/folder targets passed to a new window |
-| `window:setWorkspaceContext` | R->M | Keep the main process aware of the active workspace for the current window |
-| `workspace:openPath` | R->M | Open specific path |
-| `workspace:getBootstrapState` | R->M | Determine whether first-workspace setup is required |
-| `workspace:createInitial` | R->M | Create and open the initial workspace under a chosen parent directory |
-| `fs:watch:start` | R->M | Start file watcher |
-| `fs:watch:updateScope` | R->M | Update focused watch roots for reduced large-workspace mode |
-| `fs:watch:stop` | R->M | Stop file watcher |
-| `fs:changes` | M->R | File tree structure changes broadcast |
-| `fs:rescan:directory` | R->M | Shallow rescan for orphan parent recovery |
-| `fs:rescan:workspace` | R->M | Full async workspace rescan for manual refresh |
-| `fs:file:contentChanged` | M->R | File content modification (external, filtered for self-writes) |
-| `fs:file:move` | R->M | Move/rename file or folder |
-| `fs:file:delete` | R->M | Delete file (move to trash) |
-| `fs:file:copy` | R->M | Copy file/folder |
-| `fs:file:import` | R->M | Import external file (preserves original name, conflict → "name 2.ext") |
-| `clipboard:readFilePaths` | R->M | Read file paths from system clipboard (Finder Cmd+C) |
-| `fs:file:create` | R->M | Create new file |
-| `fs:folder:create` | R->M | Create new folder |
+| Channel                       | Direction | Purpose                                                                    |
+| ----------------------------- | --------- | -------------------------------------------------------------------------- |
+| `dialog:openDirectory`        | R->M      | Open folder picker                                                         |
+| `dialog:pickDirectory`        | R->M      | Pick a parent folder without opening it as a workspace                     |
+| `session:getLastWorkspace`    | R->M      | Get saved path                                                             |
+| `session:setLastWorkspace`    | R->M      | Save workspace path                                                        |
+| `window:getLaunchContext`     | R->M      | Resolve workspace/file/folder targets passed to a new window               |
+| `window:setWorkspaceContext`  | R->M      | Keep the main process aware of the active workspace for the current window |
+| `workspace:openPath`          | R->M      | Open specific path                                                         |
+| `workspace:getBootstrapState` | R->M      | Determine whether first-workspace setup is required                        |
+| `workspace:createInitial`     | R->M      | Create and open the initial workspace under a chosen parent directory      |
+| `fs:watch:start`              | R->M      | Start file watcher                                                         |
+| `fs:watch:updateScope`        | R->M      | Update focused watch roots for reduced large-workspace mode                |
+| `fs:watch:stop`               | R->M      | Stop file watcher                                                          |
+| `fs:changes`                  | M->R      | File tree structure changes broadcast                                      |
+| `fs:rescan:directory`         | R->M      | Shallow rescan for orphan parent recovery                                  |
+| `fs:rescan:workspace`         | R->M      | Full async workspace rescan for manual refresh                             |
+| `fs:reconcile:directories`    | R->M      | Compare visible folders with disk and return the drift                     |
+| `fs:watch:status`             | M->R      | Watcher restarted after a crash (`recovered`) or gave up (`stopped`)       |
+| `fs:file:contentChanged`      | M->R      | File content modification (external, filtered for self-writes)             |
+| `fs:file:move`                | R->M      | Move/rename file or folder                                                 |
+| `fs:file:delete`              | R->M      | Delete file (move to trash)                                                |
+| `fs:file:copy`                | R->M      | Copy file/folder                                                           |
+| `fs:file:import`              | R->M      | Import external file (preserves original name, conflict → "name 2.ext")    |
+| `clipboard:readFilePaths`     | R->M      | Read file paths from system clipboard (Finder Cmd+C)                       |
+| `fs:file:create`              | R->M      | Create new file                                                            |
+| `fs:folder:create`            | R->M      | Create new folder                                                          |
 
 > R->M: Renderer to Main, M->R: Main to Renderer
 
@@ -589,31 +618,30 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 
 ## Dependencies
 
-| Package | Purpose |
-|---------|---------|
-| `react-arborist` | Virtualized tree component. `patches/react-arborist+3.4.3.patch` (ESM and CJS builds) adds folder-only drop targets, outer-area drop, padding-aware drop container, and a selective `TreeApi.update`: only `data`, accessors and `disableDrag` rebuild nodes; open state and search rebuild the visible list; width/height-only changes skip row re-renders. Covered by `npm run test:resize-memory`. |
-| `react-virtualized-auto-sizer` | Responsive sizing |
-| `chokidar` | File system watching (Main) |
-| `zustand` | State management |
-| `lucide-react` | Context menu icons |
+| Package                        | Purpose                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `react-arborist`               | Virtualized tree component. `patches/react-arborist+3.4.3.patch` (ESM and CJS builds) adds folder-only drop targets, outer-area drop, padding-aware drop container, and a selective `TreeApi.update`: only `data`, accessors and `disableDrag` rebuild nodes; open state and search rebuild the visible list; width/height-only changes skip row re-renders. Covered by `npm run test:resize-memory`. |
+| `react-virtualized-auto-sizer` | Responsive sizing                                                                                                                                                                                                                                                                                                                                                                                     |
+| `chokidar`                     | File system watching (Main)                                                                                                                                                                                                                                                                                                                                                                           |
+| `zustand`                      | State management                                                                                                                                                                                                                                                                                                                                                                                      |
+| `lucide-react`                 | Context menu icons                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ---
 
 ## Related Files (Outside Feature)
 
-| File | Purpose |
-|------|---------|
-| `src/main/index.ts` | IPC handlers |
-| `src/main/fs/watchPolicy.ts` | Watch policy builder for full vs reduced mode |
-| `src/main/fs/watchService/index.ts` | Utility-process watcher session manager |
-| `src/main/workers/fileWatcherWorker.ts` | Chokidar worker entry point |
-| `src/main/fs/fileWatcher.ts` | Legacy in-process watcher implementation |
-| `src/main/fs/fileSystem.ts` | Async workspace scan and shallow rescan helpers |
-| `src/main/fs/eventDam.ts` | Event batching |
-| `src/main/fs/moveValidation.ts` | Move validation |
-| `src/preload/index.ts` | IPC bridge |
-| `src/shared/types.ts` | Shared types |
-| `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete) |
+| File                                              | Purpose                                         |
+| ------------------------------------------------- | ----------------------------------------------- |
+| `src/main/index.ts`                               | IPC handlers                                    |
+| `src/main/fs/watchPolicy.ts`                      | Watch policy builder for full vs reduced mode   |
+| `src/main/fs/watchService/index.ts`               | Utility-process watcher session manager         |
+| `src/main/workers/fileWatcherWorker.ts`           | Chokidar worker entry point                     |
+| `src/main/fs/fileSystem.ts`                       | Async workspace scan and shallow rescan helpers |
+| `src/main/fs/eventDam.ts`                         | Event batching                                  |
+| `src/main/fs/moveValidation.ts`                   | Move validation                                 |
+| `src/preload/index.ts`                            | IPC bridge                                      |
+| `src/shared/types.ts`                             | Shared types                                    |
+| `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete)      |
 
 ## Duplicate, reveal and shared indexes
 
@@ -642,3 +670,28 @@ All create entry points (header buttons, tree/root context menu, empty-state con
 `node --test scripts/workspace-experience.test.mjs` covers these data contracts,
 including structure batches, hidden-path guidance and database ancestor reveal.
 Finder UI and physical native directory drops remain manual integration checks.
+
+## File operation undo and redo
+
+With focus in the file tree, press **Cmd+Z** (Ctrl+Z on Windows/Linux) to undo and **Cmd+Shift+Z** to redo. Text fields and the editor keep their own undo history. Inline rename blocks file undo until editing finishes. A successful Trash operation offers an **Undo** toast action; undo offers **Redo** when supported.
+
+History is held in memory per window, limited to 50 entries, and cleared when the workspace changes. Renames, moves, creation, duplication, paste, external imports, and Trash operations are recorded after success. Multi-item moves, copies, imports, and deletions form one entry containing their successful operations. Initial creation and its inline rename form one entry. Database renames use the database operation; database deletion and permanent deletion are excluded.
+
+Undoing creation or a copy asks for confirmation and moves the item to Trash. Changed creations are refused, including folders that gained children. Copied/imported items can be undone but cannot be redone. Undo validates the full group before making changes; missing paths, occupied destinations, changed creations, and expired snapshots invalidate the entry. A failure during execution attempts to roll back completed steps.
+
+Deleted content stays in main-process memory: up to **5 MB per file**, **50 MB and 2,000 entries per deleted subtree**, with a **200 MB global snapshot budget**. Snapshots include hidden entries and preserve bytes, modes, timestamps, and symlinks without following them. An item exceeding these limits remains recoverable from the system Trash. Budget eviction can also expire old undo entries. Restores stage a complete sibling tree before publishing it and refuse occupied destinations. Snapshot tokens belong to their originating window and are released on history eviction, workspace change, and window close.
+
+Rename/move inverses follow the existing save, tab-path, favorites, appearance, database, and page-grant flows. Trash restoration also restores captured favorites, folder appearance, and heading folds. Page saving permissions are revoked by deletion and require permission again after restoration.
+
+Regression coverage: `npm run test:file-undo`.
+
+
+## Filesystem hardening
+
+Workspace scans display file and directory symlinks with a link badge. Internal directory aliases remain leaves; external directories are traversed once per scan with cycle detection. The recursive watcher does not follow directory links, so their contents refresh through expansion, focus and periodic reconciliation. Copying a link copies its resolved target; moving, renaming or deleting it acts on the link entry.
+
+If the workspace folder disappears, the tree stays visible and read-only while the main process polls every five seconds. Its return restarts watching and requests a full snapshot. External file deletion preserves open tabs with a deleted state; an add, content event or full snapshot clears that state when the file returns.
+
+Watcher bursts are bounded to 30,000 pending changes and drain in chunks of 500 every 200 ms. Overflow requests a full rescan after one second of quiet. Resource exhaustion limits the watch scope instead of restarting indefinitely; failed roots are reconciled every ten seconds while focused.
+
+Workspace settings provide relative exclude globs, nested `.gitignore` filtering and opt-in polling (2 s text / 5 s binary interval). Exclusions apply to tree scans, search candidates, watcher roots/events and database discovery; fixed heavy-directory exclusions always apply. NFC keys are used for lookup/search comparisons while the original filesystem path spelling remains intact.

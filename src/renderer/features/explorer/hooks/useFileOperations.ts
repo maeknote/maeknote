@@ -1,3 +1,6 @@
+import { captureUndoMetadata } from '../utils/fileUndoMetadata'
+import { useFileUndoStore } from '../stores/fileUndoStore'
+import type { FileUndoStep } from '../utils/fileUndoOps'
 // useFileOperations - Hook for file context menu operations via IPC
 
 import { useCallback } from 'react'
@@ -15,14 +18,22 @@ import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { useFavoritesStore } from '../stores/favoritesStore'
 import { dirname, join } from '../../../lib/pathUtils'
 import { resolveCreateTargetDir } from '../utils/createTargetDir'
+import { deleteWithTabs, type DeleteOutcome } from '../utils/deleteWithTabs'
 
+interface FileOperationOptions {
+  permanent?: boolean
+  recordUndo?: boolean
+  requireSnapshot?: boolean
+  steps?: FileUndoStep[]
+  onSnapshot?: (token: string | null) => void
+}
 interface UseFileOperationsReturn {
   duplicateFiles: (paths: string[]) => Promise<void>
-  deleteFile: (filePath: string) => Promise<boolean>
+  deleteFile: (filePath: string, options?: FileOperationOptions) => Promise<DeleteOutcome>
   copyToClipboard: (filePath: string, isDir: boolean) => void
   copyItemsToClipboard: (items: ClipboardItem[]) => void
   pasteFile: (targetDir: string) => Promise<boolean>
-  renameFile: (oldPath: string, newName: string) => Promise<boolean>
+  renameFile: (oldPath: string, newName: string, options?: FileOperationOptions) => Promise<boolean>
   createNewFile: (parentDir: string) => Promise<string | null>
   createNewFolder: (parentDir: string) => Promise<string | null>
   createNewFileInContext: () => Promise<string | null>
@@ -40,12 +51,19 @@ export function useFileOperations(): UseFileOperationsReturn {
       )
       if (!unique.length) return
       let failed = 0
+      const steps: FileUndoStep[] = []
       for (const path of unique) {
-        const saved = await runPathChangeAfterSave(path, () =>
-          window.api.copyFile(path, dirname(path))
-        )
-        if (!saved.ok || !saved.value.success) failed++
+        try {
+          const saved = await runPathChangeAfterSave(path, () =>
+            window.api.copyFile(path, dirname(path))
+          )
+          if (!saved.ok || !saved.value.success) failed++
+          else steps.push({ kind: 'copy', created: saved.value.destPath })
+        } catch {
+          failed++
+        }
       }
+      useFileUndoStore.getState().record(`Duplicate ${steps.length} items`, steps)
       showToast(
         failed
           ? `${failed} item(s) could not be duplicated`
@@ -57,42 +75,56 @@ export function useFileOperations(): UseFileOperationsReturn {
   )
 
   const deleteFile = useCallback(
-    async (filePath: string): Promise<boolean> => {
-      try {
-        const tabState = useTabStore.getState()
-        const affectedTabs = tabState.getTabsUnderPath(filePath)
-
-        const unsaved = affectedTabs.filter((t) => isTabDirty(t))
-        if (unsaved.length > 0) {
-          showToast('Save or discard changes before deleting', 'error')
-          return false
-        }
-
-        const hadOpenTabs = affectedTabs.length > 0
-        if (hadOpenTabs) {
-          tabState.closeTabs(affectedTabs.map((t) => t.id))
-        }
-
-        const result = await window.api.deleteFile(filePath)
-        if (!result.success) {
-          if (result.code === 'NOT_FOUND') {
-            return true
+    async (filePath: string, options: FileOperationOptions = {}): Promise<DeleteOutcome> => {
+      const tabState = useTabStore.getState()
+      const metadata = captureUndoMetadata(filePath)
+      const outcome = await deleteWithTabs(
+        filePath,
+        {
+          getTabs: () =>
+            tabState.getTabsUnderPath(filePath).map((t) => ({ id: t.id, dirty: isTabDirty(t) })),
+          closeTabs: (ids) => {
+            if (ids.length === 0) return
+            tabState.closeTabs(ids)
+          },
+          deleteFile: (path, captureUndo, opts) => window.api.deleteFile(path, captureUndo, opts),
+          onDeleted: async (path) => {
+            await useFolderAppearanceStore.getState().removePath(path)
+            await useFavoritesStore.getState().removePath(path)
+            useHeadingCollapseStore.getState().forgetPath(path)
           }
-          showToast(result.error, 'error')
-          return false
+        },
+        {
+          permanent: options.permanent,
+          captureUndo: !options.permanent,
+          requireUndo: options.requireSnapshot
         }
+      )
 
-        await useFolderAppearanceStore.getState().removePath(filePath)
-        await useFavoritesStore.getState().removePath(filePath)
-        useHeadingCollapseStore.getState().forgetPath(filePath)
-        if (hadOpenTabs) {
-          showToast('Moved to Trash', 'info')
-        }
-        return true
-      } catch {
-        showToast('An error occurred while deleting', 'error')
-        return false
+      switch (outcome.status) {
+        case 'blocked-dirty':
+          showToast('Save or discard changes before deleting', 'error')
+          break
+        case 'deleted':
+          options.onSnapshot?.(outcome.undoToken ?? null)
+          if (options.recordUndo !== false && !options.permanent) {
+            const step: FileUndoStep = {
+              kind: 'delete',
+              path: filePath,
+              snapshotToken: outcome.undoToken ?? null,
+              metadata
+            }
+            if (options.steps) options.steps.push(step)
+            else if (outcome.undoToken)
+              useFileUndoStore.getState().record(`Delete ${filePath.split('/').pop()}`, [step])
+          }
+          break
+        case 'error':
+          showToast(outcome.error, 'error')
+          break
+        // 'trash-failed' and 'not-found' are handled by the caller.
       }
+      return outcome
     },
     [showToast]
   )
@@ -121,17 +153,24 @@ export function useFileOperations(): UseFileOperationsReturn {
       try {
         let successCount = 0
         let failCount = 0
+        const steps: FileUndoStep[] = []
 
         for (const item of items) {
-          const result = await window.api.copyFile(item.path, targetDir)
-          if (result.success) {
-            successCount++
-          } else {
+          try {
+            const result = await window.api.copyFile(item.path, targetDir)
+            if (result.success) {
+              steps.push({ kind: 'copy', created: result.destPath })
+              successCount++
+            } else {
+              failCount++
+              console.error('[Paste] copy failed:', result.error)
+            }
+          } catch {
             failCount++
-            console.error('[Paste] copy failed:', result.error)
           }
         }
 
+        useFileUndoStore.getState().record(`Paste ${steps.length} items`, steps)
         if (failCount > 0) {
           showToast(`Pasted ${successCount} item(s), ${failCount} failed`, 'error')
           return successCount > 0
@@ -149,7 +188,11 @@ export function useFileOperations(): UseFileOperationsReturn {
   )
 
   const renameFile = useCallback(
-    async (oldPath: string, newName: string): Promise<boolean> => {
+    async (
+      oldPath: string,
+      newName: string,
+      options: FileOperationOptions = {}
+    ): Promise<boolean> => {
       const dir = dirname(oldPath)
       const newPath = join(dir, newName)
       if (oldPath === newPath) return true
@@ -170,6 +213,10 @@ export function useFileOperations(): UseFileOperationsReturn {
         }
         await useFolderAppearanceStore.getState().rebasePath(oldPath, newPath)
         await useFavoritesStore.getState().rebasePath(oldPath, newPath)
+        if (options.recordUndo !== false)
+          useFileUndoStore
+            .getState()
+            .record(`Rename ${newName}`, [{ kind: 'move', from: oldPath, to: newPath }])
         return true
       } catch {
         showToast('An error occurred while renaming', 'error')
@@ -197,6 +244,14 @@ export function useFileOperations(): UseFileOperationsReturn {
           showToast('Failed to create file', 'error')
           return null
         }
+        useFileUndoStore.getState().record(`Create ${name}`, [
+          {
+            kind: 'create',
+            path: filePath,
+            isDir: false,
+            fingerprint: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+          }
+        ])
         useWorkspaceStore.getState().setPendingEditNodeId(filePath)
         return filePath
       } catch {
@@ -225,6 +280,11 @@ export function useFileOperations(): UseFileOperationsReturn {
           showToast('Failed to create folder', 'error')
           return null
         }
+        useFileUndoStore
+          .getState()
+          .record(`Create ${name}`, [
+            { kind: 'create', path: folderPath, isDir: true, fingerprint: 'empty-directory' }
+          ])
         useWorkspaceStore.getState().setPendingEditNodeId(folderPath)
         return folderPath
       } catch {

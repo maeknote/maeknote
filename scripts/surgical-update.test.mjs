@@ -362,3 +362,158 @@ test('randomized batches agree with the previous implementation', () => {
     )
   }
 })
+
+// ---------------------------------------------------------------------------
+// Batch ordering and recovery rescans
+// ---------------------------------------------------------------------------
+
+const { isStaleBatch } = await loadTs('src/renderer/features/explorer/utils/surgicalUpdate.ts', {
+  alias: { '@shared': resolve(process.cwd(), 'src/shared') }
+})
+const { rescanDirectoryShallow, scanDirectoryAsync } = await loadTs('src/main/fs/fileSystem.ts')
+const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+const { tmpdir } = await import('node:os')
+const { join } = await import('node:path')
+
+test('isStaleBatch only compares seq within one watcher session', () => {
+  const cursor = { seq: 5, sessionId: 'watch-a' }
+  const list = (seq, sessionId) => ({ rootPath: ROOT, seq, sessionId, changes: [] })
+  assert.equal(isStaleBatch(list(5, 'watch-a'), cursor), true)
+  assert.equal(isStaleBatch(list(4, 'watch-a'), cursor), true)
+  assert.equal(isStaleBatch(list(6, 'watch-a'), cursor), false)
+  // A restarted watcher counts from 1 again and must not be dropped.
+  assert.equal(isStaleBatch(list(1, 'watch-b'), cursor), false)
+  // Batches without a session fall back to the plain seq check.
+  assert.equal(isStaleBatch(list(3, undefined), cursor), true)
+})
+
+test('rescanDirectoryShallow re-adds the missing folder chain before its children', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'maek-rescan-'))
+  try {
+    mkdirSync(join(root, 'a', 'b'), { recursive: true })
+    writeFileSync(join(root, 'a', 'b', 'note.md'), '')
+    const result = await rescanDirectoryShallow(join(root, 'a', 'b'), root)
+    const ids = result.changes.map((change) => change.node.id)
+    assert.deepEqual(ids, [join(root, 'a'), join(root, 'a', 'b'), join(root, 'a', 'b', 'note.md')])
+    assert.equal(result.changes[0].node.parent, null)
+    assert.equal(result.changes[1].node.parent, join(root, 'a'))
+
+    // Applying the rescan to a tree that only holds the orphan child heals it.
+    const healed = applyChanges(
+      [
+        {
+          id: join(root, 'a', 'b', 'note.md'),
+          name: 'note.md',
+          parent: join(root, 'a', 'b'),
+          isDir: false
+        }
+      ],
+      { ...result, rootPath: root }
+    )
+    assert.deepEqual(healed.orphanParents, [])
+    assert.equal(healed.files.length, 3)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('scanDirectoryAsync startPath returns a subtree with workspace parent ids', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'maek-subtree-'))
+  try {
+    mkdirSync(join(root, 'moved', 'inner'), { recursive: true })
+    writeFileSync(join(root, 'moved', 'top.md'), '')
+    writeFileSync(join(root, 'moved', 'inner', 'deep.md'), '')
+    writeFileSync(join(root, 'outside.md'), '')
+    const nodes = await scanDirectoryAsync(root, { startPath: join(root, 'moved') })
+    const byId = new Map(nodes.map((n) => [n.id, n.parent]))
+    assert.equal(byId.size, 3)
+    assert.equal(byId.get(join(root, 'moved', 'top.md')), join(root, 'moved'))
+    assert.equal(byId.get(join(root, 'moved', 'inner')), join(root, 'moved'))
+    assert.equal(byId.get(join(root, 'moved', 'inner', 'deep.md')), join(root, 'moved', 'inner'))
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Periodic tree/disk reconcile
+// ---------------------------------------------------------------------------
+
+const { reconcileDirectories } = await loadTs('src/main/fs/fileSystem.ts')
+const { collectReconcileDirectories } = await loadTs(
+  'src/renderer/features/explorer/utils/treeReconcile.ts',
+  { alias: { '@shared': resolve(process.cwd(), 'src/shared') } }
+)
+
+test('collectReconcileDirectories pairs root and known folders with their children', () => {
+  const tree = [node('a', true), node('a/x.md'), node('top.md'), node('b', true)]
+  const dirs = collectReconcileDirectories(tree, ROOT, [`${ROOT}/a`, `${ROOT}/gone`, `${ROOT}/a`])
+  assert.deepEqual(dirs, [
+    { path: ROOT, knownChildren: [`${ROOT}/a`, `${ROOT}/top.md`, `${ROOT}/b`] },
+    { path: `${ROOT}/a`, knownChildren: [`${ROOT}/a/x.md`] }
+  ])
+  assert.deepEqual(
+    collectReconcileDirectories(tree, ROOT, [`${ROOT}/a`], { includeRoot: false }).map(
+      (d) => d.path
+    ),
+    [`${ROOT}/a`]
+  )
+})
+
+test('reconcileDirectories reports drift both ways and brings new folders with their subtree', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'maek-reconcile-'))
+  try {
+    mkdirSync(join(root, 'kept'))
+    mkdirSync(join(root, 'fresh', 'inner'), { recursive: true })
+    writeFileSync(join(root, 'fresh', 'inner', 'deep.md'), '')
+    writeFileSync(join(root, 'kept', 'new.md'), '')
+
+    const result = await reconcileDirectories(root, [
+      { path: root, knownChildren: [join(root, 'kept'), join(root, 'vanished.md')] },
+      { path: join(root, 'kept'), knownChildren: [] },
+      // Unreadable folders are skipped, never emptied.
+      { path: join(root, 'missing'), knownChildren: [join(root, 'missing', 'a.md')] },
+      // Outside the workspace: ignored.
+      { path: tmpdir(), knownChildren: [] }
+    ])
+
+    const ops = result.changes.map((c) => `${c.op}:${(c.path ?? c.node.id).slice(root.length)}`)
+    // Deletes first; adds shallowest first (same-depth order follows readdir).
+    assert.equal(ops[0], 'delete:/vanished.md')
+    assert.deepEqual(ops.slice(1).sort(), [
+      'add:/fresh',
+      'add:/fresh/inner',
+      'add:/fresh/inner/deep.md',
+      'add:/kept/new.md'
+    ])
+    const depths = ops.slice(1).map((op) => op.split('/').length)
+    assert.deepEqual(
+      depths,
+      [...depths].sort((a, b) => a - b)
+    )
+
+    // Applied to the tree that was sent, the result matches disk.
+    const tree = [
+      { id: join(root, 'kept'), name: 'kept', parent: null, isDir: true },
+      { id: join(root, 'vanished.md'), name: 'vanished.md', parent: null, isDir: false }
+    ]
+    const next = applyChanges(tree, { ...result, rootPath: root })
+    assert.deepEqual(next.orphanParents, [])
+    assert.deepEqual(next.files.map((n) => n.id.slice(root.length)).sort(), [
+      '/fresh',
+      '/fresh/inner',
+      '/fresh/inner/deep.md',
+      '/kept',
+      '/kept/new.md'
+    ])
+
+    // A tree already in sync produces no changes.
+    const again = await reconcileDirectories(root, [
+      { path: root, knownChildren: [join(root, 'kept'), join(root, 'fresh')] },
+      { path: join(root, 'kept'), knownChildren: [join(root, 'kept', 'new.md')] }
+    ])
+    assert.deepEqual(again.changes, [])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

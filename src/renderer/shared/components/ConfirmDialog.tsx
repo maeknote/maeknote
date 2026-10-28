@@ -50,7 +50,7 @@ export function ConfirmDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[70] bg-black/20 backdrop-blur-sm" />
         <Dialog.Content
-          className="glass-modal fixed left-1/2 top-[28vh] z-[71] w-[min(420px,calc(100vw-32px))] -translate-x-1/2 p-5 text-neutral-ink outline-none"
+          className="glass-modal fixed left-1/2 top-1/2 z-[71] w-[min(420px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 p-5 text-neutral-ink outline-none"
           onCloseAutoFocus={restoreFocus}
           onEscapeKeyDown={(event) => {
             if (busy) event.preventDefault()

@@ -1,3 +1,4 @@
+import { getExcludeMatcher } from '../fs/excludeMatcher'
 import chokidar, { type FSWatcher } from 'chokidar'
 import type { Stats } from 'fs'
 import { sep } from 'path'
@@ -24,7 +25,7 @@ type WorkerMessage =
   | { type: 'ready'; sessionId: string; rootPath: string }
   | { type: 'stopped'; sessionId: string; closeMs: number }
   | { type: 'metrics'; sessionId: string; watchedDirectories: number; watchedEntries: number }
-  | { type: 'error'; sessionId: string; error: string }
+  | { type: 'error'; sessionId: string; error: string; rootPath?: string }
 
 interface WorkerSession {
   sessionId: string
@@ -104,12 +105,16 @@ function createWatcher(
   path: string,
   depth?: number
 ): FSWatcher {
+  const excluded = getExcludeMatcher(policy.rootPath)
   const watcher = chokidar.watch(path, {
     ignored: (candidate: string, stats?: Stats) => {
       if (pathHasIgnoredSegment(candidate)) return true
-      if (isHiddenForSession(sessionId, policy, candidate)) return true
+      if (!candidate.endsWith('/.gitignore') && excluded(candidate, stats?.isDirectory() ?? false))
+        return true
+      if (!candidate.endsWith('/.gitignore') && isHiddenForSession(sessionId, policy, candidate))
+        return true
       if (!stats) return false
-      return !stats.isFile() && !stats.isDirectory()
+      return !stats.isFile() && !stats.isDirectory() && !stats.isSymbolicLink()
     },
     persistent: true,
     ignoreInitial: true,
@@ -117,7 +122,10 @@ function createWatcher(
       stabilityThreshold: 100,
       pollInterval: 50
     },
-    usePolling: false,
+    followSymlinks: false,
+    usePolling: policy.watchMode === 'polling',
+    interval: 2000,
+    binaryInterval: 5000,
     alwaysStat: false,
     depth
   })
@@ -128,14 +136,16 @@ function createWatcher(
     .on('addDir', (eventPath) => pushEvent(sessionId, policy, 'addDir', eventPath))
     .on('unlinkDir', (eventPath) => pushEvent(sessionId, policy, 'unlinkDir', eventPath))
     .on('change', (eventPath) => {
-      if (isHiddenForSession(sessionId, policy, eventPath)) return
+      if (!eventPath.endsWith('/.gitignore') && isHiddenForSession(sessionId, policy, eventPath))
+        return
       post({ type: 'content-changed', sessionId, path: eventPath })
     })
-    .on('ready', () => post({ type: 'ready', sessionId, rootPath: policy.rootPath }))
+    .on('ready', () => post({ type: 'ready', sessionId, rootPath: path }))
     .on('error', (error) =>
       post({
         type: 'error',
         sessionId,
+        rootPath: path,
         error: error instanceof Error ? error.message : String(error)
       })
     )
@@ -149,6 +159,7 @@ function pushEvent(
   type: FileChangeType,
   path: string
 ): void {
+  if (path.endsWith('/.gitignore')) post({ type: 'content-changed', sessionId, path })
   if (isHiddenForSession(sessionId, policy, path)) return
   post({
     type: 'raw-event',

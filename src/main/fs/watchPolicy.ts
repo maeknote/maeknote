@@ -1,3 +1,5 @@
+import { lstatSync } from 'fs'
+import type { ExplorerSettings } from '../../shared/types'
 import { resolve, sep } from 'path'
 import type { WatchScope } from '../../shared/types'
 
@@ -17,6 +19,7 @@ export interface WatchRoot {
 }
 
 export interface WatchPolicy {
+  watchMode?: 'native' | 'polling'
   mode: WatchMode
   rootPath: string
   maxDepth?: number
@@ -73,20 +76,25 @@ export function buildWatchPolicy(
   rootPath: string,
   metrics: WatchWorkspaceMetrics,
   scope: WatchScope = DEFAULT_WATCH_SCOPE,
-  options: { showHiddenFiles?: boolean; shownHiddenPaths?: string[] } = {}
+  options: Partial<ExplorerSettings> & { forceReduced?: boolean } = {}
 ): WatchPolicy {
   const showHiddenFiles = options.showHiddenFiles ?? true
   const shownHiddenPaths = options.shownHiddenPaths ?? []
   const normalizedRoot = resolve(rootPath)
   const normalizedScope: WatchScope = {
     openFilePaths: uniqueInside(normalizedRoot, scope.openFilePaths),
-    databaseFolderPaths: uniqueInside(normalizedRoot, scope.databaseFolderPaths),
-    expandedFolderPaths: uniqueInside(normalizedRoot, scope.expandedFolderPaths)
+    databaseFolderPaths: uniqueInside(normalizedRoot, scope.databaseFolderPaths).filter(
+      (path) => !hasSymlinkAncestor(normalizedRoot, path)
+    ),
+    expandedFolderPaths: uniqueInside(normalizedRoot, scope.expandedFolderPaths).filter(
+      (path) => !hasSymlinkAncestor(normalizedRoot, path)
+    )
   }
 
-  const mode: WatchMode = shouldUseReducedMode(metrics) ? 'reduced' : 'full'
+  const mode: WatchMode = options.forceReduced || shouldUseReducedMode(metrics) ? 'reduced' : 'full'
   if (mode === 'full') {
     return {
+      watchMode: options.watchMode ?? 'native',
       mode,
       rootPath: normalizedRoot,
       roots: [{ path: normalizedRoot, kind: 'workspace-root' }],
@@ -131,6 +139,7 @@ export function buildWatchPolicy(
   }
 
   return {
+    watchMode: options.watchMode ?? 'native',
     mode,
     rootPath: normalizedRoot,
     maxDepth: 1,
@@ -140,4 +149,17 @@ export function buildWatchPolicy(
     showHiddenFiles,
     shownHiddenPaths
   }
+}
+
+function hasSymlinkAncestor(root: string, path: string): boolean {
+  let current = root
+  for (const part of path.slice(root.length).split(sep).filter(Boolean)) {
+    current += sep + part
+    try {
+      if (lstatSync(current).isSymbolicLink()) return true
+    } catch {
+      /* Watch nonexistent paths on creation. */
+    }
+  }
+  return false
 }

@@ -1,3 +1,5 @@
+import { useFileUndoStore } from '../stores/fileUndoStore'
+import type { FileUndoStep } from '../utils/fileUndoOps'
 // useMoveFile - Hook for moving files and folders via IPC
 
 import { useState, useCallback } from 'react'
@@ -17,7 +19,11 @@ interface MoveItem {
 
 interface UseMoveFileReturn {
   /** Move a single file or folder */
-  moveFile: (sourcePath: string, destPath: string) => Promise<boolean>
+  moveFile: (
+    sourcePath: string,
+    destPath: string,
+    options?: { recordUndo?: boolean }
+  ) => Promise<boolean>
   /** Move multiple files or folders (sequential execution) */
   moveFiles: (items: MoveItem[]) => Promise<{ success: number; failed: number }>
   /** True while move operation is in progress */
@@ -35,7 +41,11 @@ export function useMoveFile(): UseMoveFileReturn {
 
   // Single file move
   const moveFile = useCallback(
-    async (sourcePath: string, destPath: string): Promise<boolean> => {
+    async (
+      sourcePath: string,
+      destPath: string,
+      options: { recordUndo?: boolean } = {}
+    ): Promise<boolean> => {
       setIsMoving(true)
 
       try {
@@ -57,6 +67,10 @@ export function useMoveFile(): UseMoveFileReturn {
 
         await useFolderAppearanceStore.getState().rebasePath(sourcePath, destPath)
         await useFavoritesStore.getState().rebasePath(sourcePath, destPath)
+        if (options.recordUndo !== false)
+          useFileUndoStore
+            .getState()
+            .record('Move item', [{ kind: 'move', from: sourcePath, to: destPath }])
         return true
       } catch {
         showToast('An error occurred while moving file', 'error')
@@ -74,6 +88,7 @@ export function useMoveFile(): UseMoveFileReturn {
       setIsMoving(true)
       let success = 0
       let failed = 0
+      const steps: FileUndoStep[] = []
 
       try {
         for (const item of items) {
@@ -91,6 +106,7 @@ export function useMoveFile(): UseMoveFileReturn {
           if (result.success) {
             await useFolderAppearanceStore.getState().rebasePath(item.sourcePath, item.destPath)
             await useFavoritesStore.getState().rebasePath(item.sourcePath, item.destPath)
+            steps.push({ kind: 'move', from: item.sourcePath, to: item.destPath })
             success++
           } else {
             failed++
@@ -113,6 +129,7 @@ export function useMoveFile(): UseMoveFileReturn {
         showToast('An error occurred while moving files', 'error')
         return { success, failed: items.length - success }
       } finally {
+        useFileUndoStore.getState().record(`Move ${steps.length} items`, steps)
         setIsMoving(false)
       }
     },

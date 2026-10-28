@@ -1,3 +1,5 @@
+import { useFileUndoStore } from '../stores/fileUndoStore'
+import type { FileUndoStep } from '../utils/fileUndoOps'
 import { useCallback, useEffect, useRef, type DragEvent } from 'react'
 import { type TreeApi } from 'react-arborist'
 import { useToast } from '@renderer/shared/components'
@@ -227,6 +229,7 @@ export function useExternalDrop({
       // Import files sequentially
       let successCount = 0
       let failCount = 0
+      const steps: FileUndoStep[] = []
 
       for (const file of files) {
         try {
@@ -238,6 +241,7 @@ export function useExternalDrop({
 
           const result = await window.api.importFile(nativePath, destDir)
           if (result.success) {
+            steps.push({ kind: 'copy', created: result.destPath })
             successCount++
           } else {
             failCount++
@@ -249,6 +253,7 @@ export function useExternalDrop({
         }
       }
 
+      useFileUndoStore.getState().record(`Import ${steps.length} items`, steps)
       if (failCount > 0) {
         showToast(`Imported ${successCount} file(s), ${failCount} failed`, 'error')
       } else if (successCount > 1) {

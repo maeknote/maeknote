@@ -30,6 +30,9 @@ export const IPC_CHANNELS = {
   // Manual / partial rescan (orphan recovery + user refresh)
   FS_RESCAN_DIRECTORY: 'fs:rescan:directory',
   FS_RESCAN_WORKSPACE: 'fs:rescan:workspace',
+  FS_RECONCILE_DIRECTORIES: 'fs:reconcile:directories',
+  FS_PATHS_EXIST: 'fs:paths:exist',
+  WATCH_STATUS: 'fs:watch:status',
   // File content change (external modification)
   FILE_CONTENT_CHANGED: 'fs:file:contentChanged',
   // File operations
@@ -49,6 +52,9 @@ export const IPC_CHANNELS = {
   CUSTOM_PAGE_GRANT: 'customPage:grant',
   FILE_OPEN_IN_DEFAULT_APP: 'fs:file:openInDefaultApp',
   FILE_WRITE: 'fs:file:write',
+  FILE_RESTORE_SNAPSHOT: 'file:restore-snapshot',
+  FILE_DISCARD_SNAPSHOTS: 'file:discard-snapshots',
+  FILE_VALIDATE_UNDO: 'file:validate-undo',
   FILE_DELETE: 'fs:file:delete',
   FILE_COPY: 'fs:file:copy',
   FILE_REVEAL: 'fs:file:reveal',

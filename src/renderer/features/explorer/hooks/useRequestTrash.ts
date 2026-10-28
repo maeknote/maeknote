@@ -19,6 +19,7 @@ export function useRequestTrash(): (nodes: Pick<FileNode, 'id' | 'name'>[]) => v
 
   return useCallback(
     (nodes) => {
+      if (useWorkspaceStore.getState().rootStatus === 'missing') return
       const rootPath = useWorkspaceStore.getState().rootPath
       const deletable = nodes.filter((node) => {
         if (!rootPath || !isWorkspaceSettingsPath(node.id, rootPath)) return true

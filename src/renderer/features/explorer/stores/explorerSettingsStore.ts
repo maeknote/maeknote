@@ -11,7 +11,13 @@ import type { ExplorerSettings } from '@shared/types'
 
 const CHANNEL_NAME = 'maek-explorer-settings'
 
-const DEFAULT_SETTINGS: ExplorerSettings = { showHiddenFiles: false, shownHiddenPaths: [] }
+const DEFAULT_SETTINGS: ExplorerSettings = {
+  showHiddenFiles: false,
+  shownHiddenPaths: [],
+  watchMode: 'native',
+  excludePatterns: [],
+  respectGitignore: false
+}
 
 interface ExplorerSettingsState extends ExplorerSettings {
   rootPath: string | null
@@ -23,6 +29,7 @@ interface ExplorerSettingsState extends ExplorerSettings {
   loaded: boolean
   load: (rootPath: string) => Promise<void>
   clear: () => void
+  updateSettings: (patch: Partial<ExplorerSettings>) => Promise<boolean>
   setShowHiddenFiles: (show: boolean) => Promise<boolean>
   /** Shows or hides one hidden entry (workspace-relative path) while hidden files are off. */
   setHiddenPathShown: (path: string, show: boolean) => Promise<boolean>
@@ -74,16 +81,28 @@ export const useExplorerSettingsStore = create<ExplorerSettingsState>()((set, ge
 
   clear: () => set({ ...DEFAULT_SETTINGS, rootPath: null, loaded: false }),
 
+  updateSettings: async (patch) => {
+    const { showHiddenFiles, shownHiddenPaths, watchMode, excludePatterns, respectGitignore } =
+      get()
+    return save({
+      showHiddenFiles,
+      shownHiddenPaths,
+      watchMode,
+      excludePatterns,
+      respectGitignore,
+      ...patch
+    })
+  },
+
   setShowHiddenFiles: async (show) => {
-    const { shownHiddenPaths } = get()
-    return save({ showHiddenFiles: show, shownHiddenPaths })
+    return get().updateSettings({ showHiddenFiles: show })
   },
 
   setHiddenPathShown: async (path, show) => {
-    const { showHiddenFiles, shownHiddenPaths } = get()
+    const { shownHiddenPaths } = get()
     const next = show
       ? [...shownHiddenPaths, path]
       : shownHiddenPaths.filter((item) => item !== path && !item.startsWith(`${path}/`))
-    return save({ showHiddenFiles, shownHiddenPaths: next })
+    return get().updateSettings({ shownHiddenPaths: next })
   }
 }))

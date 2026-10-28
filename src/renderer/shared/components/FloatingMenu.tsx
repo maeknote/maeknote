@@ -84,6 +84,8 @@ export function FloatingMenu({
   const menuRef = useRef<HTMLDivElement>(null)
   const [adjustedPosition, setAdjustedPosition] = useState<FloatingMenuPosition | null>(null)
   const [isPositioned, setIsPositioned] = useState(false)
+  const positionX = position?.x
+  const positionY = position?.y
 
   // Build refs array for dismissible hook. The refs themselves are only ever
   // read inside the hook's event handlers (`mousedown`), never during render.
@@ -102,14 +104,16 @@ export function FloatingMenu({
 
   // Phase 1: Set initial position when menu opens or position changes
   useLayoutEffect(() => {
-    if (!isOpen || !position) {
+    if (!isOpen || positionX === undefined || positionY === undefined) {
       setAdjustedPosition(null)
       setIsPositioned(false)
       return
     }
     setIsPositioned(false)
-    setAdjustedPosition(position)
-  }, [isOpen, position])
+    // Callers can pass a new object on every keystroke. Only coordinate changes
+    // should hide/reposition the menu and restart its entrance animation.
+    setAdjustedPosition({ x: positionX, y: positionY })
+  }, [isOpen, positionX, positionY])
 
   // Phase 2: Measure DOM and adjust position to stay within viewport
   useLayoutEffect(() => {

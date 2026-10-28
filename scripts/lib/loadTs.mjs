@@ -29,7 +29,7 @@ export async function loadTs(entryPath, { alias = {} } = {}) {
     format: 'esm',
     platform: 'neutral',
     target: 'node20',
-    alias,
+    alias: { '@shared': resolve('src/shared'), ...alias },
     external: ['node:*', 'fs', 'fs/promises', 'path', 'os', 'crypto', 'electron', 'chokidar']
   })
 

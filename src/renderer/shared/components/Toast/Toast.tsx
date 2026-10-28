@@ -1,6 +1,6 @@
 // Toast Component - Individual toast notification display
 
-import { X } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 import { useToast } from './ToastContext'
 
 const typeStyles = {
@@ -19,6 +19,9 @@ export function ToastContainer() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
+          role={toast.type === 'error' ? 'alert' : 'status'}
+          aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+          aria-atomic="true"
           className={`
             flex items-center gap-2 px-4 py-3 rounded-lg shadow-lg
             min-w-[200px] max-w-[400px]
@@ -26,7 +29,15 @@ export function ToastContainer() {
             ${typeStyles[toast.type]}
           `}
         >
-          <span className="flex-1 text-sm font-medium">{toast.message}</span>
+          {toast.loading && (
+            <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="break-words text-sm font-medium">{toast.message}</p>
+            {toast.description && (
+              <p className="mt-0.5 break-words text-xs text-white/80">{toast.description}</p>
+            )}
+          </div>
           {toast.action && (
             <button
               onClick={() => {
@@ -38,13 +49,18 @@ export function ToastContainer() {
               {toast.action.label}
             </button>
           )}
-          <button
-            onClick={() => dismissToast(toast.id)}
-            className="p-1 hover:bg-white/20 rounded transition-colors"
-            aria-label="Dismiss"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {toast.dismissible !== false && (
+            <button
+              onClick={() => {
+                dismissToast(toast.id)
+                toast.onDismiss?.()
+              }}
+              className="p-1 hover:bg-white/20 rounded transition-colors"
+              aria-label="Dismiss"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       ))}
     </div>

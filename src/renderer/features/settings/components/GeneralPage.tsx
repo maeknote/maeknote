@@ -48,6 +48,7 @@ const KEYBINDINGS = [
       { keys: '⌘ B', action: 'Bold' },
       { keys: '⌘ I', action: 'Italic' },
       { keys: '⌘ U', action: 'Underline' },
+      { keys: '⌘ F', action: 'Find in note or document' },
       { keys: '⌘ ⇧ X', action: 'Strikethrough' },
       { keys: '⌘ Z', action: 'Undo' },
       { keys: '⌘ ⇧ Z', action: 'Redo' }

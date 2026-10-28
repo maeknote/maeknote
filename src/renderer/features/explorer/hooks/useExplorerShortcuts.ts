@@ -1,3 +1,5 @@
+import { useFileUndoStore } from '../stores/fileUndoStore'
+import type { FileUndoStep } from '../utils/fileUndoOps'
 // useExplorerShortcuts - Keyboard shortcuts for explorer file operations
 
 import { useEffect, useCallback, type RefObject } from 'react'
@@ -32,17 +34,24 @@ export function useExplorerShortcuts<T extends FileNodeType>(
 
       let successCount = 0
       let failCount = 0
+      const steps: FileUndoStep[] = []
 
       for (const filePath of clipboard.filePaths) {
-        const result = await window.api.importFile(filePath, destDir)
-        if (result.success) {
-          successCount++
-        } else {
+        try {
+          const result = await window.api.importFile(filePath, destDir)
+          if (result.success) {
+            steps.push({ kind: 'copy', created: result.destPath })
+            successCount++
+          } else {
+            failCount++
+            console.error('[Paste] import failed:', result.error)
+          }
+        } catch {
           failCount++
-          console.error('[Paste] import failed:', result.error)
         }
       }
 
+      useFileUndoStore.getState().record(`Import ${steps.length} items`, steps)
       if (failCount > 0) {
         showToast(`Pasted ${successCount} file(s), ${failCount} failed`, 'error')
       } else if (successCount > 1) {
@@ -74,7 +83,13 @@ export function useExplorerShortcuts<T extends FileNodeType>(
       const tree = treeRef.current
       if (!tree) return
 
-      const isMeta = e.metaKey
+      const isMeta = e.metaKey || e.ctrlKey
+      if (isMeta && e.key.toLowerCase() === 'z' && target.closest('[role="tree"]')) {
+        e.preventDefault()
+        e.stopPropagation()
+        useFileUndoStore.getState().request(e.shiftKey ? 'redo' : 'undo')
+        return
+      }
 
       if (isMeta && e.key.toLowerCase() === 'd' && target.closest('[role="tree"]')) {
         e.preventDefault()

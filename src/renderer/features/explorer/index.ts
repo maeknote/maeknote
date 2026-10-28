@@ -16,6 +16,8 @@ export { useOpenDirectory } from './hooks/useOpenDirectory'
 // Stores (for cross-feature communication)
 export { useWorkspaceStore } from './stores/workspaceStore'
 export type { FileOpenIntent } from './stores/workspaceStore'
+export { onTreeBatchApplied } from './utils/treeBatchEvents'
+export type { AppliedBatch } from './utils/treeBatchEvents'
 
 // Types
 export type { FileNode as FileNodeType } from './types'

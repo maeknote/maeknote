@@ -36,7 +36,13 @@ test('hidden entry rules treat settings folders as hidden', () => {
 test('settings default to hidden and round-trip through the file', () => {
   const root = fixture()
   try {
-    const hidden = { showHiddenFiles: false, shownHiddenPaths: [] }
+    const hidden = {
+      showHiddenFiles: false,
+      shownHiddenPaths: [],
+      watchMode: 'native',
+      excludePatterns: [],
+      respectGitignore: false
+    }
     assert.deepEqual(settings.readExplorerSettings(root), hidden)
     settings.writeExplorerSettings(root, {
       showHiddenFiles: false,
@@ -44,13 +50,19 @@ test('settings default to hidden and round-trip through the file', () => {
     })
     assert.deepEqual(settings.readExplorerSettings(root), {
       showHiddenFiles: false,
-      shownHiddenPaths: ['.claude', 'docs/.draft.md']
+      shownHiddenPaths: ['.claude', 'docs/.draft.md'],
+      watchMode: 'native',
+      excludePatterns: [],
+      respectGitignore: false
     })
     // Files written before the list existed keep working.
     writeFileSync(join(root, '.maek', 'explorer-settings.json'), '{"showHiddenFiles":true}')
     assert.deepEqual(settings.readExplorerSettings(root), {
       showHiddenFiles: true,
-      shownHiddenPaths: []
+      shownHiddenPaths: [],
+      watchMode: 'native',
+      excludePatterns: [],
+      respectGitignore: false
     })
     writeFileSync(join(root, '.maek', 'explorer-settings.json'), '{broken')
     assert.deepEqual(settings.readExplorerSettings(root), hidden)

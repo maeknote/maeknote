@@ -1,11 +1,19 @@
 // Event Dam - Batches file system events before sending to renderer
 // Implements debouncing and deduplication to prevent overwhelming the UI
 
-import { existsSync, statSync } from 'fs'
+import { existsSync, statSync, lstatSync } from 'fs'
 import { basename, dirname } from 'path'
 import type { RawFileEvent, FileChange, FileChangeList, FileNode } from '../../shared/types'
+import { createExactCaseProbe } from './exactPath'
 
 const IGNORED_FILES = new Set(['.maek-database.json'])
+
+/**
+ * Past this many deletes in one batch, skip the exact-case re-check. Mass
+ * deletes are real (a folder removed, `git clean`), and a lost workspace root
+ * is handled separately by the watch service.
+ */
+const DELETE_RECHECK_LIMIT = 500
 
 interface EventDamConfig {
   /** Debounce delay in ms (default: 100) */
@@ -14,18 +22,23 @@ interface EventDamConfig {
   maxBatchSize: number
   /** Maximum time to hold events in ms (default: 300) */
   maxHoldMs: number
+  onOverflow?: () => void
 }
 
 type FlushCallback = (changeList: FileChangeList) => void
 
 export class EventDam {
   private buffer: RawFileEvent[] = []
+  private generation = 0
+  private queuedEvents = 0
   private debounceTimer: NodeJS.Timeout | null = null
   private maxHoldTimer: NodeJS.Timeout | null = null
   private seq = 0
   private rootPath: string
   private config: EventDamConfig
   private onFlush: FlushCallback
+  /** Serializes async flushes so batches keep their emit order. */
+  private flushing: Promise<void> = Promise.resolve()
 
   constructor(rootPath: string, onFlush: FlushCallback, config: Partial<EventDamConfig> = {}) {
     this.rootPath = rootPath
@@ -33,7 +46,8 @@ export class EventDam {
     this.config = {
       debounceMs: config.debounceMs ?? 100,
       maxBatchSize: config.maxBatchSize ?? 500,
-      maxHoldMs: config.maxHoldMs ?? 300
+      maxHoldMs: config.maxHoldMs ?? 300,
+      onOverflow: config.onOverflow
     }
   }
 
@@ -41,6 +55,11 @@ export class EventDam {
    * Push a raw event into the dam
    */
   push(event: RawFileEvent): void {
+    if (this.queuedEvents + this.buffer.length >= 30_000) {
+      this.destroy()
+      this.config.onOverflow?.()
+      return
+    }
     this.buffer.push(event)
 
     // Force flush if batch too large
@@ -62,10 +81,14 @@ export class EventDam {
   }
 
   /**
-   * Flush all buffered events as a single change list
+   * Flush all buffered events as a single change list.
+   *
+   * Processing is async (it re-checks deletes against disk), so flushes are
+   * chained to keep their emit order. Returns the promise for the flush this
+   * call queued, which tests await.
    */
-  flush(): void {
-    if (this.buffer.length === 0) return
+  flush(): Promise<void> {
+    if (this.buffer.length === 0) return this.flushing
 
     // Clear timers
     if (this.debounceTimer) clearTimeout(this.debounceTimer)
@@ -73,25 +96,42 @@ export class EventDam {
     this.debounceTimer = null
     this.maxHoldTimer = null
 
-    // Process buffer into changes
-    const changes = this.processBuffer(this.buffer)
+    // Take ownership of the current buffer immediately so events pushed during
+    // the async processing go into the next batch.
+    const events = this.buffer
     this.buffer = []
 
-    if (changes.length === 0) return
+    const generation = this.generation
+    this.queuedEvents += events.length
+    this.flushing = this.flushing
+      .catch((error) => console.warn('[EventDam] flush failed:', error))
+      .then(async () => {
+        if (generation !== this.generation) return
+        this.queuedEvents -= events.length
+        const changes = await this.processBuffer(events)
+        if (generation !== this.generation || changes.length === 0) return
 
-    const changeList: FileChangeList = {
-      rootPath: this.rootPath,
-      seq: ++this.seq,
-      changes
-    }
+        const changeList: FileChangeList = {
+          rootPath: this.rootPath,
+          seq: ++this.seq,
+          changes
+        }
 
-    this.onFlush(changeList)
+        this.onFlush(changeList)
+      })
+    return this.flushing
   }
 
   /**
-   * Process raw events into deduplicated, ordered changes
+   * Process raw events into deduplicated, ordered changes.
+   *
+   * Deletes are re-checked against disk with an exact-case probe: chokidar can
+   * report a transient `unlink` (network shares, fast rename churn) for a path
+   * that still exists under the same name, and dropping those avoids flicker.
+   * A case-only rename (`unlink note.md` while `Note.md` exists) keeps its
+   * delete, because the exact name is gone.
    */
-  private processBuffer(events: RawFileEvent[]): FileChange[] {
+  private async processBuffer(events: RawFileEvent[]): Promise<FileChange[]> {
     // Track final state per path
     const pathState = new Map<
       string,
@@ -138,17 +178,32 @@ export class EventDam {
     // Convert to FileChange array
     const changes: FileChange[] = []
 
+    const deletePaths: Array<{ path: string; isDir: boolean }> = []
     for (const [path, state] of pathState) {
       if (state.finalOp === 'none') continue
 
       if (state.finalOp === 'delete') {
-        changes.push({ op: 'delete', path, isDir: state.isDir })
+        deletePaths.push({ path, isDir: state.isDir })
       } else if (state.finalOp === 'add') {
         const node = this.createFileNode(path, state.isDir)
         if (node) {
           changes.push({ op: 'add', node, isDir: state.isDir })
         }
       }
+    }
+
+    // Re-check deletes against disk (exact case). A delete whose path still
+    // exists under the same name is a false event and is dropped. Skip the
+    // probe for mass deletes — those are real, and root loss is handled by the
+    // watch service.
+    const recheck = deletePaths.length <= DELETE_RECHECK_LIMIT
+    const probe = recheck ? createExactCaseProbe() : null
+    for (const { path, isDir } of deletePaths) {
+      if (probe && (await probe.exists(path))) {
+        console.warn('[EventDam] dropped delete — path still exists:', path)
+        continue
+      }
+      changes.push({ op: 'delete', path, isDir })
     }
 
     // Order: deletes first (from deepest to shallowest), then adds
@@ -165,7 +220,9 @@ export class EventDam {
     }
 
     // Verify isDir matches actual file type
+    let isSymlink = false
     try {
+      isSymlink = lstatSync(path).isSymbolicLink()
       const stat = statSync(path)
       isDir = stat.isDirectory()
     } catch (error) {
@@ -180,7 +237,8 @@ export class EventDam {
       id: path,
       name: basename(path),
       parent: parentId,
-      isDir
+      isDir,
+      ...(isSymlink ? { isSymlink: true } : {})
     }
   }
 
@@ -212,6 +270,8 @@ export class EventDam {
    * Clean up timers
    */
   destroy(): void {
+    this.generation++
+    this.queuedEvents = 0
     if (this.debounceTimer) clearTimeout(this.debounceTimer)
     if (this.maxHoldTimer) clearTimeout(this.maxHoldTimer)
     this.buffer = []

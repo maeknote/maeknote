@@ -1,3 +1,6 @@
+import { createDirectoryGuard, resolveDirentKind } from '../fs/direntKind'
+import { getExcludeMatcher } from '../fs/excludeMatcher'
+import { readExplorerSettings, isHiddenWorkspacePath } from '../fs/explorerSettings'
 import { readDirectoryIndexed } from '../fs/directoryIndex'
 import { existsSync, type Dirent } from 'fs'
 import { readFile } from 'fs/promises'
@@ -141,9 +144,14 @@ export async function writeDatabaseManifestForMeta(
 export async function findDatabaseManifestFolders(workspacePath: string): Promise<string[]> {
   const folders: string[] = []
   const pending = [workspacePath]
+  const mayEnter = await createDirectoryGuard(workspacePath)
+  const excluded = getExcludeMatcher(workspacePath)
+  const settings = readExplorerSettings(workspacePath)
+  const shown = new Set(settings.shownHiddenPaths)
 
   while (pending.length > 0) {
     const current = pending.pop()!
+    if (!(await mayEnter(current))) continue
     let entries: Dirent[]
     try {
       entries = await readDirectoryIndexed(current)
@@ -156,9 +164,14 @@ export async function findDatabaseManifestFolders(workspacePath: string): Promis
     }
 
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue
+      const resolved = await resolveDirentKind(current, entry)
+      if (resolved?.kind !== 'dir') continue
       if (IGNORED_SCAN_DIRS.has(entry.name)) continue
-      pending.push(path.join(current, entry.name))
+      const fullPath = path.join(current, entry.name)
+      if (excluded(fullPath, true)) continue
+      if (!settings.showHiddenFiles && isHiddenWorkspacePath(workspacePath, fullPath, shown))
+        continue
+      pending.push(fullPath)
     }
   }
 

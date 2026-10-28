@@ -1,6 +1,6 @@
 import { useLayoutEffect, useCallback, useRef, type ReactElement } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Link2 } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { FileNameLabel } from '@renderer/shared/components'
 import type { FileNode as FileNodeType } from '../types'
@@ -9,6 +9,7 @@ import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useContextMenuStore } from '../stores/contextMenuStore'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { FOLDER_ICON_MAP, getFolderIconColorValue } from '../utils/folderAppearance'
+import { RenameInput } from './RenameInput'
 
 // Deeper levels share the last guide so long paths keep their names visible.
 const MAX_DEPTH_GUIDES = 10
@@ -277,31 +278,7 @@ export function FileNode({
             style={{ color: customFolderIconColor }}
           />
         )}
-        <input
-          autoFocus
-          defaultValue={name}
-          className="flex-1 min-w-0 text-sm bg-surface border border-maek-red/50 rounded px-1 py-0 outline-none focus:border-maek-red"
-          onFocus={(e) => {
-            // Select filename without extension for files
-            if (!isDir) {
-              const dotIndex = name.lastIndexOf('.')
-              e.target.setSelectionRange(0, dotIndex > 0 ? dotIndex : name.length)
-            } else {
-              e.target.select()
-            }
-          }}
-          onBlur={(e) => node.submit(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              node.submit(e.currentTarget.value)
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              node.reset()
-            }
-          }}
-        />
+        <RenameInput node={node} isDir={isDir} />
       </div>
     )
   }
@@ -350,6 +327,11 @@ export function FileNode({
         )}
       </span>
 
+      {data.isSymlink && (
+        <span title="Symbolic link" className="shrink-0 text-muted-text">
+          <Link2 className="h-3 w-3" aria-label="Symbolic link" />
+        </span>
+      )}
       {/* Custom folder icon */}
       {showCustomFolderIcon && CustomFolderIcon && (
         <CustomFolderIcon

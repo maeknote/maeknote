@@ -1,3 +1,4 @@
+import { pathKey } from '@shared/pathKey'
 import Fuse, { type FuseResultMatch, type IFuseOptions } from 'fuse.js'
 import type { FileNode } from '@shared/types'
 
@@ -30,6 +31,7 @@ export function indexFiles(
 }
 
 const FUSE_OPTIONS: IFuseOptions<IndexedFile> = {
+  getFn: (file, path) => pathKey(path[0] === 'name' ? file.name : file._path),
   keys: [
     { name: 'name', weight: SEARCH_TUNING.nameWeight },
     { name: '_path', weight: SEARCH_TUNING.pathWeight }
@@ -50,12 +52,30 @@ export function scoreFiles(
   query: string,
   getRecencyScore?: (fileId: string) => number
 ): RankedResult[] {
-  const q = query.trim()
+  const q = pathKey(query.trim())
   if (!q) return []
   const raw = fuse.search(q).map((r) => ({
     file: r.item as FileNode,
     score: r.score ?? 1,
-    matches: r.matches ?? []
+    matches: (r.matches ?? []).map((match) => {
+      const original = match.key === 'name' ? r.item.name : r.item._path
+      if (original === pathKey(original)) return match
+      // Fuse offsets refer to NFC text; map them back to the displayed disk spelling.
+      const offsets: number[] = []
+      for (let i = 0; i < original.length; i++) {
+        const offset = pathKey(original.slice(0, i + 1)).length - 1
+        if (offsets[offset] === undefined) offsets[offset] = i
+      }
+      return {
+        ...match,
+        value: original,
+        indices: match.indices.map(([start, end]) => {
+          const from = offsets[start] ?? start
+          const to = end + 1 < offsets.length ? offsets[end + 1] - 1 : original.length - 1
+          return [from, to] as [number, number]
+        })
+      }
+    })
   }))
   if (!getRecencyScore) return raw
   // Tiebreaker: when fuse scores are (near-)equal, prefer higher recency.

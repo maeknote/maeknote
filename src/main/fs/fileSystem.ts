@@ -1,9 +1,11 @@
+import { createDirectoryGuard, resolveDirentKind } from './direntKind'
+import { getExcludeMatcher } from './excludeMatcher'
 import { readDirectoryIndexed } from './directoryIndex'
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
-import { readdirSync, statSync, type Dirent } from 'fs'
-import { join, basename } from 'path'
+import { readdirSync, statSync, realpathSync, lstatSync, type Dirent } from 'fs'
+import { join, basename, isAbsolute, relative, sep } from 'path'
 import type { FileChange, FileChangeList, FileNode, HiddenEntry } from '../../shared/types'
 import { HEAVY_DIRECTORY_NAMES, isAtomicTempName } from './ignorePatterns'
 import { isHiddenEntryName, readExplorerSettings, toWorkspaceRelative } from './explorerSettings'
@@ -51,6 +53,12 @@ export interface ScanOptions {
   shownHiddenPaths?: readonly string[]
   /** Aborts the scan; the promise rejects with an `AbortError`. */
   signal?: AbortSignal
+  /**
+   * Folder inside `rootPath` to scan instead of the whole workspace. Its
+   * descendants keep workspace-correct `parent` ids; the folder itself is not
+   * included.
+   */
+  startPath?: string
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -69,6 +77,7 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
  */
 export function scanDirectory(rootPath: string): FileNode[] {
   const results: FileNode[] = []
+  const visited = new Set<string>()
 
   /**
    * Internal recursive function to traverse directory tree
@@ -76,6 +85,9 @@ export function scanDirectory(rootPath: string): FileNode[] {
    * @param parentId - Parent node's ID (absolute path), null for root-level items
    */
   function traverse(currentPath: string, parentId: string | null): void {
+    const real = realpathSync(currentPath)
+    if (visited.has(real)) return
+    visited.add(real)
     let entries: string[]
 
     try {
@@ -153,17 +165,22 @@ export async function scanDirectoryAsync(
   rootPath: string,
   options: ScanOptions = {}
 ): Promise<FileNode[]> {
-  const { showHiddenFiles = true, shownHiddenPaths = [], signal } = options
+  const { showHiddenFiles = true, shownHiddenPaths = [], signal, startPath } = options
   const rule: HiddenRule = { rootPath, showHiddenFiles, shown: new Set(shownHiddenPaths) }
   const results: FileNode[] = []
+  const mayEnter = await createDirectoryGuard(rootPath)
+  const excluded = getExcludeMatcher(rootPath)
+  const start = startPath ?? rootPath
+  if (startPath && ancestorFolderChanges(startPath, rootPath, rule) === null) return []
   const pending: Array<{ currentPath: string; parentId: string | null }> = [
-    { currentPath: rootPath, parentId: null }
+    { currentPath: start, parentId: start === rootPath ? null : start }
   ]
   let processed = 0
 
   while (pending.length > 0) {
     throwIfAborted(signal)
     const { currentPath, parentId } = pending.pop()!
+    if (!(await mayEnter(currentPath))) continue
     let entries: Dirent[]
 
     try {
@@ -175,16 +192,19 @@ export async function scanDirectoryAsync(
 
     for (const entry of entries) {
       if (shouldIgnore(entry.name)) continue
-      if (!entry.isFile() && !entry.isDirectory()) continue
+      const resolved = await resolveDirentKind(currentPath, entry)
+      if (!resolved) continue
 
       const fullPath = join(currentPath, entry.name)
       if (hidesEntry(rule, fullPath, entry.name)) continue
-      const isDirectory = entry.isDirectory()
+      const isDirectory = resolved.kind === 'dir'
+      if (excluded(fullPath, isDirectory)) continue
       results.push({
         id: fullPath,
         name: entry.name,
         parent: parentId,
-        isDir: isDirectory
+        isDir: isDirectory,
+        ...(resolved.isSymlink ? { isSymlink: true } : {})
       })
 
       if (isDirectory) {
@@ -282,7 +302,9 @@ function nextRescanSeq(): number {
  *
  * Used to recover from chokidar dropping `addDir` events: when the renderer
  * detects a node whose parent is missing from the tree, it asks main to
- * rescan that parent. Idempotent — entries already in the tree are skipped
+ * rescan that parent. The parent itself is the node that went missing, so
+ * the batch also re-adds every folder between `rootPath` and `absPath`
+ * (shallowest first). Idempotent — entries already in the tree are skipped
  * by `applyChanges` via the indexById check.
  *
  * Async (uses `fs.promises.readdir` with dirents) so it does not block the
@@ -297,24 +319,33 @@ export async function rescanDirectoryShallow(
     entries = await readDirectoryIndexed(absPath)
   } catch (error) {
     console.warn(`[FileSystem] rescanDirectoryShallow failed: ${absPath}`, error)
-    return { rootPath: absPath, seq: nextRescanSeq(), changes: [] }
+    return { rootPath: absPath, seq: nextRescanSeq(), changes: [], origin: 'rescan' }
   }
 
-  const changes: FileChange[] = []
   const { showHiddenFiles, shownHiddenPaths } = readExplorerSettings(rootPath)
   const rule: HiddenRule = { rootPath, showHiddenFiles, shown: new Set(shownHiddenPaths) }
+
+  const ancestors = ancestorFolderChanges(absPath, rootPath, rule)
+  if (ancestors === null)
+    return { rootPath: absPath, seq: nextRescanSeq(), changes: [], origin: 'rescan' }
+
+  const changes: FileChange[] = []
+  const excluded = getExcludeMatcher(rootPath)
   for (const entry of entries) {
     if (shouldIgnore(entry.name)) continue
-    if (!entry.isFile() && !entry.isDirectory()) continue
+    const resolved = await resolveDirentKind(absPath, entry)
+    if (!resolved) continue
 
     const fullPath = join(absPath, entry.name)
     if (hidesEntry(rule, fullPath, entry.name)) continue
-    const isDir = entry.isDirectory()
+    const isDir = resolved.kind === 'dir'
+    if (excluded(fullPath, isDir)) continue
     const node: FileNode = {
       id: fullPath,
       name: entry.name,
       parent: absPath === rootPath ? null : absPath,
-      isDir
+      isDir,
+      ...(resolved.isSymlink ? { isSymlink: true } : {})
     }
     changes.push({ op: 'add', node, isDir })
   }
@@ -327,5 +358,135 @@ export async function rescanDirectoryShallow(
     return aDir - bDir
   })
 
-  return { rootPath: absPath, seq: nextRescanSeq(), changes }
+  return {
+    rootPath: absPath,
+    seq: nextRescanSeq(),
+    changes: [...ancestors, ...changes],
+    origin: 'rescan'
+  }
+}
+
+const RECONCILE_MAX_DIRECTORIES = 200
+
+/**
+ * Compare folders the tree shows against disk, one level deep.
+ *
+ * Children the tree has but disk lacks become deletes; children on disk the
+ * tree lacks become adds, with a new folder's whole subtree included. A folder
+ * that cannot be read is skipped rather than emptied: its own removal is
+ * reported by its parent's comparison.
+ */
+export async function reconcileDirectories(
+  rootPath: string,
+  directories: ReadonlyArray<{ path: string; knownChildren: readonly string[] }>
+): Promise<FileChangeList> {
+  const { showHiddenFiles, shownHiddenPaths } = readExplorerSettings(rootPath)
+  const rule: HiddenRule = { rootPath, showHiddenFiles, shown: new Set(shownHiddenPaths) }
+  const excluded = getExcludeMatcher(rootPath)
+  const deletes: FileChange[] = []
+  const adds: FileNode[] = []
+
+  for (const directory of directories.slice(0, RECONCILE_MAX_DIRECTORIES)) {
+    const absPath = directory.path
+    // Also rejects paths outside the workspace and ignored/hidden folders.
+    if (ancestorFolderChanges(absPath, rootPath, rule) === null) continue
+
+    let entries: Dirent[]
+    try {
+      entries = await readDirectoryIndexed(absPath)
+    } catch {
+      continue
+    }
+
+    const onDisk = new Map<string, { isDir: boolean; isSymlink: boolean }>()
+    for (const entry of entries) {
+      if (shouldIgnore(entry.name)) continue
+      const resolved = await resolveDirentKind(absPath, entry)
+      if (!resolved) continue
+      const fullPath = join(absPath, entry.name)
+      if (hidesEntry(rule, fullPath, entry.name)) continue
+      const isDir = resolved.kind === 'dir'
+      if (!excluded(fullPath, isDir)) onDisk.set(fullPath, { isDir, isSymlink: resolved.isSymlink })
+    }
+
+    const known = new Set(directory.knownChildren)
+    for (const id of known) {
+      if (!onDisk.has(id)) deletes.push({ op: 'delete', path: id, isDir: false })
+    }
+
+    const parent = absPath === rootPath ? null : absPath
+    for (const [fullPath, { isDir, isSymlink }] of onDisk) {
+      if (known.has(fullPath)) continue
+      adds.push({
+        id: fullPath,
+        name: basename(fullPath),
+        parent,
+        isDir,
+        ...(isSymlink ? { isSymlink: true } : {})
+      })
+      if (!isDir) continue
+      const subtree = await scanDirectoryAsync(rootPath, {
+        showHiddenFiles,
+        shownHiddenPaths,
+        startPath: fullPath
+      })
+      adds.push(...subtree)
+    }
+  }
+
+  // Parents before children, so the renderer never sees a false orphan.
+  adds.sort((a, b) => a.id.split(sep).length - b.id.split(sep).length)
+  const changes: FileChange[] = [
+    ...deletes,
+    ...adds.map((node): FileChange => ({ op: 'add', node, isDir: node.isDir }))
+  ]
+  return { rootPath, seq: nextRescanSeq(), changes, origin: 'rescan' }
+}
+
+/**
+ * `add` changes for each folder from just below `rootPath` down to `absPath`,
+ * shallowest first. Returns null when one of them is ignored or hidden, since
+ * the tree must not show anything inside such a folder.
+ */
+function ancestorFolderChanges(
+  absPath: string,
+  rootPath: string,
+  rule: HiddenRule
+): FileChange[] | null {
+  const rel = relative(rootPath, absPath)
+  if (!rel) return []
+  if (rel.startsWith('..') || isAbsolute(rel)) return null
+
+  const changes: FileChange[] = []
+  let current = rootPath
+  const visited = new Set<string>()
+  try {
+    visited.add(realpathSync(rootPath))
+  } catch {
+    return null
+  }
+  for (const name of rel.split(sep)) {
+    if (shouldIgnore(name)) return null
+    const fullPath = join(current, name)
+    if (hidesEntry(rule, fullPath, name) || getExcludeMatcher(rootPath)(fullPath, true)) return null
+    try {
+      const real = realpathSync(fullPath)
+      if (visited.has(real)) return null
+      visited.add(real)
+      if (lstatSync(fullPath).isSymbolicLink()) {
+        const relTarget = relative(realpathSync(rootPath), realpathSync(fullPath))
+        if (!relTarget.startsWith(`..${sep}`) && relTarget !== '..' && !isAbsolute(relTarget))
+          return null
+      }
+    } catch {
+      return null
+    }
+    changes.push({
+      op: 'add',
+      node: { id: fullPath, name, parent: current === rootPath ? null : current, isDir: true },
+      isDir: true
+    })
+    current = fullPath
+  }
+  return changes
 }

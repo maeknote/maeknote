@@ -1,5 +1,14 @@
+import { pickNextFocus } from '../utils/nextFocus'
 import { getTreeIndex } from '../utils/treeIndex'
-import { useMemo, useCallback, useRef, useEffect, useState, type ReactElement } from 'react'
+import {
+  useMemo,
+  useCallback,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactElement
+} from 'react'
 import {
   Tree,
   type TreeApi,
@@ -120,6 +129,30 @@ export function FileTree({ data, rootPath, onSelect, scroll }: FileTreeProps): R
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
   const [treeApi, setTreeApi] = useState<TreeApi<TreeNode> | null>(null)
   const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null)
+  const rootMissing = useWorkspaceStore((s) => s.rootStatus === 'missing')
+  const previousData = useRef(data)
+  const focusRecovery = useRef<{ ids: string[]; focused: string } | null>(null)
+  if (previousData.current !== data) {
+    const tree = treeRef.current
+    const focused = tree?.focusedNode?.id
+    const treeElement = tree?.listEl.current?.closest('[role="tree"]')
+    if (tree && focused && treeElement?.contains(document.activeElement)) {
+      focusRecovery.current = { ids: tree.visibleNodes.map((node) => node.id), focused }
+    }
+    previousData.current = data
+  }
+  useLayoutEffect(() => {
+    const previous = focusRecovery.current
+    focusRecovery.current = null
+    const tree = treeRef.current
+    if (!previous || !tree || data.some((node) => node.id === previous.focused)) return
+    const next = pickNextFocus(
+      previous.ids,
+      new Set(tree.visibleNodes.map((node) => node.id)),
+      previous.focused
+    )
+    if (next) tree.focus(next)
+  }, [data])
 
   // Capture both the TreeApi and its internal scroll container in the ref
   // callback. Children's DOM refs commit before the parent's imperative handle,
@@ -299,6 +332,11 @@ export function FileTree({ data, rootPath, onSelect, scroll }: FileTreeProps): R
   // Context menu action dispatcher
   const handleContextMenuAction = useCallback(
     async (actionId: ContextMenuActionId) => {
+      if (
+        useWorkspaceStore.getState().rootStatus === 'missing' &&
+        !['copy', 'reveal', 'openInNewWindow', 'browseAsFolder'].includes(actionId)
+      )
+        return
       const targetNode = useContextMenuStore.getState().targetNode
 
       // Root area context menu (null target)
@@ -612,9 +650,9 @@ export function FileTree({ data, rootPath, onSelect, scroll }: FileTreeProps): R
                   onRename={handleRename}
                   onDelete={handleDelete}
                   onToggle={onToggleWatchScope}
-                  disableDrag={handleDisableDrag}
-                  disableEdit={handleDisableEdit}
-                  disableDrop={handleDisableDrop}
+                  disableDrag={rootMissing || handleDisableDrag}
+                  disableEdit={rootMissing || handleDisableEdit}
+                  disableDrop={rootMissing || handleDisableDrop}
                   renderCursor={renderNoCursor}
                   className="unified-tree-scroll"
                   rowClassName="!outline-none !border-none"

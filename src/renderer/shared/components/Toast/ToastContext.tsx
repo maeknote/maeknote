@@ -12,11 +12,17 @@ export interface Toast {
   message: string
   type: 'success' | 'error' | 'info'
   action?: ToastAction
+  description?: string
+  loading?: boolean
+  dismissible?: boolean
+  onDismiss?: () => void
 }
 
 interface ToastContextValue {
   toasts: Toast[]
   showToast: (message: string, type: Toast['type'], action?: ToastAction) => void
+  /** A persistent notification owned by its caller; update by id and dismiss on completion. */
+  upsertToast: (toast: Toast) => void
   dismissToast: (id: string) => void
 }
 
@@ -44,12 +50,20 @@ export function ToastProvider({ children }: ToastProviderProps) {
     }, duration)
   }, [])
 
+  const upsertToast = useCallback((toast: Toast) => {
+    setToasts((prev) => {
+      const existing = prev.findIndex((item) => item.id === toast.id)
+      if (existing === -1) return [...prev, toast]
+      return prev.map((item, index) => (index === existing ? toast : item))
+    })
+  }, [])
+
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
   return (
-    <ToastContext.Provider value={{ toasts, showToast, dismissToast }}>
+    <ToastContext.Provider value={{ toasts, showToast, upsertToast, dismissToast }}>
       {children}
     </ToastContext.Provider>
   )

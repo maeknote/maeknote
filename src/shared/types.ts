@@ -15,6 +15,7 @@ export interface FileNode {
   /** True if this node is a directory */
   isDir: boolean
   /** True if this directory is registered as a database (rendered as a single note in the tree) */
+  isSymlink?: boolean
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder in the tree */
   browseAsFolder?: boolean
@@ -83,6 +84,9 @@ export interface OpenWorkspacePathRequest {
 
 /** Per-workspace explorer preferences (`.maek/explorer-settings.json`). */
 export interface ExplorerSettings {
+  watchMode?: 'native' | 'polling'
+  excludePatterns?: string[]
+  respectGitignore?: boolean
   /** Show every dot-prefixed file/folder. Fixed exclusions (`.git`, ...) are unaffected. */
   showHiddenFiles: boolean
   /** Workspace-relative paths of hidden entries shown even when `showHiddenFiles` is off. */
@@ -267,6 +271,15 @@ export interface FileChangeList {
   seq: number
   /** Ordered list of changes to apply */
   changes: FileChange[]
+  /**
+   * What produced this batch:
+   * - `watcher`: a file-system event from the watcher worker (external change).
+   * - `operation`: an in-app file operation (create/rename/move/delete).
+   * - `rescan`: a shallow rescan or reconcile snapshot.
+   * Used by the renderer to decide whether a delete should orphan a tab (only
+   * external deletes do). Does not affect `isStaleBatch`.
+   */
+  origin?: 'watcher' | 'operation' | 'rescan'
 }
 
 /**
@@ -315,6 +328,43 @@ export type RescanDirectoryResult =
 export type RescanWorkspaceResult =
   | { success: true; data: ScanResult }
   | { success: false; error: string }
+
+/** One folder to compare against disk, with the child ids the tree holds for it. */
+export interface ReconcileDirectory {
+  /** Absolute folder path (the workspace root for root-level entries). */
+  path: string
+  /** Absolute ids of the folder's direct children currently in the tree. */
+  knownChildren: string[]
+}
+
+/** Request for the periodic tree/disk comparison of visible folders. */
+export interface ReconcileDirectoriesRequest {
+  rootPath: string
+  directories: ReconcileDirectory[]
+}
+
+export type ReconcileDirectoriesResult =
+  | { success: true; changes: FileChangeList }
+  | { success: false; error: string }
+
+/**
+ * Watcher health pushed to the renderer.
+ * - `recovered`: the watcher restarted after a crash; events may have been missed.
+ * - `stopped`: restarts kept failing and live updates are off until a refresh.
+ */
+export interface WatchStatusEvent {
+  degradedRoots?: string[]
+  rootPath: string
+  status:
+    | 'recovered'
+    | 'stopped'
+    | 'rootMissing'
+    | 'rootRestored'
+    | 'degraded'
+    | 'busy'
+    | 'idle'
+    | 'resync'
+}
 
 // ========================================
 // File Move Types
@@ -583,13 +633,17 @@ export function isWriteConflict(code: WriteFileErrorCode): boolean {
 // ========================================
 
 export interface DeleteFileRequest {
+  requireUndo?: boolean
+  captureUndo?: boolean
   filePath: string
+  /** Permanently delete (skip the Trash). Used to retry after a trash failure. */
+  permanent?: boolean
 }
 
-export type DeleteErrorCode = 'NOT_FOUND' | 'PERMISSION_DENIED' | 'UNKNOWN'
+export type DeleteErrorCode = 'NOT_FOUND' | 'PERMISSION_DENIED' | 'TRASH_FAILED' | 'UNKNOWN'
 
 export type DeleteFileResult =
-  | { success: true }
+  | { success: true; undoToken: string | null }
   | { success: false; error: string; code: DeleteErrorCode }
 
 // ========================================
@@ -1644,3 +1698,16 @@ export interface CsvWriteRequest {
 export type CsvWriteResult =
   | { success: true; hash: string }
   | { success: false; error: string; conflict?: boolean }
+
+export type RestoreSnapshotResult =
+  | { success: true }
+  | { success: false; error: string; code?: string }
+export interface UndoPathState {
+  exists: boolean
+  occupied: boolean
+  fingerprint: string | null
+}
+export interface UndoValidationResult {
+  paths: Record<string, UndoPathState>
+  tokens: Record<string, boolean>
+}

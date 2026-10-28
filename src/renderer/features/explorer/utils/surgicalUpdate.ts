@@ -3,6 +3,24 @@
 
 import type { FileNode, FileChangeList, ApplyChangesResult } from '@shared/types'
 
+/** Last watcher batch the tree applied. */
+export interface ChangeCursor {
+  seq: number
+  sessionId: string | null
+}
+
+/**
+ * Whether a watcher batch is older than (or the same as) one already applied.
+ *
+ * `seq` only counts up within one watcher session, so a batch from a new
+ * session is never stale, even when its `seq` starts again from 1.
+ */
+export function isStaleBatch(changeList: FileChangeList, cursor: ChangeCursor): boolean {
+  const sessionId = changeList.sessionId ?? null
+  if (sessionId !== null && sessionId !== cursor.sessionId) return false
+  return changeList.seq <= cursor.seq
+}
+
 /** Whether `id` sits underneath `ancestor` in the path hierarchy. */
 function isDescendantOf(id: string, ancestor: string): boolean {
   return id.startsWith(`${ancestor}/`)
@@ -109,7 +127,11 @@ export function applyChanges(files: FileNode[], changeList: FileChangeList): App
     if (existingIndex !== undefined) {
       const existing = result[existingIndex]
       const nextNode = { ...existing, ...node }
-      if (existing.isDatabase !== nextNode.isDatabase) {
+      if (
+        existing.isDatabase !== nextNode.isDatabase ||
+        existing.isSymlink !== nextNode.isSymlink ||
+        existing.isDir !== nextNode.isDir
+      ) {
         result[existingIndex] = nextNode
       }
       continue
