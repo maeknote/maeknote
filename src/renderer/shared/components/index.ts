@@ -8,7 +8,6 @@
 // UI Components
 export { Button, buttonVariants, type ButtonProps } from './Button'
 export { PanelIcon } from './PanelIcon'
-export { AiProviderLogo } from './AiProviderLogo'
 export { FileNameLabel } from './FileNameLabel'
 
 // Menu Components
