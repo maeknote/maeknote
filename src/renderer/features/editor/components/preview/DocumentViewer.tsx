@@ -16,8 +16,17 @@ interface DocumentViewerProps {
   scrollContainerRef?: RefObject<HTMLDivElement | null>
   tabId?: string
   backgroundClassName?: string
+  /** Classes for the inner content wrapper. Overrides the default page layout. */
   contentClassName?: string
+  /**
+   * Classes for the scroll viewport. Defaults to centered page padding suited
+   * to page formats (PDF/PPTX/DOCX). Pass e.g. `p-0` so grid formats (XLSX/CSV)
+   * start flush against the edge.
+   */
+  scrollClassName?: string
   toolbarActions?: ReactNode
+  /** Rendered below the scroll viewport, outside the scroll area (e.g. sheet tabs). */
+  footer?: ReactNode
   itemNavigation?: {
     totalItems: number
     itemInput: string
@@ -41,7 +50,9 @@ export function DocumentViewer({
   tabId,
   backgroundClassName,
   contentClassName,
+  scrollClassName,
   toolbarActions,
+  footer,
   itemNavigation = null,
   zoom = null
 }: DocumentViewerProps): ReactElement {
@@ -116,9 +127,13 @@ export function DocumentViewer({
         </div>
       )}
 
-      <div ref={effectiveScrollRef} className="flex-1 overflow-auto px-5 py-5">
+      <div
+        ref={effectiveScrollRef}
+        className={cn('flex-1 overflow-auto', scrollClassName ?? 'px-5 py-5')}
+      >
         <div className={cn('flex flex-col items-center gap-5', contentClassName)}>{children}</div>
       </div>
+      {footer}
     </div>
   )
 }

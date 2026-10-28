@@ -40,7 +40,7 @@
 │  │  │ PreviewPane (read-only)                                    ││    │
 │  │  │  - Shared DocumentViewer chrome                            ││    │
 │  │  │  - PDF.js paged preview                                    ││    │
-│  │  │  - DOCX HTML document preview                              ││    │
+│  │  │  - DOCX paged document preview                             ││    │
 │  │  │  - CSV/XLSX table preview                                  ││    │
 │  │  │  - PPTX flat slide preview                                 ││    │
 │  │  │  - Text / code preview                                     ││    │
@@ -418,10 +418,8 @@ matches the sidebar visually:
   1.5px `border-subtle` divider on the right, inset 12px from the top and bottom (16px tall)
   (an `::after` line), hidden on the active tab and the tab rendered just before
   it (`hideDivider`). Active: `bg-surface text-neutral-ink`
-  with the close button always shown; it matches the document background, covers
-  the bottom line, and has a full-height 1.5px `border-subtle` border on its left,
-  right, and top (`tab-selection-outline`, flush with the window edge, with
-  rounded top corners and bottom corners that curve outward into adjacent lines).
+  with the close button always shown; a flat white fill matching the document
+  background, with no border or rounded corners.
   Inactive: `text-muted-text`, `hover:bg-surface-overlay`. No accent color for
   ungrouped tabs. Ephemeral tabs are italic.
 - Names use `FileNameLabel` (muted extension; `Database` label).
@@ -429,12 +427,11 @@ matches the sidebar visually:
   Duplicate names still show the parent folder in small muted text.
 - A dirty tab shows a red dot that turns into the close button on hover.
 - Drag reordering shows a 2px `maek-red` drop indicator between items.
-- Expanded tab groups have a 1.5px underline in the group color, interrupted under
-  the active tab, which has a 1.5px border in the group color on its left, right,
-  and top edges, flush with the window's top edge.
-  The left toggle has no right divider and
-  keeps the group color mixed at 8% into the bar; collapsed groups keep that
-  background (16% when holding the active tab). The group name uses the group color.
+- Expanded tab groups have a 1px underline in the group color under the group
+  header and their tabs. The active tab in a group drops the underline and shows
+  a 2px bar in the group color along its top edge instead (no side borders).
+  The group header has no right divider.
+  The group name uses the group color.
 - The `+` (new note) button sits right after the last tab, inside the scrolling
   tab area. The split layout button lives in each pane's file header, next to
   the copy button (`SplitLayoutControl`).
@@ -489,24 +486,33 @@ Editor.tsx (Orchestrator)
 | `components/file-header/useFileRename.ts` | Enter commits, Escape reverts without committing, blur commits, failure rolls back |
 | `components/file-header/FileHeaderSlot.tsx` | `FileHeaderActions` portals format actions (PDF page/zoom, text wrap/copy) into the header; renders inline when there is no header |
 | `components/FrontmatterPanel.tsx` | Properties or raw YAML body shown when expanded from the header; invalid YAML always shows raw source |
-| `components/HeadingRail.tsx` | 2rem marker rail that expands to a 12.5rem opaque H1–H3 outline on hover or keyboard focus; `aria-current` marks the active heading; reduced-motion disables transitions |
+| `components/HeadingRail.tsx` | 2rem marker rail, vertically centered in the pane, that expands to a 12.5rem translucent glass (modal surface) H1–H3 outline on hover or keyboard focus (up to the full pane height); `aria-current` marks the active heading; reduced-motion disables transitions |
 | `components/NewNoteMenu.tsx` | File create/open dropdown menu |
 | `components/FilePicker.tsx` | Open existing file modal |
 | `components/EditorPane.tsx` | Tiptap initialization, markdown editing, keyboard shortcuts, throttled scroll tracking |
 | `components/image/ImageView.tsx` | Image node view with blob-URL rendering, session-scoped resize handles, and inline delete button |
 | `components/math-inline/MathInlineView.tsx` | Inline math node view with edit/preview toggle |
-| `components/preview/DocumentViewer.tsx` | Shared read-only preview shell with glass background, right-aligned page controls, and zoom controls |
+| `components/preview/DocumentViewer.tsx` | Shared read-only preview shell that fills the pane edge to edge (no inset card), with flat page controls and zoom controls in the file header |
 | `components/preview/PreviewPane.tsx` | Preview router for supported non-markdown formats; loads heavy renderers on demand and reports resource use |
 | `components/preview/previewRenderers.ts` | On-demand loading of the PDF, DOCX, PPTX and XLSX renderer chunks |
 | `components/preview/retainedPreviewBudget.ts` | Eviction plan for retained preview views (view count, source and render byte budgets) |
 | `components/preview/previewResources.ts` | `useReportRenderBytes` for per-format render memory estimates |
 | `components/preview/pdfRenderQueue.ts` | Two-slot render queue with abort for PDF pages |
+| `components/preview/pdfRenderGeneration.ts` | Monotonic render-generation guard so a stale (cancelled/lower-scale) PDF render can never paint over a newer one (tested by `scripts/pdf-render-generation.test.mjs`) |
+| `components/preview/pdfSearchModel.ts` | Pure full-document PDF search: page text built from text-content items, normalization (diacritics/whitespace/case) with an offset map back to the original text, per-item highlight segments, wrap-around cycling, status label (tested by `scripts/pdf-search-model.test.mjs`) |
+| `components/preview/usePdfSearch.ts` | Hook: extracts per-page text once per document (same text-content options as the text layer, so item indexes match its spans) and tracks matches, active index and per-page highlight segments |
+| `components/preview/pdfTextLayerSelection.ts` | Port of the PDF.js viewer's text selection handling (`endOfContent` + `selecting` state, normalized copy) for the custom text layers |
 | `components/preview/ImagePreviewPane.tsx` | Read-only image preview (object URL, revoked on unmount) |
-| `components/preview/PdfPreviewPane.tsx` | PDF.js-backed paged preview with virtualized pages, text layer, page navigation, and zoom |
+| `components/preview/PdfPreviewPane.tsx` | PDF.js-backed paged preview with virtualized pages, text layer, page navigation, and zoom. The page canvas persists across scale changes (no per-scale remount) and renders into an off-screen canvas swapped in atomically under a render-generation guard, so zooming never blanks the page. Adds a Cmd/Ctrl+F full-document find bar (opens whenever the PDF is the focused pane's tab) that highlights only the matched characters and scrolls to the current match, fit-width/fit-page, 90° rotation, internal/external link overlays, and a collapsible outline (table-of-contents) panel |
 | `components/preview/DocxPreviewPane.tsx` | Mammoth + DOMPurify document preview rendered inside the shared preview shell with zoom controls |
 | `components/preview/SheetPreviewPane.tsx` | CSV spreadsheet editor entry |
-| `components/preview/XlsxPreviewPane.tsx` | XLSX read-only table preview rendered inside the shared preview shell with zoom controls |
-| `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview built from OOXML parts and rendered inside the shared preview shell |
+| `components/preview/XlsxPreviewPane.tsx` | XLSX read-only grid: coordinate-preserving model, row numbers + column letters, bottom sheet tabs (footer slot), range selection (click/drag/Shift/arrows + edge auto-scroll) and Cmd/Ctrl+C TSV copy |
+| `components/preview/xlsxModel.ts` | Pure XLSX grid model: `!ref`-based coordinate-preserving parse and TSV range serialization (tested by `scripts/xlsx-model.test.mjs`) |
+| `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview UI: draws parsed shapes (SVG preset geometry with fill/outline/arrowheads plus rich paragraphs), pictures and tables, with zoom and slide navigation |
+| `components/preview/pptxParser.ts` | PPTX → flat slide model. Walks each slide's shape tree in drawing order (groups mapped through `chOff`/`chExt`, `grpFill` inherited, `mc:AlternateContent` via its fallback), resolves positions by placeholder inheritance, theme colors through the master `clrMap`, and paragraph styles/bullets through shape `lstStyle` → layout → master placeholder → master `txStyles`. Not modelled: custom geometry, image cropping (`srcRect`), master/layout decoration shapes, charts, SmartArt |
+| `components/preview/pptxColor.ts` | Pure DrawingML color modifiers (`lumMod`/`lumOff`/`tint`/`shade`/`satMod`/`alpha`) (tested by `scripts/pptx-model.test.mjs`) |
+| `components/preview/pptxGeometry.ts` | Pure preset-geometry paths (rect, roundRect, ellipse, triangles, diamond, arrows, connectors; unknown presets fall back to the bounding box), auto-number labels and symbol-font bullet mapping (tested by `scripts/pptx-model.test.mjs`) |
+| `components/preview/pptxModel.ts` | Pure PPTX placeholder-inheritance model: `placeholderMatches` (idx then type, with ctrTitle/subTitle folding) and `resolveTransform` walking the layout/master chain (tested by `scripts/pptx-model.test.mjs`) |
 | `components/preview/TextPreviewPane.tsx` | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action |
 | `components/preview/HtmlPreviewPane.tsx` | Sandboxed iframe preview for HTML pages on per-page `maek-preview://` origins, with the save permission banner and lock button |
 | `components/preview/useAnchoredPreviewZoom.ts` | Trackpad pinch / Ctrl+wheel anchored zoom for preview surfaces that opt into shared zoom state |
@@ -548,6 +554,8 @@ Editor.tsx (Orchestrator)
 | `extensions/math-block/index.ts` | Math block markdown parse/serialize + node view registration |
 | `extensions/taskListInputRule.ts` | Custom input rule for task lists |
 | `extensions/typographyRules.ts` | Typography auto-replacements (`->` → `→`, `<-` → `←`) |
+| `extensions/search-highlight.ts` | Find-in-note: per-textblock matches (case/diacritic/whitespace folding via `pdfSearchModel`) drawn as decorations only, so the document, saved Markdown and undo history are untouched (tested by `scripts/note-search.test.mjs`) |
+| `components/find-bar/FindBar.tsx` | Floating find bar shared by the note editor and PDF preview (Enter / Shift+Enter to step, Escape to close; IME-safe) |
 | `extensions/slash-command/slashCommand.ts` | Slash command Tiptap extension |
 | `extensions/slash-command/slashCommandItems.ts` | Command definitions |
 | `extensions/table/MaekTable.ts` | Custom table extension |
@@ -601,6 +609,7 @@ Editor.tsx (Orchestrator)
 | MaekImage | `@tiptap/extension-image` extended in `image/index.ts` | Markdown image node with blob-URL rendering, interactive resize handles, and inline delete |
 | Link | `@tiptap/extension-link` | `openOnClick: false`, `autolink: true`, `linkOnPaste: true` |
 | TypographyRules | Custom (`typographyRules.ts`) | Input rules: `->` → `→`, `<-` → `←` |
+| SearchHighlight | Custom (`search-highlight.ts`) | Cmd/Ctrl+F find in note: opens when the note is the focused pane's tab, seeds the query from a short selection, starts at the cursor, closes by selecting the current match |
 | SlashCommand | Custom (`slash-command/slashCommand.ts`) | Triggered by `/`, renders command palette |
 
 ### Slash Command Items
@@ -641,11 +650,11 @@ planned editor capabilities without exposing a broken entry point.
 | `@tiptap/extension-task-item` | Task list item node |
 | `@tiptap/extension-link` | Link handling |
 | `@tiptap/extension-image` | Base markdown image node used by `MaekImage` |
-| `dompurify` | Sanitizes generated DOCX HTML before rendering |
+| `dompurify` | Sanitizes the rendered DOCX DOM in place before it is shown |
 | `jszip` | Reads OOXML package parts for PPTX preview |
 | `katex` | Inline and block math rendering |
 | `lowlight` | Syntax highlighting engine |
-| `mammoth` | DOCX to HTML conversion for read-only preview |
+| `docx-preview` | Renders DOCX as Word-like pages (page size, margins, headers/footers) for read-only preview |
 | `pdfjs-dist` | PDF rendering for preview tabs |
 | `tiptap-markdown` | Markdown import/export |
 | `xlsx` | CSV/XLSX parsing for read-only table preview |
@@ -696,8 +705,8 @@ runtimes, 128 MiB of unique source bytes, and 256 MiB of source plus render
 estimates. A source buffer shared by the cache and one or more views counts once.
 Each pane reports its render estimate through `useReportRenderBytes`: canvas
 pixels × 4 for shown PDF pages plus the PDF.js worker copy, the blob copy and
-decoded pixels × 4 for images, and 2 bytes per character for converted DOCX
-HTML, PPTX data, XLSX cells, and text. These are estimates; GPU textures, DOM
+decoded pixels × 4 for images, and 2 bytes per character for rendered DOCX
+markup, PPTX data, XLSX cells, and text. These are estimates; GPU textures, DOM
 nodes and engine overhead are not counted.
 
 Least recently used inactive views are evicted first. The count limit applies to
@@ -721,7 +730,7 @@ the pixel ratio. A hidden PDF keeps placeholders, scroll position and zoom but n
 canvases. The text layer uses the PDF.js text-layer rules in `editor.css`
 (`.maek-pdf-text-layer`).
 
-The PDF, DOCX, PPTX and XLSX renderers (PDF.js, Mammoth, JSZip, SheetJS) are
+The PDF, DOCX, PPTX and XLSX renderers (PDF.js, docx-preview, JSZip, SheetJS) are
 separate chunks loaded the first time the format is shown
 (`components/preview/previewRenderers.ts`); the existing loading and error views
 cover the load. A failed chunk load is retried on the next open. CSV, image, text

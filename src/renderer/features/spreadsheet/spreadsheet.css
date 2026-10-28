@@ -17,6 +17,14 @@
   flex-wrap: wrap;
   border-bottom: 1px solid var(--glass-border);
 }
+/* Inside the shared 32px file header the toolbar must stay on one line with no
+   extra chrome; the header slot scrolls horizontally in narrow split panes. */
+.file-header-actions .csv-toolbar {
+  gap: 2px;
+  padding: 0;
+  flex-wrap: nowrap;
+  border-bottom: 0;
+}
 .csv-toolbar input:not([type='checkbox']),
 .csv-toolbar select,
 .csv-formula input {

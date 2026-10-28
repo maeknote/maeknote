@@ -212,23 +212,17 @@ line at the bottom.
 
 | State | Classes |
 |-------|---------|
-| Active | `bg-surface text-neutral-ink`, close button always visible; matches the document background, covers the bottom line, and has a 1.5px `border-subtle` border on its left, right, and top (`tab-selection-outline`) |
+| Active | `bg-surface text-neutral-ink`, close button always visible; a flat white fill matching the document background, with no border or rounded corners |
 | Inactive | `text-muted-text hover:bg-surface-overlay hover:text-neutral-ink` |
 
-Active tabs draw one outline, using the group color when grouped. The neutral
-outline uses an opaque color so overlapping corner pixels do not darken.
-Both borders meet the window edge with 4px rounded top corners.
-The bottom corners curve outward by 4px to meet the adjacent tab underlines,
-with the document background filling the area outside the curve.
 Do not set
 `aria-selected` on tabs: a global rule in `variables.css` paints
 `[aria-selected="true"]` borders `maek-red`.
 
-Expanded tab groups use a 1.5px underline in the group color, with a gap under
-the active tab. Only the left
-collapse button has the group color mixed at 8% into the bar and has no right
-divider. Collapsed groups
-keep that background (16% when the group holds the active tab).
+Expanded tab groups underline the group header and their tabs with a 1px line in
+the group color. The active tab in a group drops the underline and shows a 2px
+bar in the group color along its top edge instead (no side borders). The group
+header has no right divider.
 
 ### File Names
 
@@ -343,6 +337,34 @@ returns to the opener (Radix only restores to a `Dialog.Trigger`).
 2. Add CSS variable in `shared/design/css/variables.css`
 3. Add Tailwind mapping in `tailwind.config.js` if needed
 4. Update this document
+
+---
+
+## 10. Document Viewer Chrome
+
+All format previews (PDF, DOCX, PPTX, XLSX, CSV, text, code, image) share one
+flat shell via `DocumentViewer` and the file header slot. The shell is
+edge-to-edge: no card radius, decorative border, floating shadow, or nested
+double-card around the document.
+
+| Element | Spec |
+|---------|------|
+| Header (file header / standalone `.preview-frame-toolbar`) | 32px tall, flush (no second toolbar row) |
+| Action button (`.preview-frame-icon-button`) | 28×28px, 16px icon, flat — no border/radius/background/shadow or press scale |
+| Action button states | hover = icon color change only; `:focus-visible` outline; `[aria-pressed]`/`[data-active]` = inked color; `:disabled` = 0.5 opacity |
+| Document sheet (`.preview-surface`) | white page with no border, radius or shadow; keeps page aspect ratio and inter-page gap for PDF/PPTX/DOCX |
+| Page gutter (`.preview-gutter`) | `--color-preview-gutter` (warm concrete) behind paged previews (PDF/PPTX/DOCX) so pages stand out without a border; grid formats (XLSX/CSV) stay on the plain background |
+
+Layout rules:
+
+- `DocumentViewer` owns common placement, the toolbar slot, the scroll
+  viewport, and an optional `footer` slot (rendered outside the scroll area,
+  e.g. XLSX sheet tabs).
+- Page formats (PDF/PPTX/DOCX) use the default centered page padding. Grid
+  formats (XLSX/CSV) pass `scrollClassName="p-0"` so the grid starts flush.
+- Icon-only actions get an English `aria-label`; `GlobalTooltip` renders the
+  hint automatically. Narrow split panes scroll the header actions
+  horizontally instead of wrapping to a second line.
 
 ---
 

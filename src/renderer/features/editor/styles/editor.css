@@ -16,8 +16,14 @@
   overflow: hidden;
 }
 
+/* Positioned + isolated: table overlays are portaled here, so they scroll with
+   the content, are clipped at the editor edges, and their z-index cannot rise
+   above app-level modals, the tab bar, or the sidebar. */
 .maek-editor-scroll {
+  position: relative;
+  isolation: isolate;
   height: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
@@ -113,12 +119,17 @@
   display: none !important;
 }
 
+/* Vertically centered in the pane: top/bottom insets with auto margins keep the
+   rail centered while its height follows the content. */
 .maek-heading-rail {
   position: absolute;
-  top: 1.75rem;
+  top: 1rem;
+  bottom: 1rem;
   right: 1rem;
   width: 2rem;
-  max-height: min(22rem, calc(100% - 3.5rem));
+  height: fit-content;
+  margin-block: auto;
+  max-height: min(22rem, calc(100% - 2rem));
   box-sizing: border-box;
   padding: 0.85rem 0.5rem;
   overflow-y: auto;
@@ -132,19 +143,25 @@
   z-index: 20;
   transition:
     width 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    max-height 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 140ms ease,
     border-color 140ms ease,
     box-shadow 140ms ease;
 }
 
 /* Expanded on hover or keyboard focus: an opaque navigation panel so labels stay
-   readable over images, tables and prose. Width is capped by the pane. */
+   readable over images, tables and prose. It may grow to the full pane height
+   (both up and down, since it stays centered); width is capped by the pane. */
 .maek-heading-rail:hover,
 .maek-heading-rail:focus-within {
   width: min(12.5rem, calc(100% - 2rem));
-  background: var(--color-background);
-  border-color: var(--color-border-subtle);
-  box-shadow: var(--shadow-floating);
+  max-height: calc(100% - 2rem);
+  /* Same translucent surface as shared modals (.glass-modal). */
+  background: var(--modal-bg);
+  backdrop-filter: var(--modal-blur);
+  -webkit-backdrop-filter: var(--modal-blur);
+  border-color: var(--modal-border);
+  box-shadow: var(--modal-shadow);
 }
 
 .maek-heading-rail::-webkit-scrollbar {
@@ -193,7 +210,7 @@
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  color: var(--color-text-dim);
+  color: var(--color-muted-text);
   font-size: 0.75rem;
   line-height: 1.25rem;
   text-align: left;
@@ -222,7 +239,7 @@
 }
 
 .maek-heading-rail-marker[data-heading-level='1'] .maek-heading-rail-label {
-  color: color-mix(in srgb, var(--color-text-dim) 78%, var(--color-text));
+  color: color-mix(in srgb, var(--color-muted-text) 55%, var(--color-text));
   font-size: 0.8rem;
   font-weight: 600;
 }
@@ -277,7 +294,7 @@
 .maek-heading-rail-marker:hover,
 .maek-heading-rail-marker:focus-visible {
   opacity: 1;
-  background: var(--color-overlay-bg);
+  background: var(--color-hover);
 }
 
 .maek-heading-rail:hover .maek-heading-rail-line,
@@ -1103,6 +1120,25 @@
 
 .text-preview-shell {
   min-height: 100%;
+}
+
+/* DOCX pages (docx-preview): replace its gray wrapper and drop shadows with the
+   same flat sheet used by PDF/PPTX pages on the preview gutter. Text defaults to
+   black on the white page regardless of app theme; document colors still win. */
+.docx-preview-host {
+  color: #000;
+}
+
+.docx-preview-host .maek-docx-wrapper {
+  background: transparent;
+  padding: 0;
+  gap: 20px;
+}
+
+.docx-preview-host .maek-docx-wrapper > section.maek-docx {
+  margin-bottom: 0;
+  background: #ffffff;
+  box-shadow: none;
 }
 
 .text-preview-pre {
@@ -1949,6 +1985,40 @@
   background: color-mix(in srgb, AccentColor, transparent 75%);
 }
 
+/* Search matches: only the matched characters are wrapped (see
+   applyHighlights), inline inside their text span. Text stays transparent; the
+   background marks the match. Same box as the PDF.js viewer's highlights. */
+.maek-pdf-text-layer span.maek-pdf-highlight {
+  position: static;
+  margin: -1px;
+  padding: 1px;
+  background: color-mix(in srgb, var(--color-maek-red) 35%, transparent);
+  border-radius: 2px;
+}
+
+.maek-pdf-text-layer span.maek-pdf-highlight-active {
+  background: color-mix(in srgb, var(--color-maek-red) 60%, transparent);
+}
+
+/* Clickable link overlay aligned to the page viewport. */
+.maek-pdf-link-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.maek-pdf-link-layer .maek-pdf-link {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.maek-pdf-link-layer .maek-pdf-link:hover {
+  background: color-mix(in srgb, var(--color-maek-red) 15%, transparent);
+}
+
 .maek-pdf-text-layer br::selection {
   background: transparent;
 }
@@ -1960,4 +2030,26 @@
   z-index: 0;
   cursor: default;
   user-select: none;
+}
+
+/* While selecting, endOfContent covers the layer so drags across gaps between
+   spans resolve to nearby text (see pdfTextLayerSelection.ts). */
+.maek-pdf-text-layer.selecting .endOfContent {
+  top: 0;
+}
+
+.maek-pdf-text-layer span[role='img'] {
+  user-select: none;
+  cursor: default;
+}
+
+/* Find in note: decoration-only match highlights (see search-highlight.ts).
+   Same tones as PDF search highlights. */
+.ProseMirror .maek-search-match {
+  background: color-mix(in srgb, var(--color-maek-red) 22%, transparent);
+  border-radius: 2px;
+}
+
+.ProseMirror .maek-search-match-active {
+  background: color-mix(in srgb, var(--color-maek-red) 45%, transparent);
 }

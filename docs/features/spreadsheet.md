@@ -1,6 +1,6 @@
 # CSV spreadsheet editor
 
-CSV files open in `features/spreadsheet/SpreadsheetEditor.tsx`. XLSX files retain the existing read-only Office preview.
+CSV files open in `features/spreadsheet/SpreadsheetEditor.tsx`. XLSX files open in a read-only grid (`features/editor/components/preview/XlsxPreviewPane.tsx`) that reuses the editor's pure selection coordinate math (via the `@/features/spreadsheet` barrel) for click/drag/Shift/arrow range selection and Cmd/Ctrl+C TSV copy, with bottom sheet tabs and a coordinate-preserving parse model. XLSX stays read-only — no editing, paste, or save.
 
 ## Document and save contracts
 

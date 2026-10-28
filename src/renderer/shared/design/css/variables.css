@@ -75,6 +75,8 @@
   /* ========== Semantic Aliases ========== */
   --color-background: var(--color-paper-white);
   --color-background-soft: var(--color-fog-grey);
+  /* Area around pages in PDF/PPTX/DOCX previews */
+  --color-preview-gutter: var(--color-warm-concrete);
   --color-background-mute: var(--color-warm-concrete);
   --color-text: var(--color-neutral-ink);
 
@@ -213,6 +215,8 @@
   /* Semantic Aliases */
   --color-background: var(--color-paper-white);
   --color-background-soft: var(--color-fog-grey);
+  /* Area around pages in PDF/PPTX/DOCX previews */
+  --color-preview-gutter: var(--color-warm-concrete);
   --color-background-mute: var(--color-warm-concrete);
   --color-text: var(--color-neutral-ink);
 

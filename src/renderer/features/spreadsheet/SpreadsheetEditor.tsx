@@ -1,6 +1,22 @@
 import { filterRows, isFilterActive } from './filtering'
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type MouseEvent } from 'react'
-import { Button, ConfirmDialog } from '@renderer/shared/components'
+import {
+  Button,
+  ConfirmDialog,
+  FloatingMenu,
+  MenuItem,
+  type FloatingMenuPosition
+} from '@renderer/shared/components'
+import {
+  Save,
+  Undo2,
+  Redo2,
+  Search,
+  TableProperties,
+  Columns,
+  PanelTop,
+  FilterX
+} from 'lucide-react'
 import type { PreviewFormatProps } from '../editor/components/preview/types'
 import { FileHeaderActions } from '../editor/components/file-header/FileHeaderSlot'
 import { columnLabel, CSV_LIMITS } from './model'
@@ -69,6 +85,9 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
   const [formulaText, setFormulaText] = useState(false)
   const [wholeSheet, setWholeSheet] = useState(false)
   const [matchIndex, setMatchIndex] = useState(-1)
+  const [openMenu, setOpenMenu] = useState<'edit' | 'freeze' | null>(null)
+  const editMenuRef = useRef<HTMLButtonElement>(null)
+  const freezeMenuRef = useRef<HTMLButtonElement>(null)
   const view = session.view
   const width = (column: number): number =>
     Math.max(60, Math.min(600, Number(view.widths[column]) || 140))
@@ -412,6 +431,46 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
         })
       }
     })
+  const runEditCommand = (command: string): void => {
+    if (command === 'insert-row') structure('row', false)
+    if (command === 'delete-row') structure('row', true)
+    if (command === 'insert-column') structure('column', false)
+    if (command === 'delete-column') structure('column', true)
+    if (command === 'fill-down') fill('down')
+    if (command === 'fill-right') fill('right')
+    if (command === 'values')
+      run(() => {
+        const internal = clipboard.current
+        if (!internal) throw new Error('Copy cells first')
+        if (internal.cut && internal.version !== session.revision)
+          throw new Error('The cut source changed. Cut the cells again.')
+        const next = pasteClipboard(session.document, {
+          start: active,
+          matrix: [],
+          internal,
+          valuesOnly: true,
+          visibleRows: filtered ? displayRows : undefined
+        })
+        if (session.change(next, 'Paste values') && internal.cut) clipboard.current = null
+      })
+    if (command === 'sort-asc') sort('ASC')
+    if (command === 'sort-desc') sort('DESC')
+    if (command === 'trim' || command === 'blank' || command === 'duplicate') cleanup(command)
+  }
+  const applyFreeze = (value: string): void => {
+    if (value === 'row') session.updateView({ frozenRows: 1 })
+    if (value === 'column') session.updateView({ frozenColumns: 1 })
+    if (value === 'active')
+      session.updateView({
+        frozenRows: Math.min(active.rowIdx, sheet.rows.length),
+        frozenColumns: Math.min(active.colIdx, sheet.columnCount)
+      })
+    if (value === 'none') session.updateView({ frozenRows: 0, frozenColumns: 0 })
+  }
+  const menuAnchor = (ref: typeof editMenuRef): FloatingMenuPosition | null => {
+    const rect = ref.current?.getBoundingClientRect()
+    return rect ? { x: rect.left, y: rect.bottom } : null
+  }
   const input = (position: CellPosition) => (
     <input
       aria-label={`Edit ${columnLabel(position.colIdx)}${position.rowIdx + 1}`}
@@ -488,122 +547,148 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
       {/* Main commands live in the shared file header (no second header row). */}
       <FileHeaderActions>
         <div className="csv-toolbar" role="toolbar" aria-label="Sheet">
-          <Button size="sm" onClick={() => void session.save()} disabled={!!session.readonlyReason}>
-            Save{session.dirty ? ' •' : ''}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
+          <button
+            type="button"
+            className="preview-frame-icon-button"
+            onClick={() => void session.save()}
+            disabled={!!session.readonlyReason}
+            aria-label={session.dirty ? 'Save (unsaved changes)' : 'Save'}
+          >
+            <Save className="w-4 h-4" />
+            {session.dirty && (
+              <span
+                aria-hidden
+                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-maek-red"
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            className="preview-frame-icon-button"
             disabled={!session.history.canUndo}
             onClick={() => session.undo()}
+            aria-label="Undo"
           >
-            Undo
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            className="preview-frame-icon-button"
             disabled={!session.history.canRedo}
             onClick={() => session.undo(true)}
+            aria-label="Redo"
           >
-            Redo
-          </Button>
-          <select
-            aria-label="Sheet commands"
-            value=""
+            <Redo2 className="w-4 h-4" />
+          </button>
+          <button
+            ref={editMenuRef}
+            type="button"
+            className="preview-frame-icon-button"
             disabled={!!session.readonlyReason}
-            onChange={(event) => {
-              const command = event.target.value
-              if (command === 'insert-row') structure('row', false)
-              if (command === 'delete-row') structure('row', true)
-              if (command === 'insert-column') structure('column', false)
-              if (command === 'delete-column') structure('column', true)
-              if (command === 'fill-down') fill('down')
-              if (command === 'fill-right') fill('right')
-              if (command === 'values')
-                run(() => {
-                  const internal = clipboard.current
-                  if (!internal) throw new Error('Copy cells first')
-                  if (internal.cut && internal.version !== session.revision)
-                    throw new Error('The cut source changed. Cut the cells again.')
-                  const next = pasteClipboard(session.document, {
-                    start: active,
-                    matrix: [],
-                    internal,
-                    valuesOnly: true,
-                    visibleRows: filtered ? displayRows : undefined
-                  })
-                  if (session.change(next, 'Paste values') && internal.cut) clipboard.current = null
-                })
-              if (command === 'sort-asc') sort('ASC')
-              if (command === 'sort-desc') sort('DESC')
-              if (command === 'trim' || command === 'blank' || command === 'duplicate')
-                cleanup(command)
-            }}
+            aria-label="Edit and data commands"
+            aria-haspopup="menu"
+            data-active={openMenu === 'edit' ? 'true' : undefined}
+            onClick={() => setOpenMenu((current) => (current === 'edit' ? null : 'edit'))}
           >
-            <option value="">Edit / Data</option>
-            {[
-              'insert-row',
-              'delete-row',
-              'insert-column',
-              'delete-column',
-              'fill-down',
-              'fill-right',
-              'values',
-              'sort-asc',
-              'sort-desc',
-              'trim',
-              'blank',
-              'duplicate'
-            ].map((command) => (
-              <option key={command} value={command}>
-                {(
-                  {
-                    values: 'Paste values',
-                    trim: 'Trim selected spaces',
-                    blank: 'Remove selected blank rows',
-                    duplicate: 'Remove selected duplicate rows'
-                  } as Record<string, string>
-                )[command] ?? command.replace('-', ' ')}
-              </option>
-            ))}
-          </select>
-          <select
+            <TableProperties className="w-4 h-4" />
+          </button>
+          <button
+            ref={freezeMenuRef}
+            type="button"
+            className="preview-frame-icon-button"
             aria-label="Freeze panes"
-            value=""
-            onChange={(event) => {
-              if (event.target.value === 'row') session.updateView({ frozenRows: 1 })
-              if (event.target.value === 'column') session.updateView({ frozenColumns: 1 })
-              if (event.target.value === 'active')
-                session.updateView({
-                  frozenRows: Math.min(active.rowIdx, sheet.rows.length),
-                  frozenColumns: Math.min(active.colIdx, sheet.columnCount)
-                })
-              if (event.target.value === 'none')
-                session.updateView({ frozenRows: 0, frozenColumns: 0 })
-            }}
+            aria-haspopup="menu"
+            data-active={openMenu === 'freeze' ? 'true' : undefined}
+            onClick={() => setOpenMenu((current) => (current === 'freeze' ? null : 'freeze'))}
           >
-            <option value="">Freeze</option>
-            <option value="row">First row</option>
-            <option value="column">First column</option>
-            <option value="active">Before active cell</option>
-            <option value="none">Unfreeze</option>
-          </select>
-          <label>
-            <input
-              type="checkbox"
-              checked={view.header}
-              onChange={(event) => session.updateView({ header: event.target.checked })}
-            />
-            Header row
-          </label>
-          <Button size="sm" variant="ghost" onClick={() => setShowFind(!showFind)}>
-            Find
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setFilters({})}>
-            Clear filters
-          </Button>
+            <Columns className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            className="preview-frame-icon-button"
+            aria-label="Toggle header row"
+            aria-pressed={view.header}
+            data-active={view.header ? 'true' : undefined}
+            onClick={() => session.updateView({ header: !view.header })}
+          >
+            <PanelTop className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            className="preview-frame-icon-button"
+            aria-label="Find"
+            aria-pressed={showFind}
+            data-active={showFind ? 'true' : undefined}
+            onClick={() => setShowFind(!showFind)}
+          >
+            <Search className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            className="preview-frame-icon-button"
+            aria-label="Clear filters"
+            onClick={() => setFilters({})}
+          >
+            <FilterX className="w-4 h-4" />
+          </button>
         </div>
       </FileHeaderActions>
+      <FloatingMenu
+        isOpen={openMenu === 'edit'}
+        position={openMenu === 'edit' ? menuAnchor(editMenuRef) : null}
+        anchorRef={editMenuRef}
+        onClose={() => setOpenMenu(null)}
+      >
+        {(
+          [
+            ['insert-row', 'Insert row'],
+            ['delete-row', 'Delete row'],
+            ['insert-column', 'Insert column'],
+            ['delete-column', 'Delete column'],
+            ['fill-down', 'Fill down'],
+            ['fill-right', 'Fill right'],
+            ['values', 'Paste values'],
+            ['sort-asc', 'Sort ascending'],
+            ['sort-desc', 'Sort descending'],
+            ['trim', 'Trim selected spaces'],
+            ['blank', 'Remove selected blank rows'],
+            ['duplicate', 'Remove selected duplicate rows']
+          ] as const
+        ).map(([command, label]) => (
+          <MenuItem
+            key={command}
+            label={label}
+            onClick={() => {
+              setOpenMenu(null)
+              runEditCommand(command)
+            }}
+          />
+        ))}
+      </FloatingMenu>
+      <FloatingMenu
+        isOpen={openMenu === 'freeze'}
+        position={openMenu === 'freeze' ? menuAnchor(freezeMenuRef) : null}
+        anchorRef={freezeMenuRef}
+        onClose={() => setOpenMenu(null)}
+      >
+        {(
+          [
+            ['row', 'Freeze first row'],
+            ['column', 'Freeze first column'],
+            ['active', 'Freeze before active cell'],
+            ['none', 'Unfreeze']
+          ] as const
+        ).map(([value, label]) => (
+          <MenuItem
+            key={value}
+            label={label}
+            onClick={() => {
+              setOpenMenu(null)
+              applyFreeze(value)
+            }}
+          />
+        ))}
+      </FloatingMenu>
       <div className="csv-formula">
         <span>
           {columnLabel(active.colIdx)}

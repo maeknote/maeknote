@@ -1,3 +1,4 @@
+import { normalizedPathIndex, pathKey } from '@shared/pathKey'
 import { dirname, resolvePath } from '@renderer/lib/pathUtils'
 import { getSearchableFilesSnapshot } from '../../explorer/stores/workspaceStore'
 import { useTabStore } from '../stores/tabStore'
@@ -6,7 +7,7 @@ import { createDatabaseTabOpenPayload } from './readFileView'
 import type { FileNode } from '@shared/types'
 
 function findWorkspaceNode(absPath: string): FileNode | null {
-  return getSearchableFilesSnapshot().find((file) => file.id === absPath) ?? null
+  return normalizedPathIndex(getSearchableFilesSnapshot()).get(pathKey(absPath)) ?? null
 }
 
 export function getWorkspaceTargetDisplayName(absPath: string): string {
@@ -20,6 +21,7 @@ export function getWorkspaceTargetIsDatabase(absPath: string): boolean {
 
 export async function openWorkspaceTargetPath(absPath: string): Promise<boolean> {
   const node = findWorkspaceNode(absPath)
+  absPath = node?.id ?? absPath
   const fileName = node?.name ?? absPath.split('/').pop() ?? ''
   const parentName = node?.parent ? (node.parent.split('/').pop() ?? '') : ''
 

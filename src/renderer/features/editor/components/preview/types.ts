@@ -23,22 +23,64 @@ export interface PreviewFormatProps {
   isActive?: boolean
 }
 
-export interface SheetTableData {
-  name: string
-  rows: string[][]
+export interface PptxTextRun {
+  /** Run text; a line break (`a:br`) is a run whose text is '\n'. */
+  text: string
+  bold: boolean
+  italic: boolean
+  underline: boolean
+  color: string
+  fontSizePx: number
+  /** CSS font-family list, or null to inherit. */
+  fontFamily: string | null
 }
 
-export interface PptxSlideTextBlock {
+export interface PptxParagraph {
+  runs: PptxTextRun[]
+  align: 'left' | 'center' | 'right' | 'justify'
+  /** Bullet glyph or auto-number label; null when the paragraph has none. */
+  bullet: string | null
+  bulletColor: string | null
+  /** Left margin of wrapped lines (`marL`), in slide pixels. */
+  marginLeftPx: number
+  /** First-line offset relative to the margin (`indent`, usually negative for bullets). */
+  indentPx: number
+  /** Size used for empty lines and the bullet glyph. */
+  fontSizePx: number
+  /** Unitless CSS line-height. */
+  lineHeight: number
+  spaceBeforePx: number
+}
+
+export interface PptxShapeStroke {
+  color: string
+  widthPx: number
+  dashed: boolean
+  headArrow: boolean
+  tailArrow: boolean
+}
+
+/** A slide shape: optional preset geometry plus optional rich text. */
+export interface PptxSlideShapeBlock {
   id: string
-  kind: 'text'
+  kind: 'shape'
   xPct: number
   yPct: number
   widthPct: number
   heightPct: number
-  text: string
-  fontSizePx: number
-  color: string | null
+  rotationDeg: number
+  flipH: boolean
+  flipV: boolean
+  /** SVG path in shape-local pixels, or null when only text is drawn. */
+  geometry: { d: string; closed: boolean } | null
   fill: string | null
+  stroke: PptxShapeStroke | null
+  paragraphs: PptxParagraph[]
+  anchor: 'top' | 'middle' | 'bottom'
+  insetsPx: { left: number; top: number; right: number; bottom: number }
+  wrap: boolean
+  /** Plain text of all paragraphs (memory accounting). */
+  text: string
 }
 
 export interface PptxSlideImageBlock {
@@ -61,7 +103,7 @@ export interface PptxSlideTableBlock {
   rows: string[][]
 }
 
-export type PptxSlideBlock = PptxSlideTextBlock | PptxSlideImageBlock | PptxSlideTableBlock
+export type PptxSlideBlock = PptxSlideShapeBlock | PptxSlideImageBlock | PptxSlideTableBlock
 
 export interface PptxSlideData {
   id: string

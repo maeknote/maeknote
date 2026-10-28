@@ -13,7 +13,6 @@ interface TabProps {
   showParentName: boolean
   /** Hide the right divider, e.g. on the active tab and the tab just before it. */
   hideDivider?: boolean
-  selectionColor?: string
   onDragStart: (e: DragEvent, tabId: string) => void
   onDragEnd: () => void
   onContextMenu?: (e: MouseEvent, tabId: string) => void
@@ -26,7 +25,6 @@ export function Tab({
   isActive,
   showParentName,
   hideDivider = false,
-  selectionColor,
   onDragStart,
   onDragEnd,
   onContextMenu
@@ -36,6 +34,7 @@ export function Tab({
   const isDirty = isTabDirty(tab)
   const saveProblem =
     tab.saveState?.status === 'conflict' || tab.saveState?.status === 'error' ? tab.saveState : null
+  const isDeleted = tab.saveState?.conflict === 'deleted'
 
   const closeTab = useCallback(
     (id: string) => {
@@ -81,10 +80,8 @@ export function Tab({
   }, [pinTab, tab.id, tab.isEphemeral])
 
   // Straight tab: full bar height with a short divider on the right, inset from
-  // the top and bottom. The divider is hidden next to the active tab, which
-  // takes the document background and a full-height border on the left, right,
-  // and top so it opens into the document below. The top edge meets the window
-  // edge, matching the group-colored border on grouped active tabs.
+  // the top and bottom. The divider is hidden next to the active tab, which is
+  // a flat white fill (the document background) with no border.
   return (
     <div
       data-tab-id={tab.id}
@@ -98,7 +95,13 @@ export function Tab({
           : 'text-muted-text hover:bg-surface-overlay hover:text-neutral-ink'
       )}
       style={noDragStyle}
-      title={saveProblem?.message ? `${tab.name} — ${saveProblem.message}` : tab.name}
+      title={
+        isDeleted
+          ? 'Deleted'
+          : saveProblem?.message
+            ? `${tab.name} — ${saveProblem.message}`
+            : tab.name
+      }
       onClick={handleClick}
       onAuxClick={handleAuxClick}
       onContextMenu={(e) => onContextMenu?.(e, tab.id)}
@@ -107,21 +110,6 @@ export function Tab({
       onDragStart={(e) => onDragStart(e, tab.id)}
       onDragEnd={onDragEnd}
     >
-      {isActive && (
-        <span
-          aria-hidden="true"
-          className="tab-selection-outline"
-          style={
-            selectionColor
-              ? ({
-                  borderColor: selectionColor,
-                  '--tab-outline-width': '1px'
-                } as React.CSSProperties)
-              : undefined
-          }
-        />
-      )}
-
       {saveProblem && (
         <AlertTriangle
           size={12}
@@ -135,7 +123,11 @@ export function Tab({
         fileName={tab.name}
         typeLabel={typeLabel}
         title={tab.name}
-        className={cn('min-w-0 whitespace-nowrap', tab.isEphemeral && 'italic')}
+        className={cn(
+          'min-w-0 whitespace-nowrap',
+          tab.isEphemeral && 'italic',
+          isDeleted && 'line-through text-muted-text'
+        )}
       />
 
       {/* Parent folder name (disambiguation) */}

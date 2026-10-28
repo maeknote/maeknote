@@ -19,6 +19,7 @@ import { MathInline } from './math-inline'
 import { MaekHeading } from './heading'
 import { MaekImage } from './image'
 import { NoteLinkTrigger } from './note-link-trigger'
+import { SearchHighlight } from './search-highlight'
 
 interface EditorExtensionConfig {
   notePath: string
@@ -73,6 +74,8 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     }),
     // Typography auto-replacements (-> → →, <- → ←)
     TypographyRules,
+    // Find-in-note match highlighting (decorations only)
+    SearchHighlight,
     // [[ trigger for note linking
     NoteLinkTrigger.configure({
       notePath: config.notePath

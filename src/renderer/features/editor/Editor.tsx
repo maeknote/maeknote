@@ -43,6 +43,7 @@ import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave } from './hooks/useAutoSave'
 import { describeUnsavedOutcome, runAfterSave, saveTabSession } from './services/tabSaveService'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
+import { useOrphanTabs } from './hooks/useOrphanTabs'
 import {
   useActivePaneId,
   useSplitLayout,
@@ -76,6 +77,8 @@ export function Editor(): ReactElement {
   useAutoSave()
   // Detect external file modifications and sync open tabs
   useExternalFileSync()
+  // Mark tabs whose file was deleted/moved outside the app.
+  useOrphanTabs()
 
   const visibleTabs = useMemo(() => tabs.filter((tab) => !tab.isPopup), [tabs])
 
@@ -420,20 +423,14 @@ function EditorPaneHost({
               </div>
             </div>
           ) : tab.viewKind === 'preview' ? (
+            // Previews fill the pane edge to edge like Markdown notes (no inset card).
             <div
               className={cn(
-                'flex h-full min-h-0 flex-col overflow-hidden',
-                tab.previewFormat !== 'html' && 'px-3 pb-3 pt-2'
+                'h-full min-h-0 overflow-hidden',
+                tab.previewFormat === 'html' && 'bg-white'
               )}
             >
-              <div
-                className={cn(
-                  'h-full min-h-0 overflow-hidden',
-                  tab.previewFormat === 'html' ? 'bg-white' : 'glass-surface'
-                )}
-              >
-                <PreviewPane tab={tab} isActive={isVisible} onResources={onResources} />
-              </div>
+              <PreviewPane tab={tab} isActive={isVisible} onResources={onResources} />
             </div>
           ) : tab.viewKind === 'database' ? (
             <DatabaseViewContainer databaseFolderPath={tab.id} />

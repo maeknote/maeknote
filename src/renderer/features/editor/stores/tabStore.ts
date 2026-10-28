@@ -1,3 +1,4 @@
+import { isPathAtOrUnder, pathKey, rebasePath } from '@shared/pathKey'
 import { closeCsv, hasCsvSession, rebaseCsv } from '@renderer/features/spreadsheet'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
@@ -375,8 +376,7 @@ function remapViewGroup(
   oldPath: string,
   newPath: string
 ): PersistedViewGroup {
-  const remap = (id: string): string =>
-    id === oldPath || id.startsWith(`${oldPath}/`) ? newPath + id.slice(oldPath.length) : id
+  const remap = (id: string): string => rebasePath(id, oldPath, newPath)
   return {
     ...group,
     panes: group.panes.map((pane) => ({
@@ -512,7 +512,8 @@ export const useTabStore = create<TabState>()(
       useRecentFilesStore.getState().recordOpen(id)
 
       // Already open -> show it in the currently focused pane.
-      const existingIndex = state.tabs.findIndex((t) => t.id === id)
+      const existingIndex = state.tabs.findIndex((t) => pathKey(t.id) === pathKey(id))
+      if (existingIndex !== -1) id = state.tabs[existingIndex].id
       if (existingIndex !== -1) {
         const activePaneId = getValidActivePaneId(state.splitPanes, state.activePaneId)
         const splitPanes = showTabInPane(state.splitPanes, activePaneId, id)
@@ -936,8 +937,8 @@ export const useTabStore = create<TabState>()(
       const state = get()
       const newTabs = state.tabs.map((t) => {
         // Match exact path or children (oldPrefix + '/')
-        if (t.id === oldPrefix || t.id.startsWith(oldPrefix + '/')) {
-          const newId = newPrefix + t.id.slice(oldPrefix.length)
+        if (isPathAtOrUnder(t.id, oldPrefix)) {
+          const newId = rebasePath(t.id, oldPrefix, newPrefix)
           const lastSlash = newId.lastIndexOf('/')
           const newName = lastSlash === -1 ? newId : newId.slice(lastSlash + 1)
           const parentPath = lastSlash === -1 ? '' : newId.slice(0, lastSlash)
@@ -954,17 +955,14 @@ export const useTabStore = create<TabState>()(
       })
 
       let newActiveTabId = state.activeTabId
-      if (
-        newActiveTabId &&
-        (newActiveTabId === oldPrefix || newActiveTabId.startsWith(oldPrefix + '/'))
-      ) {
-        newActiveTabId = newPrefix + newActiveTabId.slice(oldPrefix.length)
+      if (newActiveTabId && isPathAtOrUnder(newActiveTabId, oldPrefix)) {
+        newActiveTabId = rebasePath(newActiveTabId, oldPrefix, newPrefix)
       }
 
       const nextScrollPositions: Record<string, number> = {}
       for (const [tabId, scrollTop] of Object.entries(state.scrollPositionsByTabId)) {
-        if (tabId === oldPrefix || tabId.startsWith(oldPrefix + '/')) {
-          const newId = newPrefix + tabId.slice(oldPrefix.length)
+        if (isPathAtOrUnder(tabId, oldPrefix)) {
+          const newId = rebasePath(tabId, oldPrefix, newPrefix)
           nextScrollPositions[newId] = scrollTop
         } else {
           nextScrollPositions[tabId] = scrollTop
@@ -973,8 +971,8 @@ export const useTabStore = create<TabState>()(
 
       const nextPreviewScales: Record<string, number> = {}
       for (const [tabId, scale] of Object.entries(state.previewScalesByTabId)) {
-        if (tabId === oldPrefix || tabId.startsWith(oldPrefix + '/')) {
-          const newId = newPrefix + tabId.slice(oldPrefix.length)
+        if (isPathAtOrUnder(tabId, oldPrefix)) {
+          const newId = rebasePath(tabId, oldPrefix, newPrefix)
           nextPreviewScales[newId] = scale
         } else {
           nextPreviewScales[tabId] = scale
@@ -991,22 +989,17 @@ export const useTabStore = create<TabState>()(
         splitPanes: state.splitPanes.map((pane) => ({
           ...pane,
           tabIds: pane.tabIds.map((tabId) =>
-            tabId === oldPrefix || tabId.startsWith(oldPrefix + '/')
-              ? newPrefix + tabId.slice(oldPrefix.length)
-              : tabId
+            isPathAtOrUnder(tabId, oldPrefix) ? rebasePath(tabId, oldPrefix, newPrefix) : tabId
           ),
           activeTabId:
-            pane.activeTabId &&
-            (pane.activeTabId === oldPrefix || pane.activeTabId.startsWith(oldPrefix + '/'))
-              ? newPrefix + pane.activeTabId.slice(oldPrefix.length)
+            pane.activeTabId && isPathAtOrUnder(pane.activeTabId, oldPrefix)
+              ? rebasePath(pane.activeTabId, oldPrefix, newPrefix)
               : pane.activeTabId
         })),
         tabGroups: state.tabGroups.map((group) => ({
           ...group,
           tabIds: group.tabIds.map((tabId) =>
-            tabId === oldPrefix || tabId.startsWith(oldPrefix + '/')
-              ? newPrefix + tabId.slice(oldPrefix.length)
-              : tabId
+            isPathAtOrUnder(tabId, oldPrefix) ? rebasePath(tabId, oldPrefix, newPrefix) : tabId
           )
         })),
         scrollPositionsByTabId: nextScrollPositions,
@@ -1421,7 +1414,7 @@ export const useTabStore = create<TabState>()(
 
     getTabsUnderPath: (pathPrefix) => {
       const state = get()
-      return state.tabs.filter((t) => t.id === pathPrefix || t.id.startsWith(pathPrefix + '/'))
+      return state.tabs.filter((t) => isPathAtOrUnder(t.id, pathPrefix))
     },
 
     getSessionSnapshot: () => {

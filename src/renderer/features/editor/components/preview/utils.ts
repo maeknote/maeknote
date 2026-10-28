@@ -34,8 +34,13 @@ export function inferMimeFromPath(filePath: string): string {
   return 'application/octet-stream'
 }
 
+/**
+ * Resolve an OPC relationship target against the part that owns it.
+ * A target starting with `/` is relative to the package root (Open XML SDK
+ * writers emit these); anything else is relative to the owning part's folder.
+ */
 export function resolveZipPath(basePath: string, target: string): string {
-  const baseSegments = basePath.split('/').slice(0, -1)
+  const baseSegments = target.startsWith('/') ? [] : basePath.split('/').slice(0, -1)
   const targetSegments = target.split('/')
   const output = [...baseSegments]
 

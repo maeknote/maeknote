@@ -56,6 +56,10 @@ const dragStyle = { WebkitAppRegion: 'drag' } as React.CSSProperties
 // Same short right divider as a tab (see Tab.tsx).
 const GROUP_HEADER_DIVIDER =
   'after:pointer-events-none after:absolute after:right-0 after:inset-y-[12px] after:w-[1.5px] after:bg-[var(--color-border-subtle)]'
+// Expanded groups underline the header and tabs in the group color; the active
+// tab moves that bar to its top edge instead.
+const GROUP_UNDERLINE = 'pointer-events-none absolute inset-x-0 bottom-0 h-px'
+const GROUP_ACTIVE_TOP_BAR = 'pointer-events-none absolute inset-x-0 top-0 h-[2px]'
 const GROUP_DROP_CENTER_RATIO = 0.28
 const TAB_GROUP_COLOR_OPTIONS = [
   { label: 'Red', value: '#C04E3E' },
@@ -425,7 +429,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
         tab={tab}
         isActive={tab.id === activeTabId}
         hideDivider={tab.id === activeTabId || tab.id === itemBeforeActiveId}
-        selectionColor={groupByTabId.get(tab.id)?.color}
         showParentName={duplicateNames.has(tab.name)}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
@@ -435,7 +438,6 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     [
       activeTabId,
       duplicateNames,
-      groupByTabId,
       handleDragEnd,
       handleDragStart,
       handleTabContextMenu,
@@ -566,7 +568,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                     <span className="max-w-[96px] truncate">{group.title}</span>
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
+                      className={GROUP_UNDERLINE}
                       style={{ backgroundColor: group.color }}
                     />
                   </button>
@@ -584,13 +586,13 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
                           <div className="w-[2px] h-5 bg-maek-red rounded-full self-center shrink-0" />
                         )}
                       {renderTab(groupTab)}
-                      {groupTab.id !== activeTabId && (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
-                          style={{ backgroundColor: group.color }}
-                        />
-                      )}
+                      <span
+                        aria-hidden="true"
+                        className={
+                          groupTab.id === activeTabId ? GROUP_ACTIVE_TOP_BAR : GROUP_UNDERLINE
+                        }
+                        style={{ backgroundColor: group.color }}
+                      />
                     </div>
                   ))}
                   {groupInsertIntent?.groupId === group.id &&

@@ -70,66 +70,61 @@
 
 /* ========== Preview Frame ========== */
 .preview-frame-toolbar {
-  min-height: 44px;
+  min-height: 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
+  padding: 0 12px 0 16px;
   border-bottom: 1px solid var(--color-border-subtle);
-  background: rgba(255, 255, 255, 0.74);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--color-background);
 }
 
+/* Flat inline status/page indicator: plain text in the header, no pill chrome. */
 .preview-frame-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-input-border);
-  border-radius: var(--radius-full);
-  background: var(--color-input-bg);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    var(--shadow-sm);
+  gap: 4px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
+/* Flat 28px action button: icon-color hover only, no border/radius/bg/shadow
+   or press scale. Keyboard focus and disabled stay identifiable. */
 .preview-frame-icon-button {
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-input-border);
-  border-radius: var(--radius-full);
-  background: var(--color-input-bg);
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--color-muted-text);
-  box-shadow: var(--shadow-sm);
-  transition:
-    color var(--transition-fast),
-    background var(--transition-fast),
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast),
-    transform var(--transition-fast);
+  box-shadow: none;
+  transition: color var(--transition-fast);
 }
 
 .preview-frame-icon-button:hover:not(:disabled) {
   color: var(--color-neutral-ink);
-  background: var(--color-overlay-bg);
-  border-color: var(--color-border-subtle);
 }
 
-.preview-frame-icon-button:active:not(:disabled) {
-  transform: scale(0.98);
+.preview-frame-icon-button:focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--color-accent));
+  outline-offset: -2px;
+}
+
+.preview-frame-icon-button[aria-pressed='true'],
+.preview-frame-icon-button[data-active='true'] {
+  color: var(--color-neutral-ink);
 }
 
 .preview-frame-icon-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.preview-frame-icon-button {
-  position: relative;
 }
 
 /* Portal tooltip rendered by shared/components/GlobalTooltip. Fixed to the
@@ -151,41 +146,24 @@
   pointer-events: none;
 }
 
+/* Flat document sheet: no card radius/shadow/border. Paged formats (PDF, PPTX,
+   DOCX) sit on the .preview-gutter background, which separates the pages. */
 .preview-surface {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-xl);
   background: #ffffff;
-  box-shadow: var(--shadow-floating);
 }
 
-.preview-surface::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  pointer-events: none;
+.preview-gutter {
+  background: var(--color-preview-gutter);
 }
 
 [data-theme='dark'] .preview-frame-toolbar {
-  background: rgba(28, 27, 26, 0.74);
-}
-
-[data-theme='dark'] .preview-frame-chip {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    var(--shadow-sm);
+  background: var(--color-background);
 }
 
 [data-theme='dark'] .preview-surface {
   background: var(--color-paper-white);
-  box-shadow: var(--shadow-floating);
-}
-
-[data-theme='dark'] .preview-surface::before {
-  border-color: rgba(255, 255, 255, 0.06);
 }
 
 /* ========== Menu Components ========== */
@@ -557,52 +535,6 @@
 /* Square icon button for sidebar rows, tab bar actions, and panel headers. */
 .icon-button {
   @apply flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors shrink-0;
-}
-
-/* Selected tabs curve outward at the bottom to meet adjacent tab underlines. */
-.tab-selection-outline {
-  /* An opaque stroke prevents overlapping corner pixels from becoming darker. */
-  --tab-outline-width: 1.5px;
-  --tab-outline-color: color-mix(in srgb, var(--color-neutral-ink) 6%, var(--color-paper-white));
-  position: absolute;
-  inset: 0 0 4px;
-  z-index: 1;
-  pointer-events: none;
-  border: var(--tab-outline-width) solid var(--tab-outline-color);
-  border-bottom-width: 0;
-  border-radius: 4px 4px 0 0;
-}
-
-[data-theme='dark'] .tab-selection-outline {
-  --tab-outline-color: color-mix(in srgb, var(--color-neutral-ink) 8%, var(--color-paper-white));
-}
-
-.tab-selection-outline::before,
-.tab-selection-outline::after {
-  content: '';
-  position: absolute;
-  bottom: -4px;
-  width: 4px;
-  height: 4px;
-  border: 0 solid;
-  border-color: inherit;
-  border-bottom-width: var(--tab-outline-width);
-  /* Keep the document fill outside the rounded border, inside this 4px square. */
-  clip-path: inset(0);
-}
-
-.tab-selection-outline::before {
-  left: -4px;
-  border-right-width: var(--tab-outline-width);
-  border-bottom-right-radius: 4px;
-  box-shadow: 2px 2px 0 2px var(--color-paper-white);
-}
-
-.tab-selection-outline::after {
-  right: -4px;
-  border-left-width: var(--tab-outline-width);
-  border-bottom-left-radius: 4px;
-  box-shadow: -2px 2px 0 2px var(--color-paper-white);
 }
 
 /* ========== File Header ========== */

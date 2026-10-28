@@ -1093,7 +1093,7 @@ async function run(win) {
   // Lazy preview renderers: nothing heavy before first use, then each format
   // loads, revisits, fails, and survives being closed mid-load.
   const HEAVY =
-    /PdfPreviewPane|XlsxPreviewPane|DocxPreviewPane|PptxFlatPreviewPane|pdfjs|pdf\.worker|xlsx|mammoth|jszip/i
+    /PdfPreviewPane|XlsxPreviewPane|DocxPreviewPane|PptxFlatPreviewPane|pdfjs|pdf\.worker|xlsx|docx-preview|jszip/i
   const loadedModules = () =>
     js(
       `[...new Set([...performance.getEntriesByType('resource').map((entry) => entry.name), ...[...document.scripts].map((script) => script.src)])]`

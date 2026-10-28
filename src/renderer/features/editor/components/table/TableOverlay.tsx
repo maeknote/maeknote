@@ -13,18 +13,35 @@ interface TableOverlayProps {
   editor: Editor | null
 }
 
+/** Table box in the editor scroll container's content coordinates. */
+interface TableBox {
+  top: number
+  left: number
+  width: number
+  height: number
+}
+
 interface TableData {
   tableEl: HTMLTableElement
   tablePos: number
   rows: RowGripData[]
   columns: ColumnGripData[]
-  rect: DOMRect
+  rect: TableBox
 }
 
 const NO_TABLES: TableData[] = []
 
-function sameRect(a: DOMRect, b: DOMRect): boolean {
+function sameRect(a: TableBox, b: TableBox): boolean {
   return a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height
+}
+
+/**
+ * Overlays live inside the editor scroll container, not document.body, so they
+ * are clipped at the editor edges and stay below app-level modals.
+ */
+function getOverlayHost(editor: Editor | null): HTMLElement | null {
+  if (!editor || editor.isDestroyed) return null
+  return editor.view.dom.closest<HTMLElement>('.maek-editor-scroll')
 }
 
 function sameTables(a: TableData[], b: TableData[]): boolean {
@@ -86,8 +103,9 @@ export function TableOverlay({ editor }: TableOverlayProps) {
     if (!editor || !editor.view || editor.isDestroyed) return
 
     const editorEl = editor.view.dom
+    const host = getOverlayHost(editor)
     const tableEls = editorEl.querySelectorAll<HTMLTableElement>('table.maek-table')
-    if (tableEls.length === 0) {
+    if (!host || tableEls.length === 0) {
       // Keep the shared empty array so a table-free document never re-renders.
       setTables(NO_TABLES)
       return
@@ -103,9 +121,16 @@ export function TableOverlay({ editor }: TableOverlayProps) {
     })
 
     const newTables: TableData[] = []
+    const hostRect = host.getBoundingClientRect()
 
     tableEls.forEach((table) => {
       const rect = table.getBoundingClientRect()
+      const box: TableBox = {
+        top: rect.top - hostRect.top - host.clientTop + host.scrollTop,
+        left: rect.left - hostRect.left - host.clientLeft + host.scrollLeft,
+        width: rect.width,
+        height: rect.height
+      }
 
       // Get table position in ProseMirror document
       const tablePos = tablePositions.find(({ dom }) => dom.contains(table))?.pos ?? -1
@@ -144,7 +169,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
         tablePos,
         rows,
         columns,
-        rect
+        rect: box
       })
     })
 
@@ -266,7 +291,8 @@ export function TableOverlay({ editor }: TableOverlayProps) {
     return () => document.removeEventListener('click', handleClickOutside)
   }, [hideGrips])
 
-  if (tables.length === 0) return null
+  const host = getOverlayHost(editor)
+  if (tables.length === 0 || !host) return null
 
   return (
     <>
@@ -282,8 +308,8 @@ export function TableOverlay({ editor }: TableOverlayProps) {
             className={`maek-table-grip-container ${isGripsVisible ? 'visible' : ''}`}
             style={{
               position: 'absolute',
-              top: tableData.rect.top + window.scrollY,
-              left: tableData.rect.left + window.scrollX,
+              top: tableData.rect.top,
+              left: tableData.rect.left,
               width: tableData.rect.width,
               height: tableData.rect.height,
               pointerEvents: 'none'
@@ -318,7 +344,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
                   />
                 ))}
           </div>,
-          document.body
+          host
         )
       })}
 
@@ -330,8 +356,8 @@ export function TableOverlay({ editor }: TableOverlayProps) {
             className="table-add-buttons-container"
             style={{
               position: 'absolute',
-              top: tableData.rect.top + window.scrollY,
-              left: tableData.rect.left + window.scrollX,
+              top: tableData.rect.top,
+              left: tableData.rect.left,
               width: tableData.rect.width,
               height: tableData.rect.height,
               pointerEvents: 'none'
@@ -346,7 +372,7 @@ export function TableOverlay({ editor }: TableOverlayProps) {
               />
             )}
           </div>,
-          document.body
+          host
         )
       )}
 

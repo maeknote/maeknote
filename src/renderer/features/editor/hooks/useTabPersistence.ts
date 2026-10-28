@@ -253,35 +253,35 @@ export function useTabPersistence(): void {
       }
     }
 
-    async function initializeRestoreFlow(): Promise<() => void> {
-      const currentRootPath = useWorkspaceStore.getState().rootPath
-      if (currentRootPath) {
-        await restoreSession(currentRootPath)
-      }
-
-      return useWorkspaceStore.subscribe(
-        (s) => s.rootPath,
-        (rootPath) => {
-          void restoreSession(rootPath ?? '').finally(() => {
-            if (rootPath) useWorkspaceOpenStore.getState().markRestored(rootPath)
-          })
+    async function restoreAndReport(rootPath: string): Promise<void> {
+      const expectedSeq = restoreSeqRef.current + 1
+      try {
+        await restoreSession(rootPath)
+      } finally {
+        if (
+          !cancelled &&
+          restoreSeqRef.current === expectedSeq &&
+          useWorkspaceStore.getState().rootPath === rootPath
+        ) {
+          useWorkspaceOpenStore.getState().markRestored(rootPath)
         }
-      )
+      }
     }
 
-    let unsubscribe: (() => void) | null = null
-
-    void initializeRestoreFlow().then((unsub) => {
-      if (cancelled) {
-        unsub()
-        return
+    // Subscribe before the initial restore so a workspace switch during its
+    // asynchronous reads cannot be missed. Both paths report completion.
+    const unsubscribe = useWorkspaceStore.subscribe(
+      (s) => s.rootPath,
+      (rootPath) => {
+        void restoreAndReport(rootPath ?? '')
       }
-      unsubscribe = unsub
-    })
+    )
+    const currentRootPath = useWorkspaceStore.getState().rootPath
+    if (currentRootPath) void restoreAndReport(currentRootPath)
 
     return () => {
       cancelled = true
-      if (unsubscribe) unsubscribe()
+      unsubscribe()
     }
   }, [])
 }

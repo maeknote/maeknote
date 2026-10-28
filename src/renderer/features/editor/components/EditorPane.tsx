@@ -1,11 +1,14 @@
 import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react'
-import { useEffect, useCallback, useRef, type ReactElement } from 'react'
+import { useEffect, useCallback, useRef, useState, type ReactElement } from 'react'
 import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
 import { BubbleToolbar } from './bubble-toolbar'
 import { LinkHoverMenu } from './link-hover-menu'
 import { NotePicker } from './note-picker'
 import { HeadingRail } from './HeadingRail'
+import { FindBar } from './find-bar/FindBar'
+import { searchHighlightKey, type SearchMeta } from '../extensions/search-highlight'
+import { cycleMatchIndex, matchStatusLabel } from './preview/pdfSearchModel'
 import { useTabStore } from '../stores/tabStore'
 import { useNotePickerStore } from '../stores/notePickerStore'
 import type { EditorPaneProps } from '../types'
@@ -368,6 +371,114 @@ export function EditorPane({
 
   useHeadingCollapseSync(editor, tabId)
 
+  // ── Find in note (Cmd/Ctrl+F) ──
+  const [findOpen, setFindOpen] = useState(false)
+  const [findQuery, setFindQuery] = useState('')
+  const [findStatus, setFindStatus] = useState({ total: 0, current: -1 })
+  const findInputRef = useRef<HTMLInputElement | null>(null)
+
+  const dispatchSearch = useCallback(
+    (meta: SearchMeta): void => {
+      if (!editor || editor.isDestroyed) return
+      editor.view.dispatch(editor.state.tr.setMeta(searchHighlightKey, meta))
+    },
+    [editor]
+  )
+
+  // Scroll the current match into view when it is outside the viewport.
+  const revealCurrentMatch = useCallback((): void => {
+    requestAnimationFrame(() => {
+      const container = scrollRef.current
+      const element = container?.querySelector<HTMLElement>('.maek-search-match-active')
+      if (!container || !element) return
+      const rect = element.getBoundingClientRect()
+      const view = container.getBoundingClientRect()
+      if (rect.top < view.top || rect.bottom > view.bottom) {
+        element.scrollIntoView({ block: 'center' })
+      }
+    })
+  }, [])
+
+  // Mirror the plugin's match count and current index for the status label.
+  useEffect(() => {
+    if (!editor) return
+    const sync = (): void => {
+      const state = searchHighlightKey.getState(editor.state)
+      const total = state?.matches.length ?? 0
+      const current = state?.current ?? -1
+      setFindStatus((previous) =>
+        previous.total === total && previous.current === current ? previous : { total, current }
+      )
+    }
+    editor.on('transaction', sync)
+    return () => {
+      editor.off('transaction', sync)
+    }
+  }, [editor])
+
+  const handleFindQueryChange = useCallback(
+    (value: string): void => {
+      setFindQuery(value)
+      // Start from the cursor, like browser find.
+      dispatchSearch({ query: value, anchor: editor?.state.selection.from ?? 0 })
+      revealCurrentMatch()
+    },
+    [dispatchSearch, editor, revealCurrentMatch]
+  )
+
+  const stepFind = useCallback(
+    (direction: 1 | -1): void => {
+      if (!editor) return
+      const state = searchHighlightKey.getState(editor.state)
+      if (!state || state.matches.length === 0) return
+      dispatchSearch({ current: cycleMatchIndex(state.current, state.matches.length, direction) })
+      revealCurrentMatch()
+    },
+    [dispatchSearch, editor, revealCurrentMatch]
+  )
+
+  const openFind = useCallback((): void => {
+    // Seed the query with a short single-line selection, like browser find.
+    if (editor && !editor.state.selection.empty) {
+      const { from, to } = editor.state.selection
+      const selected = editor.state.doc.textBetween(from, to, '\n')
+      if (selected && selected.length <= 200 && !selected.includes('\n')) {
+        setFindQuery(selected)
+        dispatchSearch({ query: selected, anchor: from })
+      }
+    }
+    setFindOpen(true)
+    requestAnimationFrame(() => findInputRef.current?.select())
+  }, [dispatchSearch, editor])
+
+  // Closing selects the current match in the note and returns focus to it.
+  const closeFind = useCallback((): void => {
+    setFindOpen(false)
+    setFindQuery('')
+    if (!editor || editor.isDestroyed) return
+    const state = searchHighlightKey.getState(editor.state)
+    const match = state && state.current >= 0 ? state.matches[state.current] : null
+    dispatchSearch({ query: '' })
+    if (match) {
+      editor.chain().focus().setTextSelection(match).run()
+    } else {
+      editor.commands.focus()
+    }
+  }, [dispatchSearch, editor])
+
+  // Cmd/Ctrl+F opens find whenever this note is the focused pane's tab.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+      if (event.key.toLowerCase() !== 'f') return
+      if (useTabStore.getState().activeTabId !== tabId) return
+      event.preventDefault()
+      openFind()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [openFind, tabId])
+
   // Handle Cmd+S save
   const handleSave = useCallback(() => {
     if (editor && onSave) {
@@ -523,6 +634,18 @@ export function EditorPane({
         <NotePicker />
       </div>
       <HeadingRail editor={editor} scrollContainerRef={scrollRef} />
+      {findOpen && (
+        <FindBar
+          inputRef={findInputRef}
+          query={findQuery}
+          onQueryChange={handleFindQueryChange}
+          statusLabel={matchStatusLabel(findStatus.current, findStatus.total)}
+          canStep={findStatus.total > 0}
+          onStep={stepFind}
+          onClose={closeFind}
+          placeholder="Find in note"
+        />
+      )}
     </div>
   )
 }
