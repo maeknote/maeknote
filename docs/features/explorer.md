@@ -580,6 +580,8 @@ Root area context menu triggers when right-clicking on empty space in the file t
 
 All create entry points (header buttons, tree/root context menu, empty-state context menu, editor `⌘N`/new note) now resolve target directory through the same context-first rule.
 
+After New Note / New Folder from the tree, `FileTree` waits for the node to reach the tree data, then calls `tree.scrollTo(id)`, which expands collapsed parents and waits until the row is visible, and starts inline rename. `tree.get()` only sees visible rows, so it cannot be used for this. If the node does not show up within 3 seconds, the request (`pendingEditNodeId`) is dropped so it does not keep blocking explorer undo.
+
 **Tab sync behaviors:**
 
 - **Rename**: After successful `moveFile`, calls `tabStore.rebasePaths()` to update tab IDs, names, and parent names

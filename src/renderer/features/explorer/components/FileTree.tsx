@@ -102,6 +102,9 @@ function buildTree(flatData: FileNodeType[], previous: TreeNode[]): TreeNode[] {
     : roots
 }
 
+// How long a created node may take to reach the tree before inline edit gives up.
+const PENDING_EDIT_TIMEOUT_MS = 3000
+
 // Folder highlight replaces the line cursor (see FolderHighlight).
 const renderNoCursor = (): null => null
 
@@ -227,17 +230,40 @@ export function FileTree({ data, rootPath, onSelect, scroll }: FileTreeProps): R
   const setPendingEditNodeId = useWorkspaceStore((s) => s.setPendingEditNodeId)
 
   useEffect(() => {
-    if (!pendingEditNodeId || !treeRef.current) return
+    if (!pendingEditNodeId || !treeApi) return
+    // The created node is not in the data yet; this re-runs when it arrives.
+    if (!getTreeIndex(data).has(pendingEditNodeId)) return
 
-    const node = treeRef.current.get(pendingEditNodeId)
-    if (!node) return // Node not yet in tree; will re-run when treeData updates
+    let cancelled = false
+    const tree = treeApi
+    const id = pendingEditNodeId
+    // tree.get() only sees visible rows, so a node inside a collapsed folder
+    // is missed. scrollTo opens its parents and waits until the row exists.
+    void tree.scrollTo(id)?.then(() => {
+      if (cancelled) return
+      setPendingEditNodeId(null)
+      const node = tree.get(id)
+      if (!node) return
+      if (node.rowIndex != null) revealRow(node.rowIndex)
+      requestAnimationFrame(() => node.edit())
+    })
 
-    node.openParents()
-    treeRef.current.scrollTo(pendingEditNodeId)
-    if (node.rowIndex != null) revealRow(node.rowIndex)
-    requestAnimationFrame(() => node.edit())
-    setPendingEditNodeId(null)
-  }, [pendingEditNodeId, setPendingEditNodeId, treeData, revealRow])
+    return () => {
+      cancelled = true
+    }
+  }, [pendingEditNodeId, setPendingEditNodeId, data, treeApi, revealRow])
+
+  // A created node may never reach the tree. Don't leave the request behind,
+  // since it blocks explorer undo/redo.
+  useEffect(() => {
+    if (!pendingEditNodeId) return
+    const timer = setTimeout(() => {
+      if (useWorkspaceStore.getState().pendingEditNodeId === pendingEditNodeId) {
+        setPendingEditNodeId(null)
+      }
+    }, PENDING_EDIT_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [pendingEditNodeId, setPendingEditNodeId])
 
   // Handle drag-and-drop move
   // parentId comes directly from react-arborist (via patched compute-drop.js)
