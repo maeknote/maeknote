@@ -506,11 +506,17 @@ Explorer.tsx (Orchestrator)
 │       ├── FileNode.tsx          # Node renderer (context menu, inline edit)
 │       ├── ExplorerContextMenu   # Right-click menu (Portal to body)
 │       │   ├── New Note          # (folder only)
+│       │   ├── New Database      # (folder only)
 │       │   ├── New Folder        # (folder only)
+│       │   ├── Open in New Window
+│       │   ├── Reveal in Finder
+│       │   ├── Add to Favorites
+│       │   ├── Customize Folder… # (folder only)
 │       │   ├── Copy              # Cmd+C
+│       │   ├── Duplicate         # Cmd+D
 │       │   ├── Paste             # Cmd+V
 │       │   ├── Rename            # Enter
-│       │   └── Move to Trash     # Cmd+Backspace
+│       │   └── Move to Trash     # Cmd+Backspace (always last)
 │       └── ExplorerContextMenu   # Root area context menu (empty space right-click)
 │           ├── New Note
 │           ├── New Database      # Hover → view-type submenu

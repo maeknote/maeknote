@@ -91,6 +91,20 @@ export function ExplorerContextMenu({
     shortcut: ''
   }
 
+  const revealAction: MenuAction = {
+    id: 'reveal',
+    label: 'Reveal in Finder',
+    icon: <FolderOpen className="w-3.5 h-3.5" />,
+    shortcut: ''
+  }
+
+  const duplicateAction: MenuAction = {
+    id: 'duplicate',
+    label: 'Duplicate',
+    icon: <Copy className="w-3.5 h-3.5" />,
+    shortcut: '⌘D'
+  }
+
   if (isDatabase) {
     // Database folders are treated as single notes in the tree.
     actions = [
@@ -105,6 +119,8 @@ export function ExplorerContextMenu({
         shortcut: ''
       },
       favoriteAction,
+      { ...revealAction, separator: true },
+      duplicateAction,
       {
         id: 'rename',
         label: 'Rename Database',
@@ -173,27 +189,15 @@ export function ExplorerContextMenu({
             }
           ]
         : []),
-      { ...favoriteAction, separator: isDir },
-      {
-        id: 'copy',
-        label: 'Copy',
-        icon: <Copy className="w-3.5 h-3.5" />,
-        shortcut: '⌘C',
-        separator: true
-      },
-      {
-        id: 'paste',
-        label: 'Paste',
-        icon: <ClipboardPaste className="w-3.5 h-3.5" />,
-        shortcut: '⌘V',
-        disabled: !hasCopied
-      },
       {
         id: 'openInNewWindow',
         label: 'Open in New Window',
         icon: <ExternalLink className="w-3.5 h-3.5" />,
-        shortcut: ''
+        shortcut: '',
+        separator: isDir
       },
+      revealAction,
+      { ...favoriteAction, separator: true },
       ...(isDir
         ? [
             {
@@ -204,6 +208,21 @@ export function ExplorerContextMenu({
             }
           ]
         : []),
+      {
+        id: 'copy',
+        label: 'Copy',
+        icon: <Copy className="w-3.5 h-3.5" />,
+        shortcut: '⌘C',
+        separator: true
+      },
+      duplicateAction,
+      {
+        id: 'paste',
+        label: 'Paste',
+        icon: <ClipboardPaste className="w-3.5 h-3.5" />,
+        shortcut: '⌘V',
+        disabled: !hasCopied
+      },
       {
         id: 'rename',
         label: 'Rename',
@@ -228,21 +247,6 @@ export function ExplorerContextMenu({
       onAction('newDatabase')
     }
     onClose()
-  }
-
-  if (!isRoot) {
-    actions.push({
-      id: 'reveal',
-      label: 'Reveal in Finder',
-      icon: <FolderOpen className="w-3.5 h-3.5" />,
-      shortcut: ''
-    })
-    actions.push({
-      id: 'duplicate',
-      label: 'Duplicate',
-      icon: <Copy className="w-3.5 h-3.5" />,
-      shortcut: '⌘D'
-    })
   }
 
   return (
