@@ -124,7 +124,7 @@ export function ExplorerContextMenu({
     actions = [
       {
         id: 'newFile',
-        label: 'New File',
+        label: 'New Note',
         icon: <FilePlus className="w-3.5 h-3.5" />,
         shortcut: ''
       },
@@ -155,7 +155,7 @@ export function ExplorerContextMenu({
         ? [
             {
               id: 'newFile' as const,
-              label: 'New File',
+              label: 'New Note',
               icon: <FilePlus className="w-3.5 h-3.5" />,
               shortcut: ''
             },

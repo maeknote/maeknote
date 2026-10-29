@@ -377,7 +377,7 @@ Flow when user right-clicks on a file, folder, or empty space
      │                  │                    │ <────────────────── │
 
 Note: When targetNode is null (right-click on empty space or root area),
-the context menu uses isRoot=true and shows New File / New Database /
+the context menu uses isRoot=true and shows New Note / New Database /
 New Folder / Paste actions.
 ```
 
@@ -413,7 +413,7 @@ New Folder / Paste actions.
 │  useWorkspaceError()                                                     │
 └─────────────────────────────────────────────────────────────────────────┘
 
-`createContextDir` is the unified creation target for New File/New Folder actions.
+`createContextDir` is the unified creation target for New Note/New Folder actions.
 - Folder selected → use folder path
 - File selected → use parent folder path
 - No valid context → fallback to `rootPath`
@@ -505,19 +505,19 @@ Explorer.tsx (Orchestrator)
 │   └── FileTree.tsx              # react-arborist tree
 │       ├── FileNode.tsx          # Node renderer (context menu, inline edit)
 │       ├── ExplorerContextMenu   # Right-click menu (Portal to body)
-│       │   ├── New File          # (folder only)
+│       │   ├── New Note          # (folder only)
 │       │   ├── New Folder        # (folder only)
 │       │   ├── Copy              # Cmd+C
 │       │   ├── Paste             # Cmd+V
 │       │   ├── Rename            # Enter
 │       │   └── Move to Trash     # Cmd+Backspace
 │       └── ExplorerContextMenu   # Root area context menu (empty space right-click)
-│           ├── New File
+│           ├── New Note
 │           ├── New Database      # Hover → view-type submenu
 │           ├── New Folder
 │           └── Paste              # Cmd+V (disabled when clipboard empty)
 ├── ExplorerContextMenu           # Empty state context menu (no files in workspace)
-│   ├── New File
+│   ├── New Note
 │   ├── New Database              # Hover → view-type submenu
 │   ├── New Folder
 │   └── Paste                      # Cmd+V (disabled when clipboard empty)
@@ -562,7 +562,7 @@ Explorer.tsx (Orchestrator)
 
 | Action        | Folder | File | Root Area | Shortcut                                           | IPC Channel                                                     |
 | ------------- | :----: | :--: | :-------: | -------------------------------------------------- | --------------------------------------------------------------- |
-| New File      |   O    |  X   |     O     | -                                                  | `fs:file:create`                                                |
+| New Note      |   O    |  X   |     O     | -                                                  | `fs:file:create`                                                |
 | New Database  |   O    |  X   |     O     | -                                                  | `database:create` (hover → view-type submenu)                   |
 | New Folder    |   O    |  X   |     O     | -                                                  | `fs:folder:create`                                              |
 | Copy          |   O    |  O   |     X     | `Cmd+C`                                            | (in-memory clipboard)                                           |
@@ -570,7 +570,7 @@ Explorer.tsx (Orchestrator)
 | Rename        |   O    |  O   |     X     | `Enter`                                            | `fs:file:move`                                                  |
 | Move to Trash |   O    |  O   |     X     | `Cmd+Backspace` / `Backspace` (after confirmation) | `fs:file:delete`                                                |
 
-Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show New File / New Database / New Folder / Paste actions. Paste is disabled when no copied path is available.
+Root area context menu triggers when right-clicking on empty space in the file tree or in an empty workspace. It uses `isRoot=true` prop on `ExplorerContextMenu` to show New Note / New Database / New Folder / Paste actions. Paste is disabled when no copied path is available.
 
 All create entry points (header buttons, tree/root context menu, empty-state context menu, editor `⌘N`/new note) now resolve target directory through the same context-first rule.
 

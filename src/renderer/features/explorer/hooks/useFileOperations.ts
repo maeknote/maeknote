@@ -241,7 +241,7 @@ export function useFileOperations(): UseFileOperationsReturn {
           counter++
         }
         if (!result.success) {
-          showToast('Failed to create file', 'error')
+          showToast('Failed to create note', 'error')
           return null
         }
         useFileUndoStore.getState().record(`Create ${name}`, [

@@ -634,7 +634,7 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
               ref={plusButtonRef}
               onClick={() => setShowMenu((v) => !v)}
               className="icon-button"
-              aria-label="New note"
+              aria-label="New Note"
             >
               <Plus className="w-4 h-4" />
             </button>
