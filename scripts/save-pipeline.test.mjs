@@ -109,6 +109,9 @@ const tab = (sessionId) => useTabStore.getState().tabs.find((t) => t.sessionId =
 const type = (sessionId, body) => useTabStore.getState().updateBodyContent(tab(sessionId).id, body)
 
 beforeEach(() => {
+  window.confirm = () => {
+    throw new Error('Unexpected discard confirmation')
+  }
   useTabStore.getState().closeAllTabs()
   disk.clear()
   writes.length = 0
@@ -288,6 +291,60 @@ test('an editor remount does not turn unsaved edits into the saved baseline', ()
   type(sessionId, 'unsaved')
   useTabStore.getState().rebaseSaved(id, 'unsaved')
   assert.equal(isTabDirty(tab(sessionId)), true)
+})
+
+test('a deleted clean tab closes without confirmation or recreating the file', async () => {
+  const { sessionId } = open('/w/deleted.md', 'original')
+  disk.delete('/w/deleted.md')
+  useTabStore.getState().setTabSaveState(sessionId, {
+    status: 'conflict',
+    conflict: 'deleted',
+    message: 'File deleted'
+  })
+
+  assert.equal(await closeTabAfterSave('/w/deleted.md'), true)
+  assert.equal(tab(sessionId), undefined)
+  assert.equal(writes.length, 0)
+  assert.equal(disk.has('/w/deleted.md'), false)
+})
+
+test('closing a deleted tab flushes pending edits and respects discard cancellation', async () => {
+  const { sessionId } = open('/w/deleted.md', 'original')
+  disk.delete('/w/deleted.md')
+  let pending = true
+  const unregister = registerEditBuffer(sessionId, {
+    hasPending: () => pending,
+    flush: () => {
+      type(sessionId, 'pending edit')
+      pending = false
+    },
+    discard: () => {
+      pending = false
+    }
+  })
+  let confirmations = 0
+  window.confirm = () => {
+    confirmations++
+    return false
+  }
+  try {
+    assert.equal(await closeTabAfterSave('/w/deleted.md'), false)
+    assert.equal(confirmations, 1)
+    assert.equal(tab(sessionId).bodyContent, 'pending edit')
+    assert.equal(isTabDirty(tab(sessionId)), true)
+
+    window.confirm = () => true
+    assert.equal(await closeTabAfterSave('/w/deleted.md'), true)
+    assert.equal(tab(sessionId), undefined)
+    assert.equal(disk.has('/w/deleted.md'), false)
+    useTabStore.getState().reopenLastClosedTab()
+    assert.equal(
+      useTabStore.getState().tabs.find((t) => t.id === '/w/deleted.md').bodyContent,
+      'pending edit'
+    )
+  } finally {
+    unregister()
+  }
 })
 
 test('a tab reopened after closing with unsaved edits is still dirty', () => {

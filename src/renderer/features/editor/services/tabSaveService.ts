@@ -260,17 +260,25 @@ export function describeUnsavedOutcome(outcome: SaveOutcome): string {
 // --- Closing ------------------------------------------------------------------
 
 /**
- * Close tabs after their edits are on disk. Tabs whose save failed stay open
- * (the first one is activated so its banner is visible) and are returned.
+ * Close tabs after their edits are on disk. Deleted files can close without
+ * saving, with confirmation for local edits. Other save failures keep tabs
+ * open (the first one is activated so its banner is visible) and are returned.
  */
 export async function closeTabsAfterSave(tabIds: string[]): Promise<string[]> {
   const store = useTabStore.getState()
   const targets = store.tabs.filter((tab) => tabIds.includes(tab.id))
   const results = await Promise.all(
-    targets.map(async (tab) => ({
-      tab,
-      outcome: isEditableMarkdownTab(tab) ? await saveTabSession(tab.sessionId) : 'clean'
-    }))
+    targets.map(async (tab) => {
+      const outcome = isEditableMarkdownTab(tab) ? await saveTabSession(tab.sessionId) : 'clean'
+      const current = findTabBySession(tab.sessionId)
+      if (outcome === 'conflict' && current?.saveState?.conflict === 'deleted') {
+        if (!isTabDirty(current) || window.confirm('Close without saving your edits?')) {
+          discardEditBuffers(tab.sessionId)
+          return { tab, outcome: 'clean' as const }
+        }
+      }
+      return { tab, outcome }
+    })
   )
 
   // Re-resolve ids: a tab may have been renamed while saving.
