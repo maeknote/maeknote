@@ -1,5 +1,6 @@
 import { basename, extname } from 'path'
 import { CSV_EDIT_LIMITS } from '../../shared/csv'
+import { CODE_LANGUAGE_BY_BASENAME, CODE_LANGUAGE_BY_EXTENSION } from '../../shared/codeLanguages'
 import { readFile, stat, open } from 'fs/promises'
 import type {
   CustomPageMountInfo,
@@ -7,7 +8,14 @@ import type {
   ReadPreviewSourceResult
 } from '../../shared/types'
 
+function asCodeFormats(languages: Readonly<Record<string, string>>): Record<string, PreviewFormat> {
+  return Object.fromEntries(Object.keys(languages).map((key) => [key, 'code' as const]))
+}
+
+// Every highlighted language opens in the code viewer; the entries after the
+// spread win, so HTML stays a page preview.
 export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
+  ...asCodeFormats(CODE_LANGUAGE_BY_EXTENSION),
   '.pdf': 'pdf',
   '.docx': 'docx',
   '.csv': 'csv',
@@ -15,24 +23,8 @@ export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
   '.pptx': 'pptx',
   '.txt': 'text',
   '.log': 'text',
-  '.json': 'code',
-  '.yaml': 'code',
-  '.yml': 'code',
-  '.toml': 'code',
-  '.xml': 'code',
-  '.ini': 'code',
-  '.js': 'code',
-  '.jsx': 'code',
-  '.mjs': 'code',
-  '.cjs': 'code',
-  '.ts': 'code',
-  '.tsx': 'code',
-  '.css': 'code',
   '.html': 'html',
   '.htm': 'html',
-  '.py': 'code',
-  '.sh': 'code',
-  '.sql': 'code',
   '.png': 'image',
   '.jpg': 'image',
   '.jpeg': 'image',
@@ -42,10 +34,8 @@ export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
 }
 
 export const PREVIEW_BASENAME_TO_FORMAT: Record<string, PreviewFormat> = {
-  '.env': 'code',
-  '.gitignore': 'text',
-  dockerfile: 'code',
-  makefile: 'code'
+  ...asCodeFormats(CODE_LANGUAGE_BY_BASENAME),
+  '.gitignore': 'text'
 }
 
 export const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {

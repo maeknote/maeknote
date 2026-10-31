@@ -1109,19 +1109,6 @@
   color: var(--color-syntax-regexp);
 }
 
-.text-preview-surface.preview-surface {
-  background: var(--color-code-block-bg);
-  border: 1px solid var(--color-code-block-header-bg);
-}
-
-.text-preview-surface.preview-surface::before {
-  display: none;
-}
-
-.text-preview-shell {
-  min-height: 100%;
-}
-
 /* DOCX pages (docx-preview): replace its gray wrapper and drop shadows with the
    same flat sheet used by PDF/PPTX pages on the preview gutter. Text defaults to
    black on the white page regardless of app theme; document colors still win. */
@@ -1141,15 +1128,28 @@
   box-shadow: none;
 }
 
+/* Text / code viewer: flat on the pane surface like a Markdown note (same 2rem
+   inset as .ProseMirror). Long lines widen the block so the viewer itself
+   scrolls sideways; wrap mode keeps it at the pane width. */
 .text-preview-pre {
   margin: 0;
-  min-height: 100%;
-  padding: 28px 32px;
-  overflow: auto;
+  width: max-content;
+  min-width: 100%;
+  padding: 2rem;
+  background: transparent;
 }
 
+.text-preview-pre.is-wrapped {
+  width: auto;
+}
+
+/* Resets the global inline `code` chip (background, padding, radius, weight). */
 .text-preview-code {
   display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 400;
   color: var(--color-code-block-text);
   font-family: var(--font-mono);
   font-size: 13px;
@@ -1158,7 +1158,7 @@
   tab-size: 2;
 }
 
-.text-preview-shell.is-wrapped .text-preview-code {
+.text-preview-pre.is-wrapped .text-preview-code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;

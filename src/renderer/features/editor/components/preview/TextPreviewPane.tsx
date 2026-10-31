@@ -2,37 +2,13 @@ import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Check, Copy, Eye, WrapText } from 'lucide-react'
 import { common, createLowlight } from 'lowlight'
 import { cn } from '@renderer/lib/utils'
+import { getCodeLanguage } from '@shared/codeLanguages'
 import type { PreviewFormatProps } from './types'
 import { DocumentViewer } from './DocumentViewer'
-import { PreviewSurface } from './PreviewSurface'
 import { useTabStore } from '../../stores/tabStore'
 import { stringBytes, useReportRenderBytes } from './previewResources'
 
 const lowlight = createLowlight(common)
-
-const CODE_LANGUAGE_BY_EXTENSION: Record<string, string> = {
-  '.css': 'css',
-  '.html': 'xml',
-  '.ini': 'ini',
-  '.js': 'javascript',
-  '.json': 'json',
-  '.jsx': 'javascript',
-  '.py': 'python',
-  '.sh': 'bash',
-  '.sql': 'sql',
-  '.toml': 'ini',
-  '.ts': 'typescript',
-  '.tsx': 'typescript',
-  '.xml': 'xml',
-  '.yaml': 'yaml',
-  '.yml': 'yaml'
-}
-
-const CODE_LANGUAGE_BY_BASENAME: Record<string, string> = {
-  '.env': 'plaintext',
-  dockerfile: 'plaintext',
-  makefile: 'plaintext'
-}
 
 type HighlightNode =
   | { type: 'text'; value: string }
@@ -58,7 +34,7 @@ export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
 
   const language = useMemo(() => {
     if (source.originalFormat !== 'code') return null
-    return inferCodeLanguage(source.filePath)
+    return getCodeLanguage(source.filePath)
   }, [source.filePath, source.originalFormat])
 
   const highlightedTree = useMemo<HighlightNode[] | null>(() => {
@@ -80,8 +56,11 @@ export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
   const canOpenAsHtml = /\.(html|htm)$/i.test(source.filePath)
 
   return (
+    // Flat like a Markdown note: no card, edge to edge on the pane surface.
     <DocumentViewer
       tabId={tab.id}
+      scrollClassName="p-0"
+      contentClassName="items-stretch gap-0"
       toolbarActions={
         <>
           <button
@@ -117,25 +96,21 @@ export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
         </>
       }
     >
-      <PreviewSurface className="text-preview-surface w-full max-w-4xl overflow-hidden">
-        <div className={cn('text-preview-shell', isWrapped && 'is-wrapped')}>
-          {content.length > 0 ? (
-            <pre className="text-preview-pre">
-              <code
-                className={cn(
-                  'text-preview-code',
-                  source.originalFormat === 'code' && 'hljs',
-                  language && `language-${language}`
-                )}
-              >
-                {highlightedTree ? renderHighlightNodes(highlightedTree) : content}
-              </code>
-            </pre>
-          ) : (
-            <div className="text-preview-empty">This file is empty.</div>
-          )}
-        </div>
-      </PreviewSurface>
+      {content.length > 0 ? (
+        <pre className={cn('text-preview-pre', isWrapped && 'is-wrapped')}>
+          <code
+            className={cn(
+              'text-preview-code',
+              source.originalFormat === 'code' && 'hljs',
+              language && `language-${language}`
+            )}
+          >
+            {highlightedTree ? renderHighlightNodes(highlightedTree) : content}
+          </code>
+        </pre>
+      ) : (
+        <div className="text-preview-empty">This file is empty.</div>
+      )}
     </DocumentViewer>
   )
 }
@@ -159,25 +134,4 @@ function renderHighlightNode(node: HighlightNode, key: string): ReactNode {
 function toClassName(value: string[] | string | undefined): string | undefined {
   if (Array.isArray(value)) return value.join(' ')
   return value
-}
-
-function inferCodeLanguage(filePath: string): string | null {
-  const lowerBaseName = getBaseName(filePath).toLowerCase()
-  return (
-    CODE_LANGUAGE_BY_BASENAME[lowerBaseName] ??
-    CODE_LANGUAGE_BY_EXTENSION[getExtension(lowerBaseName)] ??
-    null
-  )
-}
-
-function getBaseName(filePath: string): string {
-  const normalized = filePath.replaceAll('\\', '/')
-  const segments = normalized.split('/')
-  return segments[segments.length - 1] ?? normalized
-}
-
-function getExtension(fileName: string): string {
-  const dotIndex = fileName.lastIndexOf('.')
-  if (dotIndex <= 0) return ''
-  return fileName.slice(dotIndex)
 }
