@@ -293,6 +293,19 @@ export function NotePopupModal({
     return unsubscribe
   }, [sessionId, handleSave])
 
+  // Flat, icon-only; sits last in the file header so it never covers its buttons.
+  const closeButton = (
+    <button
+      type="button"
+      onClick={() => void requestClose()}
+      className="preview-frame-icon-button"
+      aria-label="Close"
+      data-tooltip="Close"
+    >
+      <X size={16} />
+    </button>
+  )
+
   // Portal target: the editor content area below the tab bar.
   const portalTarget = document.getElementById('editor-content-area')
   if (!portalTarget) return null
@@ -307,14 +320,8 @@ export function NotePopupModal({
 
       {/* Page panel — inset from edges so it reads as a modal */}
       <div className="absolute inset-3 flex flex-col overflow-hidden glass-modal">
-        {/* Close button */}
-        <button
-          onClick={() => void requestClose()}
-          className="absolute top-3 right-3 z-10 w-7 h-7 flex items-center justify-center rounded-full text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-          aria-label="Close"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        {/* Before the note loads there is no header to hold the close button. */}
+        {!popupTab && <div className="absolute top-0.5 right-3 z-10">{closeButton}</div>}
 
         {loadError && (
           <div className="h-full flex items-center justify-center text-sm text-red-500">
@@ -330,7 +337,7 @@ export function NotePopupModal({
 
         {popupTab && (
           <>
-            <TitleBar tab={popupTab} onRename={handleRename} />
+            <TitleBar tab={popupTab} onRename={handleRename} actions={closeButton} />
             <SaveProblemBanner tab={popupTab} onDiscardClose={discardAndClose} />
             <div className="flex-1 overflow-hidden">
               <div className="flex h-full flex-col overflow-hidden">
