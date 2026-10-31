@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const rootDir = resolve(new URL('../..', import.meta.url).pathname)
+const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const distDir = process.env.DIST_DIR ? resolve(process.env.DIST_DIR) : join(rootDir, 'dist')
 const latestPath = join(distDir, 'latest-mac.yml')
 const dmgPath = join(distDir, 'maeknote.dmg')

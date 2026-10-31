@@ -36,6 +36,7 @@
     "build:linux": "electron-vite build && electron-builder --linux",
     "release:build:mac": "npm run build && electron-builder --mac --publish never",
     "release:publish": "bash scripts/release/publish-public-release.sh",
+    "test:release": "node --test scripts/release/release.test.mjs",
     "test:explorer-fs": "node --test scripts/exact-path.test.mjs scripts/move-validation.test.mjs scripts/event-dam.test.mjs scripts/orphan-tabs.test.mjs scripts/defer-queue.test.mjs scripts/validate-file-name.test.mjs scripts/delete-with-tabs.test.mjs scripts/symlink-scan.test.mjs scripts/throttled-emitter.test.mjs scripts/next-focus.test.mjs scripts/path-key.test.mjs scripts/exclude-matcher.test.mjs scripts/worker-watch-options.test.mjs scripts/workspace-fs-state.test.mjs"
   },
   "dependencies": {

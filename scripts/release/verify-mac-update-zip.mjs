@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { extractFile, listPackage, statFile } from '@electron/asar'
 
 const zipPath = process.argv[2]
 
@@ -20,6 +22,61 @@ function run(command, args) {
 try {
   run('/usr/bin/ditto', ['-x', '-k', zipPath, workDir])
 
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+  const sourcePackage = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const { version } = sourcePackage
+  const bundleVersion = execFileSync(
+    '/usr/bin/plutil',
+    [
+      '-extract',
+      'CFBundleShortVersionString',
+      'raw',
+      '-o',
+      '-',
+      join(appPath, 'Contents/Info.plist')
+    ],
+    { encoding: 'utf8' }
+  ).trim()
+  const archive = join(appPath, 'Contents/Resources/app.asar')
+  const entries = listPackage(archive)
+  const packaged = JSON.parse(extractFile(archive, 'package.json').toString())
+  if (
+    bundleVersion !== version ||
+    packaged.version !== version ||
+    basename(zipPath) !== `maeknote-${version}-mac.zip`
+  ) {
+    throw new Error('Update ZIP filename, bundle and packaged versions must match package.json')
+  }
+  for (const [name, range] of Object.entries(sourcePackage.dependencies)) {
+    if (packaged.dependencies?.[name] !== range) {
+      throw new Error(`Packaged dependency does not match source: ${name}`)
+    }
+  }
+  for (const required of [
+    'out/main/index.js',
+    'out/main/workers/fileWatcherWorker.js',
+    'out/preload/index.js',
+    'out/renderer/index.html',
+    'resources/icon.png',
+    ...Object.keys(sourcePackage.dependencies).map((name) => `node_modules/${name}/package.json`)
+  ]) {
+    extractFile(archive, required)
+  }
+  const native = entries.find((entry) => entry.endsWith('/better_sqlite3.node'))
+  if (
+    !native ||
+    !statFile(archive, native.slice(1)).unpacked ||
+    !existsSync(`${archive}.unpacked${native}`)
+  ) {
+    throw new Error('better-sqlite3 native binary must exist outside app.asar')
+  }
+  if (!entries.some((entry) => entry.startsWith('/resources/onboarding-guide/Maek Note Guide/'))) {
+    throw new Error('Bundled onboarding guide is missing')
+  }
+  if (entries.some((entry) => /(^|\/)\.maek(\/|$)|(^|\/)database\.sqlite(?:-|$)/.test(entry))) {
+    throw new Error('Generated workspace state must not be packaged inside app.asar')
+  }
+
   const unpackedGuideListing = execFileSync(
     '/usr/bin/find',
     [appPath, '-path', '*/app.asar.unpacked/resources/onboarding-guide*', '-print'],
@@ -31,17 +88,7 @@ try {
 
   const generatedStateListing = execFileSync(
     '/usr/bin/find',
-    [
-      appPath,
-      '(',
-      '-path',
-      '*/onboarding-guide/.maek*',
-      '-o',
-      '-name',
-      'database.sqlite',
-      ')',
-      '-print'
-    ],
+    [appPath, '(', '-path', '*/.maek', '-o', '-name', 'database.sqlite', ')', '-print'],
     { encoding: 'utf8' }
   )
   if (generatedStateListing.trim()) {
