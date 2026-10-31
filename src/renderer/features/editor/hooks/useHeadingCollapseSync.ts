@@ -1,15 +1,14 @@
 import { useEffect, useRef } from 'react'
 import type { Editor as TiptapEditor } from '@tiptap/react'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { useHeadingCollapseStore } from '../stores/headingCollapseStore'
-import {
-  buildDocumentHeadingKeyMap,
-  resolveKeysToPositions
-} from '../extensions/heading/headingKeys'
-import { HEADING_TOGGLE_PLUGIN_KEY } from '../extensions/heading'
+import { buildFoldKeys, resolveKeysToFolds } from '../extensions/heading/headingKeys'
+import { HEADING_TOGGLE_PLUGIN_KEY, type HeadingFold } from '../extensions/heading'
 
 export function useHeadingCollapseSync(editor: TiptapEditor | null, tabId: string): void {
   const restoredRef = useRef(false)
-  const prevPositionsRef = useRef<number[] | null>(null)
+  const prevFoldsRef = useRef<HeadingFold[] | null>(null)
+  const prevDocRef = useRef<ProseMirrorNode | null>(null)
   // Folds can arrive after the editor mounted (workspace state still loading).
   const hydrationVersion = useHeadingCollapseStore((s) => s.hydrationVersion)
 
@@ -25,17 +24,14 @@ export function useHeadingCollapseSync(editor: TiptapEditor | null, tabId: strin
       const keys = useHeadingCollapseStore.getState().getCollapsed(tabId)
       if (keys.length === 0) return
       // Never override folds the user already changed in this editor.
-      const current = HEADING_TOGGLE_PLUGIN_KEY.getState(editor.state)?.collapsedHeadingPositions
+      const current = HEADING_TOGGLE_PLUGIN_KEY.getState(editor.state)?.folds
       if (current && current.length > 0) return
 
-      const positions = resolveKeysToPositions(editor.state.doc, keys)
-      if (positions.length === 0) return
+      const folds = resolveKeysToFolds(editor.state.doc, keys)
+      if (folds.length === 0) return
 
       editor.view.dispatch(
-        editor.state.tr.setMeta(HEADING_TOGGLE_PLUGIN_KEY, {
-          type: 'restore',
-          collapsedHeadingPositions: positions
-        })
+        editor.state.tr.setMeta(HEADING_TOGGLE_PLUGIN_KEY, { type: 'restore', folds })
       )
     }
 
@@ -52,26 +48,18 @@ export function useHeadingCollapseSync(editor: TiptapEditor | null, tabId: strin
       // Until the persisted folds were applied, the editor's empty state is
       // not a user choice and must not overwrite them.
       if (!restoredRef.current) return
-      const pluginState = HEADING_TOGGLE_PLUGIN_KEY.getState(editor.state)
-      const positions = pluginState?.collapsedHeadingPositions ?? []
+      const folds = HEADING_TOGGLE_PLUGIN_KEY.getState(editor.state)?.folds ?? []
+      const doc = editor.state.doc
 
-      // Skip if positions haven't changed
-      if (prevPositionsRef.current === positions) return
-      prevPositionsRef.current = positions
-
-      if (positions.length === 0) {
-        useHeadingCollapseStore.getState().setCollapsed(tabId, [])
+      // Keys depend on the document too: a line added below a folded heading
+      // turns its key into a partial one without moving the fold.
+      if (prevFoldsRef.current === folds && (folds.length === 0 || prevDocRef.current === doc)) {
         return
       }
+      prevFoldsRef.current = folds
+      prevDocRef.current = doc
 
-      const keyMap = buildDocumentHeadingKeyMap(editor.state.doc)
-      const keys: string[] = []
-      for (const pos of positions) {
-        const key = keyMap.get(pos)
-        if (key) keys.push(key)
-      }
-
-      useHeadingCollapseStore.getState().setCollapsed(tabId, keys)
+      useHeadingCollapseStore.getState().setCollapsed(tabId, buildFoldKeys(doc, folds))
     }
 
     editor.on('transaction', handleTransaction)

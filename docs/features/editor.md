@@ -292,6 +292,12 @@ windows on the same workspace (`onEditorStateChanged`). An editor applies
 persisted folds once after mount (or when they arrive later) and never
 overrides folds the user already changed in that editor.
 
+A fold hides its section as it was when folded (`HeadingFold.hiddenTo`).
+Enter at the end of a folded heading opens a line below the hidden part, and
+lines added there stay visible until the heading is folded again; Backspace at
+the start of that line never joins into hidden text. Such a fold is persisted as
+`<heading key>+<hidden block count>` so it survives remounts.
+
 ---
 
 ## State Management

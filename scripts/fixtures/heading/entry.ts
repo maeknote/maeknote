@@ -7,9 +7,12 @@ import Document from '@tiptap/extension-document'
 import Paragraph from '@tiptap/extension-paragraph'
 import Text from '@tiptap/extension-text'
 import * as sectionRanges from '../../../src/renderer/features/editor/extensions/heading/sectionRanges'
+import * as headingKeys from '../../../src/renderer/features/editor/extensions/heading/headingKeys'
 import {
   MaekHeading,
-  HEADING_TOGGLE_PLUGIN_KEY
+  HEADING_TOGGLE_PLUGIN_KEY,
+  insertLineBelowFold,
+  backspaceToFoldedHeading
 } from '../../../src/renderer/features/editor/extensions/heading'
 
 export const schema: Schema = getSchema([Document, Paragraph, Text, MaekHeading])
@@ -32,4 +35,12 @@ export function plugin() {
   return found
 }
 
-export { sectionRanges, EditorState, TextSelection, HEADING_TOGGLE_PLUGIN_KEY }
+export {
+  sectionRanges,
+  headingKeys,
+  EditorState,
+  TextSelection,
+  HEADING_TOGGLE_PLUGIN_KEY,
+  insertLineBelowFold,
+  backspaceToFoldedHeading
+}

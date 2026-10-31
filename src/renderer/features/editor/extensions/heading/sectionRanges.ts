@@ -133,3 +133,35 @@ export function getHeadingSectionRange(
     contentTo: contentBlocks.at(-1)?.to ?? null
   }
 }
+
+/**
+ * A folded heading. `hiddenTo` is where its hidden content ends, fixed when
+ * the heading is folded, so lines added below a folded heading (Enter on it)
+ * stay visible until it is folded again. Markdown has no section end marker:
+ * those lines still belong to the section.
+ */
+export interface HeadingFold {
+  headingPos: number
+  hiddenTo: number
+}
+
+/** Content blocks a fold hides: the leading blocks that end by `hiddenTo`. */
+export function getHiddenBlocks(
+  section: HeadingSectionRange,
+  fold: HeadingFold
+): TopLevelBlockInfo[] {
+  const blocks = section.contentBlocks
+  let count = 0
+  while (count < blocks.length && blocks[count].to <= fold.hiddenTo) count += 1
+  return count === blocks.length ? blocks : blocks.slice(0, count)
+}
+
+/** The last block boundary of the section at or before `pos` (the heading end if none). */
+export function clampToSectionBoundary(section: HeadingSectionRange, pos: number): number {
+  let boundary = section.heading.to
+  for (const block of section.contentBlocks) {
+    if (block.to > pos) break
+    boundary = block.to
+  }
+  return boundary
+}

@@ -140,8 +140,130 @@ test('toggle, edit mapping, and restore update folds and decorations', () => {
   state = state.apply(
     state.tr.setMeta(lib.HEADING_TOGGLE_PLUGIN_KEY, {
       type: 'restore',
-      collapsedHeadingPositions: [valid, valid + 1]
+      folds: [{ headingPos: valid }, { headingPos: valid + 1 }]
     })
   )
   assert.deepEqual(pluginState(state).collapsedHeadingPositions, [valid])
+})
+
+// Folding hides the section as it is when folded. Enter on a folded heading
+// opens a line below the hidden part that stays visible (also after the
+// editor is rebuilt from persisted keys) until the heading is folded again.
+
+const hiddenTexts = (state) =>
+  pluginState(state)
+    .decorations.find()
+    .filter((decoration) => decoration.spec.hiddenByHeading !== undefined)
+    .map((decoration) => state.doc.nodeAt(decoration.from).textContent)
+
+const blockTexts = (state) => {
+  const texts = []
+  state.doc.forEach((node) => texts.push(node.textContent))
+  return texts
+}
+
+function run(state, command) {
+  let next = null
+  const handled = command(state, (tr) => {
+    next = state.apply(tr)
+  })
+  return { handled, state: next ?? state }
+}
+
+function foldAt(state, index) {
+  const pos = sectionRanges.getTopLevelBlocks(state.doc)[index].from
+  return state.apply(
+    state.tr.setMeta(lib.HEADING_TOGGLE_PLUGIN_KEY, { type: 'toggle', headingPos: pos })
+  )
+}
+
+function cursorAtEndOf(state, index) {
+  const block = sectionRanges.getTopLevelBlocks(state.doc)[index]
+  return state.apply(state.tr.setSelection(TextSelection.create(state.doc, block.to - 1)))
+}
+
+test('Enter at the end of a folded heading writes below the fold', () => {
+  let state = foldAt(createState(['h2-a', 'p-b', 'p-c', 'h2-d', 'p-e']), 0)
+  assert.deepEqual(hiddenTexts(state), ['p-b', 'p-c'])
+
+  state = cursorAtEndOf(state, 0)
+  const result = run(state, lib.insertLineBelowFold)
+  assert.equal(result.handled, true)
+  state = result.state
+  assert.deepEqual(blockTexts(state), ['h2-a', 'p-b', 'p-c', '', 'h2-d', 'p-e'])
+  const inserted = sectionRanges.getTopLevelBlocks(state.doc)[3]
+  assert.equal(state.selection.from, inserted.from + 1, 'cursor in the new line')
+  assert.deepEqual(hiddenTexts(state), ['p-b', 'p-c'], 'new line stays visible')
+
+  // Typing there keeps it visible.
+  state = state.apply(state.tr.insertText('typed'))
+  assert.deepEqual(hiddenTexts(state), ['p-b', 'p-c'])
+
+  // Persisted as a partial fold; a rebuilt editor shows the line again.
+  const keys = lib.headingKeys.buildFoldKeys(state.doc, pluginState(state).folds)
+  assert.deepEqual(keys, ['h2:h2-a:0+2'])
+  let reopened = EditorState.create({ schema, doc: state.doc, plugins: [plugin()] })
+  reopened = reopened.apply(
+    reopened.tr.setMeta(lib.HEADING_TOGGLE_PLUGIN_KEY, {
+      type: 'restore',
+      folds: lib.headingKeys.resolveKeysToFolds(reopened.doc, keys)
+    })
+  )
+  assert.deepEqual(hiddenTexts(reopened), ['p-b', 'p-c'])
+
+  // Folding again hides the whole section, the new line included.
+  state = foldAt(foldAt(state, 0), 0)
+  assert.deepEqual(hiddenTexts(state), ['p-b', 'p-c', 'typed'])
+  assert.deepEqual(lib.headingKeys.buildFoldKeys(state.doc, pluginState(state).folds), [
+    'h2:h2-a:0'
+  ])
+})
+
+test('Enter on a folded heading with an empty section and on unfolded headings', () => {
+  let state = foldAt(createState(['h2-a', 'h2-b', 'p-c']), 0)
+  state = cursorAtEndOf(state, 0)
+  state = run(state, lib.insertLineBelowFold).state
+  assert.deepEqual(blockTexts(state), ['h2-a', '', 'h2-b', 'p-c'])
+  assert.deepEqual(hiddenTexts(state), [])
+  assert.deepEqual(lib.headingKeys.buildFoldKeys(state.doc, pluginState(state).folds), [
+    'h2:h2-a:0+0'
+  ])
+
+  // Not folded, or the cursor is not at the end: the default Enter runs.
+  const unfolded = cursorAtEndOf(createState(['h2-a', 'p-b']), 0)
+  assert.equal(lib.insertLineBelowFold(unfolded), false)
+  const folded = foldAt(createState(['h2-a', 'p-b']), 0)
+  const middle = folded.apply(folded.tr.setSelection(TextSelection.create(folded.doc, 2)))
+  assert.equal(lib.insertLineBelowFold(middle), false)
+})
+
+test('Backspace below a fold never joins into hidden text', () => {
+  let state = foldAt(createState(['h2-a', 'p-b', 'h2-d']), 0)
+  state = run(cursorAtEndOf(state, 0), lib.insertLineBelowFold).state
+  const heading = sectionRanges.getTopLevelBlocks(state.doc)[0]
+
+  // The empty line goes away and the cursor returns to the heading.
+  const result = run(state, lib.backspaceToFoldedHeading)
+  assert.equal(result.handled, true)
+  assert.deepEqual(blockTexts(result.state), ['h2-a', 'p-b', 'h2-d'])
+  assert.equal(result.state.selection.from, heading.to - 1)
+
+  // A non-empty block right after the hidden part keeps its text.
+  const next = sectionRanges.getTopLevelBlocks(state.doc)[2]
+  const withText = state.apply(state.tr.insertText('x', next.from + 1))
+  const startOfText = withText.apply(
+    withText.tr.setSelection(TextSelection.create(withText.doc, next.from + 1))
+  )
+  const kept = run(startOfText, lib.backspaceToFoldedHeading)
+  assert.equal(kept.handled, true)
+  assert.deepEqual(blockTexts(kept.state), ['h2-a', 'p-b', 'x', 'h2-d'])
+  assert.equal(kept.state.selection.from, heading.to - 1)
+
+  // Unfolded: the default Backspace runs.
+  const plain = createState(['h2-a', 'p-b', 'p-c'])
+  const third = sectionRanges.getTopLevelBlocks(plain.doc)[2]
+  const atThird = plain.apply(
+    plain.tr.setSelection(TextSelection.create(plain.doc, third.from + 1))
+  )
+  assert.equal(lib.backspaceToFoldedHeading(atThird), false)
 })
