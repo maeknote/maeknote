@@ -176,13 +176,13 @@ Shown under the breadcrumb (and in the database popup) while
 `tab.saveState.status` is `conflict` or `error`. The tab bar shows a warning
 icon on the tab.
 
-| Action | Effect |
-|--------|--------|
-| Reload | Confirm if dirty, then load the disk version (hidden when the file was deleted) |
-| Save a copy | Flush input, write `<name> copy.md` (create-only) and open it; the original tab keeps its draft |
-| Overwrite / Recreate | Confirm, then write the tab's version with `force` |
-| Retry | Error state only: run the save again |
-| Close | Confirm if dirty, close without saving; the draft stays in Cmd+Shift+T history |
+| Action               | Effect                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| Reload               | Confirm if dirty, then load the disk version (hidden when the file was deleted)                 |
+| Save a copy          | Flush input, write `<name> copy.md` (create-only) and open it; the original tab keeps its draft |
+| Overwrite / Recreate | Confirm, then write the tab's version with `force`                                              |
+| Retry                | Error state only: run the save again                                                            |
+| Close                | Confirm if dirty, close without saving; the draft stays in Cmd+Shift+T history                  |
 
 ### 3b. Auto-Save Triggers (`hooks/useAutoSave.ts`)
 
@@ -209,12 +209,12 @@ Input that lives in component state before reaching the store registers a
 buffer `{ hasPending, flush, discard }` under the tab's session id. Saving,
 closing, renaming, copying the markdown and saving a copy flush them first.
 
-| Input | Pending when | Escape |
-|-------|--------------|--------|
+| Input        | Pending when                                     | Escape                                          |
+| ------------ | ------------------------------------------------ | ----------------------------------------------- |
 | Property key | trimmed draft differs and is a valid, unused key | reverts, blur does not commit, popup stays open |
-| Number value | draft parses to a different number | reverts, blur does not commit |
-| List item | non-empty text not yet entered | — |
-| Note title | — | reverts, blur does not rename |
+| Number value | draft parses to a different number               | reverts, blur does not commit                   |
+| List item    | non-empty text not yet entered                   | —                                               |
+| Note title   | —                                                | reverts, blur does not rename                   |
 
 ### 3e. Frontmatter Contract (`src/shared/frontmatter.ts`)
 
@@ -389,7 +389,7 @@ known scroll positions, but it is not persisted to `.maek/tabs.json`.
 
 ### Data Transformation
 
-```
+````
 JSON Document (Tiptap)                    Markdown File (.md)
 ┌─────────────────────────┐              ┌─────────────────────────────┐
 │ { type: 'doc',          │              │ # Heading 1                 │
@@ -408,7 +408,7 @@ JSON Document (Tiptap)                    Markdown File (.md)
          │                                           │
     EditorPane                                  File System
     (memory)                                    (disk)
-```
+````
 
 ---
 
@@ -482,113 +482,113 @@ Editor.tsx (Orchestrator)
 
 ## File Reference
 
-| File | Purpose |
-|------|---------|
-| `Editor.tsx` | Main orchestrator, tab bridge, save/rename handlers |
-| `components/TabBar.tsx` | Tab strip, drag-drop reordering, sidebar toggle, context-aware new note |
-| `components/Tab.tsx` | Individual tab (ephemeral state, dirty indicator) |
-| `components/TitleBar.tsx` | Shared 32px file header aligned with the sidebar workspace button: folder path, inline rename (fixed extension or Database label), format action slot, Markdown copy and properties toggle, Source/Properties switch |
-| `components/Breadcrumb.tsx` | Parent folder buttons inside the header; click reveals the folder in the tree |
-| `components/file-header/useFileRename.ts` | Enter commits, Escape reverts without committing, blur commits, failure rolls back |
-| `components/file-header/FileHeaderSlot.tsx` | `FileHeaderActions` portals format actions (PDF page/zoom, text wrap/copy) into the header; renders inline when there is no header |
-| `components/FrontmatterPanel.tsx` | Properties or raw YAML body shown when expanded from the header; invalid YAML always shows raw source |
-| `components/HeadingRail.tsx` | 2rem marker rail, vertically centered in the pane, that expands to a 12.5rem translucent glass (modal surface) H1–H3 outline on hover or keyboard focus (up to the full pane height); `aria-current` marks the active heading; reduced-motion disables transitions |
-| `components/NewNoteMenu.tsx` | File create/open dropdown menu |
-| `components/FilePicker.tsx` | Open existing file modal |
-| `components/EditorPane.tsx` | Tiptap initialization, markdown editing, keyboard shortcuts, throttled scroll tracking |
-| `components/image/ImageView.tsx` | Image node view with blob-URL rendering, session-scoped resize handles, and inline delete button |
-| `components/math-inline/MathInlineView.tsx` | Inline math node view with edit/preview toggle |
-| `components/preview/DocumentViewer.tsx` | Shared read-only preview shell that fills the pane edge to edge (no inset card), with flat page controls and zoom controls in the file header |
-| `components/preview/PreviewPane.tsx` | Preview router for supported non-markdown formats; loads heavy renderers on demand and reports resource use |
-| `components/preview/previewRenderers.ts` | On-demand loading of the PDF, DOCX, PPTX and XLSX renderer chunks |
-| `components/preview/retainedPreviewBudget.ts` | Eviction plan for retained preview views (view count, source and render byte budgets) |
-| `components/preview/previewResources.ts` | `useReportRenderBytes` for per-format render memory estimates |
-| `components/preview/pdfRenderQueue.ts` | Two-slot render queue with abort for PDF pages |
-| `components/preview/pdfRenderGeneration.ts` | Monotonic render-generation guard so a stale (cancelled/lower-scale) PDF render can never paint over a newer one (tested by `scripts/pdf-render-generation.test.mjs`) |
-| `components/preview/pdfSearchModel.ts` | Pure full-document PDF search: page text built from text-content items, normalization (diacritics/whitespace/case) with an offset map back to the original text, per-item highlight segments, wrap-around cycling, status label (tested by `scripts/pdf-search-model.test.mjs`) |
-| `components/preview/usePdfSearch.ts` | Hook: extracts per-page text once per document (same text-content options as the text layer, so item indexes match its spans) and tracks matches, active index and per-page highlight segments |
-| `components/preview/pdfTextLayerSelection.ts` | Port of the PDF.js viewer's text selection handling (`endOfContent` + `selecting` state, normalized copy) for the custom text layers |
-| `components/preview/ImagePreviewPane.tsx` | Read-only image preview (object URL, revoked on unmount) |
-| `components/preview/PdfPreviewPane.tsx` | PDF.js-backed paged preview with virtualized pages, text layer, page navigation, and zoom. The page canvas persists across scale changes (no per-scale remount) and renders into an off-screen canvas swapped in atomically under a render-generation guard, so zooming never blanks the page. Adds a Cmd/Ctrl+F full-document find bar (opens whenever the PDF is the focused pane's tab) that highlights only the matched characters and scrolls to the current match, fit-width/fit-page, 90° rotation, internal/external link overlays, and a collapsible outline (table-of-contents) panel |
-| `components/preview/DocxPreviewPane.tsx` | Mammoth + DOMPurify document preview rendered inside the shared preview shell with zoom controls |
-| `components/preview/SheetPreviewPane.tsx` | CSV spreadsheet editor entry |
-| `components/preview/XlsxPreviewPane.tsx` | XLSX read-only grid: coordinate-preserving model, row numbers + column letters, bottom sheet tabs (footer slot), range selection (click/drag/Shift/arrows + edge auto-scroll) and Cmd/Ctrl+C TSV copy |
-| `components/preview/xlsxModel.ts` | Pure XLSX grid model: `!ref`-based coordinate-preserving parse and TSV range serialization (tested by `scripts/xlsx-model.test.mjs`) |
-| `components/preview/PptxFlatPreviewPane.tsx` | Flat PPTX slide preview UI: draws parsed shapes (SVG preset geometry with fill/outline/arrowheads plus rich paragraphs), pictures and tables, with zoom and slide navigation |
-| `components/preview/pptxParser.ts` | PPTX → flat slide model. Walks each slide's shape tree in drawing order (groups mapped through `chOff`/`chExt`, `grpFill` inherited, `mc:AlternateContent` via its fallback), resolves positions by placeholder inheritance, theme colors through the master `clrMap`, and paragraph styles/bullets through shape `lstStyle` → layout → master placeholder → master `txStyles`. Not modelled: custom geometry, image cropping (`srcRect`), master/layout decoration shapes, charts, SmartArt |
-| `components/preview/pptxColor.ts` | Pure DrawingML color modifiers (`lumMod`/`lumOff`/`tint`/`shade`/`satMod`/`alpha`) (tested by `scripts/pptx-model.test.mjs`) |
-| `components/preview/pptxGeometry.ts` | Pure preset-geometry paths (rect, roundRect, ellipse, triangles, diamond, arrows, connectors; unknown presets fall back to the bounding box), auto-number labels and symbol-font bullet mapping (tested by `scripts/pptx-model.test.mjs`) |
-| `components/preview/pptxModel.ts` | Pure PPTX placeholder-inheritance model: `placeholderMatches` (idx then type, with ctrTitle/subTitle folding) and `resolveTransform` walking the layout/master chain (tested by `scripts/pptx-model.test.mjs`) |
-| `components/preview/TextPreviewPane.tsx` | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action |
-| `components/preview/HtmlPreviewPane.tsx` | Sandboxed iframe preview for HTML pages on per-page `maek-preview://` origins, with the save permission banner and lock button |
-| `components/preview/useAnchoredPreviewZoom.ts` | Trackpad pinch / Ctrl+wheel anchored zoom for preview surfaces that opt into shared zoom state |
-| `components/bubble-toolbar/BubbleToolbar.tsx` | Floating toolbar on selection (marks, link, link to note) |
-| `components/bubble-toolbar/LinkInput.tsx` | URL input for link insertion |
-| `components/code-block/CodeBlockView.tsx` | Custom code block with language selector dropdown and copy button |
-| `components/code-block/index.ts` | Barrel export for CodeBlockView |
-| `components/math-inline/index.ts` | Barrel export for MathInlineView |
-| `components/math-block/MathBlockView.tsx` | Block math node view with editable LaTeX source and KaTeX preview |
-| `components/link-hover-menu/LinkHoverMenu.tsx` | Link hover popup (copy/edit/unlink) |
-| `components/slash-menu/SlashMenu.tsx` | Command palette menu |
-| `components/slash-menu/SlashMenuItem.tsx` | Individual command item |
-| `components/table/TableOverlay.tsx` | Table controls container |
-| `components/table/RowGrip.tsx` | Row resize/action handle |
-| `components/table/ColumnGrip.tsx` | Column resize/action handle |
-| `components/table/TableAddButtons.tsx` | Add row/column buttons |
-| `components/table/TableContextMenu.tsx` | Table context menu |
-| `hooks/useTabBridge.ts` | Explorer fileOpenIntent -> tab system bridge (saves tabs on workspace switch) |
-| `hooks/useTabPersistence.ts` | Tab session save (debounced + beforeunload) and restore from `.maek/tabs.json` |
-| `hooks/useAutoSave.ts` | Auto-save hook (debounce, tab switch, blur, beforeunload) + `useAutoSaveStore` |
-| `hooks/useExternalFileSync.ts` | Detects external file modifications and reloads/notifies open tabs |
-| `hooks/useHeadingCollapseSync.ts` | Restores collapsed heading state on editor mount and syncs plugin state changes back to the heading collapse store |
-| `hooks/useGlobalShortcuts.ts` | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘1-9) |
-| `stores/tabStore.ts` | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot, three-tier disk/saved/current content tracking (`diskFileContent` / `diskNormalizedBody` / `savedBodyContent`) with `rebaseSaved` and `setDiskFileContent` actions |
-| `stores/headingCollapseStore.ts` | Zustand - per-tab collapsed heading keys, synced to tab session persistence |
-| `stores/imageResizeStore.ts` | Zustand - session-scoped image resize widths keyed by `notePath::src` |
-| `services/noteImageImport.ts` | Renderer-side note image import plumbing and placeholder-anchor helpers |
-| `utils/editorSelection.ts` | Extract selected text with line numbers from Tiptap editor |
-| `utils/frontmatter.ts` | Split/compose markdown frontmatter, validation, dirty detection helpers, `hasSemanticChangeFromDisk` (silent-dirty guard) |
-| `utils/mathPreview.ts` | Shared KaTeX preview renderer for inline and block math |
-| `utils/openFileTab.ts` | Resolves editor/preview/unsupported tab payloads |
-| `stores/tableStore.ts` | Zustand - table UI state (grips, menu, hover) |
-| `extensions/index.ts` | Extension registry (getEditorExtensions) |
-| `extensions/code-block/index.ts` | MaekCodeBlock extension (CodeBlockLowlight + ReactNodeViewRenderer) |
-| `extensions/heading/index.ts` | `MaekHeading` extension with collapsible top-level section decorations and restore meta support |
-| `extensions/heading/headingKeys.ts` | Content-based heading key generation for position-independent collapse persistence |
-| `extensions/image/index.ts` | `MaekImage` markdown image extension with insertion placeholders and fallback node view |
-| `extensions/math-inline/index.ts` | Inline math markdown parse/serialize + node view registration |
-| `extensions/math-block/index.ts` | Math block markdown parse/serialize + node view registration |
-| `extensions/taskListInputRule.ts` | Custom input rule for task lists |
-| `extensions/typographyRules.ts` | Typography auto-replacements (`->` → `→`, `<-` → `←`) |
-| `extensions/search-highlight.ts` | Find-in-note: per-textblock matches (case/diacritic/whitespace folding via `pdfSearchModel`) drawn as decorations only, so the document, saved Markdown and undo history are untouched (tested by `scripts/note-search.test.mjs`) |
-| `components/find-bar/FindBar.tsx` | Floating find bar shared by the note editor and PDF preview (Enter / Shift+Enter to step, Escape to close; IME-safe) |
-| `extensions/slash-command/slashCommand.ts` | Slash command Tiptap extension |
-| `extensions/slash-command/slashCommandItems.ts` | Command definitions |
-| `extensions/table/MaekTable.ts` | Custom table extension |
-| `extensions/table/tableCommands.ts` | Table action commands |
-| `utils/displayName.ts` | Filename formatting utility |
-| `utils/fileIcons.ts` | File type icon mapping |
-| `styles/editor.css` | Editor CSS (tables, code blocks, menus, links) |
-| `types.ts` | TypeScript interfaces (TabItem, TableInfo, etc.) |
+| File                                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Editor.tsx`                                    | Main orchestrator, tab bridge, save/rename handlers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `components/TabBar.tsx`                         | Tab strip, drag-drop reordering, sidebar toggle, context-aware new note                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `components/Tab.tsx`                            | Individual tab (ephemeral state, dirty indicator)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `components/TitleBar.tsx`                       | Shared 32px file header aligned with the sidebar workspace button: folder path, inline rename (fixed extension or Database label), format action slot, Markdown copy and properties toggle, Source/Properties switch                                                                                                                                                                                                                                                                                                                                                                            |
+| `components/Breadcrumb.tsx`                     | Parent folder buttons inside the header; click reveals the folder in the tree                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `components/file-header/useFileRename.ts`       | Enter commits, Escape reverts without committing, blur commits, failure rolls back                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `components/file-header/FileHeaderSlot.tsx`     | `FileHeaderActions` portals format actions (PDF page/zoom, text wrap/copy) into the header; renders inline when there is no header                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `components/FrontmatterPanel.tsx`               | Properties or raw YAML body shown when expanded from the header; invalid YAML always shows raw source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `components/HeadingRail.tsx`                    | 2rem marker rail, vertically centered in the pane, that expands to a 12.5rem translucent glass (modal surface) H1–H3 outline on hover or keyboard focus (up to the full pane height); `aria-current` marks the active heading; reduced-motion disables transitions                                                                                                                                                                                                                                                                                                                              |
+| `components/NewNoteMenu.tsx`                    | File create/open dropdown menu                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `components/FilePicker.tsx`                     | Open existing file modal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `components/EditorPane.tsx`                     | Tiptap initialization, markdown editing, keyboard shortcuts, throttled scroll tracking                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `components/image/ImageView.tsx`                | Image node view with blob-URL rendering, session-scoped resize handles, and inline delete button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `components/math-inline/MathInlineView.tsx`     | Inline math node view with edit/preview toggle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `components/preview/DocumentViewer.tsx`         | Shared read-only preview shell that fills the pane edge to edge (no inset card), with flat page controls and zoom controls in the file header                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `components/preview/PreviewPane.tsx`            | Preview router for supported non-markdown formats; loads heavy renderers on demand and reports resource use                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `components/preview/previewRenderers.ts`        | On-demand loading of the PDF, DOCX and PPTX renderer chunks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `components/preview/retainedPreviewBudget.ts`   | Eviction plan for retained preview views (view count, source and render byte budgets)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `components/preview/previewResources.ts`        | `useReportRenderBytes` for per-format render memory estimates                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `components/preview/pdfRenderQueue.ts`          | Two-slot render queue with abort for PDF pages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `components/preview/pdfRenderGeneration.ts`     | Monotonic render-generation guard so a stale (cancelled/lower-scale) PDF render can never paint over a newer one (tested by `scripts/pdf-render-generation.test.mjs`)                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `components/preview/pdfSearchModel.ts`          | Pure full-document PDF search: page text built from text-content items, normalization (diacritics/whitespace/case) with an offset map back to the original text, per-item highlight segments, wrap-around cycling, status label (tested by `scripts/pdf-search-model.test.mjs`)                                                                                                                                                                                                                                                                                                                 |
+| `components/preview/usePdfSearch.ts`            | Hook: extracts per-page text once per document (same text-content options as the text layer, so item indexes match its spans) and tracks matches, active index and per-page highlight segments                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `components/preview/pdfTextLayerSelection.ts`   | Port of the PDF.js viewer's text selection handling (`endOfContent` + `selecting` state, normalized copy) for the custom text layers                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `components/preview/ImagePreviewPane.tsx`       | Read-only image preview (object URL, revoked on unmount)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `components/preview/PdfPreviewPane.tsx`         | PDF.js-backed paged preview with virtualized pages, text layer, page navigation, and zoom. The page canvas persists across scale changes (no per-scale remount) and renders into an off-screen canvas swapped in atomically under a render-generation guard, so zooming never blanks the page. Adds a Cmd/Ctrl+F full-document find bar (opens whenever the PDF is the focused pane's tab) that highlights only the matched characters and scrolls to the current match, fit-width/fit-page, 90° rotation, internal/external link overlays, and a collapsible outline (table-of-contents) panel |
+| `components/preview/DocxPreviewPane.tsx`        | Mammoth + DOMPurify document preview rendered inside the shared preview shell with zoom controls                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `components/preview/SheetPreviewPane.tsx`       | CSV spreadsheet editor entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `components/preview/XlsxPreviewPane.tsx`        | XLSX read-only grid: coordinate-preserving model, row numbers + column letters, bottom sheet tabs (footer slot), range selection (click/drag/Shift/arrows + edge auto-scroll) and Cmd/Ctrl+C TSV copy                                                                                                                                                                                                                                                                                                                                                                                           |
+| `components/preview/xlsxModel.ts`               | Pure XLSX viewport/coordinate model and bounded-grid TSV range serialization (tested by `scripts/xlsx-model.test.mjs`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `components/preview/PptxFlatPreviewPane.tsx`    | Flat PPTX slide preview UI: draws parsed shapes (SVG preset geometry with fill/outline/arrowheads plus rich paragraphs), pictures and tables, with zoom and slide navigation                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `components/preview/pptxParser.ts`              | PPTX → flat slide model. Walks each slide's shape tree in drawing order (groups mapped through `chOff`/`chExt`, `grpFill` inherited, `mc:AlternateContent` via its fallback), resolves positions by placeholder inheritance, theme colors through the master `clrMap`, and paragraph styles/bullets through shape `lstStyle` → layout → master placeholder → master `txStyles`. Not modelled: custom geometry, image cropping (`srcRect`), master/layout decoration shapes, charts, SmartArt                                                                                                    |
+| `components/preview/pptxColor.ts`               | Pure DrawingML color modifiers (`lumMod`/`lumOff`/`tint`/`shade`/`satMod`/`alpha`) (tested by `scripts/pptx-model.test.mjs`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `components/preview/pptxGeometry.ts`            | Pure preset-geometry paths (rect, roundRect, ellipse, triangles, diamond, arrows, connectors; unknown presets fall back to the bounding box), auto-number labels and symbol-font bullet mapping (tested by `scripts/pptx-model.test.mjs`)                                                                                                                                                                                                                                                                                                                                                       |
+| `components/preview/pptxModel.ts`               | Pure PPTX placeholder-inheritance model: `placeholderMatches` (idx then type, with ctrTitle/subTitle folding) and `resolveTransform` walking the layout/master chain (tested by `scripts/pptx-model.test.mjs`)                                                                                                                                                                                                                                                                                                                                                                                  |
+| `components/preview/TextPreviewPane.tsx`        | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `components/preview/HtmlPreviewPane.tsx`        | Sandboxed iframe preview for HTML pages on per-page `maek-preview://` origins, with the save permission banner and lock button                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `components/preview/useAnchoredPreviewZoom.ts`  | Trackpad pinch / Ctrl+wheel anchored zoom for preview surfaces that opt into shared zoom state                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `components/bubble-toolbar/BubbleToolbar.tsx`   | Floating toolbar on selection (marks, link, link to note)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `components/bubble-toolbar/LinkInput.tsx`       | URL input for link insertion                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `components/code-block/CodeBlockView.tsx`       | Custom code block with language selector dropdown and copy button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `components/code-block/index.ts`                | Barrel export for CodeBlockView                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `components/math-inline/index.ts`               | Barrel export for MathInlineView                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `components/math-block/MathBlockView.tsx`       | Block math node view with editable LaTeX source and KaTeX preview                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `components/link-hover-menu/LinkHoverMenu.tsx`  | Link hover popup (copy/edit/unlink)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `components/slash-menu/SlashMenu.tsx`           | Command palette menu                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `components/slash-menu/SlashMenuItem.tsx`       | Individual command item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `components/table/TableOverlay.tsx`             | Table controls container                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `components/table/RowGrip.tsx`                  | Row resize/action handle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `components/table/ColumnGrip.tsx`               | Column resize/action handle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `components/table/TableAddButtons.tsx`          | Add row/column buttons                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `components/table/TableContextMenu.tsx`         | Table context menu                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `hooks/useTabBridge.ts`                         | Explorer fileOpenIntent -> tab system bridge (saves tabs on workspace switch)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `hooks/useTabPersistence.ts`                    | Tab session save (debounced + beforeunload) and restore from `.maek/tabs.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `hooks/useAutoSave.ts`                          | Auto-save hook (debounce, tab switch, blur, beforeunload) + `useAutoSaveStore`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `hooks/useExternalFileSync.ts`                  | Detects external file modifications and reloads/notifies open tabs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `hooks/useHeadingCollapseSync.ts`               | Restores collapsed heading state on editor mount and syncs plugin state changes back to the heading collapse store                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `hooks/useGlobalShortcuts.ts`                   | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘1-9)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `stores/tabStore.ts`                            | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot, three-tier disk/saved/current content tracking (`diskFileContent` / `diskNormalizedBody` / `savedBodyContent`) with `rebaseSaved` and `setDiskFileContent` actions                                                                                                                                                                                                                                                                                                |
+| `stores/headingCollapseStore.ts`                | Zustand - per-tab collapsed heading keys, synced to tab session persistence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `stores/imageResizeStore.ts`                    | Zustand - session-scoped image resize widths keyed by `notePath::src`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `services/noteImageImport.ts`                   | Renderer-side note image import plumbing and placeholder-anchor helpers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `utils/editorSelection.ts`                      | Extract selected text with line numbers from Tiptap editor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `utils/frontmatter.ts`                          | Split/compose markdown frontmatter, validation, dirty detection helpers, `hasSemanticChangeFromDisk` (silent-dirty guard)                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `utils/mathPreview.ts`                          | Shared KaTeX preview renderer for inline and block math                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `utils/openFileTab.ts`                          | Resolves editor/preview/unsupported tab payloads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `stores/tableStore.ts`                          | Zustand - table UI state (grips, menu, hover)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `extensions/index.ts`                           | Extension registry (getEditorExtensions)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `extensions/code-block/index.ts`                | MaekCodeBlock extension (CodeBlockLowlight + ReactNodeViewRenderer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `extensions/heading/index.ts`                   | `MaekHeading` extension with collapsible top-level section decorations and restore meta support                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `extensions/heading/headingKeys.ts`             | Content-based heading key generation for position-independent collapse persistence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `extensions/image/index.ts`                     | `MaekImage` markdown image extension with insertion placeholders and fallback node view                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `extensions/math-inline/index.ts`               | Inline math markdown parse/serialize + node view registration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `extensions/math-block/index.ts`                | Math block markdown parse/serialize + node view registration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `extensions/taskListInputRule.ts`               | Custom input rule for task lists                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `extensions/typographyRules.ts`                 | Typography auto-replacements (`->` → `→`, `<-` → `←`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `extensions/search-highlight.ts`                | Find-in-note: per-textblock matches (case/diacritic/whitespace folding via `pdfSearchModel`) drawn as decorations only, so the document, saved Markdown and undo history are untouched (tested by `scripts/note-search.test.mjs`)                                                                                                                                                                                                                                                                                                                                                               |
+| `components/find-bar/FindBar.tsx`               | Floating find bar shared by the note editor and PDF preview (Enter / Shift+Enter to step, Escape to close; IME-safe)                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `extensions/slash-command/slashCommand.ts`      | Slash command Tiptap extension                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `extensions/slash-command/slashCommandItems.ts` | Command definitions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `extensions/table/MaekTable.ts`                 | Custom table extension                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `extensions/table/tableCommands.ts`             | Table action commands                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `utils/displayName.ts`                          | Filename formatting utility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `utils/fileIcons.ts`                            | File type icon mapping                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `styles/editor.css`                             | Editor CSS (tables, code blocks, menus, links)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `types.ts`                                      | TypeScript interfaces (TabItem, TableInfo, etc.)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ---
 
 ## IPC Channels
 
-| Channel | Direction | Purpose |
-|---------|-----------|---------|
-| `fs:file:read` | R->M | Read text/markdown content for editing |
-| `fs:file:getViewKind` | R->M | Resolve whether a path opens as `editor`, `preview`, or `unsupported` |
-| `fs:file:readPreviewSource` | R->M | Read preview bytes plus resolved renderer metadata for supported preview formats |
-| `fs:file:write` | R->M | Write file content |
-| `fs:file:move` | R->M | Rename file (move to new name in same directory) |
-| `fs:file:contentChanged` | M->R | External file content modification notification |
-| `window:setPinchZoomEnabled` | R->M | Temporarily allow native pinch gestures for preview zoom surfaces |
-| `editor:openImageDialog` | R->M | Open native image picker rooted near the current note |
-| `editor:readClipboardSources` | R->M (sync) | Read clipboard image/file references for note image import flows |
-| `editor:importNoteImages` | R->M | Copy note-local images into `assets/` and return relative paths |
-| `tabs:session:save` | R->M | Save tab session to `.maek/tabs.json` |
-| `tabs:session:load` | R->M | Load tab session from `.maek/tabs.json` |
+| Channel                       | Direction   | Purpose                                                                          |
+| ----------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| `fs:file:read`                | R->M        | Read text/markdown content for editing                                           |
+| `fs:file:getViewKind`         | R->M        | Resolve whether a path opens as `editor`, `preview`, or `unsupported`            |
+| `fs:file:readPreviewSource`   | R->M        | Read preview bytes plus resolved renderer metadata for supported preview formats |
+| `fs:file:write`               | R->M        | Write file content                                                               |
+| `fs:file:move`                | R->M        | Rename file (move to new name in same directory)                                 |
+| `fs:file:contentChanged`      | M->R        | External file content modification notification                                  |
+| `window:setPinchZoomEnabled`  | R->M        | Temporarily allow native pinch gestures for preview zoom surfaces                |
+| `editor:openImageDialog`      | R->M        | Open native image picker rooted near the current note                            |
+| `editor:readClipboardSources` | R->M (sync) | Read clipboard image/file references for note image import flows                 |
+| `editor:importNoteImages`     | R->M        | Copy note-local images into `assets/` and return relative paths                  |
+| `tabs:session:save`           | R->M        | Save tab session to `.maek/tabs.json`                                            |
+| `tabs:session:load`           | R->M        | Load tab session from `.maek/tabs.json`                                          |
 
 > R->M: Renderer to Main
 
@@ -596,44 +596,44 @@ Editor.tsx (Orchestrator)
 
 ## Tiptap Extensions
 
-| Extension | Package | Configuration |
-|-----------|---------|---------------|
-| StarterKit | `@tiptap/starter-kit` | `heading: false`, `codeBlock: false`, `dropcursor: { color: 'var(--color-accent)', width: 2 }` |
-| MaekHeading | Custom (`heading/index.ts`) | Restricts headings to H1-H3 and adds collapsible section toggles via ProseMirror decorations |
-| Placeholder | `@tiptap/extension-placeholder` | `"Type '/' for commands..."` |
-| Markdown | `tiptap-markdown` | `html: true`, `transformPastedText: true` (preserves non-serializable pasted table HTML instead of degrading to `[table]`) |
-| TaskList | `@tiptap/extension-task-list` | - |
-| TaskItem | `@tiptap/extension-task-item` | `nested: true` |
-| TaskListShortcut | Custom (`taskListInputRule.ts`) | Input rule for task list creation |
-| MaekTable | Custom (`table/MaekTable.ts`) | No manual column resize |
-| TableRow | `@tiptap/extension-table-row` | - |
-| TableHeader | `@tiptap/extension-table-header` | - |
-| TableCell | `@tiptap/extension-table-cell` | - |
-| MaekCodeBlock | Custom (`code-block/index.ts`) | Extends `CodeBlockLowlight` with `ReactNodeViewRenderer(CodeBlockView)` — language selector dropdown, copy button, `lowlight` for common languages, default: `plaintext` |
-| MathInline | Custom (`math-inline/index.ts`) | Parses `$...$` inline math, inserts editable inline KaTeX atoms, serializes back to Markdown |
-| MathBlock | Custom (`math-block/index.ts`) | Parses `$$...$$` blocks, supports the `$$ ` input rule and `Mod-Alt-M`, renders editable KaTeX preview blocks |
-| MaekImage | `@tiptap/extension-image` extended in `image/index.ts` | Markdown image node with blob-URL rendering, interactive resize handles, and inline delete |
-| Link | `@tiptap/extension-link` | `openOnClick: false`, `autolink: true`, `linkOnPaste: true` |
-| TypographyRules | Custom (`typographyRules.ts`) | Input rules: `->` → `→`, `<-` → `←` |
-| SearchHighlight | Custom (`search-highlight.ts`) | Cmd/Ctrl+F find in note: opens when the note is the focused pane's tab, seeds the query from a short selection, starts at the cursor, closes by selecting the current match |
-| SlashCommand | Custom (`slash-command/slashCommand.ts`) | Triggered by `/`, renders command palette |
+| Extension        | Package                                                | Configuration                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| StarterKit       | `@tiptap/starter-kit`                                  | `heading: false`, `codeBlock: false`, `dropcursor: { color: 'var(--color-accent)', width: 2 }`                                                                              |
+| MaekHeading      | Custom (`heading/index.ts`)                            | Restricts headings to H1-H3 and adds collapsible section toggles via ProseMirror decorations                                                                                |
+| Placeholder      | `@tiptap/extension-placeholder`                        | `"Type '/' for commands..."`                                                                                                                                                |
+| Markdown         | `tiptap-markdown`                                      | `html: true`, `transformPastedText: true` (preserves non-serializable pasted table HTML instead of degrading to `[table]`)                                                  |
+| TaskList         | `@tiptap/extension-task-list`                          | -                                                                                                                                                                           |
+| TaskItem         | `@tiptap/extension-task-item`                          | `nested: true`                                                                                                                                                              |
+| TaskListShortcut | Custom (`taskListInputRule.ts`)                        | Input rule for task list creation                                                                                                                                           |
+| MaekTable        | Custom (`table/MaekTable.ts`)                          | No manual column resize                                                                                                                                                     |
+| TableRow         | `@tiptap/extension-table-row`                          | -                                                                                                                                                                           |
+| TableHeader      | `@tiptap/extension-table-header`                       | -                                                                                                                                                                           |
+| TableCell        | `@tiptap/extension-table-cell`                         | -                                                                                                                                                                           |
+| MaekCodeBlock    | Custom (`code-block/index.ts`)                         | Extends `CodeBlockLowlight` with `ReactNodeViewRenderer(CodeBlockView)` — language selector dropdown, copy button, `lowlight` for common languages, default: `plaintext`    |
+| MathInline       | Custom (`math-inline/index.ts`)                        | Parses `$...$` inline math, inserts editable inline KaTeX atoms, serializes back to Markdown                                                                                |
+| MathBlock        | Custom (`math-block/index.ts`)                         | Parses `$$...$$` blocks, supports the `$$ ` input rule and `Mod-Alt-M`, renders editable KaTeX preview blocks                                                               |
+| MaekImage        | `@tiptap/extension-image` extended in `image/index.ts` | Markdown image node with blob-URL rendering, interactive resize handles, and inline delete                                                                                  |
+| Link             | `@tiptap/extension-link`                               | `openOnClick: false`, `autolink: true`, `linkOnPaste: true`                                                                                                                 |
+| TypographyRules  | Custom (`typographyRules.ts`)                          | Input rules: `->` → `→`, `<-` → `←`                                                                                                                                         |
+| SearchHighlight  | Custom (`search-highlight.ts`)                         | Cmd/Ctrl+F find in note: opens when the note is the focused pane's tab, seeds the query from a short selection, starts at the cursor, closes by selecting the current match |
+| SlashCommand     | Custom (`slash-command/slashCommand.ts`)               | Triggered by `/`, renders command palette                                                                                                                                   |
 
 ### Slash Command Items
 
-| Command | Description | Shortcut | Search Terms |
-|---------|-------------|----------|--------------|
-| Heading 1 | Large heading | # | h1, heading, title |
-| Heading 2 | Medium heading | ## | h2, heading, subtitle |
-| Heading 3 | Small heading | ### | h3, heading |
-| Bullet List | Unordered list | - | bullet, list, ul |
-| Ordered List | Numbered list | 1. | ordered, number, list, ol |
-| Task List | Checklist | [] | task, todo, checklist, checkbox |
-| Quote | Blockquote | > | quote, blockquote |
-| Table | 3x3 table | - | table, grid |
-| Code Block | Syntax highlighting | ``` | code, codeblock, pre |
-| Math Block | Display math rendered with KaTeX | $$ | math, equation, formula, latex, katex |
-| Image | Temporarily disabled in the slash menu | - | image, photo, picture, media, asset |
-| Divider | Horizontal line | --- | divider, hr, horizontal, rule, line |
+| Command      | Description                            | Shortcut | Search Terms                          |
+| ------------ | -------------------------------------- | -------- | ------------------------------------- |
+| Heading 1    | Large heading                          | #        | h1, heading, title                    |
+| Heading 2    | Medium heading                         | ##       | h2, heading, subtitle                 |
+| Heading 3    | Small heading                          | ###      | h3, heading                           |
+| Bullet List  | Unordered list                         | -        | bullet, list, ul                      |
+| Ordered List | Numbered list                          | 1.       | ordered, number, list, ol             |
+| Task List    | Checklist                              | []       | task, todo, checklist, checkbox       |
+| Quote        | Blockquote                             | >        | quote, blockquote                     |
+| Table        | 3x3 table                              | -        | table, grid                           |
+| Code Block   | Syntax highlighting                    | ```      | code, codeblock, pre                  |
+| Math Block   | Display math rendered with KaTeX       | $$       | math, equation, formula, latex, katex |
+| Image        | Temporarily disabled in the slash menu | -        | image, photo, picture, media, asset   |
+| Divider      | Horizontal line                        | ---      | divider, hr, horizontal, rule, line   |
 
 The image command remains visible but disabled with a "Coming soon" badge so the menu reflects
 planned editor capabilities without exposing a broken entry point.
@@ -642,46 +642,46 @@ planned editor capabilities without exposing a broken entry point.
 
 ## Dependencies
 
-| Package | Purpose |
-|---------|---------|
-| `@tiptap/react` | React bindings for Tiptap |
-| `@tiptap/pm` | ProseMirror core (peer dependency) |
-| `@tiptap/starter-kit` | Essential nodes and marks |
-| `@tiptap/extension-table-row` | Table row node |
-| `@tiptap/extension-table-header` | Table header cell |
-| `@tiptap/extension-table-cell` | Table cell node |
-| `@tiptap/extension-code-block-lowlight` | Syntax highlighting code blocks |
-| `@tiptap/extension-placeholder` | Empty editor placeholder |
-| `@tiptap/extension-task-list` | Task list (checklist) support |
-| `@tiptap/extension-task-item` | Task list item node |
-| `@tiptap/extension-link` | Link handling |
-| `@tiptap/extension-image` | Base markdown image node used by `MaekImage` |
-| `dompurify` | Sanitizes the rendered DOCX DOM in place before it is shown |
-| `jszip` | Reads OOXML package parts for PPTX preview |
-| `katex` | Inline and block math rendering |
-| `lowlight` | Syntax highlighting engine |
-| `docx-preview` | Renders DOCX as Word-like pages (page size, margins, headers/footers) for read-only preview |
-| `pdfjs-dist` | PDF rendering for preview tabs |
-| `tiptap-markdown` | Markdown import/export |
-| `xlsx` | CSV/XLSX parsing for read-only table preview |
-| `yaml` | Frontmatter validation and parsing helpers |
-| `zustand` | State management |
+| Package                                 | Purpose                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `@tiptap/react`                         | React bindings for Tiptap                                                                   |
+| `@tiptap/pm`                            | ProseMirror core (peer dependency)                                                          |
+| `@tiptap/starter-kit`                   | Essential nodes and marks                                                                   |
+| `@tiptap/extension-table-row`           | Table row node                                                                              |
+| `@tiptap/extension-table-header`        | Table header cell                                                                           |
+| `@tiptap/extension-table-cell`          | Table cell node                                                                             |
+| `@tiptap/extension-code-block-lowlight` | Syntax highlighting code blocks                                                             |
+| `@tiptap/extension-placeholder`         | Empty editor placeholder                                                                    |
+| `@tiptap/extension-task-list`           | Task list (checklist) support                                                               |
+| `@tiptap/extension-task-item`           | Task list item node                                                                         |
+| `@tiptap/extension-link`                | Link handling                                                                               |
+| `@tiptap/extension-image`               | Base markdown image node used by `MaekImage`                                                |
+| `dompurify`                             | Sanitizes the rendered DOCX DOM in place before it is shown                                 |
+| `jszip`                                 | Reads OOXML package parts for PPTX preview                                                  |
+| `katex`                                 | Inline and block math rendering                                                             |
+| `lowlight`                              | Syntax highlighting engine                                                                  |
+| `docx-preview`                          | Renders DOCX as Word-like pages (page size, margins, headers/footers) for read-only preview |
+| `pdfjs-dist`                            | PDF rendering for preview tabs                                                              |
+| `tiptap-markdown`                       | Markdown import/export                                                                      |
+| `xlsx`                                  | Selected XLSX parsing bundled into a bounded utility-process worker                         |
+| `yaml`                                  | Frontmatter validation and parsing helpers                                                  |
+| `zustand`                               | State management                                                                            |
 
 ---
 
 ## Related Files (Outside Feature)
 
-| File | Purpose |
-|------|---------|
-| `src/main/index.ts` | IPC handlers for file operations, preview source loading, image import plumbing, preview pinch-zoom gating, and tab session persistence |
-| `src/main/fs/noteImageImport.ts` | Copies dropped/pasted/picked images into note-local `assets/` folders |
-| `src/main/preview/previewResolver.ts` | Maps previewable file paths to preview formats, renderer kinds, byte limits, and source metadata |
-| `src/main/maek/maekManager.ts` | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` with support for session payload versions 1 and 2 |
-| `src/preload/index.ts` | IPC bridge for file I/O, preview source reads, preview zoom gating, and image import dialogs |
-| `src/shared/types.ts` | ReadFileResult, preview format/renderer contracts, note-image import types, TabSession, PersistedTab types |
-| `src/shared/constants.ts` | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels |
-| `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription |
-| `src/renderer/layouts/MainLayout.tsx` | Editor panel container |
+| File                                                      | Purpose                                                                                                                                 |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main/index.ts`                                       | IPC handlers for file operations, preview source loading, image import plumbing, preview pinch-zoom gating, and tab session persistence |
+| `src/main/fs/noteImageImport.ts`                          | Copies dropped/pasted/picked images into note-local `assets/` folders                                                                   |
+| `src/main/preview/previewResolver.ts`                     | Maps previewable file paths to preview formats, renderer kinds, byte limits, and source metadata                                        |
+| `src/main/maek/maekManager.ts`                            | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` with support for session payload versions 1 and 2                          |
+| `src/preload/index.ts`                                    | IPC bridge for file I/O, preview source reads, preview zoom gating, and image import dialogs                                            |
+| `src/shared/types.ts`                                     | ReadFileResult, preview format/renderer contracts, note-image import types, TabSession, PersistedTab types                              |
+| `src/shared/constants.ts`                                 | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels                                                        |
+| `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription                                                                                                             |
+| `src/renderer/layouts/MainLayout.tsx`                     | Editor panel container                                                                                                                  |
 
 ## View groups and retained previews
 
@@ -736,7 +736,7 @@ the pixel ratio. A hidden PDF keeps placeholders, scroll position and zoom but n
 canvases. The text layer uses the PDF.js text-layer rules in `editor.css`
 (`.maek-pdf-text-layer`).
 
-The PDF, DOCX, PPTX and XLSX renderers (PDF.js, docx-preview, JSZip, SheetJS) are
+The PDF, DOCX and PPTX renderers (PDF.js, docx-preview, JSZip) are
 separate chunks loaded the first time the format is shown
 (`components/preview/previewRenderers.ts`); the existing loading and error views
 cover the load. A failed chunk load is retried on the next open. CSV, image, text
@@ -750,3 +750,33 @@ Regression commands: `node --test scripts/workspace-experience.test.mjs`,
 `npm run test:resize-memory`. `npm run perf:resize` runs the resize and preview
 memory scenarios in an isolated profile (see
 `docs/exec-plans/active/resize-and-memory-performance.md`).
+
+## Whiteout resilience
+
+Document error boundaries wrap replaceable Markdown/preview views below session and
+popup owners. Frontmatter inputs stay outside the Markdown boundary. Explicit retry
+remounts only the failed view. Renderer termination is recorded in local, bounded,
+rotating diagnostics and offers a native Reload/Close choice; reload does not promise
+recovery of unsaved edits. Ordinary content changes do not reset the boundary.
+
+Markdown admission returns a full editable snapshot with its baseline or a typed
+blocked result with no partial content/baseline. The same policy applies to opens,
+popups, reloads, restore, paste/drop and programmatic document growth. Dirty and
+pending drafts survive a protected external reload as conflicts. Read queues and
+session restoration bytes are bounded. Markdown rule setup precedes the first parse;
+serialization caches only the latest immutable document per editor instance.
+
+Embedded local images use generation-aware leases, bounded reads/source bytes and
+pixel estimates. Final release revokes the Blob; abandoned reads never register a
+Blob. Reopening reads fresh bytes. Existing file events invalidate images without
+expanding watcher scope. Pixel limits apply after load and are not a decoder RSS cap.
+
+XLSX bypasses the generic source-byte cache. A single app-wide utility-process
+supervisor reads one requested sheet into a bounded model and terminates its heap.
+The model distinguishes original extent from loaded extent, and copy is limited to
+loaded cells. Row/column virtualization and geometry-based navigation preserve
+absolute coordinates and per-sheet selection/scroll. CSV editing and HTML iframe
+lifetimes retain their existing paths. Worker code bundles SheetJS for packaged runs.
+
+See [the execution plan](../exec-plans/active/whiteout-resilience.md) for current
+support limits, tests, evidence and deliberate limitations.
