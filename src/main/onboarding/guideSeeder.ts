@@ -1,10 +1,11 @@
 import { app } from 'electron'
-import { cp, stat } from 'fs/promises'
+import { stat } from 'fs/promises'
 import { existsSync } from 'fs'
 import { join, relative, sep } from 'path'
 import { createDatabaseRecord, getDatabaseByFolderPath, getDatabaseDb } from '../maek/databaseDb'
 import { syncDatabaseFromDisk } from '../maek/databaseSync'
 import type { DatabaseColumnSchema } from '../../shared/types'
+import { copyBundledDirectory } from './copyBundledDirectory'
 
 const GUIDE_FOLDER_NAME = 'Maek Note Guide'
 const EXAMPLE_DATABASE_FOLDER_NAME = 'Example Projects'
@@ -102,7 +103,7 @@ export async function seedOnboardingGuide(workspacePath: string): Promise<void> 
     }
 
     const targetPath = await resolveAvailableTargetPath(workspacePath)
-    await cp(sourcePath, targetPath, { recursive: true, errorOnExist: true })
+    await copyBundledDirectory(sourcePath, targetPath)
     await registerExampleDatabase(workspacePath, targetPath)
   } catch (error) {
     console.warn('[OnboardingGuide] Failed to seed guide:', error)

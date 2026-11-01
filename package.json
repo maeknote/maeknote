@@ -40,7 +40,8 @@
     "test:explorer-fs": "node --test scripts/exact-path.test.mjs scripts/move-validation.test.mjs scripts/event-dam.test.mjs scripts/orphan-tabs.test.mjs scripts/defer-queue.test.mjs scripts/validate-file-name.test.mjs scripts/delete-with-tabs.test.mjs scripts/symlink-scan.test.mjs scripts/throttled-emitter.test.mjs scripts/next-focus.test.mjs scripts/path-key.test.mjs scripts/exclude-matcher.test.mjs scripts/worker-watch-options.test.mjs scripts/workspace-fs-state.test.mjs",
     "test:whiteout": "node --test scripts/diagnostics-redact.test.mjs scripts/document-admission.test.mjs scripts/image-resources.test.mjs scripts/xlsx-model.test.mjs scripts/xlsx-supervisor.test.mjs",
     "test:whiteout:ui": "node scripts/whiteout-investigation.mjs boundary-isolation images markdown-blocks-1m xlsx-interaction xlsx-broken app-crash",
-    "test:whiteout:worker": "node scripts/xlsx-worker-smoke.mjs"
+    "test:whiteout:worker": "node scripts/xlsx-worker-smoke.mjs",
+    "test:guide-copy": "node scripts/guide-copy-smoke.mjs"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
