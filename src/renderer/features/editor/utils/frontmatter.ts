@@ -6,6 +6,24 @@ import {
 } from '@shared/frontmatter'
 import type { FileBaseline } from '@shared/types'
 import type { FrontmatterState, LineEnding, TabItem, TabOpenPayload } from '../types'
+import { assessMarkdownContent } from '@shared/documentAdmission'
+
+/** Admission uses the complete proposed file, including the current frontmatter bytes. */
+export function assessEditableContent(
+  tab: TabItem,
+  bodyContent = tab.bodyContent,
+  frontmatterRaw = tab.frontmatter.raw
+) {
+  return assessMarkdownContent(
+    composeMarkdownFile(
+      frontmatterRaw,
+      bodyContent,
+      tab.frontmatter.lineEnding,
+      tab.frontmatter.bodySeparator,
+      tab.frontmatter.bom
+    )
+  )
+}
 
 export function validateFrontmatterYaml(frontmatterRaw: string | null): string | null {
   if (frontmatterRaw === null) return null
@@ -31,7 +49,7 @@ export function createEmptyFrontmatterState(lineEnding: LineEnding = '\n'): Fron
 export function splitFrontmatter(
   rawFile: string,
   diskBaseline: FileBaseline | null = null
-): TabOpenPayload {
+): Extract<TabOpenPayload, { viewKind: 'editor' }> {
   const split = splitMarkdownFile(rawFile)
   const base = {
     viewKind: 'editor' as const,
@@ -79,7 +97,7 @@ export function composeMarkdownFile(
   return composeSharedMarkdownFile(frontmatterRaw, body, lineEnding, bodySeparator, bom)
 }
 
-export function createEmptyTabOpenPayload(): TabOpenPayload {
+export function createEmptyTabOpenPayload(): Extract<TabOpenPayload, { viewKind: 'editor' }> {
   return {
     bodyContent: '',
     frontmatter: createEmptyFrontmatterState(),
@@ -98,7 +116,9 @@ export function isTabDirty(tab: TabItem): boolean {
   )
 }
 
-export function isEditableMarkdownTab(tab: TabItem): boolean {
+export function isEditableMarkdownTab(
+  tab: TabItem
+): tab is Extract<TabItem, { viewKind: 'editor' }> {
   return tab.viewKind === 'editor'
 }
 

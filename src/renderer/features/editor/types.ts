@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import type { JSONContent } from '@tiptap/core'
 import type { FileBaseline } from '@shared/types'
+import type { MarkdownAdmissionFailure } from '@shared/documentAdmission'
 
 export interface EditorContent {
   type: 'doc'
@@ -29,7 +30,7 @@ export type PreviewFormat =
   | 'text'
   | 'code'
   | 'html'
-export type TabViewKind = 'editor' | 'preview' | 'database' | 'unsupported'
+export type TabViewKind = 'editor' | 'preview' | 'database' | 'unsupported' | 'blocked'
 export type LineEnding = '\n' | '\r\n'
 
 export type { Editor, JSONContent }
@@ -53,45 +54,48 @@ export interface FrontmatterState {
   viewMode: FrontmatterViewMode
 }
 
-export interface TabOpenPayload {
+interface TabFileContent {
   bodyContent: string
   frontmatter: FrontmatterState
-  viewKind: TabViewKind
-  previewFormat: PreviewFormat | null
   /** Raw file content as read from disk (frontmatter + body), preserved verbatim. */
   diskFileContent: string
   /** Disk state the content was read from; saves are checked against it. */
   diskBaseline: FileBaseline | null
 }
 
+export type TabOpenPayload =
+  | (TabFileContent & { viewKind: 'editor'; previewFormat: null; blockedReason?: never })
+  | (TabFileContent & {
+      viewKind: 'preview' | 'database' | 'unsupported'
+      previewFormat: PreviewFormat | null
+      blockedReason?: never
+    })
+  | {
+      viewKind: 'blocked'
+      previewFormat: null
+      blockedReason: MarkdownAdmissionFailure
+      bodyContent: ''
+      frontmatter: FrontmatterState
+      diskFileContent: ''
+      diskBaseline: null
+    }
+
 // Tab types
-export interface TabItem {
+export type TabItem = TabOpenPayload & {
   /** Unique identifier - absolute file path */
   id: string
   /** File name (including extension) */
   name: string
   /** Parent folder name (for disambiguation when duplicate names exist) */
   parentName: string
-  /** Current editor body content */
-  bodyContent: string
   /** Body content at last save */
   savedBodyContent: string
-  /** YAML front matter state */
-  frontmatter: FrontmatterState
-  /** View mode for this tab */
-  viewKind: TabViewKind
-  /** Preview format when this tab is a read-only preview */
-  previewFormat: PreviewFormat | null
   /** Increments when a preview should reload its source bytes */
   previewNonce: number
   /** Whether this is a temporary tab that is replaced by the next ephemeral open */
   isEphemeral: boolean
   /** Whether this tab is opened inside a popup (center peek) and should be hidden from the tab bar */
   isPopup?: boolean
-  /** Raw file content as read from disk (frontmatter + body). Source of truth for the on-disk file. */
-  diskFileContent: string
-  /** Disk state of the last read/write. Null when unknown (save without a conflict check). */
-  diskBaseline: FileBaseline | null
   /**
    * Runtime editor session id. Stable across rename/move (unlike `id`, which is
    * the path), so saves and input buffers follow the document, not the path.
@@ -111,6 +115,8 @@ export type TabSaveStatus = 'idle' | 'saving' | 'saved' | 'conflict' | 'error'
 
 export interface TabSaveState {
   status: TabSaveStatus
+  /** A rejected pending field must not be treated as successfully flushed. */
+  code?: 'admission'
   /** Human-readable reason for `conflict` / `error`. */
   message?: string
   /** For conflicts: whether the file changed or disappeared on disk. */

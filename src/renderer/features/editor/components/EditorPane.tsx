@@ -1,5 +1,5 @@
 import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react'
-import { useEffect, useCallback, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useCallback, useRef, useState, useMemo, type ReactElement } from 'react'
 import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
 import { BubbleToolbar } from './bubble-toolbar'
@@ -25,17 +25,17 @@ import {
 import { useHeadingCollapseSync } from '../hooks/useHeadingCollapseSync'
 import { workspaceHref } from '@renderer/lib/pathUtils'
 import { getDisplayName } from '../utils/displayName'
+import {
+  createLastDocumentSerializer,
+  serializeMarkdownDocument
+} from '../utils/lastDocumentSerializer'
+import { assessEditableContent } from '../utils/frontmatter'
+import { assessMarkdownContent, describeMarkdownAdmissionFailure } from '@shared/documentAdmission'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { openWorkspaceTargetHref } from '../utils/openWorkspaceTarget'
 import type { FileNode } from '@shared/types'
 import '../styles/editor.css'
-
-// Helper to get markdown from editor (tiptap-markdown storage)
-function getMarkdownFromEditor(editor: TiptapEditor | null): string {
-  if (!editor) return ''
-  // tiptap-markdown stores getMarkdown in storage.markdown
-  const storage = editor.storage as { markdown?: { getMarkdown: () => string } }
-  return storage.markdown?.getMarkdown?.() ?? ''
-}
+import { UnsupportedFileView } from './UnsupportedFileView'
 
 interface DropImageSources {
   nativePathSources: NoteImageImportSource[]
@@ -67,7 +67,19 @@ function extractDropImageSources(
   return { nativePathSources, imageFiles, uriSources }
 }
 
-export function EditorPane({
+export function EditorPane(props: EditorPaneProps): ReactElement {
+  const issue = useMemo(() => assessMarkdownContent(props.initialContent), [props.initialContent])
+  if (issue)
+    return (
+      <UnsupportedFileView
+        message={describeMarkdownAdmissionFailure(issue)}
+        filePath={props.tabId}
+      />
+    )
+  return <EditorPaneContent {...props} />
+}
+
+function EditorPaneContent({
   tabId,
   initialContent,
   onUpdate,
@@ -81,6 +93,26 @@ export function EditorPane({
   const { showToast } = useToast()
   const editorRef = useRef<TiptapEditor | null>(null)
   const onUpdateRef = useRef(onUpdate)
+  const snapshotReader = useRef(createLastDocumentSerializer<ProseMirrorNode>())
+  const readMarkdown = useCallback((current: TiptapEditor | null): string => {
+    if (!current) return ''
+    return snapshotReader.current(current.state.doc, () =>
+      serializeMarkdownDocument(current, current.state.doc)
+    )
+  }, [])
+  const assessSnapshot = useCallback(
+    (markdown: string) => {
+      const tab = useTabStore.getState().tabs.find((candidate) => candidate.id === tabId)
+      return tab ? assessEditableContent(tab, markdown) : assessMarkdownContent(markdown)
+    },
+    [tabId]
+  )
+  const reportDocumentLimit = useCallback(() => {
+    showToast(
+      'This change exceeds the supported note size or complexity. Your existing note is unchanged.',
+      'error'
+    )
+  }, [showToast])
 
   useEffect(() => {
     onUpdateRef.current = onUpdate
@@ -314,6 +346,9 @@ export function EditorPane({
   const editor = useEditor({
     extensions: getEditorExtensions({
       notePath: tabId,
+      onDocumentRejected: reportDocumentLimit,
+      readMarkdownSnapshot: snapshotReader.current,
+      assessMarkdownSnapshot: assessSnapshot,
       onSelectImage: handleSelectImage,
       onLinkToNote: handleLinkToNote
     }),
@@ -324,6 +359,26 @@ export function EditorPane({
       },
       handlePaste: handleEditorPaste,
       handleDrop: handleEditorDrop,
+      handleDOMEvents: {
+        paste: (_view, event) => {
+          const data = event.clipboardData
+          if (!data) return false
+          const raw = data.getData('text/html') || data.getData('text/plain')
+          if (!assessMarkdownContent(raw)) return false
+          event.preventDefault()
+          reportDocumentLimit()
+          return true
+        },
+        drop: (_view, event) => {
+          const data = event.dataTransfer
+          if (!data || data.files.length) return false
+          const raw = data.getData('text/html') || data.getData('text/plain')
+          if (!assessMarkdownContent(raw)) return false
+          event.preventDefault()
+          reportDocumentLimit()
+          return true
+        }
+      },
       handleClick: (_view, _pos, event) => {
         const target = event.target as HTMLElement
         const anchor = target.closest('a.maek-link') as HTMLAnchorElement | null
@@ -355,7 +410,7 @@ export function EditorPane({
       // Without this, lossless round-trip differences (bullet markers, heading style, etc.)
       // would mark the tab dirty before the user typed anything, blocking external file
       // sync auto-reload.
-      const normalized = getMarkdownFromEditor(editor)
+      const normalized = readMarkdown(editor)
       useTabStore.getState().rebaseSaved(tabId, normalized)
     },
     onDestroy: () => {
@@ -363,7 +418,7 @@ export function EditorPane({
     },
     onUpdate: ({ editor }) => {
       if (onUpdateRef.current) {
-        const markdown = getMarkdownFromEditor(editor)
+        const markdown = readMarkdown(editor)
         onUpdateRef.current(markdown)
       }
     }
@@ -482,10 +537,10 @@ export function EditorPane({
   // Handle Cmd+S save
   const handleSave = useCallback(() => {
     if (editor && onSave) {
-      const markdown = getMarkdownFromEditor(editor)
+      const markdown = readMarkdown(editor)
       onSave(markdown)
     }
-  }, [editor, onSave])
+  }, [editor, onSave, readMarkdown])
 
   useEffect(() => {
     editorRef.current = editor
@@ -605,16 +660,18 @@ export function EditorPane({
   // Update content when initialContent changes (e.g., external file sync reload)
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
-      const currentContent = getMarkdownFromEditor(editor)
+      const currentContent = readMarkdown(editor)
       if (currentContent !== initialContent) {
+        const issue = assessMarkdownContent(initialContent)
+        if (issue) throw new Error(describeMarkdownAdmissionFailure(issue))
         editor.commands.setContent(initialContent, { emitUpdate: false })
         // Re-align baseline to the post-setContent normalized output so the tab is clean
         // and matches Tiptap's actual document state.
-        const reNormalized = getMarkdownFromEditor(editor)
+        const reNormalized = readMarkdown(editor)
         useTabStore.getState().rebaseSaved(tabId, reNormalized)
       }
     }
-  }, [editor, initialContent, tabId])
+  }, [editor, initialContent, tabId, readMarkdown])
 
   if (!editor) {
     return (

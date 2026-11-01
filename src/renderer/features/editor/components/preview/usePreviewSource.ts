@@ -1,5 +1,6 @@
 import { useTabStore } from '../../stores/tabStore'
 import { useEffect, useState } from 'react'
+import { recordAsyncLoadError } from '@renderer/shared/diagnostics/diagnostics'
 import type { PreviewFormat } from '../../types'
 import type { PreviewSource } from './types'
 
@@ -113,6 +114,7 @@ export function usePreviewSource(
           previewNonce,
           error
         })
+        recordAsyncLoadError(`preview-source-${preferredFormat ?? 'auto'}`, error)
         if (cancelled) return
         setState({
           source: null,

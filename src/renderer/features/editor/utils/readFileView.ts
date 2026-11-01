@@ -1,12 +1,31 @@
 import type { ReadFileResult } from '@shared/types'
 import type { PreviewFormat, TabOpenPayload } from '../types'
 import { createEmptyTabOpenPayload, splitFrontmatter } from './frontmatter'
+import type { MarkdownAdmissionFailure } from '@shared/documentAdmission'
+
+export function createBlockedTabOpenPayload(
+  reason: MarkdownAdmissionFailure
+): Extract<TabOpenPayload, { viewKind: 'blocked' }> {
+  return {
+    viewKind: 'blocked',
+    previewFormat: null,
+    blockedReason: reason,
+    bodyContent: '',
+    frontmatter: createEmptyTabOpenPayload().frontmatter,
+    diskFileContent: '',
+    diskBaseline: null
+  }
+}
 
 export function toTabOpenPayload(
   result: Extract<ReadFileResult, { success: true }>
 ): TabOpenPayload {
-  if (result.kind === 'markdown') {
+  if (result.kind === 'markdown' || result.kind === 'text') {
     return splitFrontmatter(result.content, result.baseline)
+  }
+
+  if (result.kind === 'blocked') {
+    return createBlockedTabOpenPayload(result.reason)
   }
 
   return createUnsupportedTabOpenPayload()

@@ -25,5 +25,9 @@ export { ToastProvider, useToast, ToastContainer, type Toast, type ToastAction }
 export { GlobalTooltip } from './GlobalTooltip'
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog'
 
+// Error isolation
+export { ViewErrorBoundary } from './ViewErrorBoundary'
+export { ViewErrorFallback } from './ViewErrorFallback'
+
 // Hooks (re-exported for convenience)
 export { useDismissible } from '../hooks'

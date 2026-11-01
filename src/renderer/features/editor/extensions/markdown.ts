@@ -1,13 +1,21 @@
 import { Markdown } from 'tiptap-markdown'
+import { Extension } from '@tiptap/core'
+import type MarkdownIt from 'markdown-it'
 
-interface MarkdownItLike {
-  disable: (rule: string | string[]) => void
-}
-
-interface MarkdownParserLike {
-  md: MarkdownItLike
-  parse: (content: string, options?: { inline?: boolean }) => unknown
-}
+const MarkdownRules = Extension.create({
+  name: 'maekMarkdownRules',
+  addStorage() {
+    return {
+      markdown: {
+        parse: {
+          setup(md: MarkdownIt) {
+            md.disable('lheading')
+          }
+        }
+      }
+    }
+  }
+})
 
 /**
  * Wrapper around `tiptap-markdown`'s Markdown extension that disables
@@ -22,18 +30,7 @@ interface MarkdownParserLike {
  * both paths share `editor.storage.markdown.parser.md`.
  */
 export const MaekMarkdown = Markdown.extend({
-  onBeforeCreate(event): void {
-    this.parent?.(event)
-    const storage = (this.editor.storage as unknown as Record<string, unknown>).markdown as {
-      parser: MarkdownParserLike
-    }
-    storage.parser.md.disable('lheading')
-    // Parent already parsed `editor.options.initialContent` once with
-    // setext enabled, so re-parse with the patched parser before the
-    // editor view reads `options.content`.
-    const options = this.editor.options as { initialContent?: unknown; content?: unknown }
-    if (typeof options.initialContent === 'string') {
-      options.content = storage.parser.parse(options.initialContent)
-    }
+  addExtensions() {
+    return [...(this.parent?.() ?? []), MarkdownRules]
   }
 })

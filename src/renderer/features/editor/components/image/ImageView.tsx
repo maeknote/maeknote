@@ -2,16 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { Trash2 } from 'lucide-react'
 import { basename, dirname, resolvePath } from '@renderer/lib/pathUtils'
-import { bytesToBlobUrl, inferMimeFromPath } from '../preview/utils'
 import { useImageResizeStore } from '../../stores/imageResizeStore'
+import { NOTE_IMAGE_LIMITS, noteImageResources, type ImageLease } from './imageResources'
 
 type ResolvedImageSource =
   | { kind: 'none' }
   | { kind: 'direct'; src: string }
   | { kind: 'file'; filePath: string }
-
-const imageBlobUrlCache = new Map<string, string>()
-const imageBlobUrlPromiseCache = new Map<string, Promise<string>>()
 
 function isDirectRenderableUrl(value: string): boolean {
   return /^(data:|blob:|https?:)/i.test(value)
@@ -52,35 +49,6 @@ function resolveImageSource(src: string, notePath: string): ResolvedImageSource 
   }
 }
 
-async function loadImageBlobUrl(filePath: string): Promise<string> {
-  const cached = imageBlobUrlCache.get(filePath)
-  if (cached) return cached
-
-  const pending = imageBlobUrlPromiseCache.get(filePath)
-  if (pending) return pending
-
-  const nextPromise = window.api
-    .readPreviewSource(filePath)
-    .then((result) => {
-      if (!result.success) {
-        throw new Error(result.error)
-      }
-
-      const mimeType = result.mime ?? inferMimeFromPath(filePath)
-      const blobUrl = bytesToBlobUrl(result.bytes, mimeType)
-      imageBlobUrlCache.set(filePath, blobUrl)
-      imageBlobUrlPromiseCache.delete(filePath)
-      return blobUrl
-    })
-    .catch((error) => {
-      imageBlobUrlPromiseCache.delete(filePath)
-      throw error
-    })
-
-  imageBlobUrlPromiseCache.set(filePath, nextPromise)
-  return nextPromise
-}
-
 const DEFAULT_WIDTH_PERCENT = 50
 const MAX_WIDTH_PERCENT = 100
 const MIN_WIDTH_PERCENT = 15
@@ -95,6 +63,9 @@ export function ImageView(props: NodeViewProps) {
   const resolvedSource = useMemo(() => resolveImageSource(src, notePath), [notePath, src])
   const [renderSrc, setRenderSrc] = useState('')
   const [hasLoadError, setHasLoadError] = useState(false)
+  const [loadStatus, setLoadStatus] = useState('Loading image preview...')
+  const imageLeaseRef = useRef<ImageLease | null>(null)
+  const leaseUrlRef = useRef<string | null>(null)
 
   // --- Resize state (session only) ---
   const resizeKey = notePath && src ? `${notePath}::${src}` : ''
@@ -168,8 +139,10 @@ export function ImageView(props: NodeViewProps) {
   useEffect(() => {
     setHasLoadError(false)
     setRenderSrc('')
+    setLoadStatus('Loading image preview...')
 
     if (resolvedSource.kind === 'none') {
+      setLoadStatus('Image source is unavailable.')
       return
     }
 
@@ -179,20 +152,42 @@ export function ImageView(props: NodeViewProps) {
     }
 
     let cancelled = false
-    void loadImageBlobUrl(resolvedSource.filePath)
-      .then((blobUrl) => {
-        if (!cancelled) {
-          setRenderSrc(blobUrl)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
+    let activeLease: ImageLease | null = null
+    const load = (): void => {
+      if (cancelled) return
+      const previous = activeLease
+      const lease = noteImageResources.acquire(resolvedSource.filePath, load)
+      activeLease = lease
+      imageLeaseRef.current = lease
+      leaseUrlRef.current = null
+      previous?.release()
+      setRenderSrc('')
+      setHasLoadError(false)
+      setLoadStatus('Loading image preview...')
+      void lease.ready.then(
+        (image) => {
+          if (cancelled || activeLease !== lease) return
+          leaseUrlRef.current = image.url
+          setRenderSrc(image.url)
+        },
+        (error: unknown) => {
+          if (cancelled || activeLease !== lease) return
           setHasLoadError(true)
+          setLoadStatus(error instanceof Error ? error.message : 'Failed to load image preview')
+          lease.release()
+          if (imageLeaseRef.current === lease) imageLeaseRef.current = null
         }
-      })
+      )
+    }
+    load()
 
     return () => {
       cancelled = true
+      activeLease?.release()
+      if (imageLeaseRef.current === activeLease) {
+        imageLeaseRef.current = null
+        leaseUrlRef.current = null
+      }
     }
   }, [resolvedSource])
 
@@ -208,13 +203,34 @@ export function ImageView(props: NodeViewProps) {
           style={{ width: `${widthPercent}%` }}
         >
           <img
+            key={renderSrc}
             src={renderSrc}
             alt={alt || fallbackLabel}
             className="maek-note-image-render"
             draggable={false}
             contentEditable={false}
             loading="lazy"
-            onError={() => setHasLoadError(true)}
+            onLoad={(event) => {
+              const image = event.currentTarget
+              const lease = imageLeaseRef.current
+              if (lease && image.src !== leaseUrlRef.current) return
+              const accepted = lease
+                ? lease.reportDimensions(image.naturalWidth, image.naturalHeight)
+                : image.naturalWidth * image.naturalHeight <= NOTE_IMAGE_LIMITS.imagePixels
+              if (!accepted) {
+                setHasLoadError(true)
+                setLoadStatus('Image dimensions exceed the preview memory limit.')
+                lease?.release()
+                imageLeaseRef.current = null
+              }
+            }}
+            onError={(event) => {
+              if (imageLeaseRef.current && event.currentTarget.src !== leaseUrlRef.current) return
+              setHasLoadError(true)
+              setLoadStatus('Failed to load image preview')
+              imageLeaseRef.current?.release()
+              imageLeaseRef.current = null
+            }}
           />
           <button
             type="button"
@@ -244,7 +260,7 @@ export function ImageView(props: NodeViewProps) {
       ) : (
         <div className="maek-note-image-fallback" contentEditable={false}>
           <div className="maek-note-image-fallback-label">{fallbackLabel}</div>
-          <div className="maek-note-image-fallback-status">Failed to load image preview</div>
+          <div className="maek-note-image-fallback-status">{loadStatus}</div>
           {src && <div className="maek-note-image-fallback-path">{src}</div>}
         </div>
       )}

@@ -1,5 +1,6 @@
 // Shared Types for IPC Communication
 // Both Main and Renderer processes should import from here
+import type { MarkdownAdmissionFailure } from './documentAdmission'
 
 /**
  * Represents a file or directory in the file system tree.
@@ -556,6 +557,15 @@ export interface FileBaseline {
  * Result of reading a file
  */
 export type ReadFileResult =
+  | {
+      success: true
+      kind: 'blocked'
+      filePath: string
+      size: number
+      mime: string | null
+      isBinary: false
+      reason: MarkdownAdmissionFailure
+    }
   | {
       success: true
       kind: 'markdown'
@@ -1710,4 +1720,32 @@ export interface UndoPathState {
 export interface UndoValidationResult {
   paths: Record<string, UndoPathState>
   tokens: Record<string, boolean>
+}
+
+// ========================================
+// Diagnostics (whiteout investigation)
+// ========================================
+
+/**
+ * A renderer-originated diagnostics record forwarded to the main-process JSONL
+ * log. The main logger redacts and bounds the payload; the renderer must not
+ * include document bodies, base64, or full absolute paths.
+ */
+export interface DiagnosticsRecordRequest {
+  category:
+    | 'renderer-error'
+    | 'renderer-rejection'
+    | 'view-boundary'
+    | 'async-load-error'
+    | 'document-opened'
+  sessionId?: string | null
+  message?: string
+  stack?: string
+  componentStack?: string
+  /** Identifier of the view/boundary that failed (not a file path). */
+  view?: string
+  /** Last opened document format, e.g. 'markdown' | 'xlsx'. */
+  format?: string
+  /** Byte count of the last opened document. */
+  byteCount?: number
 }

@@ -1,4 +1,5 @@
 import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
+import type { XlsxPreviewRequest, XlsxPreviewResult } from '../shared/xlsxPreview'
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   CustomPageActionResult,
@@ -109,7 +110,8 @@ import type {
   DatabaseViewType,
   ViewTypeConfig,
   GetOnboardingSeenResult,
-  SetOnboardingSeenResult
+  SetOnboardingSeenResult,
+  DiagnosticsRecordRequest
 } from '../shared/types'
 import type {
   CollapsedHeadingsPatch,
@@ -273,6 +275,9 @@ export interface MaekAPI {
     filePath: string,
     preferredFormat?: PreviewFormat
   ) => Promise<ReadPreviewSourceResult>
+
+  readXlsxPreview: (request: XlsxPreviewRequest) => Promise<XlsxPreviewResult>
+  cancelXlsxPreview: (requestId: string) => Promise<void>
 
   /** Releases an HTML page mount when its preview closes or reloads. */
   openBrowserPage: (filePath: string) => Promise<import('../shared/types').OpenBrowserPageResult>
@@ -508,6 +513,7 @@ export interface MaekAPI {
   // Onboarding
   getOnboardingSeen: () => Promise<GetOnboardingSeenResult>
   setOnboardingSeen: () => Promise<SetOnboardingSeenResult>
+  recordDiagnostic: (record: DiagnosticsRecordRequest) => void
 }
 
 declare global {

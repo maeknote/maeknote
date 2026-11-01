@@ -20,9 +20,12 @@ import { SaveProblemBanner } from '../../editor/components/SaveProblemBanner'
 import { TitleBar } from '../../editor/components/TitleBar'
 import { FrontmatterPanel } from '../../editor/components/FrontmatterPanel'
 import { EditorPane } from '../../editor/components/EditorPane'
+import { toTabOpenPayload } from '../../editor/utils/readFileView'
+import { describeMarkdownAdmissionFailure } from '@shared/documentAdmission'
+import { UnsupportedFileView } from '../../editor/components/UnsupportedFileView'
 import { splitFrontmatter, getTabFileContent, isTabDirty } from '../../editor/utils/frontmatter'
 import type { TabItem, TabOpenPayload } from '../../editor/types'
-import { useToast } from '@renderer/shared/components'
+import { useToast, ViewErrorBoundary, ViewErrorFallback } from '@renderer/shared/components'
 
 interface NotePopupModalProps {
   filePath: string
@@ -120,7 +123,7 @@ export function NotePopupModal({
         setLoadError(result.error)
         return
       }
-      if (result.kind !== 'markdown' && result.kind !== 'text') {
+      if (result.kind !== 'markdown' && result.kind !== 'text' && result.kind !== 'blocked') {
         setLoadError('This file cannot be opened as a note.')
         return
       }
@@ -132,27 +135,25 @@ export function NotePopupModal({
         return
       }
 
-      const payload: TabOpenPayload = splitFrontmatter(result.content, result.baseline)
+      const payload: TabOpenPayload =
+        result.kind === 'text'
+          ? splitFrontmatter(result.content, result.baseline)
+          : toTabOpenPayload(result)
       const fileName = filePath.split('/').pop() ?? 'Untitled'
       const parentSegments = filePath.split('/')
       const parentName = parentSegments.length >= 2 ? parentSegments[parentSegments.length - 2] : ''
       const newSessionId = createTabSessionId()
 
       const newTab: TabItem = {
+        ...payload,
         id: filePath,
         sessionId: newSessionId,
         name: fileName,
         parentName,
-        bodyContent: payload.bodyContent,
         savedBodyContent: payload.bodyContent,
-        frontmatter: payload.frontmatter,
-        viewKind: 'editor',
-        previewFormat: null,
         previewNonce: 0,
         isEphemeral: false,
         isPopup: true,
-        diskFileContent: payload.diskFileContent,
-        diskBaseline: payload.diskBaseline,
         diskNormalizedBody: ''
       }
 
@@ -348,13 +349,28 @@ export function NotePopupModal({
                   />
                 )}
                 <div className="flex-1 overflow-hidden">
-                  <EditorPane
-                    key={popupTab.id}
-                    tabId={popupTab.id}
-                    initialContent={popupTab.bodyContent}
-                    onUpdate={handleUpdate}
-                    onSave={(content) => void handleSave(content)}
-                  />
+                  {popupTab.viewKind === 'blocked' ? (
+                    <UnsupportedFileView
+                      message={describeMarkdownAdmissionFailure(popupTab.blockedReason)}
+                      filePath={popupTab.id}
+                    />
+                  ) : (
+                    <ViewErrorBoundary
+                      resetKey={`popup-editor:${popupTab.sessionId}`}
+                      viewLabel="popup-markdown-editor"
+                      fallback={({ retry }) => (
+                        <ViewErrorFallback title="This note" retry={retry} />
+                      )}
+                    >
+                      <EditorPane
+                        key={popupTab.id}
+                        tabId={popupTab.id}
+                        initialContent={popupTab.bodyContent}
+                        onUpdate={handleUpdate}
+                        onSave={(content) => void handleSave(content)}
+                      />
+                    </ViewErrorBoundary>
+                  )}
                 </div>
               </div>
             </div>

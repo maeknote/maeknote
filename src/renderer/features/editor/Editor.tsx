@@ -1,3 +1,4 @@
+import { describeMarkdownAdmissionFailure } from '@shared/documentAdmission'
 import {
   useCallback,
   useEffect,
@@ -33,7 +34,9 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
-  useToast
+  useToast,
+  ViewErrorBoundary,
+  ViewErrorFallback
 } from '@renderer/shared/components'
 import { useDatabaseOperations } from '../explorer/hooks/useDatabaseOperations'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
@@ -413,13 +416,19 @@ function EditorPaneHost({
                 <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
               )}
               <div className="min-h-0 flex-1 overflow-hidden">
-                <EditorPane
-                  key={tab.id}
-                  tabId={tab.id}
-                  initialContent={tab.bodyContent}
-                  onUpdate={(content) => onUpdate(tab.id, content)}
-                  onSave={(content) => onSave(tab.id, content)}
-                />
+                <ViewErrorBoundary
+                  resetKey={`editor:${tab.sessionId}:${paneId}`}
+                  viewLabel="markdown-editor"
+                  fallback={({ retry }) => <ViewErrorFallback title="This note" retry={retry} />}
+                >
+                  <EditorPane
+                    key={tab.id}
+                    tabId={tab.id}
+                    initialContent={tab.bodyContent}
+                    onUpdate={(content) => onUpdate(tab.id, content)}
+                    onSave={(content) => onSave(tab.id, content)}
+                  />
+                </ViewErrorBoundary>
               </div>
             </div>
           ) : tab.viewKind === 'preview' ? (
@@ -430,8 +439,19 @@ function EditorPaneHost({
                 tab.previewFormat === 'html' && 'bg-white'
               )}
             >
-              <PreviewPane tab={tab} isActive={isVisible} onResources={onResources} />
+              <ViewErrorBoundary
+                resetKey={`preview:${tab.sessionId}:${paneId}`}
+                viewLabel={`preview-${tab.previewFormat ?? 'unknown'}`}
+                fallback={({ retry }) => <ViewErrorFallback title="This preview" retry={retry} />}
+              >
+                <PreviewPane tab={tab} isActive={isVisible} onResources={onResources} />
+              </ViewErrorBoundary>
             </div>
+          ) : tab.viewKind === 'blocked' ? (
+            <UnsupportedFileView
+              message={describeMarkdownAdmissionFailure(tab.blockedReason)}
+              filePath={tab.id}
+            />
           ) : tab.viewKind === 'database' ? (
             <DatabaseViewContainer databaseFolderPath={tab.id} />
           ) : (

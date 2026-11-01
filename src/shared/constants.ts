@@ -134,7 +134,11 @@ export const IPC_CHANNELS = {
   DB_REGISTRY_CHANGED: 'database:registryChanged',
   // Onboarding
   ONBOARDING_GET_SEEN: 'onboarding:getSeen',
-  ONBOARDING_SET_SEEN: 'onboarding:setSeen'
+  ONBOARDING_SET_SEEN: 'onboarding:setSeen',
+  // Diagnostics (renderer → main). Bounded, redacted JSONL whiteout log.
+  DIAGNOSTICS_RECORD: 'diagnostics:record',
+  XLSX_READ_PREVIEW: 'xlsx:read-preview',
+  XLSX_CANCEL_PREVIEW: 'xlsx:cancel-preview'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

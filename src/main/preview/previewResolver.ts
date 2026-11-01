@@ -1,7 +1,7 @@
 import { basename, extname } from 'path'
 import { CSV_EDIT_LIMITS } from '../../shared/csv'
 import { CODE_LANGUAGE_BY_BASENAME, CODE_LANGUAGE_BY_EXTENSION } from '../../shared/codeLanguages'
-import { readFile, stat, open } from 'fs/promises'
+import { stat, open } from 'fs/promises'
 import type {
   CustomPageMountInfo,
   PreviewFormat,
@@ -93,6 +93,9 @@ export async function resolvePreviewSource(
   if (!format) {
     return { success: false, error: 'Unsupported preview format' }
   }
+  if (format === 'xlsx') {
+    return { success: false, error: 'Use the bounded spreadsheet preview to open this file.' }
+  }
 
   const fileStat = await stat(filePath)
   if (format === 'csv' && fileStat.size > CSV_EDIT_LIMITS.bytes) {
@@ -124,7 +127,31 @@ export async function resolvePreviewSource(
     }
   }
 
-  const bytes = await readFile(filePath)
+  const handle = await open(filePath, 'r')
+  let bytes: Buffer
+  try {
+    const before = await handle.stat()
+    if (!before.isFile() || before.size > maxBytes)
+      return { success: false, error: 'File exceeds the supported preview size.' }
+    const buffer = Buffer.alloc(Math.min(before.size + 1, maxBytes + 1))
+    let used = 0
+    while (used < buffer.length) {
+      const result = await handle.read(buffer, used, buffer.length - used, used)
+      if (!result.bytesRead) break
+      used += result.bytesRead
+    }
+    const after = await handle.stat()
+    if (
+      used !== before.size ||
+      after.size !== before.size ||
+      after.mtimeMs !== before.mtimeMs ||
+      after.ctimeMs !== before.ctimeMs
+    )
+      return { success: false, error: 'The file changed while being read. Reopen the preview.' }
+    bytes = buffer.subarray(0, used)
+  } finally {
+    await handle.close()
+  }
   const htmlPage =
     format === 'html' && options?.mountHtmlPage ? await options.mountHtmlPage() : undefined
   return {

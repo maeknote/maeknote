@@ -1,4 +1,5 @@
 import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
+import type { XlsxPreviewRequest, XlsxPreviewResult } from '../shared/xlsxPreview'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import { IPC_CHANNELS } from '../shared/constants'
@@ -112,7 +113,8 @@ import type {
   ViewTypeConfig,
   WatchScope,
   GetOnboardingSeenResult,
-  SetOnboardingSeenResult
+  SetOnboardingSeenResult,
+  DiagnosticsRecordRequest
 } from '../shared/types'
 import type {
   CollapsedHeadingsPatch,
@@ -349,6 +351,11 @@ const api = {
     preferredFormat?: PreviewFormat
   ): Promise<ReadPreviewSourceResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_PREVIEW_SOURCE, { filePath, preferredFormat }),
+
+  readXlsxPreview: (request: XlsxPreviewRequest): Promise<XlsxPreviewResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.XLSX_READ_PREVIEW, request),
+  cancelXlsxPreview: (requestId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.XLSX_CANCEL_PREVIEW, requestId),
 
   /** Releases an HTML page mount when its preview closes or reloads. */
   openBrowserPage: (filePath: string): Promise<import('../shared/types').OpenBrowserPageResult> =>
@@ -811,7 +818,11 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_GET_SEEN),
 
   setOnboardingSeen: (): Promise<SetOnboardingSeenResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SET_SEEN)
+    ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SET_SEEN),
+
+  // Diagnostics: fire-and-forget renderer → main. Bounded/redacted in main.
+  recordDiagnostic: (record: DiagnosticsRecordRequest): void =>
+    ipcRenderer.send(IPC_CHANNELS.DIAGNOSTICS_RECORD, record)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

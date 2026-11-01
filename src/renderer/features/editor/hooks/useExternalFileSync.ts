@@ -12,6 +12,7 @@ import {
   isTabDirty
 } from '../utils/frontmatter'
 import { toTabOpenPayload } from '../utils/readFileView'
+import { hasPendingEdits } from '../services/editBuffers'
 
 export function useExternalFileSync(): void {
   useEffect(() => {
@@ -31,15 +32,19 @@ export function useExternalFileSync(): void {
         return
       }
 
-      if (!isEditableMarkdownTab(tab)) return
+      if (!isEditableMarkdownTab(tab) && tab.viewKind !== 'blocked') return
 
       const result = await window.api.readFile(filePath)
       if (!result.success) return
-      if (result.kind !== 'markdown') return
+      if (result.kind !== 'markdown' && result.kind !== 'blocked') return
 
       // Re-read the tab: it may have changed while the file was being read.
       const current = useTabStore.getState().tabs.find((t) => t.sessionId === tab.sessionId)
-      if (!current || !isEditableMarkdownTab(current)) return
+      if (!current || (current.viewKind !== 'editor' && current.viewKind !== 'blocked')) return
+      if (result.kind === 'blocked' || current.viewKind === 'blocked') {
+        reloadContent(current.id, toTabOpenPayload(result))
+        return
+      }
 
       // Same bytes we already know about (our own write echoed from another
       // window, or a touch): nothing to do.
@@ -55,7 +60,7 @@ export function useExternalFileSync(): void {
         return
       }
 
-      if (!isTabDirty(current)) {
+      if (!isTabDirty(current) && !hasPendingEdits(current.sessionId)) {
         // Clean tab: silent reload (also clears a stale save problem).
         reloadContent(current.id, toTabOpenPayload(result))
         return

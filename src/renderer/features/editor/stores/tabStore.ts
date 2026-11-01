@@ -19,8 +19,14 @@ import type {
   PersistedTabGroup
 } from '@shared/types'
 import { useHeadingCollapseStore } from './headingCollapseStore'
-import { isEditableMarkdownTab, validateFrontmatterYaml } from '../utils/frontmatter'
+import {
+  assessEditableContent,
+  isEditableMarkdownTab,
+  isTabDirty,
+  validateFrontmatterYaml
+} from '../utils/frontmatter'
 import { useRecentFilesStore } from '../../search/stores/recentFilesStore'
+import { hasPendingEdits } from '../services/editBuffers'
 
 interface ClosedTabSnapshot {
   tab: TabItem
@@ -532,19 +538,14 @@ export const useTabStore = create<TabState>()(
       }
 
       const newTab: TabItem = {
+        ...payload,
         id,
         sessionId: createTabSessionId(),
         name,
         parentName,
-        bodyContent: payload.bodyContent,
         savedBodyContent: payload.bodyContent,
-        frontmatter: payload.frontmatter,
-        viewKind: payload.viewKind,
-        previewFormat: payload.previewFormat,
         previewNonce: 0,
         isEphemeral,
-        diskFileContent: payload.diskFileContent,
-        diskBaseline: payload.diskBaseline,
         diskNormalizedBody: ''
       }
 
@@ -743,11 +744,31 @@ export const useTabStore = create<TabState>()(
       const state = get()
       const tab = state.tabs.find((t) => t.id === id)
       if (!tab || (!isEditableMarkdownTab(tab) && tab.previewFormat !== 'csv')) return
+      if (isEditableMarkdownTab(tab) && assessEditableContent(tab, content)) {
+        get().setTabSaveState(tab.sessionId, {
+          ...(tab.saveState?.status === 'conflict' ? tab.saveState : { status: 'error' }),
+          code: 'admission',
+          message: 'This change exceeds the editing limit. Your existing note is unchanged.'
+        })
+        return
+      }
 
       // Auto-pin: editing content converts preview to normal tab
       set({
         tabs: state.tabs.map((t) =>
-          t.id === id ? { ...t, bodyContent: content, isEphemeral: false } : t
+          t.id === id && (isEditableMarkdownTab(t) || t.previewFormat === 'csv')
+            ? {
+                ...t,
+                bodyContent: content,
+                isEphemeral: false,
+                saveState:
+                  t.saveState?.code === 'admission'
+                    ? t.saveState.status === 'conflict'
+                      ? { ...t.saveState, code: undefined }
+                      : undefined
+                    : t.saveState
+              }
+            : t
         )
       })
     },
@@ -756,12 +777,27 @@ export const useTabStore = create<TabState>()(
       const state = get()
       const tab = state.tabs.find((t) => t.id === id)
       if (!tab || !isEditableMarkdownTab(tab)) return
+      if (assessEditableContent(tab, tab.bodyContent, raw)) {
+        get().setTabSaveState(tab.sessionId, {
+          ...(tab.saveState?.status === 'conflict' ? tab.saveState : { status: 'error' }),
+          code: 'admission',
+          message:
+            'This property change exceeds the editing limit. Your existing note is unchanged.'
+        })
+        return
+      }
 
       set({
         tabs: state.tabs.map((t) =>
           t.id === id
             ? {
                 ...t,
+                saveState:
+                  t.saveState?.code === 'admission'
+                    ? t.saveState.status === 'conflict'
+                      ? { ...t.saveState, code: undefined }
+                      : undefined
+                    : t.saveState,
                 frontmatter: {
                   ...t.frontmatter,
                   raw,
@@ -849,25 +885,33 @@ export const useTabStore = create<TabState>()(
 
     reloadContent: (id, payload) => {
       set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && isEditableMarkdownTab(t)
-            ? {
-                ...t,
-                bodyContent: payload.bodyContent,
-                savedBodyContent: payload.bodyContent,
-                diskFileContent: payload.diskFileContent,
-                diskBaseline: payload.diskBaseline,
-                saveState: undefined,
-                // Invalidated; EditorPane's setContent effect will repopulate via rebaseSaved.
-                diskNormalizedBody: '',
-                frontmatter: {
-                  ...payload.frontmatter,
-                  expanded: t.frontmatter.expanded,
-                  viewMode: t.frontmatter.viewMode
-                }
+        tabs: state.tabs.map((t): TabItem => {
+          if (t.id !== id || (t.viewKind !== 'editor' && t.viewKind !== 'blocked')) return t
+          if (payload.viewKind !== 'editor' && (isTabDirty(t) || hasPendingEdits(t.sessionId))) {
+            return {
+              ...t,
+              saveState: {
+                status: 'conflict',
+                conflict: 'changed',
+                message:
+                  'The file on disk cannot be edited here. Your draft is preserved; save a copy or open the disk version in another app.'
               }
-            : t
-        )
+            }
+          }
+          const next = {
+            savedBodyContent: payload.bodyContent,
+            saveState: undefined,
+            // Invalidated; EditorPane's setContent effect will repopulate via rebaseSaved.
+            diskNormalizedBody: '',
+            frontmatter: {
+              ...payload.frontmatter,
+              expanded: t.frontmatter.expanded,
+              viewMode: t.frontmatter.viewMode
+            }
+          }
+          if (payload.viewKind === 'blocked') return { ...t, ...payload, ...next }
+          return { ...t, blockedReason: undefined, ...payload, ...next }
+        })
       }))
     },
 
@@ -1374,14 +1418,7 @@ export const useTabStore = create<TabState>()(
       if (!snapshot) return false
 
       const { tab, scrollTop } = snapshot
-      const payload: TabOpenPayload = {
-        bodyContent: tab.bodyContent,
-        frontmatter: { ...tab.frontmatter },
-        viewKind: tab.viewKind,
-        previewFormat: tab.previewFormat,
-        diskFileContent: tab.diskFileContent,
-        diskBaseline: tab.diskBaseline
-      }
+      const payload: TabOpenPayload = { ...tab, frontmatter: { ...tab.frontmatter } }
 
       const wasOpen = get().tabs.some((candidate) => candidate.id === tab.id)
       get().openTab(tab.id, tab.name, tab.parentName, payload, false)

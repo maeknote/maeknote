@@ -2,15 +2,13 @@ import { useEffect, useState, type ComponentType } from 'react'
 import type { PreviewFormatProps } from './types'
 
 /**
- * Preview renderers that pull in large libraries (PDF.js, Mammoth, JSZip,
- * SheetJS). Each is a separate chunk, loaded the first time that format is
+ * Preview renderers that pull in large libraries (PDF.js, docx-preview, JSZip). Each is a separate chunk, loaded the first time that format is
  * shown and kept for the rest of the session.
  */
 const loaders = {
   pdf: () => import('./PdfPreviewPane').then((module) => module.PdfPreviewPane),
   docx: () => import('./DocxPreviewPane').then((module) => module.DocxPreviewPane),
-  pptx: () => import('./PptxFlatPreviewPane').then((module) => module.PptxFlatPreviewPane),
-  xlsx: () => import('./XlsxPreviewPane').then((module) => module.XlsxPreviewPane)
+  pptx: () => import('./PptxFlatPreviewPane').then((module) => module.PptxFlatPreviewPane)
 } satisfies Record<string, () => Promise<ComponentType<PreviewFormatProps>>>
 
 export type LazyPreviewRenderer = keyof typeof loaders

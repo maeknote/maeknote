@@ -28,7 +28,8 @@ import {
   isTabDirty,
   splitFrontmatter
 } from '../utils/frontmatter'
-import { discardEditBuffers, flushEditBuffers } from './editBuffers'
+import { discardEditBuffers, flushEditBuffers, hasPendingEdits } from './editBuffers'
+import { describeMarkdownAdmissionFailure } from '@shared/documentAdmission'
 
 export type SaveOutcome = 'saved' | 'clean' | 'conflict' | 'error' | 'missing'
 
@@ -142,6 +143,14 @@ export async function saveTabSession(
 
   const tab = findTabBySession(sessionId)
   if (!tab || !isEditableMarkdownTab(tab)) return 'missing'
+  if (tab.saveState?.code === 'admission') {
+    if (hasPendingEdits(sessionId))
+      return tab.saveState.status === 'conflict' ? 'conflict' : 'error'
+    setSaveState(
+      sessionId,
+      tab.saveState.status === 'conflict' ? { ...tab.saveState, code: undefined } : undefined
+    )
+  }
   if (!isTabDirty(tab)) {
     if (options.force && tab.saveState?.status === 'conflict') {
       // Forcing a clean tab means "write my version back" (e.g. recreate).
@@ -310,6 +319,9 @@ export async function reloadTabFromDisk(sessionId: string): Promise<'reloaded' |
   const tab = findTabBySession(sessionId)
   if (!tab) return 'missing-file'
   const result = await window.api.readFile(getTabSavePath(tab))
+  if (result.success && result.kind === 'blocked') {
+    throw new Error(`${describeMarkdownAdmissionFailure(result.reason)} Your draft has been kept.`)
+  }
   if (!result.success || result.kind !== 'markdown') return 'missing-file'
   discardEditBuffers(sessionId)
   const current = findTabBySession(sessionId)

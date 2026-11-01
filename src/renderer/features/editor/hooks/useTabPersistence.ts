@@ -7,7 +7,8 @@ import {
   useHeadingCollapseStore
 } from '../stores/headingCollapseStore'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
-import { createDatabaseTabOpenPayload } from '../utils/readFileView'
+import { createBlockedTabOpenPayload, createDatabaseTabOpenPayload } from '../utils/readFileView'
+import { MARKDOWN_LIMITS } from '@shared/documentAdmission'
 import { isTabSessionOwner, setTabSessionRole } from './tabSessionRole'
 import type { DatabaseMeta, PersistedTab } from '@shared/types'
 import type { TabOpenPayload } from '../types'
@@ -196,12 +197,39 @@ export function useTabPersistence(): void {
           }
         }
 
-        const results = await Promise.allSettled(
-          session.tabs.map(async (tab) => ({
-            tab,
-            payload: await resolvePersistedTabPayload(tab, databasePaths)
-          }))
-        )
+        const results: Array<
+          PromiseSettledResult<{ tab: PersistedTab; payload: TabOpenPayload | null }>
+        > = []
+        let restoredBytes = 0
+        for (
+          let offset = 0;
+          offset < session.tabs.length;
+          offset += MARKDOWN_LIMITS.concurrentReads
+        ) {
+          if (isStaleRestore()) return
+          const batch = await Promise.allSettled(
+            session.tabs
+              .slice(offset, offset + MARKDOWN_LIMITS.concurrentReads)
+              .map(async (tab) => ({
+                tab,
+                payload: await resolvePersistedTabPayload(tab, databasePaths)
+              }))
+          )
+          for (const settled of batch) {
+            if (settled.status === 'fulfilled' && settled.value.payload?.viewKind === 'editor') {
+              const bytes = new TextEncoder().encode(
+                settled.value.payload.diskFileContent
+              ).byteLength
+              if (restoredBytes + bytes > MARKDOWN_LIMITS.restoredBytes)
+                settled.value.payload = createBlockedTabOpenPayload({
+                  code: 'restore-budget',
+                  limit: MARKDOWN_LIMITS.restoredBytes
+                })
+              else restoredBytes += bytes
+            }
+            results.push(settled)
+          }
+        }
         if (isStaleRestore()) return
 
         for (const settled of results) {

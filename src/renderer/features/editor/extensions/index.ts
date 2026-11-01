@@ -20,9 +20,16 @@ import { MaekHeading } from './heading'
 import { MaekImage } from './image'
 import { NoteLinkTrigger } from './note-link-trigger'
 import { SearchHighlight } from './search-highlight'
+import { DocumentAdmission } from './documentAdmission'
+import type { MarkdownAdmissionFailure } from '@shared/documentAdmission'
+import type { Node } from '@tiptap/pm/model'
+import type { DocumentSnapshotReader } from '../utils/lastDocumentSerializer'
 
 interface EditorExtensionConfig {
   notePath: string
+  onDocumentRejected?: (issue: MarkdownAdmissionFailure) => void
+  readMarkdownSnapshot?: DocumentSnapshotReader<Node>
+  assessMarkdownSnapshot?: (markdown: string) => MarkdownAdmissionFailure | null
   onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
   onLinkToNote?: (props: SlashCommandRunProps) => void | Promise<void>
 }
@@ -76,6 +83,11 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     TypographyRules,
     // Find-in-note match highlighting (decorations only)
     SearchHighlight,
+    DocumentAdmission.configure({
+      onRejected: config.onDocumentRejected,
+      readSnapshot: config.readMarkdownSnapshot,
+      assessSnapshot: config.assessMarkdownSnapshot
+    }),
     // [[ trigger for note linking
     NoteLinkTrigger.configure({
       notePath: config.notePath

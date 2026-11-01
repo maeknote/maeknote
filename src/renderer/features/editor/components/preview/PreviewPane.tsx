@@ -9,8 +9,17 @@ import { SheetPreviewPane } from './SheetPreviewPane'
 import { ImagePreviewPane } from './ImagePreviewPane'
 import { TextPreviewPane } from './TextPreviewPane'
 import { HtmlPreviewPane } from './HtmlPreviewPane'
+import { XlsxPreviewPane } from './XlsxPreviewPane'
 
-export function PreviewPane({ tab, isActive = true, onResources }: PreviewPaneProps): ReactElement {
+export function PreviewPane(props: PreviewPaneProps): ReactElement {
+  return props.tab.previewFormat === 'xlsx' ? (
+    <XlsxPreviewPane {...props} />
+  ) : (
+    <BytePreviewPane {...props} />
+  )
+}
+
+function BytePreviewPane({ tab, isActive = true, onResources }: PreviewPaneProps): ReactElement {
   const { source, loading, error } = usePreviewSource(tab.id, tab.previewNonce, tab.previewFormat)
 
   // Reports go straight to the owner without re-rendering this pane.
@@ -20,7 +29,7 @@ export function PreviewPane({ tab, isActive = true, onResources }: PreviewPanePr
   sourceRef.current = source
   const renderBytesRef = useRef(0)
 
-  const lazyKind = source ? lazyRendererFor(source, tab.previewFormat) : null
+  const lazyKind = source ? lazyRendererFor(source) : null
   const { Renderer, error: rendererError } = usePreviewRenderer(lazyKind)
 
   useEffect(() => {
@@ -84,10 +93,7 @@ export function PreviewPane({ tab, isActive = true, onResources }: PreviewPanePr
 }
 
 /** Formats whose renderer lives in a separate chunk (see previewRenderers.ts). */
-function lazyRendererFor(
-  source: PreviewSource,
-  format: PreviewPaneProps['tab']['previewFormat']
-): LazyPreviewRenderer | null {
+function lazyRendererFor(source: PreviewSource): LazyPreviewRenderer | null {
   switch (source.rendererKind) {
     case 'pdf':
       return 'pdf'
@@ -95,9 +101,6 @@ function lazyRendererFor(
       return 'docx'
     case 'pptx-flat':
       return 'pptx'
-    case 'sheet':
-      // CSV uses the spreadsheet editor, which is already loaded.
-      return format === 'csv' ? null : 'xlsx'
     default:
       return null
   }

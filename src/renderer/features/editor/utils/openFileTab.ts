@@ -3,6 +3,7 @@ import {
   createUnsupportedTabOpenPayload,
   toTabOpenPayload
 } from './readFileView'
+import { recordDocumentOpened } from '@renderer/shared/diagnostics/diagnostics'
 import type { TabOpenPayload } from '../types'
 
 export async function resolveTabOpenPayload(filePath: string): Promise<TabOpenPayload | null> {
@@ -12,10 +13,13 @@ export async function resolveTabOpenPayload(filePath: string): Promise<TabOpenPa
   if (viewKindResult.viewKind === 'editor') {
     const readResult = await window.api.readFile(filePath)
     if (!readResult.success) return null
+    if (readResult.kind === 'markdown' || readResult.kind === 'text')
+      recordDocumentOpened(readResult.kind, readResult.size)
     return toTabOpenPayload(readResult)
   }
 
   if (viewKindResult.viewKind === 'preview') {
+    recordDocumentOpened(viewKindResult.previewFormat, 0)
     return createPreviewTabOpenPayload(viewKindResult.previewFormat)
   }
 

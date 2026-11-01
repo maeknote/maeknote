@@ -5,6 +5,7 @@ import { isPathAtOrUnder } from '@shared/pathKey'
 import { useTabStore } from '../stores/tabStore'
 import { isEditableMarkdownTab, isTabDirty } from '../utils/frontmatter'
 import { toTabOpenPayload } from '../utils/readFileView'
+import { hasPendingEdits } from '../services/editBuffers'
 
 export function useOrphanTabs(): void {
   const rootPath = useWorkspaceStore((state) => state.rootPath)
@@ -41,13 +42,22 @@ export function useOrphanTabs(): void {
               message: 'This file was deleted or moved outside the app.'
             })
           } else if (restore && exists[index] && current.saveState?.conflict === 'deleted') {
-            if (isEditableMarkdownTab(current) && !isTabDirty(current)) {
+            if (
+              (isEditableMarkdownTab(current) || current.viewKind === 'blocked') &&
+              !isTabDirty(current) &&
+              !hasPendingEdits(current.sessionId)
+            ) {
               const result = await window.api.readFile(current.id)
               const latest = useTabStore
                 .getState()
                 .tabs.find((tab) => tab.sessionId === current.sessionId && tab.id === current.id)
               if (!active() || !latest) continue
-              if (result.success && result.kind === 'markdown' && !isTabDirty(latest)) {
+              if (
+                result.success &&
+                (result.kind === 'markdown' || result.kind === 'blocked') &&
+                !isTabDirty(latest) &&
+                !hasPendingEdits(latest.sessionId)
+              ) {
                 useTabStore.getState().reloadContent(latest.id, toTabOpenPayload(result))
                 continue
               }

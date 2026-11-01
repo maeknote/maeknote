@@ -24,6 +24,10 @@ import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS } from '../shared/constants'
 import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
+import { readDocumentFile } from './fs/readDocumentFile'
+import { logDiagnostic } from './diagnostics/diagnosticsLog'
+import { xlsxPreviewSupervisor } from './preview/xlsx/supervisor'
+import type { XlsxPreviewRequest } from '../shared/xlsxPreview'
 import {
   listHiddenEntries,
   reconcileDirectories,
@@ -33,7 +37,7 @@ import {
 import { readExplorerSettings, writeExplorerSettings } from './fs/explorerSettings'
 import { UtilityProcessWatchService } from './fs/watchService'
 import { validateMove } from './fs/moveValidation'
-import { createBaseline, toSafeWriteError, writeFileSafely } from './fs/safeWrite'
+import { toSafeWriteError, writeFileSafely } from './fs/safeWrite'
 import type {
   CollapsedHeadingsPatch,
   EditorStateData,
@@ -148,6 +152,7 @@ import type {
   InstallUpdateNowResult,
   GetOnboardingSeenResult,
   SetOnboardingSeenResult,
+  DiagnosticsRecordRequest,
   CustomPageMountInfo,
   OpenBrowserPageRequest,
   StopBrowserPageRequest,
@@ -372,6 +377,9 @@ const watchService = new UtilityProcessWatchService((rootPath) => ({
 }))
 const windowLaunchContexts = new Map<number, WindowLaunchContext | null>()
 const windowWorkspaceContexts = new Map<number, string | null>()
+// Last document format/byte-count opened per window, attached to crash diagnostics.
+const lastDocumentByWindow = new Map<number, { format: string | null; byteCount: number | null }>()
+let quitting = false
 let lastFocusedWindowId: number | null = null
 
 function resetPageZoom(webContents: Electron.WebContents): void {
@@ -457,14 +465,6 @@ function markSelfWrite(filePath: string, writerId: number): void {
 
 function isSelfWriteFor(filePath: string, windowId: number): boolean {
   return recentSelfWrites.get(filePath)?.writerId === windowId
-}
-
-function isLikelyBinary(buffer: Buffer): boolean {
-  const sample = buffer.subarray(0, 2048)
-  for (let i = 0; i < sample.length; i += 1) {
-    if (sample[i] === 0) return true
-  }
-  return false
 }
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -1206,6 +1206,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
   })
 
   mainWindow.on('closed', () => {
+    xlsxPreviewSupervisor.disposeOwner(windowId)
     deleteSnapshots.clear(windowId)
     const workspaceAtClose = windowWorkspaceContexts.get(windowId) ?? null
     releaseTabSessionRole(windowId, workspaceAtClose)
@@ -1229,6 +1230,72 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
   mainWindow.webContents.on('zoom-changed', (event) => {
     event.preventDefault()
     resetPageZoom(mainWindow.webContents)
+  })
+
+  // --- Renderer lifecycle diagnostics + native recovery ---
+  // A renderer that terminates cannot run the React fallback, so the main
+  // process records the reason and offers an explicit reload. We never reload
+  // automatically: a crash loop would otherwise repeat on the same document.
+  const currentFormat = (): { format: string | null; byteCount: number | null } => ({
+    format: lastDocumentByWindow.get(windowId)?.format ?? null,
+    byteCount: lastDocumentByWindow.get(windowId)?.byteCount ?? null
+  })
+
+  let recoveryPending = false
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    xlsxPreviewSupervisor.disposeOwner(windowId)
+    logDiagnostic({
+      category: 'render-process-gone',
+      windowId,
+      reason: details.reason,
+      exitCode: details.exitCode,
+      ...currentFormat()
+    })
+    if (details.reason === 'clean-exit' || mainWindow.isDestroyed() || quitting || recoveryPending)
+      return
+    recoveryPending = true
+    void dialog
+      .showMessageBox(mainWindow, {
+        type: 'error',
+        buttons: ['Reload', 'Close Window'],
+        defaultId: 0,
+        cancelId: 1,
+        title: 'MaekNote stopped responding',
+        message: 'The editor view crashed.',
+        detail: `Reason: ${details.reason}. Saved work is on disk. Unsaved edits may be lost. Reload to recover the window.`
+      })
+      .then((choice) => {
+        if (mainWindow.isDestroyed()) return
+        if (choice.response === 0) mainWindow.webContents.reload()
+        else mainWindow.close()
+      })
+      .catch(() => {})
+      .finally(() => {
+        recoveryPending = false
+      })
+  })
+
+  mainWindow.webContents.on('unresponsive', () => {
+    logDiagnostic({ category: 'renderer-unresponsive', windowId, ...currentFormat() })
+  })
+
+  mainWindow.webContents.on('responsive', () => {
+    logDiagnostic({ category: 'renderer-responsive', windowId })
+  })
+
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, url, isMain) => {
+    if (!isMain) return
+    logDiagnostic({
+      category: 'did-fail-load',
+      windowId,
+      errorCode,
+      message: errorDescription,
+      url
+    })
+  })
+
+  mainWindow.on('closed', () => {
+    lastDocumentByWindow.delete(windowId)
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -1477,7 +1544,10 @@ app.whenReady().then(async () => {
       if (previousWorkspace && previousWorkspace !== workspacePath) {
         releaseTabSessionRole(windowId, previousWorkspace)
       }
-      if (previousWorkspace !== workspacePath) browserPages.closeOwner(windowId)
+      if (previousWorkspace !== workspacePath) {
+        browserPages.closeOwner(windowId)
+        xlsxPreviewSupervisor.disposeOwner(windowId)
+      }
       if (windowWorkspaceContexts.get(windowId) !== workspacePath) deleteSnapshots.clear(windowId)
       windowWorkspaceContexts.set(windowId, workspacePath)
       if (workspacePath && workspacePath !== previousWorkspace) {
@@ -2045,51 +2115,7 @@ app.whenReady().then(async () => {
           return { success: false, error: 'File not found' }
         }
 
-        const fileStat = await stat(filePath)
-        if (!fileStat.isFile()) {
-          return { success: false, error: 'Not a file' }
-        }
-
-        const fileBuffer = await readFile(filePath)
-        const size = fileBuffer.length
-        const extension = extname(filePath).toLowerCase()
-        const mime = getMimeTypeFromPath(filePath)
-        const baseline = createBaseline(fileBuffer, fileStat)
-
-        if (isLikelyBinary(fileBuffer)) {
-          return {
-            success: true,
-            kind: 'unsupported',
-            filePath,
-            size,
-            mime,
-            isBinary: true
-          }
-        }
-
-        if (extension !== '.md') {
-          return {
-            success: true,
-            kind: 'text',
-            filePath,
-            content: fileBuffer.toString('utf-8'),
-            size,
-            mime,
-            isBinary: false,
-            baseline
-          }
-        }
-
-        return {
-          success: true,
-          kind: 'markdown',
-          filePath,
-          content: fileBuffer.toString('utf-8'),
-          size,
-          mime: 'text/markdown',
-          isBinary: false,
-          baseline
-        }
+        return await readDocumentFile(filePath, getMimeTypeFromPath(filePath))
       } catch (err) {
         console.error('[IPC] file read error:', err)
         return {
@@ -3207,6 +3233,46 @@ app.whenReady().then(async () => {
     }
   })
 
+  // Diagnostics: renderer error/rejection, boundary, async-load, document-opened.
+  ipcMain.handle(IPC_CHANNELS.XLSX_READ_PREVIEW, (event, request: XlsxPreviewRequest) =>
+    xlsxPreviewSupervisor.read(event.sender.id, request)
+  )
+  ipcMain.handle(IPC_CHANNELS.XLSX_CANCEL_PREVIEW, (event, requestId: string) => {
+    xlsxPreviewSupervisor.cancel(event.sender.id, requestId)
+  })
+
+  // The logger redacts and rate-limits; this handler never throws back.
+  ipcMain.on(IPC_CHANNELS.DIAGNOSTICS_RECORD, (event, request: DiagnosticsRecordRequest) => {
+    try {
+      const windowId = event.sender.id
+      if (request.category === 'document-opened') {
+        lastDocumentByWindow.set(windowId, {
+          format: typeof request.format === 'string' ? request.format.slice(0, 32) : null,
+          byteCount:
+            typeof request.byteCount === 'number' &&
+            Number.isFinite(request.byteCount) &&
+            request.byteCount >= 0
+              ? request.byteCount
+              : null
+        })
+      }
+      logDiagnostic({ ...request, windowId })
+    } catch {
+      // Never let a diagnostics record disrupt the renderer.
+    }
+  })
+
+  // Utility/GPU/other child-process termination is an app-level signal.
+  app.on('child-process-gone', (_event, details) => {
+    logDiagnostic({
+      category: 'child-process-gone',
+      processType: details.type,
+      serviceName: details.serviceName,
+      reason: details.reason,
+      exitCode: details.exitCode
+    })
+  })
+
   const mainWindow = createWindow()
   rebuildDockMenu()
 
@@ -3258,6 +3324,8 @@ app.whenReady().then(async () => {
   })
 
   app.on('before-quit', () => {
+    quitting = true
+    xlsxPreviewSupervisor.shutdown()
     browserPages.closeAll()
     cleanupRuntimeForQuit({ forceKillWatchers: true, reason: 'before-quit' })
   })
