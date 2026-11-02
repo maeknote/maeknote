@@ -12,6 +12,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "test:kanban-drop": "node scripts/kanban-drop-ui.mjs",
     "test:file-undo": "node --test scripts/file-undo-ops.test.mjs scripts/file-undo-store.test.mjs scripts/delete-snapshot.test.mjs",
     "test:watch-plan": "node --test scripts/watch-plan.test.mjs",
     "test:ignore-patterns": "node --test scripts/ignore-patterns.test.mjs",

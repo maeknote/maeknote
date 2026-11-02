@@ -60,41 +60,32 @@ export function useKanbanBoard({
         return
       }
 
-      // Defer the React state update to the next frame so @hello-pangea/dnd
-      // finishes its internal DOM cleanup (clearing inline transforms on
-      // source + destination siblings) BEFORE our re-render replaces the
-      // affected nodes. Without this defer, the cleanup can race with React
-      // reconciliation and leave stale transforms on cards — which visually
-      // appears as a permanent sideways shift frozen at the drop position.
-      requestAnimationFrame(() => {
-        applyAuthoritativeRows(outcome.nextRows)
+      // Reorder in the drop render pass so clone removal cannot reveal the old lane.
+      applyAuthoritativeRows(outcome.nextRows)
 
-        void (async () => {
-          try {
-            const res = await window.api.databaseApplyKanbanDrop({
-              ...outcome.payload,
-              expectedUpdatedAt: useWorkspaceStore
-                .getState()
-                .databases.find((database) => database.id === databaseId)?.updatedAt
-            })
-            if (res.success) {
-              applyAuthoritativeRows(res.rows)
-              const store = useWorkspaceStore.getState()
-              store.setDatabases(
-                store.databases.map((d) => (d.id === databaseId ? res.database : d))
-              )
-            } else {
-              console.error('[kanban] apply drop failed:', res.error)
-              await reload()
-            }
-          } catch (err) {
-            console.error('[kanban] apply drop threw:', err)
+      void (async () => {
+        try {
+          const res = await window.api.databaseApplyKanbanDrop({
+            ...outcome.payload,
+            expectedUpdatedAt: useWorkspaceStore
+              .getState()
+              .databases.find((database) => database.id === databaseId)?.updatedAt
+          })
+          if (res.success) {
+            applyAuthoritativeRows(res.rows)
+            const store = useWorkspaceStore.getState()
+            store.setDatabases(store.databases.map((d) => (d.id === databaseId ? res.database : d)))
+          } else {
+            console.error('[kanban] apply drop failed:', res.error)
             await reload()
-          } finally {
-            resumeWatcher()
           }
-        })()
-      })
+        } catch (err) {
+          console.error('[kanban] apply drop threw:', err)
+          await reload()
+        } finally {
+          resumeWatcher()
+        }
+      })()
     },
     [
       rows,

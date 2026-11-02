@@ -230,3 +230,33 @@ test('DB cell edits preserve YAML comments, untouched values, CRLF and body byte
     assert.equal(result.success, false)
     assert.equal(await readFile(file, 'utf8'), invalid)
   }))
+
+test('kanban moves persist the lane and order across a fresh sync, including No Value', async () =>
+  fixture(async ({ db, folder, meta, file, row, request }) => {
+    const move = async (newValue, observed) => {
+      const result = await call('applyKanbanDrop', {
+        ...request,
+        expectedUpdatedAt: meta.updatedAt,
+        rowMove: {
+          rowId: row.id,
+          groupColumnName: 'Status',
+          newValue,
+          expectedRowHash: observed.fileHash
+        },
+        orderedRowIds: [row.id]
+      })
+      assert.equal(result.success, true)
+      return result.rows[0]
+    }
+    const moved = await move('Two', row)
+    assert.equal(moved.yamlData.Status, 'Two')
+    assert.match(await readFile(file, 'utf8'), /Status: Two/)
+    const synced = await api.syncDatabaseFromDisk(db, folder, meta)
+    assert.equal(synced[0].yamlData.Status, 'Two')
+    assert.equal(synced[0].sortOrder, 0)
+    await move(null, synced[0])
+    assert.doesNotMatch(await readFile(file, 'utf8'), /Status:/)
+    const restored = await api.syncDatabaseFromDisk(db, folder, meta)
+    assert.equal(restored[0].yamlData.Status, undefined)
+    assert.match(await readFile(file, 'utf8'), /Body/)
+  }))
