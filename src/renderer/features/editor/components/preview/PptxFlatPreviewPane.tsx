@@ -15,8 +15,8 @@ import { DocumentViewer } from './DocumentViewer'
 import { useTabPreviewScale } from '../../hooks/useTabPreviewScale'
 import { stringBytes, useReportRenderBytes } from './previewResources'
 
-const MIN_SCALE = 0.6
-const MAX_SCALE = 2.4
+const MIN_SCALE = 0.1
+const MAX_SCALE = 8
 
 function clampScale(value: number): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))

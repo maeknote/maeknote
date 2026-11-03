@@ -521,7 +521,7 @@ Editor.tsx (Orchestrator)
 | `components/preview/pptxModel.ts`               | Pure PPTX placeholder-inheritance model: `placeholderMatches` (idx then type, with ctrTitle/subTitle folding) and `resolveTransform` walking the layout/master chain (tested by `scripts/pptx-model.test.mjs`)                                                                                                                                                                                                                                                                                                                                                                                  |
 | `components/preview/TextPreviewPane.tsx`        | Read-only text and code preview with syntax highlighting, wrapping toggle, and copy action                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `components/preview/HtmlPreviewPane.tsx`        | Sandboxed iframe preview for HTML pages on per-page `maek-preview://` origins, with the save permission banner and lock button                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `components/preview/useAnchoredPreviewZoom.ts`  | Trackpad pinch / Ctrl+wheel anchored zoom for preview surfaces that opt into shared zoom state                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `components/preview/useAnchoredPreviewZoom.ts`  | Cmd/Ctrl+wheel and trackpad pinch zoom anchored on both axes; shared by PDF, DOCX, PPTX, XLSX, image, and CSV surfaces                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `components/bubble-toolbar/BubbleToolbar.tsx`   | Floating toolbar on selection (marks, link, link to note)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `components/bubble-toolbar/LinkInput.tsx`       | URL input for link insertion                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `components/code-block/CodeBlockView.tsx`       | Custom code block with language selector dropdown and copy button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -780,3 +780,23 @@ lifetimes retain their existing paths. Worker code bundles SheetJS for packaged 
 
 See [the execution plan](../exec-plans/active/whiteout-resilience.md) for current
 support limits, tests, evidence and deliberate limitations.
+
+### Preview zoom controls
+
+PDF, DOCX, PPTX, XLSX, images, and CSV support Cmd/Ctrl+wheel and trackpad
+pinch over the content viewport. Ordinary wheel input continues scrolling.
+Only the surface under the pointer changes scale; the application chrome stays
+at its normal size. Consecutive wheel events preserve the content anchor on
+both axes, including centered content.
+
+Images use the shared file-header zoom controls, with Fit and Actual size
+(original pixels at 100%) actions. Images initially fit the viewport without
+upscaling small images. Fit follows viewport resizing until a manual scale is
+chosen. All preview scales range from 10% to 800%. Wheel zoom changes scale by at most
+10% per event, with finer increments for small trackpad deltas. Scale is retained per tab in the current window session.
+CSV zoom scales the grid only; virtualization and column resizing account for
+scale, while cell editing and selection continue to target the same cells.
+
+Run `npm run test:preview-zoom:ui` for isolated Electron checks covering modifier
+wheel input, pinch events, pane isolation, anchoring, image controls, and CSV
+virtualization, editing, and column resizing.

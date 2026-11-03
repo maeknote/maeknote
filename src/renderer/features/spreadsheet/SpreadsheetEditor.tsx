@@ -1,3 +1,4 @@
+import { useAnchoredPreviewZoom, useTabPreviewScale } from '@renderer/features/editor/previewZoom'
 import { filterRows, isFilterActive } from './filtering'
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type MouseEvent } from 'react'
 import {
@@ -48,6 +49,7 @@ configureSheetTabs({
   }
 })
 
+const clampScale = (value: number): number => Math.min(8, Math.max(0.1, value))
 const ROW_HEIGHT = 28
 const MIME = 'application/x-maek-csv'
 interface CopyPayload {
@@ -70,6 +72,8 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
   const sheet = session.document
   const active = session.selection.activeCell
   const scroll = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useTabPreviewScale(tab.id)
+  useAnchoredPreviewZoom({ scrollContainerRef: scroll, scale, setScale, clampScale })
   const grid = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const clipboard = useRef<CopyPayload | null>(null)
@@ -128,14 +132,14 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
         )
       ]
   const frozen = Math.min(view.frozenRows, displayRows.length)
-  const start = Math.max(frozen, Math.floor(viewport.top / ROW_HEIGHT) - 8)
+  const start = Math.max(frozen, Math.floor(viewport.top / (ROW_HEIGHT * scale)) - 8)
   const end = Math.min(
     displayRows.length,
-    Math.max(start, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 8)
+    Math.max(start, Math.ceil((viewport.top + viewport.height) / (ROW_HEIGHT * scale)) + 8)
   )
   const indexes = [
     ...Array.from(
-      { length: Math.min(frozen, Math.ceil(viewport.height / ROW_HEIGHT)) },
+      { length: Math.min(frozen, Math.ceil(viewport.height / (ROW_HEIGHT * scale))) },
       (_, index) => index
     ),
     ...Array.from({ length: Math.max(0, end - start) }, (_, index) => start + index)
@@ -252,7 +256,7 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
     session.emit()
     const index = displayRows.indexOf(position.rowIdx)
     if (index >= 0 && scroll.current)
-      scroll.current.scrollTop = Math.max(0, index * ROW_HEIGHT - viewport.height / 2)
+      scroll.current.scrollTop = Math.max(0, index * ROW_HEIGHT * scale - viewport.height / 2)
   }
   const clear = (): void =>
     run(() => {
@@ -547,6 +551,23 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
       {/* Main commands live in the shared file header (no second header row). */}
       <FileHeaderActions>
         <div className="csv-toolbar" role="toolbar" aria-label="Sheet">
+          <button
+            type="button"
+            className="preview-frame-icon-button"
+            aria-label="Zoom out"
+            onClick={() => setScale((value) => clampScale(value - 0.1))}
+          >
+            −
+          </button>
+          <span className="text-xs tabular-nums">{Math.round(scale * 100)}%</span>
+          <button
+            type="button"
+            className="preview-frame-icon-button"
+            aria-label="Zoom in"
+            onClick={() => setScale((value) => clampScale(value + 0.1))}
+          >
+            +
+          </button>
           <button
             type="button"
             className="preview-frame-icon-button"
@@ -959,7 +980,7 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
             if (scroll.current && offset[0])
               scroll.current.scrollTop = Math.max(
                 0,
-                displayRows.indexOf(next.rowIdx) * ROW_HEIGHT - viewport.height / 2
+                displayRows.indexOf(next.rowIdx) * ROW_HEIGHT * scale - viewport.height / 2
               )
           }
           if ((event.key === 'Enter' || event.key === 'F2') && !session.readonlyReason) {
@@ -990,6 +1011,7 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
             aria-rowcount={displayRows.length}
             aria-colcount={columnCount}
             style={{
+              zoom: scale,
               height: (displayRows.length + 1) * ROW_HEIGHT,
               width: 44 + widths.reduce((sum, width) => sum + width, 0),
               position: 'relative'
@@ -1049,7 +1071,10 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
                         session.updateView({
                           widths: {
                             ...session.view.widths,
-                            [column]: Math.max(60, Math.min(600, columnWidth + next.clientX - x))
+                            [column]: Math.max(
+                              60,
+                              Math.min(600, columnWidth + (next.clientX - x) / scale)
+                            )
                           }
                         })
                       const stop = (): void => {

@@ -40,8 +40,8 @@ import { useReportRenderBytes } from './previewResources'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
-const MIN_SCALE = 0.6
-const MAX_SCALE = 2.4
+const MIN_SCALE = 0.1
+const MAX_SCALE = 8
 /** Pages rendered at once per document. */
 const MAX_CONCURRENT_RENDERS = 2
 /** Pages kept rendered before and after the visible ones. */

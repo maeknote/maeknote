@@ -31,7 +31,7 @@ import {
   type SelectionModel
 } from '@renderer/features/spreadsheet'
 
-const clampScale = (value: number): number => Math.min(2.4, Math.max(0.6, value))
+const clampScale = (value: number): number => Math.min(8, Math.max(0.1, value))
 interface SheetState {
   top: number
   left: number

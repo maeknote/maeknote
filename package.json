@@ -22,6 +22,7 @@
     "test:surgical-update": "node --test scripts/surgical-update.test.mjs",
     "test:unified-scroll": "node --test scripts/unified-scroll.test.mjs",
     "test:resize-memory": "node --test scripts/tree-update.test.mjs scripts/heading-sections.test.mjs scripts/pdf-render-queue.test.mjs scripts/retained-preview-budget.test.mjs scripts/xlsx-model.test.mjs scripts/pdf-render-generation.test.mjs scripts/pdf-search-model.test.mjs scripts/pptx-model.test.mjs",
+    "test:preview-zoom:ui": "node scripts/preview-zoom-ui.mjs",
     "test:preview-model": "node --test scripts/xlsx-model.test.mjs scripts/pdf-render-generation.test.mjs scripts/pdf-search-model.test.mjs scripts/pptx-model.test.mjs scripts/note-search.test.mjs",
     "perf:resize": "node scripts/resize-performance.mjs",
     "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs scripts/preview-activity.test.mjs",

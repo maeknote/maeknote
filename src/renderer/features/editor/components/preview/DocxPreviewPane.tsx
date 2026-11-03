@@ -9,8 +9,8 @@ import { useAnchoredPreviewZoom } from './useAnchoredPreviewZoom'
 import { useTabPreviewScale } from '../../hooks/useTabPreviewScale'
 import { stringBytes, useReportRenderBytes } from './previewResources'
 
-const MIN_SCALE = 0.6
-const MAX_SCALE = 2.4
+const MIN_SCALE = 0.1
+const MAX_SCALE = 8
 
 /** Prefix for docx-preview's generated classes; styles are scoped under it. */
 const DOCX_CLASS = 'maek-docx'
