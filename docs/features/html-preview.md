@@ -124,8 +124,20 @@ HTML previews provide:
 - Back / forward navigation for same-preview history
 - Reload preview
 - Lock / unlock saving (free pages in the workspace)
+- **Connect to the Maek API** icon (Plug) (free pages that never loaded `_api/page.js`, see below)
 - Open as Code
 - Open in Default Browser
+
+### Connect to the Maek API icon
+
+A free page in the workspace that never requested `_api/page.js` does not use the page API, so it
+cannot read or save workspace files. Shortly after it loads (checked at 1 s and 4 s, since scripts
+can be added late) the header shows an icon-only plug button. Its tooltip carries the meaning
+("Connect this page to the Maek API so it can read and write your notes and files, like an AI agent can. Click to copy a prompt for your AI."). Connecting is what unlocks the page API: the page can read and edit workspace files (Markdown, JSON, CSV, YAML, text) with conflict checks and backups, so it works as a real tool, and AI agents work on the same files. The tooltip opts into wrapping with `data-tooltip-wrap`; other tooltips stay one
+line. Clicking copies a prompt that names the page and
+carries the `maek-html` skill, switches the icon to a check (tooltip **Copied**) for two seconds and shows a toast. The app never edits the page itself. Detection is the host's
+per-mount `helperRequested` flag, exposed as `pageApiRequested` in `customPage:state`. Manifest pages
+and pages outside a workspace never show it.
 
 When opened as code, the same file is rendered by the text/code preview. The toolbar in that mode
 allows switching back to the rendered HTML preview.

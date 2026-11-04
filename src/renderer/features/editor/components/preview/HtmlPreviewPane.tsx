@@ -2,15 +2,17 @@ import { useCallback, useEffect, useRef, useState, type ReactElement, type React
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   Code2,
   ExternalLink,
   Lock,
   LockOpen,
+  Plug,
   RefreshCw,
   ShieldQuestion
 } from 'lucide-react'
 import type { CustomPagePermissionRequest } from '@shared/types'
-import { Button } from '@renderer/shared/components'
+import { Button, useToast } from '@renderer/shared/components'
 import type { PreviewFormatProps } from './types'
 import { PreviewErrorView } from './PreviewErrorView'
 import { useTabStore } from '../../stores/tabStore'
@@ -55,6 +57,17 @@ const BANNER_CLASS =
   'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] px-[18px] py-2 text-xs text-[var(--color-neutral-ink)]'
 const BANNER_BUTTON_CLASS = 'h-7 px-3 text-xs'
 
+// "Connect to Maek" tip: shown when a free page never loaded `_api/page.js`.
+const CONNECT_TIP_CHECK_DELAYS_MS = [1000, 4000]
+// The page never loaded `_api/page.js`, so it is not wired to workspace files. Saving is only one
+// benefit: its data also becomes plain files that AI agents and other tools can read. The button is
+// icon-only, so the tooltip carries the meaning: connect to the Maek API (the page is already in the
+// workspace; what it lacks is the API), what that unlocks (programmatic access to notes and files, as
+// Obsidian's Local REST API puts it for scripts and AI agents), then what the click does.
+// It opts into wrapping (data-tooltip-wrap).
+const CONNECT_TIP_TOOLTIP =
+  'Connect this page to the Maek API so it can read and write your notes and files, like an AI agent can. Click to copy a prompt for your AI.'
+
 // Must match main/preview/customPages/activity.ts.
 const ACTIVITY_MESSAGE = 'maek:preview-activity'
 const READY_MESSAGE = 'maek:preview-ready'
@@ -76,6 +89,9 @@ export function HtmlPreviewPane({
   const pagePath = htmlPage?.page ?? null
   const [granted, setGranted] = useState(htmlPage?.granted ?? false)
   const [pending, setPending] = useState<CustomPagePermissionRequest | null>(null)
+  const { showToast } = useToast()
+  const [pageApiMissing, setPageApiMissing] = useState(false)
+  const [promptCopied, setPromptCopied] = useState(false)
 
   // H03: tell the page whether it is the shown preview (and the window visible),
   // so its activity prelude can pause recurring intervals while hidden.
@@ -133,6 +149,33 @@ export function HtmlPreviewPane({
       offGrant()
     }
   }, [mountId, pagePath])
+
+  // After the page loaded, ask the app whether it ever requested the page API helper.
+  // Scripts can be added late, so the check runs twice.
+  const connectTipEligible = htmlPage?.mode === 'free' && htmlPage.writable
+  useEffect(() => {
+    setPageApiMissing(false)
+    if (!mountId || !connectTipEligible) return
+    let cancelled = false
+    const timers = CONNECT_TIP_CHECK_DELAYS_MS.map((delay) =>
+      window.setTimeout(() => {
+        void window.api.customPageState(mountId).then((result) => {
+          if (cancelled || !result.success) return
+          setPageApiMissing(!result.state.pageApiRequested)
+        })
+      }, delay)
+    )
+    return () => {
+      cancelled = true
+      timers.forEach((timer) => window.clearTimeout(timer))
+    }
+  }, [mountId, connectTipEligible, tab.previewNonce])
+
+  useEffect(() => {
+    if (!promptCopied) return
+    const timer = window.setTimeout(() => setPromptCopied(false), 2000)
+    return () => window.clearTimeout(timer)
+  }, [promptCopied])
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent): void => {
@@ -196,6 +239,25 @@ export function HtmlPreviewPane({
     setPending(null)
   }
 
+  const handleCopyConnectPrompt = async (): Promise<void> => {
+    const result = await window.api.getAgentSkillPrompt('maek-html')
+    if (!result.success) {
+      showToast(result.error, 'error')
+      return
+    }
+    const prompt =
+      `Task: connect the existing HTML file "${htmlPage.page}" so it loads and saves its data ` +
+      `through Maek Note's page API. Follow the "Adopt an existing HTML" section below.\n\n` +
+      result.prompt
+    try {
+      await navigator.clipboard.writeText(prompt)
+      setPromptCopied(true)
+      showToast('Prompt copied. Paste it into your AI agent.', 'success')
+    } catch {
+      showToast('Could not copy to the clipboard', 'error')
+    }
+  }
+
   const handleToggleGrant = async (): Promise<void> => {
     setOpenError(null)
     const result = await window.api.customPageSetGrant(htmlPage.mountId, !granted)
@@ -206,11 +268,7 @@ export function HtmlPreviewPane({
   // Shown only when it says more than "this is an HTML preview".
   const statusLabel =
     openError ??
-    (!htmlPage.writable
-      ? 'Outside workspace'
-      : canChangeGrant && granted
-        ? 'Saving allowed'
-        : null)
+    (!htmlPage.writable ? 'Outside workspace' : canChangeGrant && granted ? 'Saving allowed' : null)
 
   const status: ReactNode = statusLabel ? (
     <div
@@ -219,6 +277,19 @@ export function HtmlPreviewPane({
     >
       {statusLabel}
     </div>
+  ) : null
+
+  const connectTip: ReactNode = pageApiMissing ? (
+    <button
+      type="button"
+      className="icon-button"
+      onClick={() => void handleCopyConnectPrompt()}
+      aria-label="Connect this page to the Maek API"
+      data-tooltip={promptCopied ? 'Copied' : CONNECT_TIP_TOOLTIP}
+      data-tooltip-wrap
+    >
+      {promptCopied ? <Check className="h-4 w-4" /> : <Plug className="h-4 w-4" />}
+    </button>
   ) : null
 
   const actions = (
@@ -295,6 +366,7 @@ export function HtmlPreviewPane({
         )}
       >
         {status}
+        {connectTip}
         {actions}
       </FileHeaderActions>
       {pending && (

@@ -146,6 +146,15 @@
   pointer-events: none;
 }
 
+/* Opt-in via data-tooltip-wrap: a short explanation instead of one clipped line. */
+.global-tooltip--wrap {
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 5px 8px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 /* Flat document sheet: no card radius/shadow/border. Paged formats (PDF, PPTX,
    DOCX) sit on the .preview-gutter background, which separates the pages. */
 .preview-surface {

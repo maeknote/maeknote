@@ -517,6 +517,8 @@ export interface CustomPageState {
   granted: boolean
   writable: boolean
   pending: CustomPagePermissionRequest | null
+  /** True once the page loaded `_api/page.js`; false means it is not connected to the page API. */
+  pageApiRequested: boolean
 }
 
 export type CustomPageStateResult =

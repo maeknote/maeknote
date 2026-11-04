@@ -17,7 +17,8 @@ type TooltipPosition = { x: number; y: number }
  * - Icon-only buttons (only SVG children) with `aria-label`: the label becomes the hint.
  *
  * Buttons with a native `title` are skipped so the OS tooltip is never duplicated.
- * `data-no-tooltip` opts an element out entirely. `data-tooltip-placement="top"`
+ * `data-tooltip-wrap` lets a longer explanation wrap onto a few lines instead of being cut with
+ * an ellipsis. `data-no-tooltip` opts an element out entirely. `data-tooltip-placement="top"`
  * prefers placing the hint above the anchor (default is below).
  */
 function getTooltipTarget(target: EventTarget | null): ActiveTooltip | null {
@@ -150,7 +151,11 @@ export function GlobalTooltip(): ReactElement | null {
     <div
       ref={tooltipRef}
       role="tooltip"
-      className="global-tooltip"
+      className={
+        active.anchor.hasAttribute('data-tooltip-wrap')
+          ? 'global-tooltip global-tooltip--wrap'
+          : 'global-tooltip'
+      }
       style={{
         left: position?.x ?? 0,
         top: position?.y ?? 0,

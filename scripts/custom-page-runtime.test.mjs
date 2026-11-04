@@ -532,3 +532,22 @@ test('the page helper saves, reports conflicts and creates files through the API
     assert.ok(statuses.includes('error'))
   })
 })
+
+test('the app can tell whether a page ever loaded the page API helper', async () => {
+  await withHost(async ({ host, mount }) => {
+    const mounted = await mount('app/index.html')
+    const before = await host.state(OWNER, mounted.mountId)
+    assert.equal(before.pageApiRequested, false)
+
+    // A health check alone is not the helper; only `_api/page.js` counts.
+    await pageRequest(host, mounted, 'GET', 'app/_api/health')
+    assert.equal((await host.state(OWNER, mounted.mountId)).pageApiRequested, false)
+
+    await pageRequest(host, mounted, 'GET', 'app/_api/page.js')
+    assert.equal((await host.state(OWNER, mounted.mountId)).pageApiRequested, true)
+
+    // Each mount starts fresh.
+    const other = await mount('app/index.html')
+    assert.equal((await host.state(OWNER, other.mountId)).pageApiRequested, false)
+  })
+})

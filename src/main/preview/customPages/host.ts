@@ -101,6 +101,8 @@ interface PageMount {
   denied: boolean
   /** Hashes of page HTML versions this mount saved, newest last. */
   pageWrites: string[]
+  /** True once the page asked for `_api/page.js`, i.e. it uses the page API helper. */
+  helperRequested: boolean
 }
 
 interface FreeWrite {
@@ -291,7 +293,8 @@ export class CustomPageHost {
       writable: request.writable,
       manifest,
       denied: false,
-      pageWrites: []
+      pageWrites: [],
+      helperRequested: false
     }
     this.mounts.set(mount.mountId, mount)
     return {
@@ -328,7 +331,8 @@ export class CustomPageHost {
       scope: mount.scope,
       granted: await this.isGranted(mount),
       writable: mount.writable,
-      pending: this.permissions.current(mount.mountId)
+      pending: this.permissions.current(mount.mountId),
+      pageApiRequested: mount.helperRequested
     }
   }
 
@@ -661,7 +665,8 @@ export class CustomPageHost {
         granted: await this.isGranted(mount)
       })
 
-    if (action === 'page.js' && !rest.length && isRead)
+    if (action === 'page.js' && !rest.length && isRead) {
+      mount.helperRequested = true
       return new Response(method === 'HEAD' ? null : PAGE_HELPER_SCRIPT, {
         status: 200,
         headers: {
@@ -670,6 +675,7 @@ export class CustomPageHost {
           'x-content-type-options': 'nosniff'
         }
       })
+    }
 
     if (action === 'resources' && rest.length === 1) {
       if (!manifest)
