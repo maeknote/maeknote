@@ -68,7 +68,13 @@ export const IPC_CHANNELS = {
   // Settings - App Settings
   SETTINGS_GET_APP_SETTINGS: 'settings:getAppSettings',
   SETTINGS_SET_APP_SETTINGS: 'settings:setAppSettings',
-  SETTINGS_GET_AGENT_SKILLS: 'settings:getAgentSkills',
+  // Agent skills (bundled skill installer)
+  AGENT_SKILLS_GET_STATUS: 'agentSkills:getStatus',
+  AGENT_SKILLS_INSTALL: 'agentSkills:install',
+  AGENT_SKILLS_UNINSTALL: 'agentSkills:uninstall',
+  AGENT_SKILLS_GET_PROMPT: 'agentSkills:getPrompt',
+  AGENT_SKILLS_GET_SOURCE: 'agentSkills:getSource',
+  AGENT_SKILLS_REVEAL: 'agentSkills:reveal',
   // Settings - Workspace Folders (legacy)
   SETTINGS_GET_WORKSPACE_FOLDERS: 'settings:getWorkspaceFolders',
   SETTINGS_ADD_WORKSPACE_FOLDER: 'settings:addWorkspaceFolder',

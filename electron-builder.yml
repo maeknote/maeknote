@@ -9,6 +9,7 @@ files:
   - package.json
   - resources/icon.png
   - resources/onboarding-guide/Maek Note Guide/**
+  - resources/agent-skills/**
 win:
   executableName: maeknote-app
 nsis:

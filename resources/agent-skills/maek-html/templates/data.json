@@ -1,0 +1,6 @@
+{
+  "tasks": [
+    { "id": "t1", "text": "Open this page in Maek Note", "done": true },
+    { "id": "t2", "text": "Add a task and press Save", "done": false }
+  ]
+}

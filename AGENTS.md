@@ -57,6 +57,8 @@ npm run lint         # ESLint
 npm run format       # Prettier formatting
 npm run test:watch-plan  # File watcher policy regression test
 npm run test:custom-pages  # HTML page runtime contract tests
+npm run test:agent-skills  # Bundled agent skills, installer, page.d.ts sync
+npm run skills:link  # Symlink bundled skills into ~/.claude/skills and ~/.agents/skills (dev)
 npm run test:save-safety  # Atomic save/conflict, save pipeline, frontmatter/YAML, .maek metadata
 npm run test:watch-service  # Shared watcher worker lifecycle per workspace root
 npm run test:resize-memory  # Tree update patch, heading sections, PDF render queue, preview budget

@@ -53,7 +53,15 @@ import type {
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
-  GetAgentSkillsResult,
+  GetAgentSkillPromptResult,
+  GetAgentSkillSourceResult,
+  GetAgentSkillsStatusResult,
+  InstallAgentSkillRequest,
+  InstallAgentSkillResult,
+  RevealAgentSkillRequest,
+  RevealAgentSkillResult,
+  UninstallAgentSkillRequest,
+  UninstallAgentSkillResult,
   GetWorkspaceFoldersResult,
   AddWorkspaceFolderResult,
   RemoveWorkspaceFolderResult,
@@ -347,7 +355,14 @@ export interface MaekAPI {
   // Settings - App Settings
   getAppSettings: () => Promise<GetAppSettingsResult>
   setAppSettings: (settings: Partial<AppSettingsData>) => Promise<SetAppSettingsResult>
-  getAgentSkills: () => Promise<GetAgentSkillsResult>
+
+  // Agent skills (bundled skill installer)
+  getAgentSkillsStatus: () => Promise<GetAgentSkillsStatusResult>
+  installAgentSkill: (req: InstallAgentSkillRequest) => Promise<InstallAgentSkillResult>
+  uninstallAgentSkill: (req: UninstallAgentSkillRequest) => Promise<UninstallAgentSkillResult>
+  getAgentSkillPrompt: (skillId: string) => Promise<GetAgentSkillPromptResult>
+  getAgentSkillSource: (skillId: string) => Promise<GetAgentSkillSourceResult>
+  revealAgentSkill: (req: RevealAgentSkillRequest) => Promise<RevealAgentSkillResult>
 
   // Settings - Workspace Folders (legacy)
   getWorkspaceFolders: () => Promise<GetWorkspaceFoldersResult>

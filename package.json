@@ -25,6 +25,8 @@
     "test:preview-zoom:ui": "node scripts/preview-zoom-ui.mjs",
     "test:preview-model": "node --test scripts/xlsx-model.test.mjs scripts/pdf-render-generation.test.mjs scripts/pdf-search-model.test.mjs scripts/pptx-model.test.mjs scripts/note-search.test.mjs",
     "perf:resize": "node scripts/resize-performance.mjs",
+    "test:agent-skills": "node --test scripts/agent-skill-installer.test.mjs",
+    "skills:link": "node scripts/link-agent-skills.mjs",
     "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs scripts/preview-activity.test.mjs",
     "test:watch-service": "node --test scripts/watch-service.test.mjs",
     "test:save-safety": "node --test scripts/save-safety.test.mjs scripts/save-pipeline.test.mjs scripts/frontmatter-contract.test.mjs scripts/workspace-metadata.test.mjs",

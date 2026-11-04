@@ -55,7 +55,15 @@ import type {
   AppSettingsData,
   GetAppSettingsResult,
   SetAppSettingsResult,
-  GetAgentSkillsResult,
+  GetAgentSkillPromptResult,
+  GetAgentSkillSourceResult,
+  GetAgentSkillsStatusResult,
+  InstallAgentSkillRequest,
+  InstallAgentSkillResult,
+  RevealAgentSkillRequest,
+  RevealAgentSkillResult,
+  UninstallAgentSkillRequest,
+  UninstallAgentSkillResult,
   GetWorkspaceFoldersResult,
   AddWorkspaceFolderResult,
   RemoveWorkspaceFolderResult,
@@ -478,8 +486,24 @@ const api = {
   setAppSettings: (settings: Partial<AppSettingsData>): Promise<SetAppSettingsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SET_APP_SETTINGS, settings),
 
-  getAgentSkills: (): Promise<GetAgentSkillsResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_AGENT_SKILLS),
+  // Agent skills (bundled skill installer)
+  getAgentSkillsStatus: (): Promise<GetAgentSkillsStatusResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.AGENT_SKILLS_GET_STATUS),
+
+  installAgentSkill: (req: InstallAgentSkillRequest): Promise<InstallAgentSkillResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.AGENT_SKILLS_INSTALL, req),
+
+  uninstallAgentSkill: (req: UninstallAgentSkillRequest): Promise<UninstallAgentSkillResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.AGENT_SKILLS_UNINSTALL, req),
+
+  getAgentSkillPrompt: (skillId: string): Promise<GetAgentSkillPromptResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.AGENT_SKILLS_GET_PROMPT, skillId),
+
+  getAgentSkillSource: (skillId: string): Promise<GetAgentSkillSourceResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.AGENT_SKILLS_GET_SOURCE, skillId),
+
+  revealAgentSkill: (req: RevealAgentSkillRequest): Promise<RevealAgentSkillResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.AGENT_SKILLS_REVEAL, req),
 
   // Settings - Workspace Folders (legacy)
   getWorkspaceFolders: (): Promise<GetWorkspaceFoldersResult> =>
