@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { Palette, FolderOpen, CircleHelp } from 'lucide-react'
+import { Palette, FolderOpen, Package, CircleHelp } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useSettingsStore, useActivePage } from '../stores/settingsStore'
 import type { SettingsPage } from '../types'
@@ -7,6 +7,7 @@ import type { SettingsPage } from '../types'
 const MENU_ITEMS: { id: SettingsPage; label: string; icon: typeof Palette }[] = [
   { id: 'general', label: 'General', icon: Palette },
   { id: 'workspace', label: 'Workspace', icon: FolderOpen },
+  { id: 'skills', label: 'Skills', icon: Package },
   { id: 'about', label: 'About', icon: CircleHelp }
 ]
 

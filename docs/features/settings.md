@@ -40,7 +40,57 @@ features/settings/
 |------|-------------|
 | General | Appearance (theme as System/Light/Dark icon cards, key color as round swatches), editor settings (font, size, spacing), keybinding reference |
 | Workspace | Workspace folder management (.maek); hidden files of the open workspace (show all, or pick items from the list) |
+| Skills | Bundled agent skills: one card per skill with tool selection and install, copy as prompt, and view source (see below) |
 | About | App version, website/GitHub links |
+
+### Skills
+
+Maek Note ships agent skills (`resources/agent-skills/<skillId>/`, first one: `maek-html`) that teach
+an AI agent to build HTML tools on the page API. The Skills page shows **one card per skill**, grouped
+by where the user works rather than by mechanism:
+
+| Part | Purpose |
+|------|---------|
+| Header | Name, version, install summary ("Not installed", "Installed · 3 agents", "Update available"), fold chevron, **View source** icon. Cards start open when the page lists 1-2 skills and folded when it lists more |
+| **In a coding agent** | Tick the tools you use (Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, OpenCode) and press **Install for N agents**. Detected tools that lack the skill start ticked. The card shows the folders it will write to, the fewest that cover the ticked tools |
+| **In a chat app** | ChatGPT, Claude.ai and similar apps can't install skills. **Copy instructions** puts the skill body, `reference.md` and `page.d.ts` on the clipboard to paste at the start of a chat |
+| **Then ask** | A starter phrase that reads naturally with anything after it ("Use the maek-html skill to build the following:"). **Copy** puts it on the clipboard with a trailing space; the user pastes it into the agent and types what they want. There is no input field |
+
+- Card text comes from the `SKILL.md` frontmatter: `metadata.display-name` and
+  `metadata.request-starter` (the phrase; falls back to "Use the <id> skill:") and
+  `metadata.request-hint` (an example of how to finish it, shown under the phrase).
+- **View source**: a read-only dialog with every file of the skill, starting with the original
+  `SKILL.md`, and a copy button per file.
+- Naming rule: a button's label says what it copies. "Instructions" teach a chat app; a "request"
+  uses the skill. Keep these words for future skills.
+
+Folders and the tools that read them:
+
+| Folder | Used by |
+|--------|---------|
+| `~/.claude/skills` | Claude Code, Cursor, GitHub Copilot |
+| `~/.agents/skills` | Codex, Cursor, GitHub Copilot |
+| `~/.gemini/config/skills` | Antigravity |
+| `~/.config/opencode/skills` | OpenCode |
+
+- Files are copied only when the user presses Install; nothing is written on startup or after an app
+  update.
+- Each installed skill folder carries `.maek-managed.json` (version and file hashes). Per-tool states:
+  not installed, installed, update available, edited by you, existing copy (not from Maek Note).
+- Replacing an edited or existing folder asks first and backs it up to
+  `<userData>/agent-skill-backups/<folder>/<timestamp>/`. A symlink (from `npm run skills:link`) is
+  never backed up; replacing it removes only the link.
+- Removing a skill deletes the folder the tool reads from; the confirm dialog names every tool that
+  reads it.
+- Installs are atomic: copy to a temp folder, then swap.
+- Claude Code reads only `~/.claude/skills` and Codex only `~/.agents/skills`, so installing for both
+  puts the skill in both folders that Cursor and Copilot read. The page shows a note for that.
+- Skill `name` must equal its folder name; the bundle reader rejects anything else.
+
+Code: `src/shared/agentSkills.ts` (tools, folder planning), `src/main/agentSkills/` (`bundle.ts`,
+`targets.ts`, `skillInstaller.ts`, `ipc.ts`), `SkillsPage.tsx`, `SkillCard.tsx`,
+`SkillSourceDialog.tsx`. Tests: `npm run test:agent-skills`. Plan:
+[html-agent-skill-integration.md](../exec-plans/active/html-agent-skill-integration.md).
 
 ### Keybinding Reference
 
@@ -96,6 +146,12 @@ The settings feature manages the registered workspace list shared with Explorer:
 |---------|---------|
 | `settings:getAppSettings` | Load app settings |
 | `settings:setAppSettings` | Save app settings (partial update) |
+| `agentSkills:getStatus` | Bundled skills, tools and install state per folder |
+| `agentSkills:install` | Install one skill for the chosen tools (main plans the folders) |
+| `agentSkills:uninstall` | Remove a managed skill (backs up edits first) |
+| `agentSkills:getPrompt` | Skill as one copyable prompt |
+| `agentSkills:getSource` | Original files of a bundled skill |
+| `agentSkills:reveal` | Show an installed skill in Finder |
 | `workspace:getAll` | Get all registered workspaces |
 | `workspace:register` | Register new workspace |
 | `workspace:unregister` | Remove workspace from registry |

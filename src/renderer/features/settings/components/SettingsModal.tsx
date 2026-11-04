@@ -6,11 +6,13 @@ import { useSettingsStore, useSettingsOpen, useActivePage } from '../stores/sett
 import { SettingsSidebar } from './SettingsSidebar'
 import { GeneralPage } from './GeneralPage'
 import { WorkspacePage } from './WorkspacePage'
+import { SkillsPage } from './SkillsPage'
 import { AboutPage } from './AboutPage'
 
 const PAGE_TITLES: Record<string, string> = {
   general: 'General',
   workspace: 'Workspace',
+  skills: 'Skills',
   about: 'About'
 }
 
@@ -54,7 +56,7 @@ export function SettingsModal(): ReactElement {
           }}
         >
           <Dialog.Description className="sr-only">
-            Change appearance, editor, workspace and app settings.
+            Change appearance, editor, workspace, skills and app settings.
           </Dialog.Description>
 
           {/* Left sidebar menu */}
@@ -79,6 +81,7 @@ export function SettingsModal(): ReactElement {
             <div className="flex-1 overflow-y-auto px-6 py-4">
               {activePage === 'general' && <GeneralPage />}
               {activePage === 'workspace' && <WorkspacePage />}
+              {activePage === 'skills' && <SkillsPage />}
               {activePage === 'about' && <AboutPage />}
             </div>
           </div>

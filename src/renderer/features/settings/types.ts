@@ -1,5 +1,5 @@
 // Settings page navigation
-export type SettingsPage = 'general' | 'workspace' | 'about'
+export type SettingsPage = 'general' | 'workspace' | 'skills' | 'about'
 
 // Theme types
 export type ThemeMode = 'light' | 'dark' | 'system'
