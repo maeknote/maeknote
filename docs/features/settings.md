@@ -42,6 +42,15 @@ features/settings/
 | Workspace | Workspace folder management (.maek); hidden files of the open workspace (show all, or pick items from the list) |
 | About | App version, website/GitHub links |
 
+### Keybinding Reference
+
+General shows a read-only shortcut reference; there is no customization button.
+The reference follows `useGlobalShortcuts`, `useExplorerShortcuts`, and the
+editor's configured Tiptap extensions. Find is available in notes and PDFs.
+Only the left sidebar has a toggle shortcut (`⌘ [`). File duplication and
+file-operation undo/redo require focus in the Explorer tree; Explorer file
+shortcuts do not apply while editing text or using a dialog.
+
 ### Removed: Intelligence Page and AI Chat
 
 The Intelligence page (API keys, model toggles, default model, smoke tests) was

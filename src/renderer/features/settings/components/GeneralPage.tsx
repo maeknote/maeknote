@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { Check, ChevronDown, ChevronUp, Monitor, Moon, Plus, Settings2, Sun } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Monitor, Moon, Plus, Sun } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useToast } from '@renderer/shared/components/Toast'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
@@ -38,6 +38,7 @@ const KEYBINDINGS = [
       { keys: '⌘ S', action: 'Save current note' },
       { keys: '⌘ N', action: 'Create new note' },
       { keys: '⌘ P', action: 'Search notes by title' },
+      { keys: '⌘ O', action: 'Search notes by title' },
       { keys: '⌘ W', action: 'Close current tab' },
       { keys: '⌘ ⇧ T', action: 'Reopen last closed tab' }
     ]
@@ -48,7 +49,7 @@ const KEYBINDINGS = [
       { keys: '⌘ B', action: 'Bold' },
       { keys: '⌘ I', action: 'Italic' },
       { keys: '⌘ U', action: 'Underline' },
-      { keys: '⌘ F', action: 'Find in note or document' },
+      { keys: '⌘ F', action: 'Find in note or PDF' },
       { keys: '⌘ ⇧ X', action: 'Strikethrough' },
       { keys: '⌘ Z', action: 'Undo' },
       { keys: '⌘ ⇧ Z', action: 'Redo' }
@@ -58,15 +59,19 @@ const KEYBINDINGS = [
     category: 'Navigation',
     bindings: [
       { keys: '⌘ 1-9', action: 'Switch to tab' },
-      { keys: '⌘ [', action: 'Toggle left sidebar' },
-      { keys: '⌘ ]', action: 'Toggle right sidebar' }
+      { keys: '⌘ [', action: 'Toggle left sidebar' }
     ]
   },
   {
     category: 'Explorer',
     bindings: [
-      { keys: '⌘ C', action: 'Copy file' },
-      { keys: '⌘ V', action: 'Paste file' }
+      { keys: '⌘ C', action: 'Copy selected files' },
+      { keys: '⌘ V', action: 'Paste files' },
+      { keys: '⌘ D', action: 'Duplicate selected files (tree focused)' },
+      { keys: 'Enter', action: 'Rename selected file' },
+      { keys: '⌘ ⌫', action: 'Move selected files to Trash' },
+      { keys: '⌘ Z', action: 'Undo file operation (tree focused)' },
+      { keys: '⌘ ⇧ Z', action: 'Redo file operation (tree focused)' }
     ]
   }
 ]
@@ -374,16 +379,7 @@ export function GeneralPage() {
 
       {/* Keybindings Section */}
       <section>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs text-muted-text uppercase tracking-wider">Keybindings</h3>
-          <button
-            className="flex items-center gap-1.5 px-2 py-1 rounded text-xs text-muted-text hover:text-neutral-ink hover:bg-[var(--color-overlay-bg)] transition-colors"
-            onClick={() => showToast('Custom keybindings coming soon', 'info')}
-          >
-            <Settings2 className="w-3 h-3" />
-            Customize
-          </button>
-        </div>
+        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">Keybindings</h3>
 
         <div className="space-y-4">
           {KEYBINDINGS.map(({ category, bindings }) => (
