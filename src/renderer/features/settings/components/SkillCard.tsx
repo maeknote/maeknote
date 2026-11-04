@@ -125,7 +125,6 @@ export interface SkillCardProps {
   defaultOpen: boolean
   onToggleAgent: (agentId: AgentSkillAgentId) => void
   onInstall: () => void
-  onCopyInstructions: () => Promise<boolean>
   onCopyStarter: (text: string) => Promise<boolean>
   onViewSource: () => void
   onRemove: (agentId: AgentSkillAgentId, folder: AgentSkillTargetId) => void
@@ -162,7 +161,6 @@ export function SkillCard({
   defaultOpen,
   onToggleAgent,
   onInstall,
-  onCopyInstructions,
   onCopyStarter,
   onViewSource,
   onRemove,
@@ -174,6 +172,24 @@ export function SkillCard({
   const verb = updating ? 'Update' : 'Install'
   const countLabel = `${selected.length} ${selected.length === 1 ? 'agent' : 'agents'}`
   const summary = summarizeInstall(agents, states)
+  const asks =
+    skill.commands.length > 0
+      ? skill.commands.map((command) => ({
+          key: command.name,
+          phrase: command.requestStarter,
+          note: command.description,
+          copyLabel: `Copy request for ${command.name}`
+        }))
+      : [
+          {
+            key: 'request',
+            phrase: skill.requestStarter,
+            note: skill.requestHint
+              ? `For example: ${skill.requestHint}`
+              : 'Then describe what you want.',
+            copyLabel: 'Copy request'
+          }
+        ]
 
   return (
     <article className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-input-bg)]">
@@ -311,35 +327,32 @@ export function SkillCard({
             </div>
           </section>
 
-          {/* 2. Chat apps: no skill folder, so paste the text */}
-          <section className="flex items-center gap-3 border-t border-[var(--color-border-subtle)] px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <SectionLabel>In a chat app</SectionLabel>
-              <p className="text-xs leading-relaxed text-muted-text">
-                ChatGPT, Claude.ai and other chat apps can&apos;t install skills. Paste the
-                instructions at the start of a chat.
-              </p>
-            </div>
-            <CopyButton label="Copy instructions" onCopy={onCopyInstructions} />
-          </section>
-
-          {/* 3. Either way: how to start a request. The phrase reads naturally with anything
-              after it, so the user pastes it and types what they want. */}
+          {/* 2. How to start a request. Every row shows the exact phrase that is copied, with a
+              note under it. The phrase names the skill, so pasting it activates the skill, and
+              it ends where the user's own words begin. A skill with subcommands has one row
+              per command; any other skill has one row. */}
           <section className="border-t border-[var(--color-border-subtle)] px-4 py-3">
             <SectionLabel>Then ask</SectionLabel>
-            <div className="flex items-start gap-3">
-              <p className="min-w-0 flex-1 text-sm leading-relaxed text-neutral-ink">
-                &ldquo;{skill.requestStarter}&rdquo;
-              </p>
-              <CopyButton
-                quiet
-                label="Copy"
-                onCopy={() => onCopyStarter(`${skill.requestStarter} `)}
-              />
-            </div>
+            <ul className="-mx-2 space-y-0.5">
+              {asks.map((ask) => (
+                <li
+                  key={ask.key}
+                  className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-[var(--color-overlay-bg)]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm leading-snug text-neutral-ink">{ask.phrase}</p>
+                    <p className="text-xs leading-relaxed text-muted-text">{ask.note}</p>
+                  </div>
+                  <CopyButton
+                    iconOnly
+                    ariaLabel={ask.copyLabel}
+                    onCopy={() => onCopyStarter(`${ask.phrase} `)}
+                  />
+                </li>
+              ))}
+            </ul>
             <p className="mt-1 text-xs leading-relaxed text-muted-text">
-              Paste it into your agent, then add what you want
-              {skill.requestHint ? `, for example: ${skill.requestHint}` : ''}.
+              Paste it into your agent, then write what you want after the colon.
             </p>
           </section>
         </>

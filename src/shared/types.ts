@@ -805,6 +805,16 @@ export type AgentSkillInstallState =
   | 'modified'
   | 'unmanaged'
 
+/** One subcommand of a skill, such as `edit` for `maek-database`. */
+export interface AgentSkillCommand {
+  /** Lowercase word that follows the skill name. */
+  name: string
+  /** One line for the card. */
+  description: string
+  /** The start of a request that picks this command; the user finishes it with their own words. */
+  requestStarter: string
+}
+
 export interface BundledAgentSkillInfo {
   id: string
   displayName: string
@@ -813,8 +823,11 @@ export interface BundledAgentSkillInfo {
   requestStarter: string
   /** An example of how to finish it. */
   requestHint: string | null
+  /** Subcommands, in the order the skill declares them. Empty when the skill has none. */
+  commands: AgentSkillCommand[]
   skillVersion: string
-  apiVersion: string
+  /** Page API version the skill targets; null when the skill does not use the page API. */
+  apiVersion: string | null
 }
 
 export interface AgentSkillInstallEntry {

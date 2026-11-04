@@ -34,7 +34,7 @@ export interface InstallerContext {
 interface ManagedMarker {
   skillId: string
   skillVersion: string
-  apiVersion: string
+  apiVersion: string | null
   files: Record<string, string>
 }
 
@@ -146,6 +146,7 @@ export async function getStatus(ctx: InstallerContext): Promise<AgentSkillsStatu
       description: skill.description,
       requestStarter: skill.requestStarter,
       requestHint: skill.requestHint,
+      commands: skill.commands,
       skillVersion: skill.skillVersion,
       apiVersion: skill.apiVersion
     })),

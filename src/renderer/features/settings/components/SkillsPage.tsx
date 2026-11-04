@@ -103,18 +103,6 @@ export function SkillsPage(): ReactElement {
     [showToast]
   )
 
-  const copyInstructions = useCallback(
-    async (skillId: string): Promise<boolean> => {
-      const result = await window.api.getAgentSkillPrompt(skillId)
-      if (!result.success) {
-        showToast(result.error, 'error')
-        return false
-      }
-      return copyText(result.prompt, 'Instructions copied. Paste them at the start of a chat.')
-    },
-    [copyText, showToast]
-  )
-
   const install = useCallback(
     async (
       skill: BundledAgentSkillInfo,
@@ -243,7 +231,6 @@ export function SkillsPage(): ReactElement {
             }
             onInstall={() => void install(skill, selected)}
             defaultOpen={status.bundled.length <= 2}
-            onCopyInstructions={() => copyInstructions(skill.id)}
             onCopyStarter={(text) =>
               copyText(text, 'Copied. Paste it into your agent and add what you want.')
             }

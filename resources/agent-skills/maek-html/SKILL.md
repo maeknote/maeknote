@@ -5,7 +5,7 @@ metadata:
   maek-page-api: "1"
   skill-version: "1.0.0"
   display-name: "HTML tools"
-  request-starter: "Use the maek-html skill to build the following:"
+  request-starter: "Use the /maek-html skill to build the following:"
   request-hint: "a habit tracker with a weekly view"
 ---
 

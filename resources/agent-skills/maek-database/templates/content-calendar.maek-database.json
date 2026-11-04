@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "type": "database",
+  "id": "REPLACE-WITH-NEW-UUID",
+  "name": "Content calendar",
+  "schema": [
+    {
+      "id": "stage",
+      "name": "stage",
+      "type": "select",
+      "order": 0,
+      "options": [
+        "idea",
+        "draft",
+        "review",
+        "scheduled",
+        "published"
+      ]
+    },
+    {
+      "id": "channels",
+      "name": "channels",
+      "type": "multi-select",
+      "order": 1,
+      "options": [
+        "blog",
+        "newsletter",
+        "social",
+        "video"
+      ]
+    },
+    {
+      "id": "publish",
+      "name": "publish",
+      "type": "date-range",
+      "order": 2
+    },
+    {
+      "id": "owner",
+      "name": "owner",
+      "type": "text",
+      "order": 3
+    }
+  ],
+  "views": [
+    {
+      "id": "table",
+      "name": "Table",
+      "type": "table",
+      "config": {},
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "id": "board",
+      "name": "Pipeline",
+      "type": "kanban",
+      "config": {
+        "groupColumnId": "stage"
+      },
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "id": "timeline",
+      "name": "Timeline",
+      "type": "timeline",
+      "config": {
+        "dateColumnId": "publish",
+        "zoom": "week"
+      },
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "id": "calendar",
+      "name": "Calendar",
+      "type": "calendar",
+      "config": {
+        "dateColumnId": "publish"
+      },
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    }
+  ],
+  "activeViewId": "table",
+  "createdAt": 1730000000000,
+  "updatedAt": 1730000000000
+}

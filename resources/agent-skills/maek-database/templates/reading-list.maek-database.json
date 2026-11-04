@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "type": "database",
+  "id": "REPLACE-WITH-NEW-UUID",
+  "name": "Reading list",
+  "schema": [
+    {
+      "id": "status",
+      "name": "status",
+      "type": "select",
+      "order": 0,
+      "options": [
+        "to-read",
+        "reading",
+        "finished"
+      ]
+    },
+    {
+      "id": "author",
+      "name": "author",
+      "type": "text",
+      "order": 1
+    },
+    {
+      "id": "rating",
+      "name": "rating",
+      "type": "number",
+      "order": 2
+    },
+    {
+      "id": "finished",
+      "name": "finished",
+      "type": "date",
+      "order": 3
+    },
+    {
+      "id": "topics",
+      "name": "topics",
+      "type": "multi-select",
+      "order": 4,
+      "options": [
+        "fiction",
+        "tech",
+        "business",
+        "science"
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "table",
+      "name": "Table",
+      "type": "table",
+      "config": {},
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "id": "board",
+      "name": "Board",
+      "type": "kanban",
+      "config": {
+        "groupColumnId": "status"
+      },
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "id": "calendar",
+      "name": "Finished",
+      "type": "calendar",
+      "config": {
+        "dateColumnId": "finished"
+      },
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    }
+  ],
+  "activeViewId": "table",
+  "createdAt": 1730000000000,
+  "updatedAt": 1730000000000
+}

@@ -9,6 +9,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { loadTs } from './lib/loadTs.mjs'
 
 const bundle = await loadTs('src/main/agentSkills/bundle.ts')
@@ -33,6 +34,8 @@ async function sandbox() {
 }
 
 const skillDir = (homeDir, ...parts) => join(homeDir, ...parts, 'maek-html')
+// Installing a whole target installs every bundled skill; pick the maek-html result.
+const htmlItem = (items) => items.find((item) => item.skillId === 'maek-html')
 const stateOf = (status, target) =>
   status.targets.find((entry) => entry.id === target).skills.find((s) => s.skillId === 'maek-html')
     .state
@@ -114,14 +117,16 @@ test('an edited install is modified; replacing it asks first and backs up', asyn
     await writeFile(join(dir, 'SKILL.md'), 'my own edit\n')
     assert.equal(stateOf(await installer.getStatus(ctx), 'claude'), 'modified')
 
-    const first = await installer.install(ctx, { target: 'claude' })
-    assert.equal(first[0].outcome, 'needs-confirmation')
+    const first = htmlItem(await installer.install(ctx, { target: 'claude' }))
+    assert.equal(first.outcome, 'needs-confirmation')
     assert.equal(await readFile(join(dir, 'SKILL.md'), 'utf8'), 'my own edit\n') // untouched
 
-    const second = await installer.install(ctx, { target: 'claude', replaceModified: true })
-    assert.equal(second[0].outcome, 'updated')
-    assert.ok(second[0].backupPath?.startsWith(join(root, 'backups')))
-    assert.equal(await readFile(join(second[0].backupPath, 'SKILL.md'), 'utf8'), 'my own edit\n')
+    const second = htmlItem(
+      await installer.install(ctx, { target: 'claude', replaceModified: true })
+    )
+    assert.equal(second.outcome, 'updated')
+    assert.ok(second.backupPath?.startsWith(join(root, 'backups')))
+    assert.equal(await readFile(join(second.backupPath, 'SKILL.md'), 'utf8'), 'my own edit\n')
     assert.equal(stateOf(await installer.getStatus(ctx), 'claude'), 'current')
   } finally {
     await cleanup()
@@ -136,7 +141,7 @@ test('a folder without the marker is unmanaged and never replaced silently', asy
     await writeFile(join(dir, 'SKILL.md'), 'user skill\n')
     assert.equal(stateOf(await installer.getStatus(ctx), 'claude'), 'unmanaged')
     const items = await installer.install(ctx, { target: 'claude' })
-    assert.equal(items[0].outcome, 'needs-confirmation')
+    assert.equal(htmlItem(items).outcome, 'needs-confirmation')
     await assert.rejects(
       () => installer.uninstall(ctx, 'claude', 'maek-html'),
       /not installed by Maek Note/
@@ -158,8 +163,8 @@ test('a developer symlink is unmanaged; replacing it removes only the link', asy
     await symlink(source, join(skills, 'maek-html'))
     assert.equal(stateOf(await installer.getStatus(ctx), 'claude'), 'unmanaged')
     const items = await installer.install(ctx, { target: 'claude', replaceModified: true })
-    assert.equal(items[0].outcome, 'updated')
-    assert.equal(items[0].backupPath, undefined)
+    assert.equal(htmlItem(items).outcome, 'updated')
+    assert.equal(htmlItem(items).backupPath, undefined)
     assert.equal(await readFile(join(source, 'SKILL.md'), 'utf8'), 'dev\n') // target survives
   } finally {
     await cleanup()
@@ -326,7 +331,7 @@ test('the shipped skill has a display name, an example prompt and readable sourc
     const skill = ctx.bundled.find((candidate) => candidate.id === 'maek-html')
     assert.equal(skill.displayName, 'HTML tools')
     // A starter the user pastes and finishes: it names the skill and ends where their words begin.
-    assert.equal(skill.requestStarter, 'Use the maek-html skill to build the following:')
+    assert.equal(skill.requestStarter, 'Use the /maek-html skill to build the following:')
     assert.equal(skill.requestHint, 'a habit tracker with a weekly view')
     const files = await installer.readSkillSource(skill)
     assert.equal(files[0].path, 'SKILL.md') // original text first
@@ -386,5 +391,263 @@ test('page.d.ts declares every public method of the page helper', async () => {
     'UnsupportedFormat'
   ]) {
     assert.match(typings, new RegExp(`\\b${name}\\b`), `MaekPage.${name} is declared`)
+  }
+})
+
+// ---------------------------------------------------------------- skills without the page API
+
+test('a skill without maek-page-api is accepted; one without skill-version is rejected', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'maek-optional-api-'))
+  try {
+    await mkdir(join(root, 'no-api'))
+    await writeFile(
+      join(root, 'no-api', 'SKILL.md'),
+      '---\nname: no-api\ndescription: x\nmetadata:\n  skill-version: "1"\n---\nbody\n'
+    )
+    await mkdir(join(root, 'no-version'))
+    await writeFile(
+      join(root, 'no-version', 'SKILL.md'),
+      '---\nname: no-version\ndescription: x\nmetadata:\n  maek-page-api: "1"\n---\nbody\n'
+    )
+    const { skills, invalid } = await bundle.readBundledSkills(root)
+    assert.deepEqual(
+      skills.map((skill) => [skill.id, skill.apiVersion]),
+      [['no-api', null]]
+    )
+    assert.equal(invalid.length, 1)
+    assert.equal(invalid[0].id, 'no-version')
+    assert.match(invalid[0].reason, /skill-version/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+// ---------------------------------------------------------------- maek-database
+
+const databaseManifest = await loadTs('src/main/maek/databaseManifest.ts')
+const DATABASE_SKILL = join(BUNDLE_ROOT, 'maek-database')
+const checkScript = await import(
+  pathToFileURL(join(DATABASE_SKILL, 'scripts/check-manifest.mjs')).href
+)
+
+async function readTemplates() {
+  const dir = join(DATABASE_SKILL, 'templates')
+  const names = (await readdir(dir)).filter((name) => name.endsWith('.maek-database.json'))
+  assert.ok(names.length >= 3, 'at least three manifest templates')
+  return Promise.all(
+    names.map(async (name) => ({
+      name,
+      manifest: JSON.parse(await readFile(join(dir, name), 'utf8'))
+    }))
+  )
+}
+
+test('maek-database is bundled, has no page API, and shows a starter in the card', async () => {
+  const { ctx, cleanup } = await sandbox()
+  try {
+    const skill = ctx.bundled.find((candidate) => candidate.id === 'maek-database')
+    assert.ok(skill, 'maek-database is listed')
+    assert.equal(skill.apiVersion, null)
+    assert.equal(skill.displayName, 'Databases')
+    assert.equal(skill.requestStarter, 'Use the /maek-database skill to')
+    for (const path of [
+      'references/manifest.md',
+      'references/edit.md',
+      'references/create.md',
+      'references/convert.md',
+      'scripts/check-manifest.mjs'
+    ]) {
+      assert.ok(skill.files[path], `${path} is bundled`)
+    }
+    // SKILL.md routes to every reference file it ships.
+    const body = await readFile(join(DATABASE_SKILL, 'SKILL.md'), 'utf8')
+    for (const task of ['edit', 'create', 'convert'])
+      assert.match(body, new RegExp(`references/${task}\\.md`))
+  } finally {
+    await cleanup()
+  }
+})
+
+test('maek-database declares its subcommands for the card; maek-html declares none', async () => {
+  const { ctx, cleanup } = await sandbox()
+  try {
+    const database = ctx.bundled.find((skill) => skill.id === 'maek-database')
+    assert.deepEqual(
+      database.commands.map((command) => command.name),
+      ['edit', 'create', 'convert']
+    )
+    for (const command of database.commands) {
+      assert.ok(command.description.length > 0, `${command.name} has a description`)
+      assert.match(
+        command.requestStarter,
+        new RegExp(`^Use the /maek-database skill to ${command.name}:$`)
+      )
+    }
+    assert.deepEqual(ctx.bundled.find((skill) => skill.id === 'maek-html').commands, [])
+    // Every command is routed by SKILL.md and has its procedure file.
+    for (const command of database.commands) {
+      assert.ok(
+        database.files[`references/${command.name}.md`],
+        `${command.name} has a reference file`
+      )
+    }
+  } finally {
+    await cleanup()
+  }
+})
+
+test('readCommands keeps declaration order and falls back to the base starter', () => {
+  const commands = bundle.readCommands(
+    {
+      'display-name': 'X',
+      'command-run': 'Run it',
+      'command-stop': 'Stop it',
+      'command-stop-ask': 'Please stop',
+      'command-empty': '',
+      'command-Bad_Name': 'ignored'
+    },
+    'Use the x skill to'
+  )
+  assert.deepEqual(commands, [
+    { name: 'run', description: 'Run it', requestStarter: 'Use the x skill to run:' },
+    { name: 'stop', description: 'Stop it', requestStarter: 'Please stop' }
+  ])
+})
+
+test('every maek-database template is a manifest the app accepts', async () => {
+  for (const { name, manifest } of await readTemplates()) {
+    assert.ok(
+      databaseManifest.validateDatabaseManifest(manifest),
+      `${name} passes the app validator`
+    )
+    const { errors, warnings } = checkScript.checkManifest({ ...manifest, id: 'a-real-uuid' })
+    assert.deepEqual(errors, [], `${name} has no errors`)
+    assert.deepEqual(warnings, [], `${name} has no warnings`)
+    // A template must be adapted before use.
+    assert.ok(
+      checkScript.checkManifest(manifest).errors.some((message) => /placeholder/.test(message))
+    )
+  }
+})
+
+test('the check script and the app validator agree on broken manifests', async () => {
+  const [{ manifest: base }] = await readTemplates()
+  const clone = () => JSON.parse(JSON.stringify({ ...base, id: 'a-real-uuid' }))
+  const mutations = {
+    'wrong version': (m) => {
+      m.version = 2
+    },
+    'wrong type': (m) => {
+      m.type = 'table'
+    },
+    'empty name': (m) => {
+      m.name = ' '
+    },
+    'unknown column type': (m) => {
+      m.schema[0].type = 'string'
+    },
+    'column order not a number': (m) => {
+      m.schema[0].order = '0'
+    },
+    'schema not an array': (m) => {
+      m.schema = {}
+    },
+    'no views': (m) => {
+      m.views = []
+    },
+    'unknown view type': (m) => {
+      m.views[0].type = 'chart'
+    },
+    'view config is an array': (m) => {
+      m.views[0].config = []
+    },
+    'view timestamp missing': (m) => {
+      delete m.views[0].createdAt
+    },
+    'activeViewId matches no view': (m) => {
+      m.activeViewId = 'nope'
+    },
+    'updatedAt as string': (m) => {
+      m.updatedAt = 'now'
+    }
+  }
+  for (const [label, mutate] of Object.entries(mutations)) {
+    const manifest = clone()
+    mutate(manifest)
+    const appRejects = databaseManifest.validateDatabaseManifest(manifest) === null
+    const scriptRejects = checkScript.checkManifest(manifest).errors.length > 0
+    assert.equal(appRejects, true, `app rejects: ${label}`)
+    assert.equal(scriptRejects, appRejects, `script agrees: ${label}`)
+  }
+  const good = clone()
+  assert.ok(databaseManifest.validateDatabaseManifest(good))
+  assert.deepEqual(checkScript.checkManifest(good).errors, [])
+})
+
+test('the check script warns when a view points at the wrong kind of column', () => {
+  const [column, view] = [
+    { id: 'title', name: 'title', type: 'text', order: 0 },
+    {
+      id: 'v',
+      name: 'Board',
+      type: 'kanban',
+      config: { groupColumnId: 'title' },
+      createdAt: 1,
+      updatedAt: 1
+    }
+  ]
+  const manifest = {
+    version: 1,
+    type: 'database',
+    id: 'x',
+    name: 'X',
+    schema: [column],
+    views: [view],
+    activeViewId: 'v',
+    createdAt: 1,
+    updatedAt: 1
+  }
+  const { errors, warnings } = checkScript.checkManifest(manifest)
+  assert.deepEqual(errors, [])
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /expected a select column/)
+})
+
+test('the check script exits 0 for a good folder and 1 for a bad one', async () => {
+  const { execFile } = await import('node:child_process')
+  const run = (folder) =>
+    new Promise((resolveRun) => {
+      execFile(
+        process.execPath,
+        [join(DATABASE_SKILL, 'scripts/check-manifest.mjs'), folder],
+        (error, stdout) => resolveRun({ code: error ? error.code : 0, stdout })
+      )
+    })
+  const root = await mkdtemp(join(tmpdir(), 'maek-check-'))
+  try {
+    const [{ manifest }] = await readTemplates()
+    await mkdir(join(root, 'good'))
+    await writeFile(
+      join(root, 'good', '.maek-database.json'),
+      JSON.stringify({ ...manifest, id: 'u-1' })
+    )
+    await writeFile(join(root, 'good', 'a.md'), '---\nstatus: todo\n---\n')
+    const good = await run(join(root, 'good'))
+    assert.equal(good.code, 0)
+    assert.match(good.stdout, /OK {2}\d+ columns, \d+ views, 1 notes/)
+
+    await mkdir(join(root, 'bad'))
+    await writeFile(
+      join(root, 'bad', '.maek-database.json'),
+      JSON.stringify({ ...manifest, id: 'u-2', version: 2 })
+    )
+    const bad = await run(join(root, 'bad'))
+    assert.equal(bad.code, 1)
+    assert.match(bad.stdout, /ERROR/)
+
+    await mkdir(join(root, 'none'))
+    assert.equal((await run(join(root, 'none'))).code, 1)
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })

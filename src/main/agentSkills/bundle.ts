@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { AgentSkillCommand } from '../../shared/types'
 
 /** Marker file written into every installed skill folder. */
 export const MANAGED_MARKER = '.maek-managed.json'
@@ -13,14 +14,17 @@ export interface BundledSkill {
   description: string
   /**
    * The start of a request the user pastes into an agent and finishes with their own words.
-   * It must read naturally with anything after it, for example "Use the maek-html skill to
+   * It must read naturally with anything after it, for example "Use the /maek-html skill to
    * build the following:".
    */
   requestStarter: string
   /** An example of how to finish it, for example "a habit tracker with a weekly view". */
   requestHint: string | null
+  /** Subcommands declared as `command-<name>` metadata (see `readCommands`). */
+  commands: AgentSkillCommand[]
   skillVersion: string
-  apiVersion: string
+  /** Page API version the skill targets (`maek-page-api`); null for skills that do not use it. */
+  apiVersion: string | null
   /** Absolute path of the bundled skill folder (may live inside app.asar). */
   dir: string
   /** Relative path (forward slashes) → sha256 of every bundled file. */
@@ -48,6 +52,29 @@ function unquote(value: string): string {
     return trimmed.slice(1, -1)
   }
   return trimmed
+}
+
+/**
+ * Subcommands come from one-level metadata, because the frontmatter reader has no nesting:
+ * `command-<name>` is the card description and `command-<name>-ask` the request starter
+ * (it falls back to "<request-starter> <name>:"). Names are lowercase letters and digits.
+ */
+export function readCommands(
+  metadata: Record<string, string>,
+  baseStarter: string
+): AgentSkillCommand[] {
+  const commands: AgentSkillCommand[] = []
+  for (const [key, description] of Object.entries(metadata)) {
+    const match = key.match(/^command-([a-z0-9]+)$/)
+    if (!match || !description) continue
+    const name = match[1]
+    commands.push({
+      name,
+      description,
+      requestStarter: metadata[`command-${name}-ask`] || `${baseStarter.replace(/:$/, '')} ${name}:`
+    })
+  }
+  return commands
 }
 
 /** Splits `SKILL.md` into its frontmatter block and body. */
@@ -139,21 +166,21 @@ export async function readBundledSkills(
       continue
     }
     const skillVersion = meta.metadata['skill-version']
-    const apiVersion = meta.metadata['maek-page-api']
-    if (!skillVersion || !apiVersion) {
-      invalid.push({
-        id: entry.name,
-        reason: 'metadata skill-version and maek-page-api are required'
-      })
+    // Only skills built on the page API declare it; others (databases, slides) omit it.
+    const apiVersion = meta.metadata['maek-page-api'] || null
+    if (!skillVersion) {
+      invalid.push({ id: entry.name, reason: 'metadata skill-version is required' })
       continue
     }
 
+    const requestStarter = meta.metadata['request-starter'] || `Use the /${entry.name} skill:`
     skills.push({
       id: entry.name,
       displayName: meta.metadata['display-name'] || entry.name,
       description: meta.description,
-      requestStarter: meta.metadata['request-starter'] || `Use the ${entry.name} skill:`,
+      requestStarter,
       requestHint: meta.metadata['request-hint'] || null,
+      commands: readCommands(meta.metadata, requestStarter),
       skillVersion,
       apiVersion,
       dir,

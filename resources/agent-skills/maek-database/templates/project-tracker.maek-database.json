@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "type": "database",
+  "id": "REPLACE-WITH-NEW-UUID",
+  "name": "Projects",
+  "schema": [
+    {
+      "id": "status",
+      "name": "status",
+      "type": "select",
+      "order": 0,
+      "options": [
+        "todo",
+        "active",
+        "blocked",
+        "done"
+      ]
+    },
+    {
+      "id": "priority",
+      "name": "priority",
+      "type": "select",
+      "order": 1,
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    {
+      "id": "due",
+      "name": "due",
+      "type": "date",
+      "order": 2
+    },
+    {
+      "id": "owner",
+      "name": "owner",
+      "type": "text",
+      "order": 3
+    },
+    {
+      "id": "tags",
+      "name": "tags",
+      "type": "multi-select",
+      "order": 4,
+      "options": [
+        "work",
+        "personal",
+        "research"
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "table",
+      "name": "Table",
+      "type": "table",
+      "config": {},
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "id": "board",
+      "name": "Board",
+      "type": "kanban",
+      "config": {
+        "groupColumnId": "status"
+      },
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    },
+    {
+      "id": "calendar",
+      "name": "Calendar",
+      "type": "calendar",
+      "config": {
+        "dateColumnId": "due"
+      },
+      "createdAt": 1730000000000,
+      "updatedAt": 1730000000000
+    }
+  ],
+  "activeViewId": "table",
+  "createdAt": 1730000000000,
+  "updatedAt": 1730000000000
+}

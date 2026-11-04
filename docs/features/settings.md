@@ -45,24 +45,32 @@ features/settings/
 
 ### Skills
 
-Maek Note ships agent skills (`resources/agent-skills/<skillId>/`, first one: `maek-html`) that teach
-an AI agent to build HTML tools on the page API. The Skills page shows **one card per skill**, grouped
+Maek Note ships agent skills (`resources/agent-skills/<skillId>/`): `maek-html` (HTML tools on the page API) and
+`maek-database` (edit, create or convert databases through their `.maek-database.json` manifest). The Skills page shows **one card per skill**, grouped
 by where the user works rather than by mechanism:
 
 | Part | Purpose |
 |------|---------|
 | Header | Name, version, install summary ("Not installed", "Installed · 3 agents", "Update available"), fold chevron, **View source** icon. Cards start open when the page lists 1-2 skills and folded when it lists more |
 | **In a coding agent** | Tick the tools you use (Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, OpenCode) and press **Install for N agents**. Detected tools that lack the skill start ticked. The card shows the folders it will write to, the fewest that cover the ticked tools |
-| **In a chat app** | ChatGPT, Claude.ai and similar apps can't install skills. **Copy instructions** puts the skill body, `reference.md` and `page.d.ts` on the clipboard to paste at the start of a chat |
-| **Then ask** | A starter phrase that reads naturally with anything after it ("Use the maek-html skill to build the following:"). **Copy** puts it on the clipboard with a trailing space; the user pastes it into the agent and types what they want. There is no input field |
+| **Then ask** | One row per request phrase, all in the same format: the exact phrase that is copied, a one-line note under it, and a copy icon on the right ("Use the /maek-html skill to build the following:" with "For example: a habit tracker with a weekly view"). A skill with subcommands has one row per command ("Use the /maek-database skill to convert:" with the command's description). The icon puts the phrase on the clipboard with a trailing space; the user pastes it into the agent and writes the request after the colon. Every phrase ends with a colon. There is no input field |
 
+- A skill needs `name` (equal to its folder), `description` and `metadata.skill-version`. `metadata.maek-page-api` is
+  optional and only set by skills built on the page API.
 - Card text comes from the `SKILL.md` frontmatter: `metadata.display-name` and
-  `metadata.request-starter` (the phrase; falls back to "Use the <id> skill:") and
-  `metadata.request-hint` (an example of how to finish it, shown under the phrase).
+  `metadata.request-starter` (the phrase; falls back to "Use the /<id> skill:") and
+  `metadata.request-hint` (an example of how to finish it, shown under the phrase of a skill
+  without subcommands).
+- Phrases name the skill with a slash (`/maek-database`) so the agent activates it when the phrase
+  is pasted. Claude Code runs skills as `/<name>`; Codex uses `$<name>`, and other agents match the
+  skill by name and description (not verified for every agent).
+- Subcommands are declared as one-level metadata, because the frontmatter reader has no nesting:
+  `command-<name>` is the row description and `command-<name>-ask` the phrase to copy (it falls
+  back to "<request-starter> <name>:"; the note under the phrase is `command-<name>`). Names are lowercase letters and digits. Order follows the file.
 - **View source**: a read-only dialog with every file of the skill, starting with the original
   `SKILL.md`, and a copy button per file.
-- Naming rule: a button's label says what it copies. "Instructions" teach a chat app; a "request"
-  uses the skill. Keep these words for future skills.
+- Naming rule: a button's label says what it copies. A "request" starts a task with the skill.
+  There is no chat-app "Copy instructions" button any more; chat apps are not a supported target.
 
 Folders and the tools that read them:
 
