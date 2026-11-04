@@ -31,14 +31,13 @@ import {
 } from './databaseDb'
 
 const MD_EXTENSION = '.md'
-const fileSnapshots = new DatabaseFileSnapshots(
-  (raw) => parseYamlData(splitMarkdownFile(raw).frontmatterRaw),
-  (raw) => splitMarkdownFile(raw).frontmatterRaw !== null
+const fileSnapshots = new DatabaseFileSnapshots((raw) =>
+  parseYamlData(splitMarkdownFile(raw).frontmatterRaw)
 )
 
 /**
  * The workspace database ("All notes") is registered at the root folder. Its rows
- * are every note with a frontmatter block anywhere in the workspace, keyed by
+ * are every note anywhere in the workspace (with or without frontmatter), keyed by
  * workspace-relative path; other databases use the direct children of their folder.
  */
 export function isWorkspaceDatabase(database: Pick<DatabaseMeta, 'folderPath'>): boolean {
@@ -263,9 +262,8 @@ export async function syncDatabaseFromDisk(
     )
   }
 
-  // Folder databases: every Markdown file is a row. The workspace database:
-  // only notes with a frontmatter block.
-  const keepSet = new Set<string>(workspaceScope ? [] : mdFiles)
+  // Every Markdown file is a row (the workspace database: across all folders).
+  const keepSet = new Set<string>(mdFiles)
 
   // Index existing rows by file_name for O(1) lookup.
   const existingRows = getRowsByDatabase(db, database.id)
@@ -287,12 +285,7 @@ export async function syncDatabaseFromDisk(
           // Across a whole workspace a note changing mid-scan is normal: keep
           // its last row and pick it up on the next sync.
           if (!workspaceScope) throw error
-          if (existing) keepSet.add(fileName)
           continue
-        }
-        if (workspaceScope) {
-          if (!parsed.hasFrontmatter) continue
-          keepSet.add(fileName)
         }
         if (existing?.fileHash !== parsed.hash || existing.fileMtime !== parsed.mtimeMs) {
           changes.push({ fileName, parsed })
@@ -684,14 +677,8 @@ export async function handleDatabaseFileEvent(
       touched.push(folderDatabase.id)
     }
     if (workspaceDatabase && notePath !== null) {
-      if (parsed.frontmatterRaw !== null) {
-        upsertRow(db, { databaseId: workspaceDatabase.id, fileName: notePath, ...indexed })
-        touched.push(workspaceDatabase.id)
-      } else if (getRowByFileName(db, workspaceDatabase.id, notePath)) {
-        // The note lost its frontmatter: it is no longer a row.
-        deleteRowByFileName(db, workspaceDatabase.id, notePath)
-        touched.push(workspaceDatabase.id)
-      }
+      upsertRow(db, { databaseId: workspaceDatabase.id, fileName: notePath, ...indexed })
+      touched.push(workspaceDatabase.id)
     }
     return touched
   })

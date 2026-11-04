@@ -160,6 +160,17 @@ function compareStrings(a: string, b: string): number {
  * the first rule is primary, ties fall through to the second, and so on.
  * Returns a new array; the input array is not mutated.
  */
+/**
+ * All notes lists every note; notes without any property go after the ones
+ * with properties, whatever the sort. Stable, so each group keeps its order.
+ */
+export function propertiesFirst(rows: DatabaseRow[]): DatabaseRow[] {
+  const withProperties: DatabaseRow[] = []
+  const without: DatabaseRow[] = []
+  for (const row of rows) (Object.keys(row.yamlData).length ? withProperties : without).push(row)
+  return without.length && withProperties.length ? [...withProperties, ...without] : rows
+}
+
 export function applySort(
   rows: DatabaseRow[],
   columns: DatabaseColumnSchema[],

@@ -70,7 +70,7 @@ async function workspace(fn) {
 
 const fileNames = (rows) => rows.map((row) => row.fileName).sort()
 
-test('opening All notes creates a root manifest and lists every note with properties', async () => {
+test('opening All notes creates a root manifest and lists every note', async () => {
   await workspace(async (folder) => {
     const opened = await call('ensureWorkspace', { workspacePath: folder })
     assert.equal(opened.success, true, opened.error)
@@ -82,6 +82,7 @@ test('opening All notes creates a root manifest and lists every note with proper
     const synced = await call('sync', { workspacePath: folder, databaseId: database.id })
     assert.deepEqual(fileNames(synced.rows), [
       'Inbox.md',
+      'journal/Plain.md',
       'projects/Alpha.md',
       'projects/deep/Beta.md'
     ])
@@ -125,10 +126,11 @@ test('watcher events add, update and drop notes anywhere in the workspace', asyn
     const touched = await api.handleDatabaseFileEvent(folder, 'add', inFolderDb)
     assert.deepEqual(touched.sort(), [database.id, recordsDb.id].sort())
 
+    // A note without properties stays a row, with no values.
     await writeFile(added, 'Properties removed\n')
     assert.deepEqual(await api.handleDatabaseFileEvent(folder, 'change', added), [database.id])
     let rows = (await call('getRows', { workspacePath: folder, databaseId: database.id })).rows
-    assert.ok(!rows.some((row) => row.fileName === 'areas/Health.md'))
+    assert.deepEqual(rows.find((row) => row.fileName === 'areas/Health.md')?.yamlData, {})
 
     const hidden = await note(folder, '.hidden/Other.md', '---\nstatus: todo\n---\n')
     assert.deepEqual(await api.handleDatabaseFileEvent(folder, 'add', hidden), [])
@@ -186,7 +188,7 @@ test('All notes cannot be renamed (it would rename the workspace)', async () => 
   })
 })
 
-test('column guesses skip rare and mixed keys', () => {
+test('every key becomes a column; mixed shapes fall back to text', () => {
   const columns = api.inferWorkspaceColumns([
     { yamlData: { rating: 4, done: true, mixed: 'a', once: 'x' } },
     { yamlData: { rating: 5, done: false, mixed: 3 } },
@@ -196,7 +198,35 @@ test('column guesses skip rare and mixed keys', () => {
     columns.map((column) => [column.name, column.type]),
     [
       ['done', 'boolean'],
-      ['rating', 'number']
+      ['rating', 'number'],
+      ['mixed', 'text'],
+      ['once', 'text']
     ]
   )
+})
+
+test('All notes is one table and picks up keys added later', async () => {
+  await workspace(async (folder) => {
+    const { database } = await call('ensureWorkspace', { workspacePath: folder })
+    assert.deepEqual(
+      database.views.map((view) => view.type),
+      ['table']
+    )
+    const before = database.schema.map((column) => column.name)
+    const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`key${i}`, `v${i}`]))
+    await note(
+      folder,
+      'areas/Wide.md',
+      `---\n${Object.entries(many)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join('\n')}\n---\n`
+    )
+    const again = await call('ensureWorkspace', { workspacePath: folder })
+    const after = again.database.schema.map((column) => column.name)
+    assert.deepEqual(after.slice(0, before.length), before, 'existing columns keep their place')
+    for (const key of Object.keys(many)) assert.ok(after.includes(key), key)
+    const manifest = JSON.parse(await readFile(join(folder, '.maek-database.json'), 'utf8'))
+    assert.equal(manifest.schema.length, after.length)
+    assert.equal(new Set(after).size, after.length, 'no duplicate columns')
+  })
 })

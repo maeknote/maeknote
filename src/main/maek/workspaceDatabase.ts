@@ -1,13 +1,14 @@
 // The workspace database ("All notes"): one per workspace, registered at the
 // root folder, rows are every note with frontmatter anywhere in the workspace.
-// It is created the first time it is opened, with columns guessed from the
-// keys the notes use most.
+// It is a single table: every frontmatter key in use is a column, and keys that
+// appear later are added the next time it opens.
 
 import type Database from 'better-sqlite3'
 import type { DatabaseColumnSchema, DatabaseColumnType, DatabaseMeta } from '../../shared/types'
 import {
   createDatabaseRecord,
   deleteDatabaseRecord,
+  deleteDatabaseView,
   getAllDatabases,
   updateDatabaseSchema
 } from './databaseDb'
@@ -16,10 +17,6 @@ import { isWorkspaceDatabase, syncDatabaseFromDisk } from './databaseSync'
 
 export const WORKSPACE_DATABASE_NAME = 'All notes'
 
-/** Columns created up front; more can be added from the table. */
-const MAX_INITIAL_COLUMNS = 6
-/** A key must appear in this many notes to become a column. */
-const MIN_KEY_USES = 2
 const MAX_SELECT_OPTIONS = 12
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -35,7 +32,7 @@ function isDateRange(value: unknown): boolean {
   )
 }
 
-function inferColumn(values: unknown[]): Pick<DatabaseColumnSchema, 'type' | 'options'> | null {
+function inferColumn(values: unknown[]): Pick<DatabaseColumnSchema, 'type' | 'options'> {
   const present = values.filter((value) => !isEmpty(value))
   if (!present.length) return { type: 'text' }
   const every = (test: (value: unknown) => boolean): boolean => present.every(test)
@@ -54,58 +51,84 @@ function inferColumn(values: unknown[]): Pick<DatabaseColumnSchema, 'type' | 'op
         type: 'select',
         options: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([value]) => value)
       }
-    return { type: 'text' }
   }
-  // Mixed or nested values: leave the key out rather than guess a lossy type.
-  return null
+  // Text also covers keys whose notes disagree on the shape; the cell shows the value as text.
+  return { type: 'text' }
 }
 
-/** Columns for the most used frontmatter keys. Exported for tests. */
+/**
+ * Columns for frontmatter keys that `existing` does not have yet, most used
+ * first, appended after the existing columns. Exported for tests.
+ */
 export function inferWorkspaceColumns(
-  rows: Array<{ yamlData: Record<string, unknown> }>
+  rows: Array<{ yamlData: Record<string, unknown> }>,
+  existing: DatabaseColumnSchema[] = []
 ): DatabaseColumnSchema[] {
+  const known = new Set(existing.map((column) => column.name))
+  const ids = new Set(existing.map((column) => column.id))
   const uses = new Map<string, unknown[]>()
   for (const row of rows)
     for (const [key, value] of Object.entries(row.yamlData)) {
+      if (known.has(key)) continue
       const list = uses.get(key) ?? []
       list.push(value)
       uses.set(key, list)
     }
+  let order = existing.reduce((max, column) => Math.max(max, column.order + 1), 0)
   const columns: DatabaseColumnSchema[] = []
-  const ranked = [...uses.entries()]
-    .filter(([, values]) => values.length >= MIN_KEY_USES)
-    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+  const ranked = [...uses.entries()].sort(
+    (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])
+  )
   for (const [key, values] of ranked) {
-    if (columns.length >= MAX_INITIAL_COLUMNS) break
+    const slug = key.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'key'
+    let id = `col-${slug}`
+    for (let n = 2; ids.has(id); n++) id = `col-${slug}-${n}`
+    ids.add(id)
     const inferred = inferColumn(values)
-    if (!inferred) continue
     columns.push({
-      id: `col-${columns.length + 1}-${key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      id,
       name: key,
       type: inferred.type as DatabaseColumnType,
-      order: columns.length,
+      order: order++,
       ...(inferred.options ? { options: inferred.options } : {})
     })
   }
   return columns
 }
 
-/** Returns the workspace database, creating it (and its root manifest) if needed. */
+/**
+ * Returns the workspace database, creating it (and its root manifest) if needed.
+ * Each call adds columns for new keys and keeps only table views.
+ */
 export async function ensureWorkspaceDatabase(
   db: Database.Database,
   workspacePath: string
 ): Promise<DatabaseMeta> {
   const existing = getAllDatabases(db).find(isWorkspaceDatabase)
-  if (existing) return existing
-  const created = createDatabaseRecord(db, { folderPath: '', name: WORKSPACE_DATABASE_NAME })
+  const database =
+    existing ?? createDatabaseRecord(db, { folderPath: '', name: WORKSPACE_DATABASE_NAME })
   try {
-    const rows = await syncDatabaseFromDisk(db, workspacePath, created)
-    const database = updateDatabaseSchema(db, created.id, inferWorkspaceColumns(rows)) ?? created
-    await writeDatabaseManifestForMeta(workspacePath, database)
-    return database
+    let current = database
+    let changed = !existing
+
+    // One table, no kanban, calendar or timeline.
+    for (const view of current.views.filter((view) => view.type !== 'table')) {
+      if (!current.views.some((other) => other.type === 'table')) break
+      current = deleteDatabaseView(db, current.id, view.id) ?? current
+      changed = true
+    }
+
+    const rows = await syncDatabaseFromDisk(db, workspacePath, current)
+    const added = inferWorkspaceColumns(rows, current.schema)
+    if (added.length) {
+      current = updateDatabaseSchema(db, current.id, [...current.schema, ...added]) ?? current
+      changed = true
+    }
+    if (changed) await writeDatabaseManifestForMeta(workspacePath, current)
+    return current
   } catch (error) {
     // No half-made database: the next open starts over.
-    deleteDatabaseRecord(db, created.id)
+    if (!existing) deleteDatabaseRecord(db, database.id)
     throw error
   }
 }

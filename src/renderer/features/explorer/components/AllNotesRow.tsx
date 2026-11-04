@@ -1,6 +1,7 @@
 import { useCallback, useRef, type ReactElement } from 'react'
 import { cn } from '@renderer/lib/utils'
-import { FileNameLabel, useToast } from '@renderer/shared/components'
+import { Table2 } from 'lucide-react'
+import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 
@@ -12,62 +13,66 @@ interface AllNotesRowProps {
 
 /**
  * The workspace database: every note with frontmatter in the workspace, opened
- * like a database folder. One per workspace, always first in Files. The root
- * manifest is created on the first open.
+ * as a single table. One per workspace, listed with the workspace tools
+ * (under Search), not in Files, since it is not a file. The root
+ * manifest is created on the first open; the table adds columns for new keys
+ * each time it mounts (DatabaseViewContainer).
  */
 export function AllNotesRow({ rootPath }: AllNotesRowProps): ReactElement {
   const { showToast } = useToast()
   const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
   const isActive = useTabStore((s) => s.activeTabId === rootPath)
-  const creating = useRef(false)
+  const ensuring = useRef(false)
 
   const open = useCallback(
     async (mode: 'preview' | 'pin') => {
-      const { databases, setDatabases } = useWorkspaceStore.getState()
-      if (!databases.some((db) => !db.folderPath.split('/').some(Boolean))) {
-        if (creating.current) return
-        creating.current = true
-        try {
-          const result = await window.api.databaseEnsureWorkspace(rootPath)
-          if (!result.success) {
-            showToast(result.error, 'error')
-            return
-          }
-          const latest = useWorkspaceStore.getState().databases
-          if (!latest.some((db) => db.id === result.database.id))
-            setDatabases([...latest, result.database])
-        } finally {
-          creating.current = false
+      const openTab = (): void =>
+        setFileOpenIntent({
+          fileId: rootPath,
+          fileName: ALL_NOTES_NAME,
+          parentName: '',
+          mode,
+          kind: 'database'
+        })
+      const exists = useWorkspaceStore
+        .getState()
+        .databases.some((db) => !db.folderPath.split('/').some(Boolean))
+      if (exists) return openTab()
+      if (ensuring.current) return
+      ensuring.current = true
+      try {
+        const result = await window.api.databaseEnsureWorkspace(rootPath)
+        if (!result.success) {
+          showToast(result.error, 'error')
+          return
         }
+        const { databases, setDatabases } = useWorkspaceStore.getState()
+        if (!databases.some((db) => db.id === result.database.id))
+          setDatabases([...databases, result.database])
+        openTab()
+      } finally {
+        ensuring.current = false
       }
-      setFileOpenIntent({
-        fileId: rootPath,
-        fileName: ALL_NOTES_NAME,
-        parentName: '',
-        mode,
-        kind: 'database'
-      })
     },
     [rootPath, setFileOpenIntent, showToast]
   )
 
+  // Same shape as the Search and Add new rows: a workspace-wide tool, not a file.
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
       title="Every note with properties in this workspace"
       className={cn(
-        'flex items-center h-7 px-2 shrink-0 cursor-pointer select-none text-sm transition-colors',
-        isActive ? 'bg-maek-red/10 text-maek-red' : 'text-neutral-ink hover:bg-surface-overlay'
+        'w-full h-8 px-2 rounded-md flex items-center gap-2 text-sm transition-colors',
+        isActive
+          ? 'bg-surface-overlay text-neutral-ink'
+          : 'text-muted-text hover:text-neutral-ink hover:bg-surface-overlay'
       )}
       onClick={() => void open('preview')}
       onDoubleClick={() => void open('pin')}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') void open('pin')
-      }}
     >
-      <span className="w-4 h-4 shrink-0" />
-      <FileNameLabel fileName={ALL_NOTES_NAME} typeLabel="Database" className="ml-1" />
-    </div>
+      <Table2 size={15} className="shrink-0" />
+      <span>{ALL_NOTES_NAME}</span>
+    </button>
   )
 }

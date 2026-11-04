@@ -223,6 +223,7 @@ export function Explorer(): ReactElement {
             <Search size={15} className="shrink-0" />
             <span>Search</span>
           </button>
+          <AllNotesRow rootPath={rootPath!} />
           <ExplorerCreateButton
             onCreateNote={handleCreateFileFromContext}
             onCreateDatabase={handleCreateDatabaseFromHeader}
@@ -328,7 +329,6 @@ export function Explorer(): ReactElement {
           {/* File Tree - Workspace loaded */}
           {!isRestoring && hasWorkspace && (
             <>
-              {hasFiles && <AllNotesRow rootPath={rootPath!} />}
               {hasFiles ? (
                 <FileTree
                   data={files}

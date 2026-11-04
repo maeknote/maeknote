@@ -6,7 +6,7 @@
  * only owns the active view id state and persists it to SQLite via view IPC.
  */
 
-import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { DatabaseCustomViewType } from '@shared/types'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
@@ -40,6 +40,21 @@ export function DatabaseViewContainer({
     const relative = toRelativeFolderPath(rootPath, databaseFolderPath)
     return databases.find((d) => d.folderPath === relative) ?? null
   }, [rootPath, databaseFolderPath, databases])
+
+  // All notes: add columns for keys that appeared since it was last opened.
+  const isWorkspaceDatabase = meta !== null && !meta.folderPath.split('/').some(Boolean)
+  useEffect(() => {
+    if (!rootPath || !isWorkspaceDatabase) return
+    let cancelled = false
+    void window.api.databaseEnsureWorkspace(rootPath).then((result) => {
+      if (cancelled || !result.success) return
+      const { databases, setDatabases } = useWorkspaceStore.getState()
+      setDatabases(databases.map((db) => (db.id === result.database.id ? result.database : db)))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [rootPath, isWorkspaceDatabase])
 
   const switchQueue = useRef(Promise.resolve())
   const intent = useRef(0)
@@ -138,6 +153,17 @@ export function DatabaseViewContainer({
     return (
       <div className="flex h-full items-center justify-center">
         <Loader2 className="h-5 w-5 animate-spin text-muted-text" />
+      </div>
+    )
+  }
+
+  // All notes (the workspace database, folder '') is a single table.
+  if (isWorkspaceDatabase) {
+    return (
+      <div className="flex h-full flex-col overflow-hidden">
+        <div className="flex-1 overflow-hidden">
+          <DatabaseTableView databaseFolderPath={databaseFolderPath} />
+        </div>
       </div>
     )
   }

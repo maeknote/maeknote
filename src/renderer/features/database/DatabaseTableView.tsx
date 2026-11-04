@@ -47,10 +47,24 @@ import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { computeAggregation, getAggregationOptions } from './utils/aggregation'
 import { applyFilter } from './utils/filterEvaluator'
 import { deriveDefaultsFromFilter } from './utils/filterDefaults'
-import { applySort, TITLE_SORT_COLUMN_ID } from './utils/rowSort'
+import { applySort, propertiesFirst, TITLE_SORT_COLUMN_ID } from './utils/rowSort'
 import { isOperatorAllowed } from './utils/filterOperators'
 import { mergeTableViewConfig, resolveColumnOrder } from './tableViewConfig'
 import { rowFolder, rowOpenNames, rowTitle } from './utils/rowTitle'
+
+/** Rows mounted per page; more mount as the table scrolls. */
+const ROW_RENDER_PAGE = 200
+
+/**
+ * All notes shows one line per note: with a column per frontmatter key, one
+ * long value would otherwise make its whole row hundreds of pixels tall.
+ * Cells cut long values with an ellipsis; the cell editor still shows all of it.
+ */
+const ONE_LINE_ROWS = cn(
+  '[&_tbody_td>*]:max-w-[320px] [&_tbody_td>*]:overflow-hidden',
+  '[&_tbody_td>*]:whitespace-nowrap [&_tbody_td>*]:text-ellipsis',
+  '[&_tbody_td_.flex-wrap]:flex-nowrap'
+)
 
 interface DatabaseTableViewProps {
   /** Absolute path of the database folder (doubles as the tab id). */
@@ -220,10 +234,34 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     return applyFilter(rows, columns, viewState.filter)
   }, [rows, columns, viewState.filter])
 
-  const visibleRows = useMemo(
-    () => applySort(filteredRows, columns, viewState.sort),
-    [filteredRows, columns, viewState.sort]
-  )
+  // Rows render in pages: a table of thousands of notes (All notes) would build
+  // hundreds of thousands of cells at once. The next page mounts when the end
+  // of the rendered rows scrolls near the viewport.
+  const [renderLimit, setRenderLimit] = useState(ROW_RENDER_PAGE)
+  const moreRowsRef = useRef<HTMLTableRowElement>(null)
+
+  const isWorkspaceDatabase = meta !== null && !meta.folderPath.split('/').some(Boolean)
+  const visibleRows = useMemo(() => {
+    const sorted = applySort(filteredRows, columns, viewState.sort)
+    return isWorkspaceDatabase ? propertiesFirst(sorted) : sorted
+  }, [filteredRows, columns, viewState.sort, isWorkspaceDatabase])
+  const renderedRows =
+    visibleRows.length > renderLimit ? visibleRows.slice(0, renderLimit) : visibleRows
+  const hasMoreRows = renderedRows.length < visibleRows.length
+
+  useEffect(() => {
+    const sentinel = moreRowsRef.current
+    if (!hasMoreRows || !sentinel) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting))
+          setRenderLimit((limit) => limit + ROW_RENDER_PAGE)
+      },
+      { rootMargin: '800px 0px' }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hasMoreRows, renderLimit])
 
   // Fast lookup helpers so the header icons and ColumnHeaderMenu don't need
   // to re-scan the viewState arrays on every render.
@@ -721,7 +759,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
-        <table className="w-full border-collapse">
+        <table className={cn('w-full border-collapse', isWorkspaceDatabase && ONE_LINE_ROWS)}>
           {/*
            * Border convention: borders are attached to data cells only — never to
            * <tr> rows or to the leading handle / trailing "+" columns. This keeps
@@ -868,7 +906,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
               </tr>
             )}
 
-            {visibleRows.map((row, rowIdx) => (
+            {renderedRows.map((row, rowIdx) => (
               <tr
                 key={row.id}
                 className={cn(
@@ -958,6 +996,16 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                 <td className="w-16 min-w-16" aria-hidden="true" />
               </tr>
             ))}
+            {hasMoreRows && (
+              <tr ref={moreRowsRef} aria-hidden="true">
+                <td
+                  colSpan={columns.length + 3}
+                  className="py-3 text-center text-xs text-muted-text"
+                >
+                  Showing {renderedRows.length} of {visibleRows.length} rows
+                </td>
+              </tr>
+            )}
             {/* Drop indicator at the very bottom when dragging past the last row */}
             {dropTargetIdx !== null && dropTargetIdx >= visibleRows.length && (
               <tr aria-hidden="true">

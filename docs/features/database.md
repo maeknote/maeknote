@@ -44,13 +44,17 @@ Calendar and Timeline both accept `date` or `date-range` columns:
 
 ## All notes (workspace database)
 
-One per workspace. The explorer always shows **All notes · Database** first in Files; clicking it opens the usual database views over **every note with a frontmatter block anywhere in the workspace**.
+One per workspace. **All notes** sits with the workspace tools in the sidebar (under Search), not in Files, because it is not a file. It opens a **single table** (no view switcher) over **every note in the workspace**, with or without frontmatter.
 
-- Stored like any database: a manifest at the workspace root (`<root>/.maek-database.json`, folder path `''`). It is created the first time All notes is opened, with up to 6 columns guessed from the most used frontmatter keys (`src/main/maek/workspaceDatabase.ts`, IPC `database:ensureWorkspace`).
+- Stored like any database: a manifest at the workspace root (`<root>/.maek-database.json`, folder path `''`), created on the first open (`src/main/maek/workspaceDatabase.ts`, IPC `database:ensureWorkspace`).
+- **Every frontmatter key in use is a column.** Each time the table mounts it adds columns for keys that appeared since, after the existing ones (most used first). Types are guessed (boolean, number, date, date-range, list, select for a few repeated values); a key whose notes disagree on the shape becomes text, and text cells show lists comma-joined and ranges as `start → end`.
+- **Notes without any property sort last**, whatever the sort (`propertiesFirst` in `rowSort.ts`); a filter can still narrow them.
+- **Rendering**: rows mount 200 at a time as the table scrolls, and each row is one line (long values end in an ellipsis; the cell editor shows the full value). Filter and Sort menus show a column search and the first 8 columns with "Show N more" once a table has more than 8 columns (`ColumnPickerList.tsx`).
 - Rows are keyed by workspace-relative path (`projects/Plan.md`); the title shows the file name and the table shows the folder next to it. Renaming a row keeps it in its folder; new rows are created at the root.
 - Scanned like `page.query()` (`src/main/fs/markdownWalk.ts`): hidden folders, `.maek`, heavy folders, explorer exclusions and symlinks are skipped; past 20,000 notes the sync fails with a message.
-- Watcher events update both the folder database that holds a note and All notes (`handleDatabaseFileEvent` returns every touched id). A note that loses its frontmatter leaves All notes.
-- It is not a tree node, never widens the watch scope, cannot be renamed (that would rename the workspace), and deleting it never trashes the root folder.
+- Watcher events update both the folder database that holds a note and All notes (`handleDatabaseFileEvent` returns every touched id).
+- It never widens the watch scope, cannot be renamed (that would rename the workspace), and deleting it never trashes the root folder.
+- Measured on a 114k-file workspace (2,173 notes, 52 columns): first open 0.4 s to index, re-open 0.06 s, table on screen in 0.8 s with 29k DOM nodes. Rendering every row at once took 3.7 s and 300k DOM nodes, which is why rows are paged.
 - Tests: `npm run test:workspace-database`.
 
 ## IPC Channels

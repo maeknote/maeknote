@@ -64,6 +64,21 @@ export function coerceText(value: unknown): string {
   if (value === null || value === undefined) return ''
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  // A key whose notes disagree on the shape (All notes) still shows every value.
+  if (Array.isArray(value)) return value.map(coerceText).filter(Boolean).join(', ')
+  if (typeof value === 'object') {
+    const range = value as { start?: unknown; end?: unknown }
+    if ('start' in range || 'end' in range) {
+      const start = coerceText(range.start)
+      const end = coerceText(range.end)
+      return start && end ? `${start} → ${end}` : start || end
+    }
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return ''
+    }
+  }
   return ''
 }
 
