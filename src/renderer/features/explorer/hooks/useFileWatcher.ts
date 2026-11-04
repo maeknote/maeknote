@@ -20,8 +20,13 @@ export function useFileWatcher(): void {
   // subscription value-stable, because Zustand compares with Object.is and
   // equal strings are Object.is-equal.
   const openFilePathsKey = useTabStore((s) => s.tabs.map((tab) => tab.id).join('\n'))
+  // "All notes" (folder '') covers the whole workspace; it never widens the
+  // watch scope and refreshes from disk when it opens.
   const databaseFolderPathsKey = useWorkspaceStore((s) =>
-    s.databases.map((db) => db.folderPath).join('\n')
+    s.databases
+      .map((db) => db.folderPath)
+      .filter(Boolean)
+      .join('\n')
   )
   const applyFileChanges = useWorkspaceStore((s) => s.applyFileChangeBatches)
   const unsubscribeRef = useRef<(() => void) | null>(null)
@@ -83,12 +88,12 @@ export function useFileWatcher(): void {
   useEffect(() => {
     if (!rootPath) return
     const openFilePaths = openFilePathsKey
-      ? openFilePathsKey.split('\n').filter((id) => id.startsWith(rootPath))
+      ? openFilePathsKey.split('\n').filter((id) => id.startsWith(`${rootPath}/`))
       : []
     const databaseFolderPaths = databaseFolderPathsKey
       ? databaseFolderPathsKey.split('\n').map((folderPath) => {
           const relative = folderPath.split('/').filter(Boolean).join('/')
-          return relative ? `${rootPath}/${relative}` : rootPath
+          return `${rootPath}/${relative}`
         })
       : []
     void window.api.updateWatchScope({

@@ -22,6 +22,7 @@ import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
 import { cn } from '@renderer/lib/utils'
 import { coerceBoolean, coerceList, formatDisplay, isEmpty } from '../utils/cellFormat'
 import { KanbanCardFieldEditor } from './KanbanCardFieldEditor'
+import { rowTitle } from '../utils/rowTitle'
 
 interface KanbanCardProps {
   row: DatabaseRow
@@ -40,10 +41,6 @@ interface KanbanCardProps {
   /** Notify parent when this card enters or leaves any edit state (so the
    *  Draggable can be marked isDragDisabled). */
   onEditingChange?: (rowId: string, isEditing: boolean) => void
-}
-
-function rowTitle(fileName: string): string {
-  return fileName.endsWith('.md') ? fileName.slice(0, -3) : fileName
 }
 
 type PreviewKind = 'chip' | 'text' | 'chip-list' | 'boolean'

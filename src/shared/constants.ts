@@ -119,6 +119,7 @@ export const IPC_CHANNELS = {
   // Database feature
   DB_CREATE: 'database:create',
   DB_DELETE: 'database:delete',
+  DB_ENSURE_WORKSPACE: 'database:ensureWorkspace',
   DB_GET_ALL: 'database:getAll',
   DB_UPDATE_SCHEMA: 'database:updateSchema',
   DB_GET_ROWS: 'database:getRows',

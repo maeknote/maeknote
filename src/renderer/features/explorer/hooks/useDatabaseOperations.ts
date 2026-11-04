@@ -232,6 +232,8 @@ export function useDatabaseOperations(): DatabaseOperations {
       // the folder on disk and any browse-as-folder state afterwards.
       const databases = useWorkspaceStore.getState().databases
       const dbMeta = databases.find((d) => d.id === databaseId)
+      // "All notes" lives at the workspace root: never trash that folder.
+      if (dbMeta && !dbMeta.folderPath.split('/').some(Boolean)) return false
 
       const result = await window.api.databaseDelete(rootPath, databaseId)
       if (!result.success) {

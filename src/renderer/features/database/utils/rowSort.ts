@@ -25,6 +25,7 @@ import {
   isEmpty,
   parseDateRange
 } from './cellFormat'
+import { rowTitle } from './rowTitle'
 
 type Comparator = (a: DatabaseRow, b: DatabaseRow) => number
 
@@ -53,7 +54,7 @@ export function createTitleSortColumn(label = 'Title'): DatabaseColumnSchema {
 /** Extract the raw value used by sort for a given column. */
 function getSortValue(row: DatabaseRow, column: DatabaseColumnSchema): unknown {
   if (column.id === TITLE_SORT_COLUMN_ID) {
-    return row.fileName.replace(/\.md$/i, '')
+    return rowTitle(row.fileName)
   }
   return row.yamlData[column.name]
 }

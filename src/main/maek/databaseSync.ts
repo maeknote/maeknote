@@ -14,6 +14,8 @@ import {
 } from '../../shared/frontmatter'
 import type { FileBaseline } from '../../shared/types'
 import { createBaseline, writeFileSafely } from '../fs/safeWrite'
+import { getExcludeMatcher } from '../fs/excludeMatcher'
+import { isSkippedNotePath, listWorkspaceMarkdown } from '../fs/markdownWalk'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '../../shared/types'
 import {
   deleteRowByFileName,
@@ -29,9 +31,28 @@ import {
 } from './databaseDb'
 
 const MD_EXTENSION = '.md'
-const fileSnapshots = new DatabaseFileSnapshots((raw) =>
-  parseYamlData(splitMarkdownFile(raw).frontmatterRaw)
+const fileSnapshots = new DatabaseFileSnapshots(
+  (raw) => parseYamlData(splitMarkdownFile(raw).frontmatterRaw),
+  (raw) => splitMarkdownFile(raw).frontmatterRaw !== null
 )
+
+/**
+ * The workspace database ("All notes") is registered at the root folder. Its rows
+ * are every note with a frontmatter block anywhere in the workspace, keyed by
+ * workspace-relative path; other databases use the direct children of their folder.
+ */
+export function isWorkspaceDatabase(database: Pick<DatabaseMeta, 'folderPath'>): boolean {
+  return database.folderPath.split('/').filter(Boolean).length === 0
+}
+
+/** Workspace-relative note path (forward slashes) when the workspace database covers it. */
+function workspaceNotePath(workspacePath: string, absolutePath: string): string | null {
+  const relative = path.relative(workspacePath, absolutePath).split(path.sep).join('/')
+  if (!relative || relative.startsWith('../') || path.isAbsolute(relative)) return null
+  if (isSkippedNotePath(relative)) return null
+  if (getExcludeMatcher(workspacePath)(absolutePath, false)) return null
+  return relative
+}
 
 // ========================================
 // Frontmatter parsing / serialization (main-side)
@@ -223,6 +244,7 @@ export async function syncDatabaseFromDisk(
   database: DatabaseMeta
 ): Promise<DatabaseRow[]> {
   const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
+  const workspaceScope = isWorkspaceDatabase(database)
 
   if (!existsSync(absoluteFolder)) {
     // Folder was deleted externally; clear all rows for this database.
@@ -230,17 +252,20 @@ export async function syncDatabaseFromDisk(
     return []
   }
 
-  let entries: string[] = []
+  let mdFiles: string[]
   try {
-    entries = await readdir(absoluteFolder)
+    mdFiles = workspaceScope
+      ? await listWorkspaceMarkdown(workspacePath)
+      : (await readdir(absoluteFolder)).filter((e) => e.toLowerCase().endsWith(MD_EXTENSION))
   } catch (error) {
     throw new Error(
       `Failed to read database folder: ${error instanceof Error ? error.message : String(error)}`
     )
   }
 
-  const mdFiles = entries.filter((e) => e.toLowerCase().endsWith(MD_EXTENSION))
-  const keepSet = new Set<string>(mdFiles)
+  // Folder databases: every Markdown file is a row. The workspace database:
+  // only notes with a frontmatter block.
+  const keepSet = new Set<string>(workspaceScope ? [] : mdFiles)
 
   // Index existing rows by file_name for O(1) lookup.
   const existingRows = getRowsByDatabase(db, database.id)
@@ -254,8 +279,21 @@ export async function syncDatabaseFromDisk(
       while (cursor < mdFiles.length) {
         const fileName = mdFiles[cursor++]
         const absolutePath = path.join(absoluteFolder, fileName)
-        const parsed = await fileSnapshots.get(absolutePath)
         const existing = existingByFileName.get(fileName)
+        let parsed: FileSnapshot
+        try {
+          parsed = await fileSnapshots.get(absolutePath)
+        } catch (error) {
+          // Across a whole workspace a note changing mid-scan is normal: keep
+          // its last row and pick it up on the next sync.
+          if (!workspaceScope) throw error
+          if (existing) keepSet.add(fileName)
+          continue
+        }
+        if (workspaceScope) {
+          if (!parsed.hasFrontmatter) continue
+          keepSet.add(fileName)
+        }
         if (existing?.fileHash !== parsed.hash || existing.fileMtime !== parsed.mtimeMs) {
           changes.push({ fileName, parsed })
         }
@@ -273,7 +311,12 @@ export async function syncDatabaseFromDisk(
       })
     deleteRowsNotIn(db, database.id, keepSet)
   })()
-  fileSnapshots.retain(absoluteFolder, keepSet)
+  if (workspaceScope)
+    fileSnapshots.retainUnder(
+      workspacePath,
+      new Set(mdFiles.map((fileName) => path.join(absoluteFolder, fileName)))
+    )
+  else fileSnapshots.retain(absoluteFolder, keepSet)
 
   return getRowsByDatabase(db, database.id)
 }
@@ -482,23 +525,29 @@ export async function renameRowFile(
   )
     throw new Error('Row changed on disk. Refresh before renaming.')
   const sanitized = sanitizeBaseName(newTitle)
-  let newFileName = `${sanitized}.md`
+  // Workspace database rows live in subfolders: the rename keeps the folder.
+  const subfolder = path.posix.dirname(row.fileName)
+  const currentName = path.posix.basename(row.fileName)
+  const inSubfolder = (name: string): string => (subfolder === '.' ? name : `${subfolder}/${name}`)
+  let newName = `${sanitized}.md`
 
-  if (newFileName === row.fileName) return row
+  if (newName === currentName) return row
 
   const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
+  const rowFolder = subfolder === '.' ? absoluteFolder : path.join(absoluteFolder, subfolder)
 
   // De-duplicate: if the exact name is taken, append a counter (like pickUniqueFileName).
   const existing = new Set(
-    (await readdir(absoluteFolder).catch(() => [])).filter((e) => e.toLowerCase().endsWith('.md'))
+    (await readdir(rowFolder).catch(() => [])).filter((e) => e.toLowerCase().endsWith('.md'))
   )
   // Exclude the current file from collision checks.
-  existing.delete(row.fileName)
-  if (existing.has(newFileName)) {
+  existing.delete(currentName)
+  if (existing.has(newName)) {
     let counter = 1
     while (existing.has(`${sanitized}-${counter}.md`)) counter++
-    newFileName = `${sanitized}-${counter}.md`
+    newName = `${sanitized}-${counter}.md`
   }
+  const newFileName = inSubfolder(newName)
 
   const oldAbsolutePath = path.join(absoluteFolder, row.fileName)
   const newAbsolutePath = path.join(absoluteFolder, newFileName)
@@ -559,8 +608,10 @@ export function findDatabaseForPath(
   absolutePath: string
 ): DatabaseMeta | null {
   for (const db of databases) {
+    // The workspace database is matched separately (see handleDatabaseFileEvent).
+    if (isWorkspaceDatabase(db)) continue
     const relative = db.folderPath.split('/').filter(Boolean).join('/')
-    const folderAbs = relative ? path.join(workspacePath, relative) : workspacePath
+    const folderAbs = path.join(workspacePath, relative)
     if (absolutePath === folderAbs) return null // folder itself — ignore
     if (absolutePath.startsWith(`${folderAbs}${path.sep}`)) {
       // Only direct children count as rows. Nested folders inside a DB folder are ignored.
@@ -577,41 +628,71 @@ export type DatabaseWatcherEventKind = 'add' | 'change' | 'unlink'
 /**
  * Handle a single file watcher event for the database layer.
  *
- * - Looks up whether the path belongs to a registered database folder
- * - Updates the SQLite index accordingly (upsert / delete)
- * - Returns the database id that was touched (for renderer notification), or null
+ * - The folder database whose folder directly holds the file, and the workspace
+ *   database (when it exists and covers the path), are updated (upsert / delete)
+ * - Returns the ids of the databases that changed (for renderer notification)
  */
 export async function handleDatabaseFileEvent(
   workspacePath: string,
   eventKind: DatabaseWatcherEventKind,
   absolutePath: string
-): Promise<string | null> {
+): Promise<string[]> {
   return runDatabaseOperation(workspacePath, async () => {
-    if (!absolutePath.toLowerCase().endsWith(MD_EXTENSION)) return null
+    if (!absolutePath.toLowerCase().endsWith(MD_EXTENSION)) return []
 
     const db = await getDatabaseDb(workspacePath)
     const databases = getAllDatabases(db)
-    const target = findDatabaseForPath(databases, workspacePath, absolutePath)
-    if (!target) return null
+    const folderDatabase = findDatabaseForPath(databases, workspacePath, absolutePath)
+    const workspaceDatabase = databases.find(isWorkspaceDatabase) ?? null
+    const notePath = workspaceDatabase ? workspaceNotePath(workspacePath, absolutePath) : null
+    if (!folderDatabase && notePath === null) return []
 
+    const touched: string[] = []
     if (eventKind === 'unlink') {
-      handleFileDeletedForDatabase(db, target, absolutePath)
-      return target.id
+      if (folderDatabase) {
+        handleFileDeletedForDatabase(db, folderDatabase, absolutePath)
+        touched.push(folderDatabase.id)
+      }
+      if (
+        workspaceDatabase &&
+        notePath !== null &&
+        getRowByFileName(db, workspaceDatabase.id, notePath)
+      ) {
+        deleteRowByFileName(db, workspaceDatabase.id, notePath)
+        touched.push(workspaceDatabase.id)
+      }
+      return touched
     }
 
     // add / change → re-index the single file
     const parsed = await readMarkdownWithFrontmatter(absolutePath)
     if (!parsed) {
       // File may be unreadable or already gone
-      return null
+      return []
     }
-    upsertRow(db, {
-      databaseId: target.id,
-      fileName: path.basename(absolutePath),
+    const indexed = {
       yamlData: parsed.yamlData,
       fileHash: parsed.hash,
       fileMtime: parsed.mtimeMs
-    })
-    return target.id
+    }
+    if (folderDatabase) {
+      upsertRow(db, {
+        databaseId: folderDatabase.id,
+        fileName: path.basename(absolutePath),
+        ...indexed
+      })
+      touched.push(folderDatabase.id)
+    }
+    if (workspaceDatabase && notePath !== null) {
+      if (parsed.frontmatterRaw !== null) {
+        upsertRow(db, { databaseId: workspaceDatabase.id, fileName: notePath, ...indexed })
+        touched.push(workspaceDatabase.id)
+      } else if (getRowByFileName(db, workspaceDatabase.id, notePath)) {
+        // The note lost its frontmatter: it is no longer a row.
+        deleteRowByFileName(db, workspaceDatabase.id, notePath)
+        touched.push(workspaceDatabase.id)
+      }
+    }
+    return touched
   })
 }

@@ -8,6 +8,7 @@ import { FolderSelector } from './components/FolderSelector'
 import { FileTree } from './components/FileTree'
 import { TreeContainer } from './components/TreeContainer'
 import { ExplorerCreateButton } from './components/ExplorerCreateButton'
+import { AllNotesRow } from './components/AllNotesRow'
 import { FavoritesList, useVisibleFavorites } from './components/FavoritesSection'
 import { ExplorerContextMenu, type ContextMenuActionId } from './components/context-menu'
 // File path import (not the editor barrel) keeps explorer free of an import cycle.
@@ -327,6 +328,7 @@ export function Explorer(): ReactElement {
           {/* File Tree - Workspace loaded */}
           {!isRestoring && hasWorkspace && (
             <>
+              {hasFiles && <AllNotesRow rootPath={rootPath!} />}
               {hasFiles ? (
                 <FileTree
                   data={files}

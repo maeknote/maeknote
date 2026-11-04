@@ -53,6 +53,7 @@ import { applyFilter } from './utils/filterEvaluator'
 import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
 import { mergeViewConfig, readViewState } from './viewConfigHelpers'
+import { rowTitle } from './utils/rowTitle'
 
 interface DatabaseTimelineViewProps {
   databaseFolderPath: string
@@ -891,7 +892,7 @@ export function DatabaseTimelineView({
               const left = startOffset * zoomConfig.dayWidth
               const width = Math.max(duration * zoomConfig.dayWidth, zoomConfig.dayWidth)
               const top = i * (ROW_HEIGHT + ROW_GAP) + ROW_GAP / 2
-              const title = row.fileName.replace(/\.md$/, '')
+              const title = rowTitle(row.fileName)
               const isRange = dateColumn.type === 'date-range'
 
               const onBodyClick = (): void => {
@@ -997,7 +998,7 @@ export function DatabaseTimelineView({
           </p>
           <div className="flex flex-wrap gap-1">
             {unscheduled.map((row) => {
-              const title = row.fileName.replace(/\.md$/, '')
+              const title = rowTitle(row.fileName)
               const isDragging = unscheduledDragRowId === row.id
               return (
                 <div

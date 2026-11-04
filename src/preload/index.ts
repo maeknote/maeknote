@@ -655,6 +655,9 @@ const api = {
       viewConfig
     }),
 
+  databaseEnsureWorkspace: (workspacePath: string): Promise<DatabaseCreateResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_ENSURE_WORKSPACE, { workspacePath }),
+
   databaseDelete: (workspacePath: string, databaseId: string): Promise<DatabaseDeleteResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE, { workspacePath, databaseId }),
 

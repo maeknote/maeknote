@@ -55,6 +55,7 @@ import { applyFilter } from './utils/filterEvaluator'
 import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
 import { mergeViewConfig, readViewState } from './viewConfigHelpers'
+import { rowTitle } from './utils/rowTitle'
 
 const ROW_DRAG_MIME = 'application/x-maek-row-id'
 
@@ -587,7 +588,7 @@ export function DatabaseCalendarView({
                   style={{ top: DAY_HEADER_HEIGHT }}
                 >
                   {week.segments.map((seg) => {
-                    const title = seg.row.fileName.replace(/\.md$/, '')
+                    const title = rowTitle(seg.row.fileName)
                     const isDragging = draggingRowId === seg.row.id
                     const span = seg.endDayIdx - seg.startDayIdx + 1
                     // Source bar must stay interactive so dragend reliably fires
@@ -646,7 +647,7 @@ export function DatabaseCalendarView({
             </p>
             <div className="flex flex-wrap gap-1">
               {unscheduled.map((row) => {
-                const title = row.fileName.replace(/\.md$/, '')
+                const title = rowTitle(row.fileName)
                 const isDragging = draggingRowId === row.id
                 return (
                   <div

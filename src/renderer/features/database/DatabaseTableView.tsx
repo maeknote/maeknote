@@ -50,6 +50,7 @@ import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort, TITLE_SORT_COLUMN_ID } from './utils/rowSort'
 import { isOperatorAllowed } from './utils/filterOperators'
 import { mergeTableViewConfig, resolveColumnOrder } from './tableViewConfig'
+import { rowFolder, rowOpenNames, rowTitle } from './utils/rowTitle'
 
 interface DatabaseTableViewProps {
   /** Absolute path of the database folder (doubles as the tab id). */
@@ -444,7 +445,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
 
   const startTitleEdit = useCallback((rowId: string, currentFileName: string) => {
     setEditingTitleRowId(rowId)
-    setTitleDraft(currentFileName.replace(/\.md$/i, ''))
+    setTitleDraft(rowTitle(currentFileName))
   }, [])
 
   const commitTitleEdit = useCallback(async () => {
@@ -463,11 +464,9 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   const openRowAsPage = useCallback(
     (rowFileName: string) => {
       const filePath = `${databaseFolderPath}/${rowFileName}`
-      const parentName = databaseFolderPath.split('/').pop() ?? ''
       useWorkspaceStore.getState().setFileOpenIntent({
         fileId: filePath,
-        fileName: rowFileName,
-        parentName,
+        ...rowOpenNames(filePath),
         mode: 'pin',
         kind: 'file'
       })
@@ -925,7 +924,12 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                         className="h-full w-full px-3 py-1.5 text-left text-sm text-neutral-ink truncate hover:bg-surface-overlay/40"
                         onClick={() => startTitleEdit(row.id, row.fileName)}
                       >
-                        {row.fileName.replace(/\.md$/i, '')}
+                        {rowTitle(row.fileName)}
+                        {rowFolder(row.fileName) && (
+                          <span className="ml-1.5 text-xs text-muted-text">
+                            {rowFolder(row.fileName)}
+                          </span>
+                        )}
                       </button>
                       <TitleCellToolbar
                         onOpenAsPage={() => openRowAsPage(row.fileName)}

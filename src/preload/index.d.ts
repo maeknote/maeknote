@@ -435,6 +435,8 @@ export interface MaekAPI {
     viewType?: DatabaseViewType,
     viewConfig?: ViewTypeConfig
   ) => Promise<DatabaseCreateResult>
+  /** The workspace-wide "All notes" database, created on first use. */
+  databaseEnsureWorkspace: (workspacePath: string) => Promise<DatabaseCreateResult>
   databaseDelete: (workspacePath: string, databaseId: string) => Promise<DatabaseDeleteResult>
   databaseGetAll: (workspacePath: string) => Promise<DatabaseGetAllResult>
   databaseUpdateSchema: (

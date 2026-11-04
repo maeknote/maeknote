@@ -20,6 +20,7 @@ import type {
   DatabaseDeleteRequest,
   DatabaseDeleteResult,
   DatabaseDeleteRowRequest,
+  DatabaseEnsureWorkspaceRequest,
   DatabaseDeleteRowResult,
   DatabaseGetAllRequest,
   DatabaseGetAllResult,
@@ -69,6 +70,7 @@ import {
   createRowFile,
   createRowFileAtPosition,
   deleteRowFile,
+  isWorkspaceDatabase,
   removeRowCell,
   renameRowFile,
   syncDatabaseFromDisk,
@@ -81,6 +83,7 @@ import {
   writeDatabaseManifest,
   writeDatabaseManifestForMeta
 } from './databaseManifest'
+import { ensureWorkspaceDatabase } from './workspaceDatabase'
 
 /**
  * Normalize a folder path to a POSIX-style, workspace-relative string.
@@ -114,8 +117,9 @@ async function repairDatabaseRegistryFromManifests(
   const manifestFolders = await findDatabaseManifestFolders(workspacePath)
   const seenManifestIds = new Set<string>()
   for (const folder of manifestFolders) {
+    // '' is the workspace database ("All notes"), registered from a root manifest.
     const relativeFolder = normalizeFolderPath(workspacePath, folder)
-    if (relativeFolder === '' || relativeFolder.startsWith('..')) continue
+    if (relativeFolder.startsWith('..')) continue
 
     const manifest = await readDatabaseManifest(folder)
     if (!manifest) continue
@@ -328,6 +332,22 @@ export function registerDatabaseHandlers(rawIpcMain: IpcMain): void {
       } catch (err) {
         console.error('[IPC] database:create error:', err)
         return { success: false, error: errorMessage(err, 'Failed to create database') }
+      }
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_ENSURE_WORKSPACE,
+    async (_, req: DatabaseEnsureWorkspaceRequest): Promise<DatabaseCreateResult> => {
+      try {
+        if (!existsSync(req.workspacePath)) {
+          return { success: false, error: 'Workspace path does not exist' }
+        }
+        const db = await getDatabaseDb(req.workspacePath)
+        return { success: true, database: await ensureWorkspaceDatabase(db, req.workspacePath) }
+      } catch (err) {
+        console.error('[IPC] database:ensureWorkspace error:', err)
+        return { success: false, error: errorMessage(err, 'Failed to open All notes') }
       }
     }
   )
@@ -756,6 +776,10 @@ export function registerDatabaseHandlers(rawIpcMain: IpcMain): void {
         const existing = getDatabaseById(db, req.databaseId)
         if (!existing) {
           return { success: false, error: 'Database not found' }
+        }
+        // Renaming would rename the workspace folder itself.
+        if (isWorkspaceDatabase(existing)) {
+          return { success: false, error: 'All notes cannot be renamed' }
         }
 
         // Compute old and new paths.

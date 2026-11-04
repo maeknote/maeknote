@@ -7,7 +7,11 @@ import type { DatabaseMeta, FileNode } from '@shared/types'
 import { isHiddenRelativePath } from '@shared/hiddenPaths'
 import { isWorkspaceSettingsPath } from './workspaceSettings'
 
-/** Build the set of absolute paths for each registered database folder. */
+/**
+ * Build the set of absolute paths for each registered database folder. The
+ * workspace database ("All notes", folder '') is not a tree node and is left out,
+ * or every node would sit under a collapsed database.
+ */
 const databasePathsMemo = new WeakMap<DatabaseMeta[], { root: string; paths: Set<string> }>()
 export function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[]): Set<string> {
   const cached = databasePathsMemo.get(databases)
@@ -15,7 +19,7 @@ export function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[
   const set = new Set<string>()
   for (const db of databases) {
     const normalized = db.folderPath.split('/').filter(Boolean).join('/')
-    set.add(normalized ? `${rootPath}/${normalized}` : rootPath)
+    if (normalized) set.add(`${rootPath}/${normalized}`)
   }
   databasePathsMemo.set(databases, { root: rootPath, paths: set })
   return set

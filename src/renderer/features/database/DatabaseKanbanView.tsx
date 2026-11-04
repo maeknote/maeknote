@@ -37,6 +37,7 @@ import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 import { applyFilter } from './utils/filterEvaluator'
 import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
+import { rowOpenNames } from './utils/rowTitle'
 
 interface DatabaseKanbanViewProps {
   databaseFolderPath: string
@@ -327,11 +328,9 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   const openRowAsPage = useCallback(
     (row: DatabaseRow) => {
       const filePath = `${databaseFolderPath}/${row.fileName}`
-      const parentName = databaseFolderPath.split('/').pop() ?? ''
       useWorkspaceStore.getState().setFileOpenIntent({
         fileId: filePath,
-        fileName: row.fileName,
-        parentName,
+        ...rowOpenNames(filePath),
         mode: 'pin',
         kind: 'file'
       })

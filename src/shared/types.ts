@@ -1623,6 +1623,15 @@ export type DatabaseCreateResult =
   | { success: true; database: DatabaseMeta }
   | { success: false; error: string }
 
+/**
+ * Returns the workspace database ("All notes": every note with frontmatter in the
+ * workspace), creating its root manifest with columns from the most used keys
+ * the first time.
+ */
+export interface DatabaseEnsureWorkspaceRequest {
+  workspacePath: string
+}
+
 export interface DatabaseDeleteRequest {
   workspacePath: string
   databaseId: string

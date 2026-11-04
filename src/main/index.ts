@@ -1776,9 +1776,9 @@ app.whenReady().then(async () => {
           const absolutePath = change.op === 'add' ? change.node?.id : change.path
           if (!absolutePath) continue
           const eventKind = change.op === 'add' ? 'add' : 'unlink'
-          void handleDatabaseFileEvent(rootPath, eventKind, absolutePath).then((touched) => {
-            if (touched) notifyDatabaseRowsChanged(touched)
-          })
+          void handleDatabaseFileEvent(rootPath, eventKind, absolutePath).then((touched) =>
+            touched.forEach(notifyDatabaseRowsChanged)
+          )
         }
       },
       // File content changes (bypasses EventDam)
@@ -1786,9 +1786,9 @@ app.whenReady().then(async () => {
         // Update SQLite index even for self-writes so aggregates stay fresh,
         // but only broadcast the content change to other subscribers when it
         // wasn't our own write (to avoid reload loops in the open editor tab).
-        void handleDatabaseFileEvent(rootPath, 'change', filePath).then((touched) => {
-          if (touched) notifyDatabaseRowsChanged(touched)
-        })
+        void handleDatabaseFileEvent(rootPath, 'change', filePath).then((touched) =>
+          touched.forEach(notifyDatabaseRowsChanged)
+        )
 
         if (webContents.isDestroyed() || isSelfWriteFor(filePath, webContents.id)) return
         webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)

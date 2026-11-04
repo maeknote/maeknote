@@ -42,6 +42,17 @@ Calendar and Timeline both accept `date` or `date-range` columns:
 
 ---
 
+## All notes (workspace database)
+
+One per workspace. The explorer always shows **All notes · Database** first in Files; clicking it opens the usual database views over **every note with a frontmatter block anywhere in the workspace**.
+
+- Stored like any database: a manifest at the workspace root (`<root>/.maek-database.json`, folder path `''`). It is created the first time All notes is opened, with up to 6 columns guessed from the most used frontmatter keys (`src/main/maek/workspaceDatabase.ts`, IPC `database:ensureWorkspace`).
+- Rows are keyed by workspace-relative path (`projects/Plan.md`); the title shows the file name and the table shows the folder next to it. Renaming a row keeps it in its folder; new rows are created at the root.
+- Scanned like `page.query()` (`src/main/fs/markdownWalk.ts`): hidden folders, `.maek`, heavy folders, explorer exclusions and symlinks are skipped; past 20,000 notes the sync fails with a message.
+- Watcher events update both the folder database that holds a note and All notes (`handleDatabaseFileEvent` returns every touched id). A note that loses its frontmatter leaves All notes.
+- It is not a tree node, never widens the watch scope, cannot be renamed (that would rename the workspace), and deleting it never trashes the root folder.
+- Tests: `npm run test:workspace-database`.
+
 ## IPC Channels
 
 All channels live under the `database:` namespace in `src/shared/constants.ts`.
