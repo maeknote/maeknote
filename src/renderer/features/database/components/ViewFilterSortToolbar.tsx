@@ -48,6 +48,7 @@ import type {
   DatabaseViewState,
   SortDirection
 } from '@shared/types'
+import { ColumnPickerList } from './ColumnPickerList'
 import { FilterEditor } from './FilterEditor'
 import { FilterChip, SortChip } from './ViewStateChipBar'
 import { defaultOperatorForType } from '../utils/filterOperators'
@@ -358,31 +359,34 @@ export function ViewFilterSortToolbar({
             <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-text">
               Filter by column
             </div>
-            {columns.map((col) => {
-              const hasExisting = viewState.filter.conditions.some((c) => c.columnId === col.id)
-              const isActive = activeFilterColumnId === col.id
-              return (
-                <button
-                  key={col.id}
-                  type="button"
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect()
-                    setFlyoutPos({ x: rect.right + 4, y: rect.top })
-                    setActiveFilterColumnId(col.id)
-                  }}
-                  className={cn(
-                    'w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs transition-colors',
-                    isActive
-                      ? 'text-neutral-ink bg-surface-overlay'
-                      : 'text-muted-text hover:text-neutral-ink hover:bg-surface-overlay'
-                  )}
-                >
-                  <span className="flex-1 truncate">{col.name}</span>
-                  {hasExisting && <span className="text-[10px] text-neutral-ink">●</span>}
-                  <ChevronRight className="w-3 h-3 opacity-60" />
-                </button>
-              )
-            })}
+            <ColumnPickerList
+              columns={columns}
+              renderColumn={(col) => {
+                const hasExisting = viewState.filter.conditions.some((c) => c.columnId === col.id)
+                const isActive = activeFilterColumnId === col.id
+                return (
+                  <button
+                    key={col.id}
+                    type="button"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect()
+                      setFlyoutPos({ x: rect.right + 4, y: rect.top })
+                      setActiveFilterColumnId(col.id)
+                    }}
+                    className={cn(
+                      'w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs transition-colors',
+                      isActive
+                        ? 'text-neutral-ink bg-surface-overlay'
+                        : 'text-muted-text hover:text-neutral-ink hover:bg-surface-overlay'
+                    )}
+                  >
+                    <span className="flex-1 truncate">{col.name}</span>
+                    {hasExisting && <span className="text-[10px] text-neutral-ink">●</span>}
+                    <ChevronRight className="w-3 h-3 opacity-60" />
+                  </button>
+                )
+              }}
+            />
           </>
         )}
       </FloatingMenu>
@@ -494,12 +498,15 @@ export function ViewFilterSortToolbar({
             <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-text">
               {activeSortRules.length === 0 ? 'Sort by column' : 'Add sort'}
             </div>
-            {availableSortColumns.length === 0 ? (
-              <div className="px-3 py-1 text-[11px] text-muted-text">
-                All columns are already sorted.
-              </div>
-            ) : (
-              availableSortColumns.map((col) => (
+            <ColumnPickerList
+              columns={availableSortColumns}
+              searchableCount={sortableColumns.length}
+              empty={
+                <div className="px-3 py-1 text-[11px] text-muted-text">
+                  All columns are already sorted.
+                </div>
+              }
+              renderColumn={(col) => (
                 <div key={col.id} className="px-2 py-0.5">
                   <div className="flex items-center gap-1">
                     <span className="flex-1 px-1 text-xs text-neutral-ink truncate">
@@ -525,8 +532,8 @@ export function ViewFilterSortToolbar({
                     </button>
                   </div>
                 </div>
-              ))
-            )}
+              )}
+            />
           </div>
         )}
       </FloatingMenu>
