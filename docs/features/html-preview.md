@@ -99,6 +99,15 @@ The web version lets free pages use CDNs and external APIs. This app keeps block
 http(s) and ws(s) request from previews, so a page that depends on remote scripts or APIs behaves
 differently here.
 
+## Querying Notes
+
+`page.query({ from, where, sort, limit })` (`POST _api/query`) returns notes **with YAML frontmatter** from the whole workspace, or from `from` and its subfolders: `{ notes: [{ path, title, mtime, frontmatter }], total, scanned, keys }`. It is read-only. Conditions: a value (equality; on a list "contains"; `null` = missing), `eq`, `ne`, `in`, `has`, `exists`, `gt`/`gte`/`lt`/`lte`, `startsWith`, `contains`; `file.path`, `file.name`, `file.folder` and `file.mtime` address the note itself. Types are in the skill's `page.d.ts`.
+
+- **Permission**: the first query asks once with a banner ("wants to read the properties … It cannot change them"). The answer is a **read grant**, stored as `reads` in `.maek/custom-page-grants.json`, separate from the save grant. A denial sticks to the mount. Locking a page from the toolbar also removes its read grant. Pages outside a workspace get `read_only`.
+- **No index**: `src/main/preview/customPages/noteQuery.ts` walks the folder on each query and re-reads only Markdown files whose size or mtime changed; parsed frontmatter stays in memory per workspace. Nothing runs until a page queries. Measured on a 107k-file workspace with 2,272 notes (398 with frontmatter): 337 ms for the first query, 52 ms after.
+- **Never scanned**: hidden folders, `.maek`, heavy folders (`HEAVY_DIRECTORY_NAMES`), folders excluded in explorer settings, symlinks. `from` cannot leave the workspace. Above 300,000 directory entries or 20,000 notes the query returns `too_large`.
+- Dates come back as `YYYY-MM-DD` strings. The `maek-dataview` skill builds pages on this API and ships a notes browser template.
+
 ## External Links
 
 HTTP, HTTPS, `mailto:`, and `tel:` navigations are not opened inside Maek Note. They are handed to

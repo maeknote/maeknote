@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notes</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #1f2328;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --soft: #f6f7f9;
+        --accent: #c04e3e;
+        --warn-bg: #fff4e5;
+        --warn-fg: #8a4b00;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #16181c;
+          --fg: #e6e8eb;
+          --muted: #9aa1ab;
+          --line: #2b2f36;
+          --soft: #1e2126;
+          --warn-bg: #3a2a12;
+          --warn-fg: #ffcf8a;
+        }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 20px; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+      h1 { font-size: 18px; margin: 0 0 12px; }
+      .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+      input, select, button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+      button { cursor: pointer; }
+      button.link { border: none; color: var(--muted); padding: 2px 6px; }
+      #search { flex: 1; min-width: 180px; }
+      .filter { display: flex; gap: 6px; align-items: center; }
+      details { margin: 4px 0 10px; }
+      summary { cursor: pointer; color: var(--muted); }
+      .columns { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; }
+      .columns label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
+      #status { color: var(--muted); font-size: 12px; margin: 6px 0; min-height: 18px; }
+      #banner { display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-fg); }
+      #banner.show { display: block; }
+      .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+      th { position: sticky; top: 0; background: var(--soft); font-weight: 500; cursor: pointer; user-select: none; }
+      td.title { font-weight: 500; }
+      td .folder { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+      tr:last-child td { border-bottom: none; }
+    </style>
+  </head>
+  <body>
+    <h1>Notes</h1>
+    <div id="banner" role="alert"></div>
+
+    <div class="bar">
+      <input id="search" type="search" placeholder="Search titles" aria-label="Search titles" />
+      <select id="sortKey" aria-label="Sort by"></select>
+      <select id="sortDir" aria-label="Sort direction">
+        <option value="desc">Newest first</option>
+        <option value="asc">Oldest first</option>
+      </select>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+
+    <div id="filters"></div>
+    <div class="bar"><button id="addFilter" type="button" class="link">+ Add filter</button></div>
+
+    <details>
+      <summary>Columns</summary>
+      <div id="columns" class="columns"></div>
+    </details>
+
+    <div id="status" role="status"></div>
+    <div class="table-wrap"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+
+    <!-- The helper only exists inside Maek Note. -->
+    <script src="_api/page.js"></script>
+    <script type="module">
+      const $ = (id) => document.getElementById(id)
+      const STATE_KEY = 'notes-browser-ui'
+      const OPERATORS = [
+        ['is', 'is'],
+        ['ne', 'is not'],
+        ['contains', 'contains'],
+        ['has', 'list has'],
+        ['exists', 'is set'],
+        ['missing', 'is empty'],
+        ['gt', 'after / >'],
+        ['lt', 'before / <']
+      ]
+
+      function showBanner(message) {
+        $('banner').textContent = message
+        $('banner').classList.add('show')
+      }
+
+      if (!window.MaekPage) {
+        showBanner('Open this page in Maek Note to browse your notes.')
+        throw new Error('MaekPage is not available')
+      }
+
+      // UI preferences only; the notes themselves always come from the workspace.
+      let ui = { search: '', sortKey: 'file.mtime', sortDir: 'desc', filters: [], columns: null }
+      try { ui = { ...ui, ...JSON.parse(localStorage.getItem(STATE_KEY) || '{}') } } catch {}
+      const saveUi = () => { try { localStorage.setItem(STATE_KEY, JSON.stringify(ui)) } catch {} }
+
+      const page = await MaekPage.connect()
+      let keys = []
+      let running = 0
+
+      function conditionFor(filter) {
+        const raw = filter.value.trim()
+        const value = raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw
+        switch (filter.op) {
+          case 'is': return value
+          case 'ne': return { ne: value }
+          case 'contains': return { contains: raw }
+          case 'has': return { has: value }
+          case 'exists': return { exists: true }
+          case 'missing': return { exists: false }
+          case 'gt': return { gt: value }
+          case 'lt': return { lt: value }
+        }
+      }
+
+      function buildQuery() {
+        const where = {}
+        for (const filter of ui.filters) {
+          if (!filter.key) continue
+          if (!['exists', 'missing'].includes(filter.op) && filter.value.trim() === '') continue
+          // Two filters on one key: the last one wins; keep filters on distinct keys.
+          where[filter.key] = conditionFor(filter)
+        }
+        if (ui.search.trim()) where['file.name'] = { contains: ui.search.trim() }
+        return { where, sort: [{ key: ui.sortKey, dir: ui.sortDir }], limit: 1000 }
+      }
+
+      function format(value) {
+        if (value === undefined || value === null) return ''
+        if (Array.isArray(value)) return value.map(format).join(', ')
+        if (typeof value === 'object') return JSON.stringify(value)
+        return String(value)
+      }
+
+      function keyOptions(selected, includeFileFields) {
+        const fileFields = includeFileFields
+          ? [['file.mtime', 'Modified'], ['file.name', 'Title'], ['file.path', 'Path']]
+          : []
+        return [...fileFields, ...keys.map((k) => [k.key, k.key])]
+          .map(([value, label]) => `<option value="${escapeHtml(value)}"${value === selected ? ' selected' : ''}>${escapeHtml(label)}</option>`)
+          .join('')
+      }
+
+      function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+      }
+
+      function renderControls() {
+        $('search').value = ui.search
+        $('sortKey').innerHTML = keyOptions(ui.sortKey, true)
+        $('sortDir').value = ui.sortDir
+        $('filters').innerHTML = ''
+        ui.filters.forEach((filter, index) => {
+          const row = document.createElement('div')
+          row.className = 'bar filter'
+          row.innerHTML = `
+            <select data-part="key" aria-label="Filter key"><option value="">Key…</option>${keyOptions(filter.key, true)}</select>
+            <select data-part="op" aria-label="Condition">${OPERATORS.map(([v, l]) => `<option value="${v}"${v === filter.op ? ' selected' : ''}>${l}</option>`).join('')}</select>
+            <input data-part="value" aria-label="Value" placeholder="Value" value="${escapeHtml(filter.value)}" ${['exists', 'missing'].includes(filter.op) ? 'hidden' : ''} />
+            <button type="button" class="link" data-part="remove" aria-label="Remove filter">Remove</button>`
+          row.addEventListener('change', (event) => {
+            const part = event.target.dataset.part
+            if (part === 'key') filter.key = event.target.value
+            if (part === 'op') { filter.op = event.target.value; renderControls() }
+            changed()
+          })
+          row.querySelector('[data-part=value]').addEventListener('input', (event) => {
+            filter.value = event.target.value
+            changed()
+          })
+          row.querySelector('[data-part=remove]').addEventListener('click', () => {
+            ui.filters.splice(index, 1)
+            renderControls()
+            changed()
+          })
+          $('filters').append(row)
+        })
+        const chosen = new Set(ui.columns || [])
+        $('columns').innerHTML = keys
+          .map((k) => `<label><input type="checkbox" value="${escapeHtml(k.key)}"${chosen.has(k.key) ? ' checked' : ''} />${escapeHtml(k.key)} <span>(${k.count})</span></label>`)
+          .join('')
+      }
+
+      function renderTable(result) {
+        const columns = (ui.columns || []).filter((key) => keys.some((k) => k.key === key))
+        $('head').innerHTML = `<tr><th data-key="file.name">Title</th>${columns.map((key) => `<th data-key="${escapeHtml(key)}">${escapeHtml(key)}</th>`).join('')}</tr>`
+        $('body').innerHTML = result.notes
+          .map((note) => {
+            const folder = note.path.includes('/') ? note.path.slice(0, note.path.lastIndexOf('/')) : ''
+            const cells = columns.map((key) => `<td>${escapeHtml(format(note.frontmatter[key]))}</td>`).join('')
+            return `<tr><td class="title" title="${escapeHtml(note.path)}">${escapeHtml(note.title)}${folder ? `<span class="folder">${escapeHtml(folder)}/</span>` : ''}</td>${cells}</tr>`
+          })
+          .join('')
+        const shown = result.notes.length
+        $('status').textContent =
+          `${result.total} of ${result.scanned} notes with properties` +
+          (shown < result.total ? ` (showing the first ${shown})` : '')
+      }
+
+      async function run() {
+        const ticket = ++running
+        $('status').textContent = 'Loading…'
+        try {
+          const result = await page.query(buildQuery())
+          if (ticket !== running) return // a newer query is on its way
+          $('banner').classList.remove('show')
+          const firstLoad = keys.length === 0
+          keys = result.keys
+          if (!ui.columns) ui.columns = keys.slice(0, 5).map((k) => k.key)
+          if (firstLoad) renderControls()
+          renderTable(result)
+        } catch (error) {
+          if (ticket !== running) return
+          $('status').textContent = ''
+          if (error instanceof MaekPage.PermissionDenied) {
+            showBanner('This page was not allowed to read your notes. Reopen it and choose Allow to try again.')
+          } else {
+            showBanner('Could not load notes: ' + error.message)
+          }
+        }
+      }
+
+      let timer = null
+      function changed() {
+        saveUi()
+        clearTimeout(timer)
+        timer = setTimeout(run, 200)
+      }
+
+      $('search').addEventListener('input', (event) => { ui.search = event.target.value; changed() })
+      $('sortKey').addEventListener('change', (event) => { ui.sortKey = event.target.value; changed() })
+      $('sortDir').addEventListener('change', (event) => { ui.sortDir = event.target.value; changed() })
+      $('refresh').addEventListener('click', run)
+      $('addFilter').addEventListener('click', () => {
+        ui.filters.push({ key: '', op: 'is', value: '' })
+        renderControls()
+      })
+      $('columns').addEventListener('change', () => {
+        ui.columns = [...$('columns').querySelectorAll('input:checked')].map((input) => input.value)
+        changed()
+      })
+      $('head').addEventListener('click', (event) => {
+        const key = event.target.closest('th')?.dataset.key
+        if (!key) return
+        ui.sortDir = ui.sortKey === key && ui.sortDir === 'asc' ? 'desc' : 'asc'
+        ui.sortKey = key
+        renderControls()
+        changed()
+      })
+      // Notes change outside the page: query again whenever the page becomes visible.
+      page.onActivity((active) => { if (active && keys.length) run() })
+
+      renderControls()
+      run()
+    </script>
+  </body>
+</html>

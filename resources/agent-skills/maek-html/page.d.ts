@@ -41,6 +41,59 @@ interface MaekDocument<T = unknown> {
   save(): Promise<this>
 }
 
+type MaekNoteScalar = string | number | boolean | null
+
+/** One test on a frontmatter key or on file.path / file.name / file.folder / file.mtime. */
+type MaekNoteCondition =
+  | MaekNoteScalar // equality; on a list it means "contains"; null means "missing"
+  | {
+      eq?: MaekNoteScalar
+      ne?: MaekNoteScalar
+      in?: MaekNoteScalar[]
+      /** The list contains this value (tags). */
+      has?: MaekNoteScalar
+      exists?: boolean
+      gt?: string | number
+      gte?: string | number
+      lt?: string | number
+      lte?: string | number
+      startsWith?: string
+      /** Case-insensitive substring; on a list, any item. */
+      contains?: string
+    }
+
+interface MaekNoteQuery {
+  /** Workspace-relative folder to scan, with subfolders. Default: the whole workspace. */
+  from?: string
+  /** Every condition must match. Keys are frontmatter keys or file.path, file.name, file.folder, file.mtime. */
+  where?: Record<string, MaekNoteCondition>
+  /** Missing values sort last. Default: file.path ascending. */
+  sort?: Array<{ key: string; dir?: 'asc' | 'desc' }>
+  /** Default 500, at most 5000. */
+  limit?: number
+}
+
+interface MaekNote {
+  /** Workspace-relative path, forward slashes. */
+  path: string
+  /** File name without .md. */
+  title: string
+  /** ISO 8601 modification time. */
+  mtime: string
+  /** YAML frontmatter as JSON. Dates are "YYYY-MM-DD" strings. */
+  frontmatter: Record<string, unknown>
+}
+
+interface MaekNoteQueryResult {
+  notes: MaekNote[]
+  /** Matches before limit. */
+  total: number
+  /** Notes with frontmatter that were scanned, before where. */
+  scanned: number
+  /** Frontmatter keys in the scanned notes, most used first: column candidates. */
+  keys: Array<{ key: string; count: number }>
+}
+
 interface MaekPageClient {
   mode: 'free' | 'manifest'
   /** False until the user allows the first save of a free page. */
@@ -49,6 +102,8 @@ interface MaekPageClient {
   writable: boolean
   pageId: string | null
   apiVersion: number
+  /** True once the user allowed this page to read note properties across the workspace. */
+  readGranted: boolean
   on(type: 'status', listener: (event: MaekPageStatusEvent) => void): () => void
   on(type: 'activity', listener: (active: boolean) => void): () => void
   /** Calls back with true while the page is visible in the app. */
@@ -63,6 +118,12 @@ interface MaekPageClient {
   create(path: string, content: unknown): Promise<MaekDocument>
   /** Saves several documents together: all of them or none. */
   saveAll(docs: MaekDocument[]): Promise<MaekDocument[]>
+  /**
+   * Notes with YAML frontmatter across the workspace (read-only). The first call
+   * asks the user once; a refusal rejects with MaekPage.PermissionDenied.
+   * Notes without frontmatter, hidden and ignored folders are never included.
+   */
+  query(query?: MaekNoteQuery): Promise<MaekNoteQueryResult>
 }
 
 interface MaekPageStatic {

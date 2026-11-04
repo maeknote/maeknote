@@ -551,3 +551,181 @@ test('the app can tell whether a page ever loaded the page API helper', async ()
     assert.equal((await host.state(OWNER, other.mountId)).pageApiRequested, false)
   })
 })
+
+// ---------------------------------------------------------------- notes query
+
+const { runQuery, normalizeFrom } = await loadTs('src/main/preview/customPages/noteQuery.ts')
+
+async function writeNotes(root) {
+  const files = {
+    'projects/a.md':
+      '---\nstatus: active\ndue: 2026-11-10\ntags: [q4, work]\nrating: 5\n---\n# A\n',
+    'projects/sub/b.md': '---\nstatus: done\ndue: 2026-11-01\ntags: [home]\nrating: 10\n---\nB\n',
+    '한글/메모.md': '---\nstatus: active\n---\n본문\n',
+    'notes/plain.md': '# No frontmatter\n',
+    'node_modules/pkg/skip.md': '---\nstatus: active\n---\n',
+    '.hidden/skip.md': '---\nstatus: active\n---\n',
+    '.maek/skip.md': '---\nstatus: active\n---\n'
+  }
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(join(root, path, '..'), { recursive: true })
+    await writeFile(join(root, path), content)
+  }
+  // A symlinked folder that points outside the workspace is never followed.
+  const outside = await mkdtemp(join(tmpdir(), 'maek-outside-'))
+  await writeFile(join(outside, 'secret.md'), '---\nstatus: active\n---\n')
+  await symlink(outside, join(root, 'linked'))
+  return outside
+}
+
+const query = (host, mounted, body) => pageRequest(host, mounted, 'POST', 'app/_api/query', body)
+
+test('a notes query asks once, then returns frontmatter from the whole workspace', async () => {
+  await withHost(async ({ root, host, events, mount }) => {
+    const outside = await writeNotes(root)
+    try {
+      const mounted = await mount('app/index.html')
+      const asking = query(host, mounted, { where: { status: 'active' } })
+      const pending = await waitForPending(host, mounted.mountId)
+      assert.equal(pending.kind, 'read')
+      assert.deepEqual(pending.files, [])
+      await host.decide(OWNER, pending.requestId, true)
+      const first = await asking
+      assert.equal(first.status, 200)
+      const body = await first.json()
+      assert.deepEqual(
+        body.notes.map((note) => note.path),
+        ['projects/a.md', '한글/메모.md']
+      )
+      const a = body.notes[0]
+      assert.equal(a.title, 'a')
+      assert.equal(a.frontmatter.due, '2026-11-10') // YAML date as a plain string
+      assert.deepEqual(a.frontmatter.tags, ['q4', 'work'])
+      assert.equal(body.scanned, 3) // notes without frontmatter, skipped and linked folders excluded
+      assert.equal(body.keys[0].key, 'status')
+      // A read grant is not a save grant, and it does not announce a save grant.
+      const grants = JSON.parse(await readFile(join(root, '.maek/custom-page-grants.json'), 'utf8'))
+      assert.deepEqual(Object.keys(grants.reads), ['app/index.html'])
+      assert.deepEqual(Object.keys(grants.pages), [])
+      assert.equal(events.grant.length, 0)
+
+      // Later queries do not ask again.
+      const sorted = await (
+        await query(host, mounted, {
+          where: { due: { exists: true } },
+          sort: [{ key: 'due', dir: 'desc' }]
+        })
+      ).json()
+      assert.deepEqual(
+        sorted.notes.map((note) => note.path),
+        ['projects/a.md', 'projects/sub/b.md']
+      )
+      assert.equal(events.permission.filter((e) => e.status === 'pending').length, 1)
+
+      const scoped = await (await query(host, mounted, { from: 'projects/sub' })).json()
+      assert.deepEqual(
+        scoped.notes.map((note) => note.path),
+        ['projects/sub/b.md']
+      )
+
+      assert.equal((await query(host, mounted, { from: '../' })).status, 400)
+      assert.equal((await query(host, mounted, { from: '.maek' })).status, 400)
+      assert.equal((await query(host, mounted, { from: 'missing' })).status, 404)
+      assert.equal((await query(host, mounted, { bogus: 1 })).status, 400)
+
+      const health = await (await pageRequest(host, mounted, 'GET', 'app/_api/health')).json()
+      assert.equal(health.readGranted, true)
+      assert.equal(health.granted, false)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+})
+
+test('query results follow edits and deletes on disk', async () => {
+  await withHost(async ({ root, host, mount }) => {
+    const outside = await writeNotes(root)
+    try {
+      await customPageGrants.set(root, 'app/index.html', true, 'reads')
+      const mounted = await mount('app/index.html')
+      const before = await (await query(host, mounted, { where: { status: 'active' } })).json()
+      assert.equal(before.total, 2)
+      await writeFile(
+        join(root, 'projects/sub/b.md'),
+        '---\nstatus: active\nnote: longer now\n---\n'
+      )
+      await rm(join(root, '한글/메모.md'))
+      const after = await (await query(host, mounted, { where: { status: 'active' } })).json()
+      assert.deepEqual(
+        after.notes.map((note) => note.path),
+        ['projects/a.md', 'projects/sub/b.md']
+      )
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+})
+
+test('a denied query sticks to the mount; locking a page takes back its read grant', async () => {
+  await withHost(async ({ root, host, mount }) => {
+    const mounted = await mount('app/index.html')
+    const asking = query(host, mounted, {})
+    const pending = await waitForPending(host, mounted.mountId)
+    await host.decide(OWNER, pending.requestId, false)
+    assert.equal((await asking).status, 403)
+    // Asked once per mount: the next query fails without a prompt.
+    assert.equal((await query(host, mounted, {})).status, 403)
+    assert.equal((await host.state(OWNER, mounted.mountId)).pending, null)
+
+    await customPageGrants.set(root, 'app/index.html', true, 'reads')
+    await host.setGrant(OWNER, mounted.mountId, true)
+    await host.setGrant(OWNER, mounted.mountId, false)
+    assert.equal(await customPageGrants.has(root, 'app/index.html', 'reads'), false)
+  })
+})
+
+test('pages outside a workspace cannot query notes', async () => {
+  await withHost(async ({ host, mount }) => {
+    const mounted = await mount('app/index.html', { writable: false })
+    const response = await query(host, mounted, {})
+    assert.equal(response.status, 403)
+    assert.equal((await response.json()).error, 'read_only')
+  })
+})
+
+test('query conditions: lists, ranges, missing values and file fields', () => {
+  const note = (path, frontmatter) => ({
+    path,
+    title: path.split('/').pop().replace(/\.md$/, ''),
+    mtime: '2026-11-04T00:00:00.000Z',
+    frontmatter
+  })
+  const all = [
+    note('a/one.md', { tags: ['x', 'y'], rating: 5, due: '2026-11-10', owner: 'Mina Kim' }),
+    note('a/two.md', { tags: ['y'], rating: 10, due: '2026-11-01' }),
+    note('b/three.md', { rating: '7' })
+  ]
+  const paths = (where, sort) => runQuery(all, { where, sort }).notes.map((n) => n.path)
+  assert.deepEqual(paths({ tags: 'x' }), ['a/one.md'])
+  assert.deepEqual(paths({ tags: { has: 'y' } }), ['a/one.md', 'a/two.md'])
+  assert.deepEqual(paths({ rating: { gt: 6 } }), ['a/two.md', 'b/three.md']) // "7" compares as 7
+  assert.deepEqual(paths({ due: { gte: '2026-11-05' } }), ['a/one.md'])
+  assert.deepEqual(paths({ due: null }), ['b/three.md'])
+  assert.deepEqual(paths({ owner: { contains: 'kim' } }), ['a/one.md'])
+  assert.deepEqual(paths({ 'file.folder': 'a' }), ['a/one.md', 'a/two.md'])
+  assert.deepEqual(paths({ 'file.path': { startsWith: 'b/' } }), ['b/three.md'])
+  assert.deepEqual(paths({ rating: { in: [5, 10] } }), ['a/one.md', 'a/two.md'])
+  assert.deepEqual(paths(undefined, [{ key: 'due', dir: 'asc' }]), [
+    'a/two.md',
+    'a/one.md',
+    'b/three.md' // missing values last
+  ])
+  assert.deepEqual(paths(undefined, [{ key: 'rating', dir: 'desc' }]), [
+    'a/two.md',
+    'b/three.md',
+    'a/one.md'
+  ])
+  assert.equal(runQuery(all, { limit: 1 }).total, 3)
+  assert.equal(normalizeFrom('./projects/'), 'projects')
+  assert.throws(() => normalizeFrom('a/../../x'))
+})

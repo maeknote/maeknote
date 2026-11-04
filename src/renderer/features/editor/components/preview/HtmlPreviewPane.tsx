@@ -370,13 +370,26 @@ export function HtmlPreviewPane({
         {actions}
       </FileHeaderActions>
       {pending && (
-        <div className={BANNER_CLASS} role="alertdialog" aria-label="Page wants to save files">
+        <div
+          className={BANNER_CLASS}
+          role="alertdialog"
+          aria-label={
+            pending.kind === 'read' ? 'Page wants to read your notes' : 'Page wants to save files'
+          }
+        >
           <ShieldQuestion className="h-4 w-4 shrink-0 text-[var(--color-muted-text)]" />
-          <span className="min-w-0 flex-1">
-            This page wants to save files in {describeScope(pending.scope)}:{' '}
-            <span className="font-medium">{describeFiles(pending)}</span>. Allow it to edit text
-            files in this folder from now on?
-          </span>
+          {pending.kind === 'read' ? (
+            <span className="min-w-0 flex-1">
+              This page wants to read the properties (YAML frontmatter) of notes across this
+              workspace. It cannot change them. Allow it from now on?
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1">
+              This page wants to save files in {describeScope(pending.scope)}:{' '}
+              <span className="font-medium">{describeFiles(pending)}</span>. Allow it to edit text
+              files in this folder from now on?
+            </span>
+          )}
           <div className="flex items-center gap-2">
             <Button
               variant="outline"

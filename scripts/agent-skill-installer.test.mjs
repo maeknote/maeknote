@@ -651,3 +651,28 @@ test('the check script exits 0 for a good folder and 1 for a bad one', async () 
     await rm(root, { recursive: true, force: true })
   }
 })
+
+// ---------------------------------------------------------------- maek-dataview
+
+test('maek-dataview ships the same page.d.ts as maek-html and a notes browser template', async () => {
+  const html = await readFile('resources/agent-skills/maek-html/page.d.ts', 'utf8')
+  const dataview = await readFile('resources/agent-skills/maek-dataview/page.d.ts', 'utf8')
+  assert.equal(dataview, html, 'copy maek-html/page.d.ts into maek-dataview after changing it')
+  assert.match(html, /query\(query\?: MaekNoteQuery\): Promise<MaekNoteQueryResult>/)
+
+  const { ctx, cleanup } = await sandbox()
+  try {
+    const skill = ctx.bundled.find((candidate) => candidate.id === 'maek-dataview')
+    assert.ok(skill, 'maek-dataview is listed')
+    assert.equal(skill.apiVersion, '1')
+    assert.equal(skill.displayName, 'Dataview')
+    assert.ok(skill.files['templates/notes.html'])
+    const template = await readFile(join(BUNDLE_ROOT, 'maek-dataview/templates/notes.html'), 'utf8')
+    assert.match(template, /_api\/page\.js/)
+    assert.match(template, /page\.query\(/)
+    assert.match(template, /MaekPage\.PermissionDenied/)
+    assert.doesNotMatch(template, /https?:\/\//, 'no remote requests')
+  } finally {
+    await cleanup()
+  }
+})

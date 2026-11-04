@@ -3,9 +3,15 @@
 // saves join it so the user sees a single prompt.
 
 import { randomUUID } from 'crypto'
-import type { CustomPagePermissionEvent, CustomPagePermissionRequest } from '../../../shared/types'
+import type {
+  CustomPagePermissionEvent,
+  CustomPagePermissionKind,
+  CustomPagePermissionRequest
+} from '../../../shared/types'
 
 export interface PermissionTarget {
+  /** `save`: write files in the page folder. `read`: query note properties in the workspace. */
+  kind: CustomPagePermissionKind
   mountId: string
   /** webContents id of the window that shows the page. */
   ownerId: number
@@ -22,6 +28,8 @@ interface PendingPermission {
   timer: ReturnType<typeof setTimeout>
 }
 
+const mountKey = (mountId: string, kind: CustomPagePermissionKind): string => `${mountId}:${kind}`
+
 export class PermissionRequests {
   private readonly byId = new Map<string, PendingPermission>()
   private readonly byMount = new Map<string, PendingPermission>()
@@ -32,7 +40,8 @@ export class PermissionRequests {
   ) {}
 
   wait(target: PermissionTarget, files: string[]): Promise<boolean> {
-    let pending = this.byMount.get(target.mountId)
+    const key = mountKey(target.mountId, target.kind)
+    let pending = this.byMount.get(key)
     const created = !pending
     if (!pending) {
       const request: PendingPermission = {
@@ -45,7 +54,7 @@ export class PermissionRequests {
       request.timer.unref?.()
       pending = request
       this.byId.set(request.requestId, request)
-      this.byMount.set(target.mountId, request)
+      this.byMount.set(key, request)
     }
     const before = pending.files.size
     for (const file of files) pending.files.add(file)
@@ -61,7 +70,8 @@ export class PermissionRequests {
   }
 
   current(mountId: string): CustomPagePermissionRequest | null {
-    const pending = this.byMount.get(mountId)
+    const pending =
+      this.byMount.get(mountKey(mountId, 'save')) ?? this.byMount.get(mountKey(mountId, 'read'))
     return pending ? this.describe(pending) : null
   }
 
@@ -70,16 +80,22 @@ export class PermissionRequests {
     if (pending) this.settle(pending, granted)
   }
 
-  /** Answers every waiting request for `page`, e.g. after a grant from the toolbar. */
-  resolvePage(root: string, page: string, granted: boolean): void {
+  /** Answers every waiting request of one kind for `page`, e.g. after a grant from the toolbar. */
+  resolvePage(root: string, page: string, granted: boolean, kind: CustomPagePermissionKind): void {
     for (const pending of [...this.byId.values()])
-      if (pending.target.root === root && pending.target.page === page)
+      if (
+        pending.target.root === root &&
+        pending.target.page === page &&
+        pending.target.kind === kind
+      )
         this.settle(pending, granted)
   }
 
   cancelMount(mountId: string): void {
-    const pending = this.byMount.get(mountId)
-    if (pending) this.settle(pending, false)
+    for (const kind of ['save', 'read'] as const) {
+      const pending = this.byMount.get(mountKey(mountId, kind))
+      if (pending) this.settle(pending, false)
+    }
   }
 
   close(): void {
@@ -89,6 +105,7 @@ export class PermissionRequests {
   private describe(pending: PendingPermission): CustomPagePermissionRequest {
     return {
       requestId: pending.requestId,
+      kind: pending.target.kind,
       mountId: pending.target.mountId,
       page: pending.target.page,
       scope: pending.target.scope,
@@ -100,7 +117,7 @@ export class PermissionRequests {
     if (this.byId.get(pending.requestId) !== pending) return
     clearTimeout(pending.timer)
     this.byId.delete(pending.requestId)
-    this.byMount.delete(pending.target.mountId)
+    this.byMount.delete(mountKey(pending.target.mountId, pending.target.kind))
     this.notify(pending.target.ownerId, { ...this.describe(pending), status: 'closed' })
     for (const resolve of pending.waiters) resolve(granted)
   }

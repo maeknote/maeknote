@@ -34,6 +34,7 @@ import {
   type ManifestPage,
   type ResolvedResource
 } from './manifest'
+import { NoteQueryCache, noteQueryInput } from './noteQuery'
 import { PAGE_HELPER_SCRIPT } from './pageHelper'
 import {
   FREE_PAGE_MAX_BYTES,
@@ -99,6 +100,8 @@ interface PageMount {
   manifest: ManifestPage | null
   /** Set when the user denied this mount's request; reopening asks again. */
   denied: boolean
+  /** Same, for the workspace read request of `_api/query`. */
+  readDenied: boolean
   /** Hashes of page HTML versions this mount saved, newest last. */
   pageWrites: string[]
   /** True once the page asked for `_api/page.js`, i.e. it uses the page API helper. */
@@ -236,6 +239,7 @@ export class CustomPageHost {
   private readonly mounts = new Map<string, PageMount>()
   private readonly permissions: PermissionRequests
   private readonly locks = new Map<string, Promise<unknown>>()
+  private readonly notes = new NoteQueryCache()
 
   constructor(private readonly options: CustomPageHostOptions) {
     this.permissions = new PermissionRequests(
@@ -293,6 +297,7 @@ export class CustomPageHost {
       writable: request.writable,
       manifest,
       denied: false,
+      readDenied: false,
       pageWrites: [],
       helperRequested: false
     }
@@ -341,13 +346,19 @@ export class CustomPageHost {
     const target = this.permissions.get(requestId)
     if (!target || target.ownerId !== ownerId)
       throw pageError(404, 'not_found', 'This save request has already ended')
-    if (allow) {
+    if (allow && target.kind === 'read') {
+      await this.serial(target.root, () =>
+        customPageGrants.set(target.root, target.page, true, 'reads')
+      )
+      this.permissions.resolvePage(target.root, target.page, true, 'read')
+    } else if (allow) {
       await this.serial(target.root, () => customPageGrants.set(target.root, target.page, true))
       this.emitGrant(target.root, target.page, true, ownerId)
-      this.permissions.resolvePage(target.root, target.page, true)
+      this.permissions.resolvePage(target.root, target.page, true, 'save')
     } else {
       const mount = this.mounts.get(target.mountId)
-      if (mount) mount.denied = true
+      if (mount && target.kind === 'read') mount.readDenied = true
+      else if (mount) mount.denied = true
       this.permissions.resolve(requestId, false)
     }
   }
@@ -357,12 +368,16 @@ export class CustomPageHost {
     const mount = this.ownedMount(ownerId, mountId)
     if (mount.mode !== 'free' || !mount.writable)
       throw badRequest('Only free pages in a workspace can be allowed to save')
-    await this.serial(mount.root, () => customPageGrants.set(mount.root, mount.page, granted))
+    await this.serial(mount.root, async () => {
+      await customPageGrants.set(mount.root, mount.page, granted)
+      // Locking a page also takes back its workspace read grant.
+      if (!granted) await customPageGrants.set(mount.root, mount.page, false, 'reads')
+    })
     this.emitGrant(mount.root, mount.page, granted, ownerId)
     if (granted) {
       for (const other of this.mounts.values())
         if (other.root === mount.root && other.page === mount.page) other.denied = false
-      this.permissions.resolvePage(mount.root, mount.page, true)
+      this.permissions.resolvePage(mount.root, mount.page, true, 'save')
     }
   }
 
@@ -398,6 +413,7 @@ export class CustomPageHost {
   close(): void {
     this.permissions.close()
     this.mounts.clear()
+    this.notes.clear()
   }
 
   // ------------------------------------------------------------------
@@ -527,6 +543,7 @@ export class CustomPageHost {
     // Waiting for the user happens outside the lock so other saves continue.
     const allowed = await this.permissions.wait(
       {
+        kind: 'save',
         mountId: mount.mountId,
         ownerId: mount.ownerId,
         root: mount.root,
@@ -534,6 +551,28 @@ export class CustomPageHost {
         scope: mount.scope
       },
       files
+    )
+    if (!allowed) throw denied()
+  }
+
+  /** `_api/query` reads note properties across the workspace, so it asks once per page. */
+  private async requireReadGrant(mount: PageMount): Promise<void> {
+    if (!mount.writable)
+      throw pageError(403, 'read_only', 'Pages outside a workspace cannot query notes')
+    if (await customPageGrants.has(mount.root, mount.page, 'reads')) return
+    const denied = (): PageError =>
+      pageError(403, 'permission_denied', 'Reading notes is not allowed for this page')
+    if (mount.readDenied) throw denied()
+    const allowed = await this.permissions.wait(
+      {
+        kind: 'read',
+        mountId: mount.mountId,
+        ownerId: mount.ownerId,
+        root: mount.root,
+        page: mount.page,
+        scope: ''
+      },
+      []
     )
     if (!allowed) throw denied()
   }
@@ -662,8 +701,17 @@ export class CustomPageHost {
                 (resource) => resource.definition.access === 'read-write'
               )
             : true,
-        granted: await this.isGranted(mount)
+        granted: await this.isGranted(mount),
+        readGranted: mount.writable && (await customPageGrants.has(mount.root, mount.page, 'reads'))
       })
+
+    if (action === 'query' && !rest.length && method === 'POST') {
+      const query = parse(noteQueryInput, (await readJsonBody(request)) ?? {})
+      await this.requireReadGrant(mount)
+      if (!this.mounts.has(mount.mountId))
+        throw pageError(403, 'permission_denied', 'The page was closed')
+      return jsonResponse(200, { ok: true, ...(await this.notes.query(mount.root, query)) })
+    }
 
     if (action === 'page.js' && !rest.length && isRead) {
       mount.helperRequested = true

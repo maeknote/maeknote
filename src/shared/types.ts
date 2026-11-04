@@ -489,9 +489,13 @@ export interface CustomPageMountInfo {
   title: string | null
 }
 
-/** A free page waiting for the user to allow its first save. */
+/** `save`: write files in the page folder. `read`: query note properties across the workspace. */
+export type CustomPagePermissionKind = 'save' | 'read'
+
+/** A free page waiting for the user to allow its first save or its first note query. */
 export interface CustomPagePermissionRequest {
   requestId: string
+  kind: CustomPagePermissionKind
   mountId: string
   page: string
   scope: string

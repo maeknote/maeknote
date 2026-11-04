@@ -46,7 +46,8 @@ features/settings/
 ### Skills
 
 Maek Note ships agent skills (`resources/agent-skills/<skillId>/`): `maek-html` (HTML tools on the page API) and
-`maek-database` (edit, create or convert databases through their `.maek-database.json` manifest). The Skills page shows **one card per skill**, grouped
+`maek-database` (edit, create or convert databases through their `.maek-database.json` manifest), and
+`maek-dataview` (pages that query note frontmatter across the workspace, with a notes browser template). The Skills page shows **one card per skill**, grouped
 by where the user works rather than by mechanism:
 
 | Part | Purpose |

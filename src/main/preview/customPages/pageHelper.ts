@@ -119,6 +119,7 @@ export const PAGE_HELPER_SCRIPT = String.raw`/* Maek page helper (apiVersion 1) 
     constructor(health) {
       this.mode = health.mode
       this.granted = health.granted
+      this.readGranted = Boolean(health.readGranted)
       this.writable = health.writable
       this.pageId = health.pageId
       this.apiVersion = health.apiVersion
@@ -170,6 +171,21 @@ export const PAGE_HELPER_SCRIPT = String.raw`/* Maek page helper (apiVersion 1) 
       const json = typeof content !== 'string'
       const doc = new MaekDocument(this, { path }, content, null, json)
       return doc.save()
+    }
+    /**
+     * Notes with YAML frontmatter across the workspace (or under query.from).
+     * The first call asks the user once. Resolves to { notes, total, scanned, keys }.
+     */
+    async query(query) {
+      const response = await fetch(apiBase + 'query', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(query || {})
+      })
+      if (!response.ok) throw await errorFor(response, null)
+      const result = await response.json()
+      this.readGranted = true
+      return { notes: result.notes, total: result.total, scanned: result.scanned, keys: result.keys }
     }
     /** Saves several documents together: all of them or none. */
     saveAll(docs) {
