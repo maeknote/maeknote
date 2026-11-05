@@ -422,6 +422,8 @@ export function HtmlPreviewPane({
         onLoad={postActivity}
         className="block min-h-0 w-full flex-1 border-0 bg-white"
         sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups-to-escape-sandbox"
+        // Presentation pages (maek-slides) can go fullscreen.
+        allow="fullscreen"
         referrerPolicy="no-referrer"
         onError={() => {
           console.error('[HTML Preview] iframe error:', {

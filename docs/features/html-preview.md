@@ -37,6 +37,7 @@ The runtime lives in `src/main/preview/customPages/` and has no Electron imports
 - Same-workspace HTML navigation (relative links)
 - Browser storage per page origin, kept across restarts
 - Downloads started by the page (`allow-downloads`)
+- Fullscreen (`allow="fullscreen"` on the iframe), for presentation pages such as `maek-slides`
 - Saving workspace files through the page API (see below)
 
 ## Blocked
