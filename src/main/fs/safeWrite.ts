@@ -131,6 +131,7 @@ async function writeDurably(path: string, bytes: Buffer, mode: number): Promise<
 /** `base` only needs the hash: callers that track a hash alone (CSV) can pass it. */
 export type SafeWriteOptions = Omit<WriteFileOptions, 'base'> & {
   base?: Pick<FileBaseline, 'hash'> | null
+  authorize?: () => void
 }
 
 export async function writeFileSafely(
@@ -142,6 +143,7 @@ export async function writeFileSafely(
   const bytes = typeof content === 'string' ? Buffer.from(content, 'utf-8') : content
 
   try {
+    options.authorize?.()
     const target = await resolveWriteTarget(filePath)
     const current = await statOrNull(target)
 
@@ -151,6 +153,7 @@ export async function writeFileSafely(
 
     if (options.createOnly) {
       if (current) throw new SafeWriteError('EXISTS', `${label} already exists`)
+      options.authorize?.()
       // A brand-new file has nothing to protect; exclusive creation is what matters.
       await writeDurably(target, bytes, 0o666)
       return createBaseline(bytes, await stat(target))
@@ -175,6 +178,7 @@ export async function writeFileSafely(
     )
     let usedTemporary = true
     try {
+      options.authorize?.()
       await writeDurably(temporary, bytes, current ? current.mode & 0o777 : 0o666)
     } catch (err) {
       const code = errnoOf(err)
@@ -189,6 +193,7 @@ export async function writeFileSafely(
 
     try {
       if (base) await assertMatchesBase(target, base, label)
+      options.authorize?.()
       if (usedTemporary) {
         await rename(temporary, target)
       } else {

@@ -2,6 +2,10 @@
 
 Maek Note renders `.html` and `.htm` files as interactive workspace-scoped documents.
 
+The app UI uses the separate `maek-app://ui/index.html` origin. Main-process file authority protects
+app data and runtime bundles from both the UI's file APIs and HTML resources, including when an ancestor
+folder is selected as a workspace. See [Renderer File Authority](../design-docs/renderer-file-authority.md).
+
 ## Runtime Model
 
 Opening an HTML preview mounts the page in the main process and loads it in a sandboxed iframe
@@ -67,7 +71,7 @@ Pages can save workspace files through a small API under `_api` (any folder dept
 - **Free pages** (no manifest) edit HTML, JSON, CSV, TSV, Markdown, text and YAML files in their own
   folder and below. The first save waits for the user: a banner above the preview asks
   **Allow** / **Deny**. The decision travels over IPC only, so a page cannot allow itself. Allowed
-  pages are recorded in `.maek/custom-page-grants.json` (shared with the web version); the record
+  pages are recorded in the device's app data directory (see Local approval storage below); the record
   follows in-app moves and renames and is removed when the page is deleted in the app. Renames done
   in Finder are not tracked.
 - Every save checks the version the page read (`baseVersion`) and fails with `409` if the file
@@ -104,7 +108,7 @@ differently here.
 
 `page.query({ from, where, sort, limit })` (`POST _api/query`) returns notes **with YAML frontmatter** from the whole workspace, or from `from` and its subfolders: `{ notes: [{ path, title, mtime, frontmatter }], total, scanned, keys }`. It is read-only. Conditions: a value (equality; on a list "contains"; `null` = missing), `eq`, `ne`, `in`, `has`, `exists`, `gt`/`gte`/`lt`/`lte`, `startsWith`, `contains`; `file.path`, `file.name`, `file.folder` and `file.mtime` address the note itself. Types are in the skill's `page.d.ts`.
 
-- **Permission**: the first query asks once with a banner ("wants to read the properties … It cannot change them"). The answer is a **read grant**, stored as `reads` in `.maek/custom-page-grants.json`, separate from the save grant. A denial sticks to the mount. Locking a page from the toolbar also removes its read grant. Pages outside a workspace get `read_only`.
+- **Permission**: the first query asks once with a banner ("wants to read the properties … It cannot change them"). The answer is a **read grant**, stored as `reads` in the device-local approval record, separate from the save grant. A denial sticks to the mount. Locking a page from the toolbar also removes its read grant. Pages outside a workspace get `read_only`.
 - **No index**: `src/main/preview/customPages/noteQuery.ts` walks the folder on each query and re-reads only Markdown files whose size or mtime changed; parsed frontmatter stays in memory per workspace. Nothing runs until a page queries. Measured on a 107k-file workspace with 2,272 notes (398 with frontmatter): 337 ms for the first query, 52 ms after.
 - **Never scanned**: hidden folders, `.maek`, heavy folders (`HEAVY_DIRECTORY_NAMES`), folders excluded in explorer settings, symlinks. `from` cannot leave the workspace. Above 300,000 directory entries or 20,000 notes the query returns `too_large`.
 - Dates come back as `YYYY-MM-DD` strings. The `maek-dataview` skill builds pages on this API and ships a notes browser template.
@@ -233,3 +237,68 @@ Validation: `node --test scripts/browser-page-server.test.mjs` uses real HTTP
 requests to check API reads/writes, permission, stale versions, origin/Host
 isolation, owner isolation and server shutdown. The existing
 `npm run test:custom-pages` remains applicable to both transports' shared host.
+
+## Page path validation
+
+Document API targets reject symlinks in every path component, including manifest
+resource parents. Protection for `.maek`, page manifests and database manifests
+also checks case variants without changing the spelling of ordinary file paths.
+Manifest automatic saving and free-page permission prompts are unchanged.
+
+Note queries validate the starting folder as well as discovered entries. A `from`
+folder cannot use a symlink to leave the workspace or bypass hidden/excluded-folder
+rules. Cached notes are checked again before use. The same host enforces these
+rules for embedded previews and loopback browser pages.
+
+Page document targets are revalidated before reads and transaction commits. These
+checks do not provide atomic protection against another local process replacing
+an ancestor between filesystem validation and I/O. App-managed metadata and
+backup writes remain separate from page-supplied document paths.
+
+## External link confirmation
+
+Links opened from the in-app preview, including script `window.open` calls and
+external frame navigations, use the main process's external-link confirmation.
+The native dialog shows the requested URL before opening it and explains that
+information in the URL may be sent to the destination. Choosing **Open** with
+**Don't ask again for external links** checked persists an app-wide preference on
+this device. Cancel does not change that preference. Settings → General →
+**Confirm before opening external links** restores the dialog.
+
+Only the existing `http`, `https`, `mailto` and `tel` schemes are supported.
+Requests arriving while a confirmation dialog is pending are ignored rather
+than queued or approved with the displayed URL. After confirmation is disabled,
+normal script-driven link opening remains available. This is a consent notice,
+not a guarantee against a trusted page sending data in a URL.
+
+The explicit **Open in browser** command for a locally hosted HTML page keeps
+its existing behavior. Once a page runs in an external browser, that browser
+controls its navigation; Maek Note cannot apply its dialog to those links.
+
+## Local approval storage
+
+The main process owns a `CustomPageGrants` instance under
+`<userData>/.maek/custom-page-grants/`. Each canonical workspace path gets its own
+SHA-256-named JSON file, with separate `pages` (save) and `reads` (workspace note
+read) records keyed by page-relative path. Embedded and external-browser runtimes
+share this store. Approvals survive app restarts and ordinary HTML edits. In-app
+moves and deletes update the records; locking a free page revokes both grants.
+
+Workspace `.maek/custom-page-grants.json` files are ignored, including files from
+older app versions. They are neither automatically migrated nor modified. After
+this change, previously allowed pages ask again the next time they request save
+or note-read permission. Copying a workspace or opening it with a different app
+profile requires a new approval. Manifest resource automatic saving is unchanged.
+
+Records are schema-validated and checked against the canonical workspace path.
+Missing or invalid app records grant nothing. A successful Allow response waits
+for the atomic record write; persistence failures leave the request unapproved.
+Per-workspace changes are serialized. New directories use mode 0700 and files
+use 0600 where the OS supports these permissions.
+
+The reserved `.maek` path and a mount-root check keep the store unavailable to
+HTML even if an ancestor of app data is used as a workspace. There is no page API
+or general settings API for importing or rewriting the approval registry. This
+separates imported workspace content from local user decisions; it does not
+prevent a malicious process already running with the same OS user permissions
+from changing the app's own data.

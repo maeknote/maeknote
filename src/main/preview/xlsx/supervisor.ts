@@ -14,6 +14,7 @@ interface Job {
   child?: UtilityProcess
   timer?: ReturnType<typeof setTimeout>
   settled: boolean
+  authorize: () => void
 }
 
 const cancelled: XlsxPreviewResult = {
@@ -38,7 +39,11 @@ export class XlsxPreviewSupervisor {
     private readonly timeoutMs: number = LIMITS.timeoutMs
   ) {}
 
-  read(owner: number, request: XlsxPreviewRequest): Promise<XlsxPreviewResult> {
+  read(
+    owner: number,
+    request: XlsxPreviewRequest,
+    authorize: () => void = () => {}
+  ): Promise<XlsxPreviewResult> {
     if (this.stopped) return Promise.resolve(cancelled)
     if (
       !request ||
@@ -80,7 +85,7 @@ export class XlsxPreviewSupervisor {
         error: 'Spreadsheet preview is busy. Please retry.'
       })
     return new Promise((settle) => {
-      const job: Job = { owner, request, settle, settled: false }
+      const job: Job = { owner, request, settle, settled: false, authorize }
       job.timer = setTimeout(
         () =>
           this.finishQueued(job, {
@@ -129,6 +134,7 @@ export class XlsxPreviewSupervisor {
     if (job.timer) clearTimeout(job.timer)
     this.active = job
     try {
+      job.authorize()
       const child = this.spawn()
       job.child = child
       job.timer = setTimeout(
@@ -147,6 +153,7 @@ export class XlsxPreviewSupervisor {
         }
         if (this.active === job) {
           try {
+            job.authorize()
             child.postMessage(job.request)
           } catch {
             this.finishActive(job, {

@@ -1,6 +1,5 @@
 import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
 import type { XlsxPreviewRequest, XlsxPreviewResult } from '../shared/xlsxPreview'
-import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   CustomPageActionResult,
   CustomPageGrantEvent,
@@ -543,7 +542,6 @@ export interface MaekAPI {
 
 declare global {
   interface Window {
-    electron: ElectronAPI
     api: MaekAPI
   }
 }

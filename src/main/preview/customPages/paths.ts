@@ -4,7 +4,9 @@
 import { lstat, realpath } from 'fs/promises'
 import { posix, resolve, join, sep, dirname, basename } from 'path'
 import { HEAVY_DIRECTORY_NAMES } from '../../fs/ignorePatterns'
-import { badRequest, isErrno, pageError } from './errors'
+import { assertWorkspacePath, WorkspacePathError } from '../../fs/workspacePath'
+import { badRequest, fsError, isErrno, pageError } from './errors'
+import { isProtectedPath } from '../../security/paths'
 
 /** Formats a free page may read and write by path, keyed by extension. */
 export const FREE_PAGE_FORMATS: Readonly<Record<string, 'json' | 'text'>> = {
@@ -28,7 +30,7 @@ export function isSafeRelativePath(value: string): boolean {
     !value.includes('\0') &&
     !value.includes('\\') &&
     !value.startsWith('/') &&
-    !value.split('/').some((segment) => segment === '..' || segment === '.maek')
+    !value.split('/').some((segment) => segment === '..' || segment.toLowerCase() === '.maek')
   )
 }
 
@@ -68,7 +70,7 @@ export function resolvePagePath(directory: string, relative: string): string | n
 }
 
 export function isManifestName(relativePath: string): boolean {
-  const name = posix.basename(relativePath)
+  const name = posix.basename(relativePath).toLowerCase()
   return name === 'maek.page.json' || name.endsWith('.maek.json')
 }
 
@@ -77,7 +79,10 @@ export function isManifestName(relativePath: string): boolean {
  * write access without asking, and database manifests belong to Maek.
  */
 export function isProtectedPageFile(relativePath: string): boolean {
-  return isManifestName(relativePath) || posix.basename(relativePath) === '.maek-database.json'
+  return (
+    isManifestName(relativePath) ||
+    posix.basename(relativePath).toLowerCase() === '.maek-database.json'
+  )
 }
 
 export function freePageFormat(relativePath: string): 'json' | 'text' | null {
@@ -89,17 +94,17 @@ export function encodePathSegments(relativePath: string): string {
 }
 
 // The explorer hides these, so pages may not write into them either.
-const IGNORED_NAMES = new Set<string>([
-  ...HEAVY_DIRECTORY_NAMES,
-  '.maek',
-  '.maek-data',
-  '.DS_Store'
-])
+const IGNORED_NAMES = new Set<string>(
+  [...HEAVY_DIRECTORY_NAMES, '.maek', '.maek-data', '.DS_Store'].map((name) => name.toLowerCase())
+)
 
 export function isIgnoredPath(relativePath: string): boolean {
   return relativePath
     .split('/')
-    .some((segment) => IGNORED_NAMES.has(segment) || segment.endsWith('.tmp'))
+    .some(
+      (segment) =>
+        IGNORED_NAMES.has(segment.toLowerCase()) || segment.toLowerCase().endsWith('.tmp')
+    )
 }
 
 /** Workspace-relative, forward-slashed path for an absolute path inside root. */
@@ -112,7 +117,7 @@ export function toRelativePath(root: string, absolutePath: string): string {
  * realpath() that tolerates a missing leaf: resolves the deepest existing
  * ancestor and re-appends the missing segments.
  */
-async function realpathAllowingMissing(target: string): Promise<string> {
+export async function realpathAllowingMissing(target: string): Promise<string> {
   let current = target
   const missing: string[] = []
   for (;;) {
@@ -143,6 +148,7 @@ export async function resolveInWorkspace(root: string, relativePath: string): Pr
   } catch {
     throw pageError(403, 'forbidden', `Cannot check the path: ${relativePath}`)
   }
+  if (isProtectedPath(real)) throw pageError(403, 'forbidden', 'This path is managed by Maek Note')
   if (!isInside(root, real))
     throw pageError(403, 'forbidden', `Points outside the workspace: ${relativePath}`)
   return candidate
@@ -151,11 +157,23 @@ export async function resolveInWorkspace(root: string, relativePath: string): Pr
 /** Like `resolveInWorkspace`, but rejects a symlink anywhere on the path. */
 export async function workspaceTarget(root: string, relativePath: string): Promise<string> {
   const absolutePath = await resolveInWorkspace(root, relativePath)
-  let current = root
-  for (const part of relativePath.split('/').filter(Boolean)) {
-    current = join(current, part)
-    const info = await lstat(current).catch(() => null)
-    if (info?.isSymbolicLink()) throw badRequest('Symbolic links are not supported')
+  if (!isSafeRelativePath(relativePath) || isProtectedPageFile(relativePath))
+    throw pageError(403, 'forbidden', 'This file is managed by Maek')
+  const info = await lstat(absolutePath).catch((error) => {
+    if (isErrno(error, 'ENOENT')) return null
+    throw error
+  })
+  try {
+    const actual = await assertWorkspacePath(root, info ? absolutePath : dirname(absolutePath))
+    const actualTarget = info ? actual : join(actual, basename(absolutePath))
+    const actualRelative = toRelativePath(await realpath(root), actualTarget)
+    if (!isSafeRelativePath(actualRelative) || isProtectedPageFile(actualRelative))
+      throw pageError(403, 'forbidden', 'This file is managed by Maek')
+  } catch (error) {
+    if (error instanceof WorkspacePathError && error.reason === 'symlink')
+      throw badRequest('Symbolic links are not supported')
+    if (isErrno(error, 'ENOENT')) throw fsError(error, relativePath)
+    throw pageError(403, 'forbidden', 'Path cannot be accessed')
   }
   return absolutePath
 }

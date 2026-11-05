@@ -32,6 +32,10 @@ MAEK adopts a **local-first** architecture. All data and logic run on the user's
 
 ### Component Roles
 
+The renderer requests file operations through feature-specific preload methods. Main independently
+validates the registered document and its file authority; see
+[Renderer File Authority](docs/design-docs/renderer-file-authority.md).
+
 | Layer | Component | Role |
 |-------|-----------|------|
 | **Shell** | Electron Main | FS I/O, watch session orchestration, local indexing, preview serving |

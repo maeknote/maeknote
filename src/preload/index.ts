@@ -1,7 +1,7 @@
 import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
 import type { XlsxPreviewRequest, XlsxPreviewResult } from '../shared/xlsxPreview'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { APP_UI_URL, isAppDocument } from '../shared/appDocument'
 import { IPC_CHANNELS } from '../shared/constants'
 import type {
   CustomPageActionResult,
@@ -646,7 +646,14 @@ const api = {
   installUpdateNow: (): Promise<InstallUpdateNowResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL_NOW),
 
-  getFilePathForDrop: (file: File): string => webUtils.getPathForFile(file),
+  getFilePathForDrop: (file: File): string => {
+    const path = webUtils.getPathForFile(file)
+    if (!path) return ''
+    const value: unknown = ipcRenderer.sendSync(IPC_CHANNELS.NATIVE_REGISTER_FILE, path)
+    return value && typeof value === 'object' && 'success' in value && value.success === true
+      ? path
+      : ''
+  },
 
   // Database feature
   databaseCreate: (
@@ -876,19 +883,71 @@ const api = {
     ipcRenderer.send(IPC_CHANNELS.DIAGNOSTICS_RECORD, record)
 }
 
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
+const documentArgument = process.argv.find((value) => value.startsWith('--maek-ui-document='))
+const expectedDocument = documentArgument
+  ? decodeURIComponent(documentArgument.slice('--maek-ui-document='.length))
+  : APP_UI_URL
+if (
+  process.contextIsolated &&
+  process.isMainFrame &&
+  isAppDocument(window.location.href, expectedDocument)
+) {
+  // Chromium can commit about:blank without Electron's cancellable navigation
+  // events. Install this first, in the isolated world, before app scripts run.
+  const navigation = (
+    window as Window & {
+      navigation?: {
+        addEventListener(
+          type: 'navigate',
+          listener: (event: Event & { destination: { url: string } }) => void,
+          options: { capture: boolean }
+        ): void
+      }
+    }
+  ).navigation
+  navigation?.addEventListener(
+    'navigate',
+    (event) => {
+      if (!isAppDocument(event.destination.url, expectedDocument)) event.preventDefault()
+    },
+    { capture: true }
+  )
   try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
+    if (localStorage.getItem('maek-csv-view-migrated') !== '1') {
+      const views: unknown = ipcRenderer.sendSync(IPC_CHANNELS.UI_RESTORE_CSV_VIEW)
+      if (views && typeof views === 'object')
+        for (const [key, value] of Object.entries(views)) {
+          if (
+            key.startsWith('csv-view:') &&
+            typeof value === 'string' &&
+            localStorage.getItem(key) === null
+          )
+            localStorage.setItem(key, value)
+        }
+      localStorage.setItem('maek-csv-view-migrated', '1')
+    }
+  } catch {
+    /* Editing remains available when browser storage is disabled or full. */
   }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
+  contextBridge.exposeInMainWorld('api', api)
+  // This channel is private to isolated preload. Synthetic DOM events cannot
+  // mint filesystem permissions, even if the app UI JavaScript is compromised.
+  const recordPaste = (): void => {
+    ipcRenderer.sendSync(IPC_CHANNELS.NATIVE_PASTE)
+  }
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.isTrusted && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v')
+        recordPaste()
+    },
+    true
+  )
+  window.addEventListener(
+    'paste',
+    (event) => {
+      if (event.isTrusted) recordPaste()
+    },
+    true
+  )
 }

@@ -80,6 +80,7 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
 export interface AppSettings {
   theme: ThemeMode
   keyColor: KeyColor
+  confirmExternalLinks?: boolean
   editor: EditorSettings
   layout: {
     isLeftCollapsed: boolean
@@ -90,6 +91,7 @@ export interface AppSettings {
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'system',
   keyColor: 'red',
+  confirmExternalLinks: true,
   editor: DEFAULT_EDITOR_SETTINGS,
   layout: {
     isLeftCollapsed: false,

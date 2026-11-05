@@ -1,8 +1,8 @@
+import { workspaceMetadataPath } from '../security/paths'
 import Database from 'better-sqlite3'
 import crypto from 'crypto'
 import { existsSync } from 'fs'
 import { mkdir } from 'fs/promises'
-import path from 'path'
 import type {
   DatabaseColumnSchema,
   DatabaseCustomViewType,
@@ -27,7 +27,7 @@ const dbCache = new Map<string, Database.Database>()
 
 /** Resolve the SQLite file path for a workspace */
 export function getDatabaseDbPath(workspacePath: string): string {
-  return path.join(getMaekPath(workspacePath), DATABASE_DB_FILE)
+  return workspaceMetadataPath(workspacePath, DATABASE_DB_FILE)
 }
 
 /**

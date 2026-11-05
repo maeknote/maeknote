@@ -2,11 +2,12 @@ import { DeleteSnapshotStore, fileFingerprint } from './fs/deleteSnapshot'
 import { createExactCaseProbe } from './fs/exactPath'
 import { copyIntoDirectory } from './fs/copyIntoDirectory'
 import { registerCsvHandlers } from './maek/csvFiles'
+import { ExternalLinks, isExternalAppUrl } from './externalLinks'
 import {
   app,
   shell,
   BrowserWindow,
-  ipcMain,
+  ipcMain as rawIpcMain,
   dialog,
   clipboard,
   nativeTheme,
@@ -15,7 +16,7 @@ import {
   session,
   webContents
 } from 'electron'
-import type { MenuItemConstructorOptions, OpenDialogOptions } from 'electron'
+import type { MenuItemConstructorOptions, MessageBoxOptions, OpenDialogOptions } from 'electron'
 import { join, basename, dirname, extname, relative, resolve, sep } from 'path'
 import { existsSync, statSync, lstatSync } from 'fs'
 import { rename, writeFile, mkdir, stat, realpath, rm } from 'fs/promises'
@@ -190,18 +191,59 @@ import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
 import { BrowserPageServers } from './preview/customPages/browserServer'
 import { CustomPageHost } from './preview/customPages/host'
+import { CustomPageGrants } from './preview/customPages/grants'
 import { PageError } from './preview/customPages/errors'
 import { withPreviewActivity } from './preview/customPages/activity'
+import { APP_UI_SCHEME, APP_UI_URL, isAppDocument } from '../shared/appDocument'
+import { appUiResponse } from './security/appUiProtocol'
+import { FileAuthority } from './security/fileAuthority'
+import {
+  configureProtectedPaths,
+  assertPublicPath,
+  pathContains,
+  canonicalPath
+} from './security/paths'
+import { IpcSecurity, revalidateRequest } from './security/ipc'
+import { IpcFilePolicy } from './security/ipcPolicy'
+import { migrateLegacyCsvViews, isLegacyUiFile } from './security/legacyCsvViews'
 
 const deleteSnapshots = new DeleteSnapshotStore()
 
 const HTML_PREVIEW_PROTOCOL = 'maek-preview'
+const appDocumentUrl =
+  is.dev && process.env['ELECTRON_RENDERER_URL'] ? process.env['ELECTRON_RENDERER_URL'] : APP_UI_URL
+let fileAuthority: FileAuthority
+let filePolicy: IpcFilePolicy
+let legacyCsvViews: Record<string, string> = {}
+const ipcSecurity = new IpcSecurity(
+  appDocumentUrl,
+  (owner, closed) => {
+    deleteSnapshots.clear(owner)
+    xlsxPreviewSupervisor.disposeOwner(owner)
+    customPageHost.unmountOwner(owner)
+    browserPages.closeOwner(owner)
+    stopWatcherForWindow(owner)
+    if (closed) fileAuthority.closeWindow(owner)
+    else fileAuthority.registerWindow(owner, null)
+  },
+  (owner) => fileAuthority.generation(owner)
+)
+const ipcMain = ipcSecurity.registrar(
+  rawIpcMain,
+  (event, channel, args) => filePolicy.authorize(event, channel, args),
+  (event, channel) => filePolicy.sync(event, channel),
+  (event, channel, args) => filePolicy.mutation(event, channel, args)
+)
 
 if (is.dev) {
   app.commandLine.appendSwitch('disable-gpu-sandbox')
 }
 
 protocol.registerSchemesAsPrivileged([
+  {
+    scheme: APP_UI_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
+  },
   {
     scheme: HTML_PREVIEW_PROTOCOL,
     privileges: {
@@ -220,6 +262,7 @@ protocol.registerSchemesAsPrivileged([
 const DEFAULT_APP_SETTINGS: AppSettingsData = {
   theme: 'system',
   keyColor: 'red',
+  confirmExternalLinks: true,
   editor: {
     fontFamily: 'Inter',
     fontSize: 16,
@@ -262,6 +305,7 @@ const windowWorkspaceContexts = new Map<number, string | null>()
 // Last document format/byte-count opened per window, attached to crash diagnostics.
 const lastDocumentByWindow = new Map<number, { format: string | null; byteCount: number | null }>()
 let quitting = false
+let startingUi = true
 let lastFocusedWindowId: number | null = null
 
 function resetPageZoom(webContents: Electron.WebContents): void {
@@ -432,7 +476,39 @@ function parseFilePathCandidates(value: string): string[] {
   return results
 }
 
-function readClipboardImportSources(): ReadEditorClipboardSourcesResult {
+function readClipboardFilePathsSnapshot(allow: (path: string) => boolean = () => true): string[] {
+  const candidates = new Set<string>()
+
+  const bookmark = clipboard.readBookmark()
+  if (bookmark?.url) {
+    for (const fp of parseFilePathCandidates(bookmark.url)) candidates.add(fp)
+  }
+
+  for (const fp of parseFilePathCandidates(clipboard.readText())) candidates.add(fp)
+
+  for (const format of clipboard.availableFormats()) {
+    const lower = format.toLowerCase()
+    if (!lower.includes('file') && !lower.includes('url') && !lower.includes('uri')) continue
+
+    try {
+      for (const fp of parseFilePathCandidates(clipboard.read(format))) candidates.add(fp)
+    } catch {
+      // Some formats are not readable as text
+    }
+
+    try {
+      for (const fp of parseFilePathCandidates(clipboard.readBuffer(format).toString('utf8')))
+        candidates.add(fp)
+    } catch {
+      // Ignore binary-only clipboard representations
+    }
+  }
+
+  const filePaths = Array.from(candidates).filter((fp) => allow(fp) && existsSync(fp))
+  return filePaths
+}
+
+function readClipboardImportSources(owner: number): ReadEditorClipboardSourcesResult {
   try {
     const image = clipboard.readImage()
     if (!image.isEmpty()) {
@@ -492,6 +568,14 @@ function readClipboardImportSources(): ReadEditorClipboardSourcesResult {
     }
 
     const sources = Array.from(candidates)
+      .filter((path) => {
+        try {
+          fileAuthority.check(owner, path, 'source')
+          return true
+        } catch {
+          return false
+        }
+      })
       .filter((filePath) => isAllowedNoteImageExtension(filePath))
       .map((filePath) => ({
         kind: 'file' as const,
@@ -736,20 +820,40 @@ function isHtmlPreviewUrl(value: string): boolean {
   }
 }
 
-function isExternalAppUrl(value: string): boolean {
-  try {
-    const protocol = new URL(value).protocol
-    return (
-      protocol === 'http:' || protocol === 'https:' || protocol === 'mailto:' || protocol === 'tel:'
-    )
-  } catch {
-    return false
-  }
-}
+const externalLinks = new ExternalLinks({
+  shouldConfirm: () =>
+    store.get('appSettings', DEFAULT_APP_SETTINGS).confirmExternalLinks !== false,
+  disableConfirmation: () => {
+    const settings = store.get('appSettings', DEFAULT_APP_SETTINGS)
+    store.set('appSettings', { ...settings, confirmExternalLinks: false })
+  },
+  confirm: async (url, ownerId) => {
+    const sender = ownerId === undefined ? undefined : webContents.fromId(ownerId)
+    const owner = sender ? BrowserWindow.fromWebContents(sender) : BrowserWindow.getFocusedWindow()
+    const options: MessageBoxOptions = {
+      type: 'question',
+      title: 'Open external link',
+      message: 'Open this link outside Maek Note?',
+      detail: `${url}\n\nThis opens your browser or another app. Information included in the URL may be sent to the destination. HTML pages can also open links through scripts.`,
+      buttons: ['Open', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      checkboxLabel: "Don't ask again for external links",
+      checkboxChecked: false,
+      noLink: true
+    }
+    const result = await (owner && !owner.isDestroyed()
+      ? dialog.showMessageBox(owner, options)
+      : dialog.showMessageBox(options))
+    return { open: result.response === 0, dontAskAgain: result.checkboxChecked }
+  },
+  open: (url) => shell.openExternal(url)
+})
 
-function openExternalUrl(value: string): void {
-  if (!isExternalAppUrl(value)) return
-  void shell.openExternal(value)
+function requestExternalUrl(value: string, ownerId?: number): void {
+  void externalLinks.open(value, ownerId).catch(() => {
+    logDiagnostic({ category: 'external-link-error', message: 'Failed to open external link' })
+  })
 }
 
 function htmlPreviewNavigationBridge(): string {
@@ -902,6 +1006,7 @@ function sendToWebContents(ownerId: number, channel: string, payload: unknown): 
 // HTML pages run on per-page origins under maek-preview://p-<hash>/_pages/…
 // See docs/design-docs/html-page-runtime.md.
 const customPageHost = new CustomPageHost({
+  grants: new CustomPageGrants(app.getPath('userData')),
   notifyPermission: (ownerId, event) =>
     sendToWebContents(ownerId, IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, event),
   notifyGrant: (ownerId, event) =>
@@ -932,6 +1037,14 @@ function registerHtmlPreviewProtocol(): void {
   session.defaultSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] },
     (details, callback) => {
+      if (
+        new URL(details.url).protocol === 'file:' &&
+        details.webContentsId !== undefined &&
+        details.webContentsId > 0
+      ) {
+        callback({ cancel: !isLegacyUiFile(details.webContentsId, details.url) })
+        return
+      }
       const requestDetails = details as { initiator?: string; referrer?: string }
       const initiator = requestDetails.initiator ?? ''
       const referrer = requestDetails.referrer ?? ''
@@ -941,7 +1054,7 @@ function registerHtmlPreviewProtocol(): void {
         details.resourceType === 'mainFrame' || details.resourceType === 'subFrame'
 
       if (isFromHtmlPreview && isNavigation) {
-        openExternalUrl(details.url)
+        requestExternalUrl(details.url, details.webContentsId)
       }
 
       callback({
@@ -1076,11 +1189,23 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      additionalArguments: [`--maek-ui-document=${encodeURIComponent(appDocumentUrl)}`],
       sandbox: false
     }
   })
 
   const windowId = mainWindow.webContents.id
+  fileAuthority.registerWindow(windowId, options?.launchContext?.workspacePath ?? null)
+  ipcSecurity.register(mainWindow.webContents)
+  mainWindow.webContents.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame && !isAppDocument(event.url, appDocumentUrl)) event.preventDefault()
+  })
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isAppDocument(url, appDocumentUrl)) event.preventDefault()
+  })
+  mainWindow.webContents.on('will-redirect', (event, url, _inPlace, isMainFrame) => {
+    if (isMainFrame && !isAppDocument(url, appDocumentUrl)) event.preventDefault()
+  })
   windowLaunchContexts.set(windowId, options?.launchContext ?? null)
   const initialWorkspace = options?.launchContext?.workspacePath ?? null
   windowWorkspaceContexts.set(windowId, initialWorkspace)
@@ -1187,7 +1312,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    openExternalUrl(details.url)
+    requestExternalUrl(details.url, mainWindow.webContents.id)
     return { action: 'deny' }
   })
 
@@ -1196,7 +1321,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    mainWindow.loadURL(APP_UI_URL)
   }
 
   return mainWindow
@@ -1227,6 +1352,23 @@ app.whenReady().then(async () => {
       hasSeenOnboarding: false
     }
   })
+
+  configureProtectedPaths([
+    app.getPath('userData'),
+    __dirname,
+    join(__dirname, '../preload'),
+    join(__dirname, '../renderer'),
+    ...(app.isPackaged ? [process.resourcesPath] : [])
+  ])
+  fileAuthority = new FileAuthority(app.getPath('userData'), [
+    ...store.get('maekWorkspaces', []).map((workspace) => workspace.path),
+    ...store.get('workspaceFolders', []),
+    ...[store.get('lastWorkspacePath')].filter((path): path is string => typeof path === 'string')
+  ])
+  filePolicy = new IpcFilePolicy(fileAuthority, app.getPath('desktop'))
+  protocol.handle(APP_UI_SCHEME, (request) =>
+    appUiResponse(request, join(__dirname, '../renderer'))
+  )
 
   // Migration: workspaceFolders (string[]) → maekWorkspaces (MaekWorkspace[])
   const oldFolders = store.get('workspaceFolders')
@@ -1328,7 +1470,7 @@ app.whenReady().then(async () => {
   })
 
   // IPC Handler: Open Directory Dialog and Scan Files
-  ipcMain.handle(IPC_CHANNELS.OPEN_DIRECTORY, async (): Promise<OpenDirectoryResult> => {
+  ipcMain.handle(IPC_CHANNELS.OPEN_DIRECTORY, async (_event): Promise<OpenDirectoryResult> => {
     try {
       const result = await dialog.showOpenDialog({
         properties: ['openDirectory'],
@@ -1341,6 +1483,8 @@ app.whenReady().then(async () => {
       }
 
       const rootPath = result.filePaths[0]
+      await revalidateRequest(_event)
+      fileAuthority.approveRoot(rootPath)
       const rootName = basename(rootPath)
       await initMaek(rootPath)
       const files = await scanWorkspaceWithTiming(rootPath, 'open-directory')
@@ -1364,7 +1508,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     IPC_CHANNELS.PICK_DIRECTORY,
-    async (_, req: PickDirectoryRequest): Promise<PickDirectoryResult> => {
+    async (event, req: PickDirectoryRequest): Promise<PickDirectoryResult> => {
       try {
         const result = await dialog.showOpenDialog({
           properties: ['openDirectory'],
@@ -1376,6 +1520,10 @@ app.whenReady().then(async () => {
           return { success: false, error: 'cancelled', cancelled: true }
         }
 
+        await revalidateRequest(event)
+        if (req.purpose === 'workspace-parent')
+          fileAuthority.approveCreationParent(event.sender.id, result.filePaths[0])
+        else fileAuthority.approveRoot(result.filePaths[0])
         return { success: true, path: result.filePaths[0] }
       } catch (error) {
         console.error('[IPC] pickDirectory error:', error)
@@ -1434,9 +1582,11 @@ app.whenReady().then(async () => {
       }
       if (previousWorkspace !== workspacePath) {
         browserPages.closeOwner(windowId)
+        customPageHost.unmountOwner(windowId)
         xlsxPreviewSupervisor.disposeOwner(windowId)
       }
       if (windowWorkspaceContexts.get(windowId) !== workspacePath) deleteSnapshots.clear(windowId)
+      fileAuthority.activate(windowId, workspacePath)
       windowWorkspaceContexts.set(windowId, workspacePath)
       if (workspacePath && workspacePath !== previousWorkspace) {
         const role = claimTabSessionRole(windowId, workspacePath)
@@ -1557,12 +1707,12 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     IPC_CHANNELS.WINDOW_OPEN_EXTERNAL_URL,
-    async (_, req: OpenExternalUrlRequest): Promise<OpenExternalUrlResult> => {
+    async (event, req: OpenExternalUrlRequest): Promise<OpenExternalUrlResult> => {
       try {
         if (!isExternalAppUrl(req.url)) {
           return { success: false, error: 'Unsupported external URL' }
         }
-        await shell.openExternal(req.url)
+        await externalLinks.open(req.url, event.sender.id)
         return { success: true }
       } catch (error) {
         console.error('[IPC] open external URL error:', error)
@@ -1725,6 +1875,7 @@ app.whenReady().then(async () => {
         }
 
         const workspacePath = join(req.parentPath, normalizedFolderName)
+        assertPublicPath(workspacePath)
         if (existsSync(workspacePath)) {
           return {
             success: false,
@@ -1734,6 +1885,7 @@ app.whenReady().then(async () => {
         }
 
         await mkdir(workspacePath, { recursive: false })
+        fileAuthority.approveRoot(workspacePath)
         await initMaek(workspacePath)
         await seedOnboardingGuide(workspacePath)
 
@@ -2024,14 +2176,18 @@ app.whenReady().then(async () => {
   // IPC Handler: Read file content
   ipcMain.handle(
     IPC_CHANNELS.FILE_READ,
-    async (_, req: ReadFileRequest): Promise<ReadFileResult> => {
+    async (event, req: ReadFileRequest): Promise<ReadFileResult> => {
       try {
         const { filePath } = req
         if (!existsSync(filePath)) {
           return { success: false, error: 'File not found' }
         }
 
-        return await readDocumentFile(filePath, getMimeTypeFromPath(filePath))
+        const ticket = ipcSecurity.capture(event)
+        return await readDocumentFile(filePath, getMimeTypeFromPath(filePath), () => {
+          ipcSecurity.current(ticket)
+          fileAuthority.check(event.sender.id, filePath)
+        })
       } catch (err) {
         console.error('[IPC] file read error:', err)
         return {
@@ -2092,6 +2248,7 @@ app.whenReady().then(async () => {
           previewFormat === 'html' && preferredFormat !== 'code'
             ? async (): Promise<CustomPageMountInfo> => {
                 const previewRootPath = await resolveHtmlPreviewRoot(workspacePath, filePath)
+                await revalidateRequest(event)
                 if (!customPageOwners.has(ownerId)) {
                   customPageOwners.add(ownerId)
                   event.sender.once('destroyed', () => {
@@ -2100,13 +2257,20 @@ app.whenReady().then(async () => {
                     customPageHost.unmountOwner(ownerId)
                   })
                 }
-                return customPageHost.mount({
+                const mounted = await customPageHost.mount({
                   root: previewRootPath,
                   entryPath: filePath,
                   ownerId,
                   // Files outside the workspace are only viewed.
                   writable: workspacePath ? previewRootPath === resolve(workspacePath) : false
                 })
+                try {
+                  await revalidateRequest(event)
+                  return mounted
+                } catch (error) {
+                  customPageHost.unmount(ownerId, mounted.mountId)
+                  throw error
+                }
               }
             : undefined
 
@@ -2114,6 +2278,8 @@ app.whenReady().then(async () => {
           mountHtmlPage,
           preferredFormat
         })
+        await revalidateRequest(event)
+        if (result.success) fileAuthority.rememberReadFile(ownerId, filePath)
         return result
       } catch (err) {
         console.error('[IPC] file read preview source error:', err)
@@ -2136,12 +2302,14 @@ app.whenReady().then(async () => {
         if (typeof req.filePath !== 'string') throw new Error('Invalid page path')
         const workspace = windowWorkspaceContexts.get(ownerId)
         const root = await resolveHtmlPreviewRoot(workspace, req.filePath)
+        await revalidateRequest(event)
         mounted = await browserPages.open({
           root,
           entryPath: req.filePath,
           ownerId,
           writable: Boolean(workspace && root === resolve(workspace))
         })
+        await revalidateRequest(event)
         if (event.sender.isDestroyed() || windowWorkspaceContexts.get(ownerId) !== workspace) {
           throw new Error('Workspace changed while opening the browser page')
         }
@@ -2239,6 +2407,41 @@ app.whenReady().then(async () => {
           }
         }
 
+        if (
+          [
+            '.exe',
+            '.com',
+            '.bat',
+            '.cmd',
+            '.ps1',
+            '.sh',
+            '.command',
+            '.app',
+            '.desktop',
+            '.msi',
+            '.vbs',
+            '.jar',
+            '.scr',
+            '.lnk',
+            '.url'
+          ].includes(extname(filePath).toLowerCase()) ||
+          (!extname(filePath) && (fileStat.mode & 0o111) !== 0)
+        ) {
+          const owner = BrowserWindow.fromWebContents(event.sender)
+          const options = {
+            type: 'warning' as const,
+            message: 'Open a file that may run a program?',
+            detail: filePath,
+            buttons: ['Open', 'Cancel'],
+            defaultId: 1,
+            cancelId: 1
+          }
+          const choice = await (owner
+            ? dialog.showMessageBox(owner, options)
+            : dialog.showMessageBox(options))
+          if (choice.response !== 0) return { success: true }
+          await revalidateRequest(event)
+        }
         const error = await shell.openPath(filePath)
         return error ? { success: false, error } : { success: true }
       } catch (err) {
@@ -2260,7 +2463,16 @@ app.whenReady().then(async () => {
       // rename call returns.
       markSelfWrite(filePath, event.sender.id)
       try {
-        const baseline = await writeFileSafely(filePath, content, { base, force, createOnly })
+        const ticket = ipcSecurity.capture(event)
+        const baseline = await writeFileSafely(filePath, content, {
+          base,
+          force,
+          createOnly,
+          authorize: () => {
+            ipcSecurity.current(ticket)
+            fileAuthority.check(event.sender.id, filePath, 'write')
+          }
+        })
         return { success: true, baseline }
       } catch (err) {
         const failure = toSafeWriteError(err, filePath)
@@ -2295,6 +2507,7 @@ app.whenReady().then(async () => {
             code: 'UNKNOWN',
             error: 'This item exceeds the undo snapshot limits'
           }
+        await revalidateRequest(event)
         if (req.permanent) {
           await rm(filePath, { recursive: true, force: false })
         } else {
@@ -2369,7 +2582,11 @@ app.whenReady().then(async () => {
     IPC_CHANNELS.FILE_RESTORE_SNAPSHOT,
     async (event, { token }: { token: string }) => {
       try {
-        const path = await deleteSnapshots.restore(token, event.sender.id)
+        const ticket = ipcSecurity.capture(event)
+        const path = await deleteSnapshots.restore(token, event.sender.id, (target) => {
+          ipcSecurity.current(ticket)
+          fileAuthority.check(event.sender.id, target, 'write', true)
+        })
         const root = watchService.getRootPath(event.sender.id)
         await emitAddedFileOperationChange(event.sender.id, root, path)
         if (root) event.sender.send(IPC_CHANNELS.DB_REGISTRY_CHANGED, { workspacePath: root })
@@ -2423,7 +2640,20 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Source not found' }
         }
 
-        const destPath = await copyIntoDirectory(sourcePath, destDir, true)
+        const ticket = ipcSecurity.capture(event)
+        const destination = canonicalPath(destDir)
+        const destPath = await copyIntoDirectory(sourcePath, destDir, true, {
+          prepare: () => revalidateRequest(event),
+          path: (path) => {
+            ipcSecurity.current(ticket)
+            fileAuthority.check(
+              event.sender.id,
+              path,
+              pathContains(destination, canonicalPath(path)) ? 'write' : 'read',
+              true
+            )
+          }
+        })
         await emitAddedFileOperationChange(
           event.sender.id,
           watchService.getRootPath(event.sender.id),
@@ -2468,7 +2698,20 @@ app.whenReady().then(async () => {
           return { success: false, error: 'Source not found' }
         }
 
-        const destPath = await copyIntoDirectory(sourcePath, destDir, false)
+        const ticket = ipcSecurity.capture(event)
+        const destination = canonicalPath(destDir)
+        const destPath = await copyIntoDirectory(sourcePath, destDir, false, {
+          prepare: () => revalidateRequest(event),
+          path: (path) => {
+            ipcSecurity.current(ticket)
+            fileAuthority.check(
+              event.sender.id,
+              path,
+              pathContains(destination, canonicalPath(path)) ? 'write' : 'source',
+              true
+            )
+          }
+        })
         await emitAddedFileOperationChange(event.sender.id, workspacePath, destPath)
 
         if (statSync(destPath).isDirectory()) {
@@ -2550,7 +2793,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     IPC_CHANNELS.EDITOR_OPEN_IMAGE_DIALOG,
-    async (_, req: OpenEditorImageDialogRequest): Promise<OpenEditorImageDialogResult> => {
+    async (event, req: OpenEditorImageDialogRequest): Promise<OpenEditorImageDialogResult> => {
       try {
         const dialogOptions: OpenDialogOptions = {
           defaultPath: req.defaultPath,
@@ -2563,6 +2806,8 @@ app.whenReady().then(async () => {
           return { success: false, error: 'cancelled', cancelled: true }
         }
 
+        await revalidateRequest(event)
+        for (const path of result.filePaths) fileAuthority.approveSource(event.sender.id, path)
         return { success: true, filePaths: result.filePaths }
       } catch (err) {
         console.error('[IPC] editor open image dialog error:', err)
@@ -2574,43 +2819,64 @@ app.whenReady().then(async () => {
     }
   )
 
+  ipcMain.on(IPC_CHANNELS.UI_RESTORE_CSV_VIEW, (event) => {
+    event.returnValue = legacyCsvViews
+  })
+  ipcMain.on(IPC_CHANNELS.NATIVE_REGISTER_FILE, (event, path: unknown) => {
+    if (typeof path !== 'string') {
+      event.returnValue = { success: false }
+      return
+    }
+    try {
+      event.returnValue = {
+        success: true,
+        path: fileAuthority.approveSource(event.sender.id, path)
+      }
+    } catch {
+      event.returnValue = { success: false }
+    }
+  })
+  ipcMain.on(IPC_CHANNELS.NATIVE_PASTE, (event) => {
+    filePolicy.nativePaste(event.sender.id)
+    for (const path of readClipboardFilePathsSnapshot()) {
+      try {
+        fileAuthority.approveSource(event.sender.id, path)
+      } catch {
+        /* Protected sources grant nothing. */
+      }
+    }
+    event.returnValue = true
+  })
+
   ipcMain.on(IPC_CHANNELS.EDITOR_READ_CLIPBOARD_SOURCES, (event) => {
-    event.returnValue = readClipboardImportSources()
+    const result = readClipboardImportSources(event.sender.id)
+    if (result.success)
+      for (const source of result.sources) {
+        if (source.kind === 'file') {
+          try {
+            fileAuthority.check(event.sender.id, source.filePath, 'source')
+          } catch {
+            event.returnValue = { success: false, error: 'This clipboard source is protected' }
+            return
+          }
+        }
+      }
+    event.returnValue = result
   })
 
   // IPC Handler: Read file paths from system clipboard (for Finder copy-paste)
   ipcMain.handle(
     IPC_CHANNELS.CLIPBOARD_READ_FILE_PATHS,
-    async (): Promise<ReadClipboardFilePathsResult> => {
+    async (event): Promise<ReadClipboardFilePathsResult> => {
       try {
-        const candidates = new Set<string>()
-
-        const bookmark = clipboard.readBookmark()
-        if (bookmark?.url) {
-          for (const fp of parseFilePathCandidates(bookmark.url)) candidates.add(fp)
-        }
-
-        for (const fp of parseFilePathCandidates(clipboard.readText())) candidates.add(fp)
-
-        for (const format of clipboard.availableFormats()) {
-          const lower = format.toLowerCase()
-          if (!lower.includes('file') && !lower.includes('url') && !lower.includes('uri')) continue
-
+        const filePaths = readClipboardFilePathsSnapshot((path) => {
           try {
-            for (const fp of parseFilePathCandidates(clipboard.read(format))) candidates.add(fp)
+            fileAuthority.check(event.sender.id, path, 'source')
+            return true
           } catch {
-            // Some formats are not readable as text
+            return false
           }
-
-          try {
-            for (const fp of parseFilePathCandidates(clipboard.readBuffer(format).toString('utf8')))
-              candidates.add(fp)
-          } catch {
-            // Ignore binary-only clipboard representations
-          }
-        }
-
-        const filePaths = Array.from(candidates).filter((fp) => existsSync(fp))
+        })
         return { success: true, filePaths }
       } catch (err) {
         console.error('[IPC] clipboard read file paths error:', err)
@@ -2624,8 +2890,9 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     IPC_CHANNELS.EDITOR_IMPORT_NOTE_IMAGES,
-    async (_, req: ImportNoteImagesRequest): Promise<ImportNoteImagesResult> => {
+    async (event, req: ImportNoteImagesRequest): Promise<ImportNoteImagesResult> => {
       try {
+        const ticket = ipcSecurity.capture(event)
         const noteDir = dirname(req.notePath)
         if (!existsSync(noteDir)) {
           return { success: false, error: 'Target note directory does not exist' }
@@ -2638,7 +2905,10 @@ app.whenReady().then(async () => {
           }
         }
 
-        const { imported, errors } = await importNoteImages(req)
+        const { imported, errors } = await importNoteImages(req, (path, mode) => {
+          ipcSecurity.current(ticket)
+          fileAuthority.check(event.sender.id, path, mode)
+        })
         return { success: true, imported, errors }
       } catch (err) {
         console.error('[IPC] editor import note images error:', err)
@@ -3139,9 +3409,13 @@ app.whenReady().then(async () => {
   })
 
   // Diagnostics: renderer error/rejection, boundary, async-load, document-opened.
-  ipcMain.handle(IPC_CHANNELS.XLSX_READ_PREVIEW, (event, request: XlsxPreviewRequest) =>
-    xlsxPreviewSupervisor.read(event.sender.id, request)
-  )
+  ipcMain.handle(IPC_CHANNELS.XLSX_READ_PREVIEW, (event, request: XlsxPreviewRequest) => {
+    const ticket = ipcSecurity.capture(event)
+    return xlsxPreviewSupervisor.read(event.sender.id, request, () => {
+      ipcSecurity.current(ticket)
+      fileAuthority.check(event.sender.id, request.filePath)
+    })
+  })
   ipcMain.handle(IPC_CHANNELS.XLSX_CANCEL_PREVIEW, (event, requestId: string) => {
     xlsxPreviewSupervisor.cancel(event.sender.id, requestId)
   })
@@ -3178,7 +3452,12 @@ app.whenReady().then(async () => {
     })
   })
 
+  legacyCsvViews = await migrateLegacyCsvViews(
+    app.getPath('userData'),
+    join(__dirname, '../renderer')
+  )
   const mainWindow = createWindow()
+  startingUi = false
   rebuildDockMenu()
 
   // Initialize auto-updater (production only)
@@ -3246,6 +3525,7 @@ app.whenReady().then(async () => {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
+  if (startingUi) return
   cleanupRuntimeForQuit()
 
   if (process.platform !== 'darwin') {

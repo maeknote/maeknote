@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'path'
 import picomatch from 'picomatch'
 import ignore from 'ignore'
 import { readExplorerSettings } from './explorerSettings'
+import { isProtectedPath } from '../security/paths'
 
 const globCache = new Map<string, ReturnType<typeof picomatch>>()
 const gitCache = new Map<string, { stamp: string; rules: ReturnType<typeof ignore> }>()
@@ -33,6 +34,11 @@ export function getExcludeMatcher(rootPath: string): (path: string, isDir: boole
     globCache.set(key, globs)
   }
   return (path, isDir) => {
+    try {
+      if (isProtectedPath(path)) return true
+    } catch {
+      return true
+    }
     const rel = relative(rootPath, path).split(sep).join('/')
     if (!rel || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return false
     const segments = rel.split('/')

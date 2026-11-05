@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'path'
 import { z } from 'zod'
 import { badRequest, fsError, pageError } from './errors'
 import { readDocument, type DocumentRef } from './documents'
-import { isInside, posixJoin, resolveInWorkspace, toRelativePath } from './paths'
+import { isInside, posixJoin, resolveInWorkspace, toRelativePath, workspaceTarget } from './paths'
 
 const ModulePath = z
   .string()
@@ -132,7 +132,7 @@ export async function loadManifestPage(
   const resources = new Map<string, ResolvedResource>()
   for (const [name, definition] of Object.entries(found.manifest.resources)) {
     const relativePath = posixJoin(manifestDirectory, definition.path)
-    const absolutePath = await resolveInWorkspace(root, relativePath)
+    const absolutePath = await workspaceTarget(root, relativePath)
     const info = await lstat(absolutePath).catch((error) => {
       throw fsError(error, `Custom page resource ${name}`)
     })
@@ -144,12 +144,13 @@ export async function loadManifestPage(
   return { manifest: found.manifest, assetsRootReal, resources }
 }
 
-export function resourceRef(resource: ResolvedResource): DocumentRef {
+export function resourceRef(root: string, resource: ResolvedResource): DocumentRef {
   return {
     label: resource.name,
     absolutePath: resource.absolutePath,
     format: resource.definition.format,
-    maxBytes: resource.definition.maxBytes
+    maxBytes: resource.definition.maxBytes,
+    validate: () => workspaceTarget(root, resource.relativePath)
   }
 }
 
@@ -162,6 +163,6 @@ export async function readResource(
   root: string,
   resource: ResolvedResource
 ): Promise<Awaited<ReturnType<typeof readDocument>>> {
-  await resolveInWorkspace(root, resource.relativePath)
-  return readDocument(resourceRef(resource))
+  await workspaceTarget(root, resource.relativePath)
+  return readDocument(resourceRef(root, resource))
 }

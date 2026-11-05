@@ -1,3 +1,4 @@
+import { workspaceDocumentPath } from '../security/paths'
 import { DatabaseFileSnapshots, type FileSnapshot } from './fileSnapshots'
 import { runDatabaseOperation } from './databaseQueue'
 import { createHash } from 'crypto'
@@ -175,7 +176,7 @@ async function patchRowFrontmatter(
 }
 
 function resolveAbsoluteDatabaseFolder(workspacePath: string, folderPath: string): string {
-  return path.join(workspacePath, folderPath)
+  return workspaceDocumentPath(workspacePath, path.join(workspacePath, folderPath))
 }
 
 function defaultValueForColumn(column: DatabaseColumnSchema): unknown {
@@ -272,7 +273,10 @@ export async function syncDatabaseFromDisk(
     Array.from({ length: Math.min(8, mdFiles.length) }, async () => {
       while (cursor < mdFiles.length) {
         const fileName = mdFiles[cursor++]
-        const absolutePath = path.join(absoluteFolder, fileName)
+        const absolutePath = workspaceDocumentPath(
+          workspacePath,
+          path.join(absoluteFolder, fileName)
+        )
         const existing = existingByFileName.get(fileName)
         let parsed: FileSnapshot
         try {
@@ -303,7 +307,11 @@ export async function syncDatabaseFromDisk(
   if (workspaceScope)
     fileSnapshots.retainUnder(
       workspacePath,
-      new Set(mdFiles.map((fileName) => path.join(absoluteFolder, fileName)))
+      new Set(
+        mdFiles.map((fileName) =>
+          workspaceDocumentPath(workspacePath, path.join(absoluteFolder, fileName))
+        )
+      )
     )
   else fileSnapshots.retain(absoluteFolder, keepSet)
 
@@ -336,7 +344,7 @@ export async function createRowFile(
   // Pick a unique file name using the Untitled pattern.
   const fileName = await pickUniqueFileName(absoluteFolder, 'Untitled')
 
-  const absolutePath = path.join(absoluteFolder, fileName)
+  const absolutePath = workspaceDocumentPath(workspacePath, path.join(absoluteFolder, fileName))
   const mtime = await writeMarkdownWithFrontmatter(absolutePath, yamlData, '', '\n')
 
   return upsertRow(db, {
@@ -368,7 +376,10 @@ export async function updateRowCell(
   }
 
   const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
-  const absolutePath = path.join(absoluteFolder, target.fileName)
+  const absolutePath = workspaceDocumentPath(
+    workspacePath,
+    path.join(absoluteFolder, target.fileName)
+  )
 
   const current = await readMarkdownWithFrontmatter(absolutePath)
   if (!current) {
@@ -406,7 +417,10 @@ export async function removeRowCell(
   }
 
   const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
-  const absolutePath = path.join(absoluteFolder, target.fileName)
+  const absolutePath = workspaceDocumentPath(
+    workspacePath,
+    path.join(absoluteFolder, target.fileName)
+  )
 
   const current = await readMarkdownWithFrontmatter(absolutePath)
   if (!current) {
@@ -442,7 +456,10 @@ export async function deleteRowFile(
   if (!target) return
 
   const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
-  const absolutePath = path.join(absoluteFolder, target.fileName)
+  const absolutePath = workspaceDocumentPath(
+    workspacePath,
+    path.join(absoluteFolder, target.fileName)
+  )
   const bytes = await readFile(absolutePath)
   if (createHash('sha256').update(bytes).digest('hex') !== (expectedRowHash ?? target.fileHash))
     throw new Error('Row changed on disk. Refresh before deleting.')
@@ -478,7 +495,7 @@ export async function createRowFileAtPosition(
   // Write file to disk first — only shift sort_order after the write succeeds,
   // so a disk failure doesn't leave a gap in the ordering.
   const fileName = await pickUniqueFileName(absoluteFolder, 'Untitled')
-  const absolutePath = path.join(absoluteFolder, fileName)
+  const absolutePath = workspaceDocumentPath(workspacePath, path.join(absoluteFolder, fileName))
   const mtime = await writeMarkdownWithFrontmatter(absolutePath, yamlData, '', '\n')
 
   shiftSortOrder(db, database.id, targetOrder)
@@ -506,7 +523,10 @@ export async function renameRowFile(
   if (!row) throw new Error(`Row not found: ${rowId}`)
 
   if (row.databaseId !== database.id) throw new Error('Row belongs to a different database')
-  const observedPath = path.join(workspacePath, database.folderPath, row.fileName)
+  const observedPath = workspaceDocumentPath(
+    workspacePath,
+    path.join(workspacePath, database.folderPath, row.fileName)
+  )
   if (
     createHash('sha256')
       .update(await readFile(observedPath))
@@ -538,8 +558,14 @@ export async function renameRowFile(
   }
   const newFileName = inSubfolder(newName)
 
-  const oldAbsolutePath = path.join(absoluteFolder, row.fileName)
-  const newAbsolutePath = path.join(absoluteFolder, newFileName)
+  const oldAbsolutePath = workspaceDocumentPath(
+    workspacePath,
+    path.join(absoluteFolder, row.fileName)
+  )
+  const newAbsolutePath = workspaceDocumentPath(
+    workspacePath,
+    path.join(absoluteFolder, newFileName)
+  )
   await rename(oldAbsolutePath, newAbsolutePath)
 
   const updated = updateRowFileName(db, rowId, newFileName)

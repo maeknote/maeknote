@@ -89,7 +89,8 @@ const readQueue: Array<() => void> = []
 /** All windows share one bounded queue; rejected jobs remain visible as blocked tabs. */
 export async function readDocumentFile(
   filePath: string,
-  mime: string | null
+  mime: string | null,
+  authorize: () => void = () => {}
 ): Promise<ReadFileResult> {
   if (
     activeReads >= MARKDOWN_LIMITS.concurrentReads &&
@@ -109,7 +110,11 @@ export async function readDocumentFile(
   return new Promise<ReadFileResult>((resolve, reject) => {
     const start = (): void => {
       activeReads++
-      void performRead(filePath, mime)
+      void Promise.resolve()
+        .then(() => {
+          authorize()
+          return performRead(filePath, mime)
+        })
         .then(resolve, reject)
         .finally(() => {
           activeReads--

@@ -1,6 +1,8 @@
+import { workspaceDocumentPath } from '../security/paths'
 import { runDatabaseOperation } from './databaseQueue'
 import { updateLinksAfterMove } from '../backlinks/backlinkService'
-import type { IpcMain } from 'electron'
+import type { IpcRegistrar } from '../security/ipc'
+import { revalidateRequest } from '../security/ipc'
 import crypto from 'crypto'
 import { existsSync } from 'fs'
 import { mkdir, rename as fsRename, rm } from 'fs/promises'
@@ -109,6 +111,11 @@ async function repairDatabaseRegistryFromManifests(
 
   for (const database of sqliteDatabases) {
     const absoluteFolder = path.join(workspacePath, database.folderPath)
+    try {
+      workspaceDocumentPath(workspacePath, absoluteFolder)
+    } catch {
+      continue
+    }
     if (!existsSync(absoluteFolder)) continue
     const manifest = await readDatabaseManifest(absoluteFolder)
     if (!manifest) {
@@ -208,15 +215,24 @@ function buildStarterRowValues(
   return values
 }
 
-export function registerDatabaseHandlers(rawIpcMain: IpcMain): void {
+export function registerDatabaseHandlers(rawIpcMain: IpcRegistrar): void {
   const ipcMain = {
-    handle(channel: string, handler: Parameters<IpcMain['handle']>[1]): void {
+    handle(channel: string, handler: Parameters<IpcRegistrar['handle']>[1]): void {
       rawIpcMain.handle(channel, (event, req) =>
         runDatabaseOperation(req.workspacePath, async () => {
+          await revalidateRequest(event)
           const db =
             req.databaseId && existsSync(req.workspacePath)
               ? await getDatabaseDb(req.workspacePath)
               : null
+          if (db && req.databaseId) {
+            const record = getDatabaseById(db, req.databaseId)
+            if (record)
+              workspaceDocumentPath(
+                req.workspacePath,
+                path.join(req.workspacePath, record.folderPath)
+              )
+          }
           if (db && req.expectedUpdatedAt !== undefined && req.databaseId) {
             const observed = getDatabaseById(db, req.databaseId)
             const manifest = observed
@@ -814,7 +830,10 @@ export function registerDatabaseHandlers(rawIpcMain: IpcMain): void {
           ? oldRelative.slice(0, oldRelative.lastIndexOf('/'))
           : ''
         const newRelative = parentRelative ? `${parentRelative}/${sanitizedName}` : sanitizedName
-        const newAbsolutePath = path.join(req.workspacePath, newRelative)
+        const newAbsolutePath = workspaceDocumentPath(
+          req.workspacePath,
+          path.join(req.workspacePath, newRelative)
+        )
 
         // No-op when nothing actually changes.
         if (newRelative === oldRelative && existing.name === sanitizedName) {

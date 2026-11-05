@@ -1,3 +1,4 @@
+import { workspaceDocumentPath } from '../security/paths'
 import { createDirectoryGuard, resolveDirentKind } from '../fs/direntKind'
 import { getExcludeMatcher } from '../fs/excludeMatcher'
 import { readExplorerSettings, isHiddenWorkspacePath } from '../fs/explorerSettings'
@@ -114,7 +115,10 @@ export function databaseMetaToManifest(meta: DatabaseMeta): DatabaseManifestV1 {
 
 export async function readDatabaseManifest(folderPath: string): Promise<DatabaseManifestV1 | null> {
   try {
-    const raw = await readFile(path.join(folderPath, DATABASE_MANIFEST_FILE), 'utf-8')
+    const raw = await readFile(
+      workspaceDocumentPath(folderPath, path.join(folderPath, DATABASE_MANIFEST_FILE)),
+      'utf-8'
+    )
     return validateDatabaseManifest(JSON.parse(raw))
   } catch {
     return null
@@ -126,7 +130,7 @@ export async function writeDatabaseManifest(
   manifest: DatabaseManifestV1
 ): Promise<void> {
   await writeFileSafely(
-    path.join(folderPath, DATABASE_MANIFEST_FILE),
+    workspaceDocumentPath(folderPath, path.join(folderPath, DATABASE_MANIFEST_FILE)),
     `${JSON.stringify(manifest, null, 2)}\n`
   )
 }
@@ -138,6 +142,7 @@ export async function writeDatabaseManifestForMeta(
   const relative = meta.folderPath.split('/').filter(Boolean).join(path.sep)
   const folderPath = relative ? path.join(workspacePath, relative) : workspacePath
   if (!existsSync(folderPath)) throw new Error('Database folder no longer exists')
+  workspaceDocumentPath(workspacePath, folderPath)
   await writeDatabaseManifest(folderPath, databaseMetaToManifest(meta))
 }
 

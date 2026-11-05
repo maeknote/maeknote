@@ -5,6 +5,7 @@
 
 import { readdir } from 'fs/promises'
 import { join } from 'path'
+import { assertWorkspacePath } from './workspacePath'
 import { getExcludeMatcher } from './excludeMatcher'
 import { HEAVY_DIRECTORY_NAMES } from './ignorePatterns'
 
@@ -23,6 +24,12 @@ export class MarkdownScanLimitError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'MarkdownScanLimitError'
+  }
+}
+
+export class MarkdownScanForbiddenError extends Error {
+  constructor() {
+    super('Folder cannot be scanned')
   }
 }
 
@@ -48,10 +55,26 @@ export function isSkippedNotePath(relativePath: string): boolean {
  */
 export async function listWorkspaceMarkdown(root: string, from = ''): Promise<string[]> {
   const isExcluded = getExcludeMatcher(root)
+  if (
+    from &&
+    (from.split('/').some((part) => part.startsWith('.') || SKIPPED_NOTE_DIRECTORIES.has(part)) ||
+      isExcluded(join(root, from), true))
+  )
+    throw new MarkdownScanForbiddenError()
   const files: string[] = []
   let visited = 0
   const walk = async (relativeDir: string): Promise<void> => {
     const absoluteDir = relativeDir ? join(root, ...relativeDir.split('/')) : root
+    try {
+      await assertWorkspacePath(root, absoluteDir)
+    } catch (error) {
+      if (relativeDir === from) {
+        if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')
+          throw new MarkdownScanMissingError(from)
+        throw new MarkdownScanForbiddenError()
+      }
+      return
+    }
     let entries
     try {
       entries = await readdir(absoluteDir, { withFileTypes: true })

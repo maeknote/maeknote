@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { Check, ChevronDown, ChevronUp, Monitor, Moon, Plus, Sun } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useToast } from '@renderer/shared/components/Toast'
@@ -82,6 +82,41 @@ export function GeneralPage() {
   const updateKeyColor = useSettingsStore((s) => s.updateKeyColor)
   const updateEditorSettings = useSettingsStore((s) => s.updateEditorSettings)
   const { showToast } = useToast()
+  const [confirmExternalLinks, setConfirmExternalLinks] = useState<boolean | null>(null)
+  const [savingExternalLinks, setSavingExternalLinks] = useState(false)
+
+  // The native link dialog can update this preference while settings are closed.
+  useEffect(() => {
+    let active = true
+    void window.api
+      .getAppSettings()
+      .then((result) => {
+        if (!active) return
+        if (!result.success) throw new Error(result.error)
+        setConfirmExternalLinks(result.settings.confirmExternalLinks !== false)
+      })
+      .catch(() => {
+        if (active) showToast('Could not load the external link setting', 'error')
+      })
+    return () => {
+      active = false
+    }
+  }, [showToast])
+
+  const handleExternalLinksChange = async (): Promise<void> => {
+    if (confirmExternalLinks === null || savingExternalLinks) return
+    const next = !confirmExternalLinks
+    setSavingExternalLinks(true)
+    try {
+      const result = await window.api.setAppSettings({ confirmExternalLinks: next })
+      if (!result.success) throw new Error(result.error)
+      setConfirmExternalLinks(next)
+    } catch {
+      showToast('Could not save the external link setting', 'error')
+    } finally {
+      setSavingExternalLinks(false)
+    }
+  }
 
   // Font menu state
   const [isFontMenuOpen, setIsFontMenuOpen] = useState(false)
@@ -375,6 +410,42 @@ export function GeneralPage() {
       </FloatingMenu>
 
       {/* Divider */}
+      <hr className="border-[var(--color-border-subtle)]" />
+
+      <section>
+        <h3 className="text-xs text-muted-text uppercase tracking-wider mb-3">External links</h3>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p id="settings-external-links-label" className="text-sm text-neutral-ink">
+              Confirm before opening external links
+            </p>
+            <p id="settings-external-links-description" className="text-xs text-muted-text mt-1">
+              Show the destination before opening a link in your browser or another app.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-labelledby="settings-external-links-label"
+            aria-describedby="settings-external-links-description"
+            aria-checked={confirmExternalLinks ?? true}
+            disabled={confirmExternalLinks === null || savingExternalLinks}
+            onClick={() => void handleExternalLinksChange()}
+            className={cn(
+              'focus-ring-red relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              confirmExternalLinks !== false ? 'bg-maek-red' : 'bg-[var(--color-input-border)]'
+            )}
+          >
+            <span
+              className={cn(
+                'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform',
+                confirmExternalLinks !== false && 'translate-x-4'
+              )}
+            />
+          </button>
+        </div>
+      </section>
+
       <hr className="border-[var(--color-border-subtle)]" />
 
       {/* Keybindings Section */}

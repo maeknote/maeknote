@@ -12,9 +12,10 @@ let admission: Promise<unknown> = Promise.resolve()
 export async function copyIntoDirectory(
   source: string,
   destination: string,
-  duplicate: boolean
+  duplicate: boolean,
+  guard?: { prepare: () => Promise<void>; path: (path: string) => void }
 ): Promise<string> {
-  const admitted = admission.then(() => enqueueCopy(source, destination, duplicate))
+  const admitted = admission.then(() => enqueueCopy(source, destination, duplicate, guard))
   admission = admitted.catch(() => undefined)
   const { task, destinationReal } = await admitted
   try {
@@ -27,7 +28,8 @@ export async function copyIntoDirectory(
 async function enqueueCopy(
   source: string,
   destination: string,
-  duplicate: boolean
+  duplicate: boolean,
+  guard?: { prepare: () => Promise<void>; path: (path: string) => void }
 ): Promise<{ task: Promise<string>; destinationReal: string }> {
   const [sourceReal, destinationReal] = await Promise.all([realpath(source), realpath(destination)])
   const info = await stat(sourceReal)
@@ -41,6 +43,9 @@ async function enqueueCopy(
   const task = previous
     .catch(() => undefined)
     .then(async () => {
+      await guard?.prepare()
+      guard?.path(sourceReal)
+      guard?.path(destinationReal)
       const name = basename(source)
       const extension = info.isDirectory() ? '' : extname(name)
       const stem = extension ? name.slice(0, -extension.length) : name
@@ -51,6 +56,7 @@ async function enqueueCopy(
             ? ''
             : ` ${attempt}`
         const target = join(destinationReal, `${stem}${suffix}${extension}`)
+        guard?.path(target)
         try {
           if (info.isDirectory()) {
             // Reserve the top folder before recursive copying; only this operation owns it.
@@ -61,7 +67,16 @@ async function enqueueCopy(
           throw error
         }
         if (info.isDirectory())
-          await cp(sourceReal, target, { recursive: true, force: false, errorOnExist: true })
+          await cp(sourceReal, target, {
+            recursive: true,
+            force: false,
+            errorOnExist: true,
+            filter: (src, dest) => {
+              guard?.path(src)
+              guard?.path(dest)
+              return true
+            }
+          })
         return join(destination, `${stem}${suffix}${extension}`)
       }
       throw new Error('Too many name conflicts in destination folder')

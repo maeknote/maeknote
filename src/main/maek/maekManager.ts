@@ -1,6 +1,6 @@
 import { existsSync } from 'fs'
 import { mkdir, readFile } from 'fs/promises'
-import { join, basename, dirname } from 'path'
+import { basename, dirname } from 'path'
 import type {
   FavoritesData,
   FolderAppearanceData,
@@ -18,6 +18,7 @@ import {
   type RecentFileOp
 } from '../../shared/workspaceMetadata'
 import { writeFileSafely } from '../fs/safeWrite'
+import { workspaceMetadataPath } from '../security/paths'
 
 export const MAEK_FOLDER = '.maek'
 export const CONFIG_FILE = 'config.json'
@@ -87,12 +88,12 @@ export function updateMetadataJson<T>(
 
 /** Get .maek folder path for a workspace */
 export function getMaekPath(workspacePath: string): string {
-  return join(workspacePath, MAEK_FOLDER)
+  return workspaceMetadataPath(workspacePath, '')
 }
 
 /** Get config.json path for a workspace */
 export function getConfigPath(workspacePath: string): string {
-  return join(workspacePath, MAEK_FOLDER, CONFIG_FILE)
+  return workspaceMetadataPath(workspacePath, CONFIG_FILE)
 }
 
 /** Check if .maek folder exists */
@@ -151,12 +152,12 @@ export async function writeMaekConfig(
 
 /** Save tab session to .maek/tabs.json */
 export async function saveTabSession(workspacePath: string, session: TabSession): Promise<void> {
-  await writeMetadataJson(join(workspacePath, MAEK_FOLDER, TABS_FILE), session)
+  await writeMetadataJson(workspaceMetadataPath(workspacePath, TABS_FILE), session)
 }
 
 /** Load tab session from .maek/tabs.json */
 export async function loadTabSession(workspacePath: string): Promise<TabSession | null> {
-  const tabsPath = join(workspacePath, MAEK_FOLDER, TABS_FILE)
+  const tabsPath = workspaceMetadataPath(workspacePath, TABS_FILE)
   if (!existsSync(tabsPath)) {
     return null
   }
@@ -180,7 +181,7 @@ export async function loadTabSession(workspacePath: string): Promise<TabSession 
 
 /** Save recent files (search recency) to .maek/recentFiles.json */
 export async function saveRecentFiles(workspacePath: string, data: RecentFilesData): Promise<void> {
-  await writeMetadataJson(join(workspacePath, MAEK_FOLDER, RECENT_FILES_FILE), data)
+  await writeMetadataJson(workspaceMetadataPath(workspacePath, RECENT_FILES_FILE), data)
 }
 
 function parseRecentFiles(parsed: unknown): RecentFilesData | null {
@@ -205,14 +206,16 @@ export function applyRecentFilesOps(
   workspacePath: string,
   ops: RecentFileOp[]
 ): Promise<RecentFilesData> {
-  return updateMetadataJson(join(workspacePath, MAEK_FOLDER, RECENT_FILES_FILE), (current) =>
+  return updateMetadataJson(workspaceMetadataPath(workspacePath, RECENT_FILES_FILE), (current) =>
     applyRecentFileOps(parseRecentFiles(current), ops)
   )
 }
 
 /** Load .maek/editor-state.json (per-note editor UI state). */
 export async function loadEditorState(workspacePath: string): Promise<EditorStateData | null> {
-  return parseEditorState(await readJsonOrNull(join(workspacePath, MAEK_FOLDER, EDITOR_STATE_FILE)))
+  return parseEditorState(
+    await readJsonOrNull(workspaceMetadataPath(workspacePath, EDITOR_STATE_FILE))
+  )
 }
 
 /** Merge a collapsed-heading patch into .maek/editor-state.json. */
@@ -220,14 +223,14 @@ export function patchEditorState(
   workspacePath: string,
   patch: CollapsedHeadingsPatch
 ): Promise<EditorStateData> {
-  return updateMetadataJson(join(workspacePath, MAEK_FOLDER, EDITOR_STATE_FILE), (current) =>
+  return updateMetadataJson(workspaceMetadataPath(workspacePath, EDITOR_STATE_FILE), (current) =>
     applyCollapsedHeadingsPatch(parseEditorState(current), patch)
   )
 }
 
 /** Load recent files from .maek/recentFiles.json */
 export async function loadRecentFiles(workspacePath: string): Promise<RecentFilesData | null> {
-  const filePath = join(workspacePath, MAEK_FOLDER, RECENT_FILES_FILE)
+  const filePath = workspaceMetadataPath(workspacePath, RECENT_FILES_FILE)
   if (!existsSync(filePath)) {
     return null
   }
@@ -255,14 +258,14 @@ export async function saveFolderAppearance(
   workspacePath: string,
   data: FolderAppearanceData
 ): Promise<void> {
-  await writeMetadataJson(join(workspacePath, MAEK_FOLDER, FOLDER_APPEARANCE_FILE), data)
+  await writeMetadataJson(workspaceMetadataPath(workspacePath, FOLDER_APPEARANCE_FILE), data)
 }
 
 /** Load folder appearance metadata from .maek/folder-appearance.json */
 export async function loadFolderAppearance(
   workspacePath: string
 ): Promise<FolderAppearanceData | null> {
-  const filePath = join(workspacePath, MAEK_FOLDER, FOLDER_APPEARANCE_FILE)
+  const filePath = workspaceMetadataPath(workspacePath, FOLDER_APPEARANCE_FILE)
   if (!existsSync(filePath)) {
     return null
   }
@@ -287,12 +290,12 @@ export async function loadFolderAppearance(
 
 /** Save sidebar favorites to .maek/favorites.json */
 export async function saveFavorites(workspacePath: string, data: FavoritesData): Promise<void> {
-  await writeMetadataJson(join(workspacePath, MAEK_FOLDER, FAVORITES_FILE), data)
+  await writeMetadataJson(workspaceMetadataPath(workspacePath, FAVORITES_FILE), data)
 }
 
 /** Load sidebar favorites from .maek/favorites.json */
 export async function loadFavorites(workspacePath: string): Promise<FavoritesData | null> {
-  const filePath = join(workspacePath, MAEK_FOLDER, FAVORITES_FILE)
+  const filePath = workspaceMetadataPath(workspacePath, FAVORITES_FILE)
   if (!existsSync(filePath)) return null
   try {
     const parsed = JSON.parse(await readFile(filePath, 'utf-8'))

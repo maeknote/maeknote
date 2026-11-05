@@ -1,7 +1,8 @@
 // IPC for backlinks: list a note's backlinks, rebuild the index, and tell
 // every window when the index changed.
 
-import { BrowserWindow, type IpcMain } from 'electron'
+import { BrowserWindow } from 'electron'
+import type { IpcRegistrar } from '../security/ipc'
 import { existsSync } from 'fs'
 import { IPC_CHANNELS } from '../../shared/constants'
 import type {
@@ -21,7 +22,7 @@ import {
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : fallback
 
-export function registerBacklinkHandlers(ipcMain: IpcMain): void {
+export function registerBacklinkHandlers(ipcMain: IpcRegistrar): void {
   setBacklinksChangedListener((workspacePath, targets) => {
     const payload: BacklinksChangedEvent = { workspacePath, targets }
     for (const window of BrowserWindow.getAllWindows())

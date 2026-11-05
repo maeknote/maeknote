@@ -123,7 +123,9 @@ features/<feature-name>/
 ### Renderer Process
 - Never access Node.js APIs directly from Renderer (security)
 - Always communicate with Main process through IPC channels defined in preload
-- Use `window.electron` or `window.api` (from preload) for Electron APIs
+- Use the feature-specific `window.api` methods exposed by preload. Generic Electron IPC is not exposed.
+- Register main handlers through the verified registrar and add an explicit channel policy. See
+  [Renderer File Authority](./design-docs/renderer-file-authority.md) for native selection and queued I/O rules.
 
 ### IPC Communication
 - **Define all IPC data types in `src/shared/types.ts`** - Main and Renderer use the same types

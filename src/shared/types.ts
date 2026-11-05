@@ -49,6 +49,7 @@ export type OpenDirectoryResult =
     }
 
 export interface PickDirectoryRequest {
+  purpose?: 'workspace' | 'workspace-parent'
   defaultPath?: string
   title?: string
 }
@@ -770,6 +771,8 @@ export type ImportNoteImagesResult =
 export interface AppSettingsData {
   theme: 'light' | 'dark' | 'system'
   keyColor: 'red' | 'blue' | 'green' | 'purple' | 'orange' | 'pink'
+  /** Missing in older settings; confirmation is enabled unless explicitly false. */
+  confirmExternalLinks?: boolean
   editor: {
     fontFamily: string
     fontSize: number

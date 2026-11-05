@@ -14,11 +14,13 @@ import { z } from 'zod'
 import {
   listWorkspaceMarkdown,
   MarkdownScanLimitError,
+  MarkdownScanForbiddenError,
   MarkdownScanMissingError,
   SKIPPED_NOTE_DIRECTORIES
 } from '../../fs/markdownWalk'
 import { splitMarkdownFile } from '../../../shared/frontmatter'
 import { pageError } from './errors'
+import { workspaceTarget } from './paths'
 
 export const DEFAULT_LIMIT = 500
 export const MAX_LIMIT = 5_000
@@ -262,6 +264,9 @@ export class NoteQueryCache {
   /** Runs one query against the workspace at `root` (a real path). */
   async query(root: string, query: NoteQuery): Promise<NoteQueryResult> {
     const from = normalizeFrom(query.from)
+    await workspaceTarget(root, from)
+    if (from.split('/').some((part) => part.startsWith('.')))
+      throw pageError(403, 'forbidden', 'Hidden folders cannot be queried')
     const files = await this.listMarkdown(root, from)
     const notes = await this.refresh(root, from, files)
     return runQuery(notes, query)
@@ -277,6 +282,8 @@ export class NoteQueryCache {
     try {
       return await listWorkspaceMarkdown(root, from)
     } catch (error) {
+      if (error instanceof MarkdownScanForbiddenError)
+        throw pageError(403, 'forbidden', 'Folder cannot be queried')
       if (error instanceof MarkdownScanMissingError)
         throw pageError(404, 'not_found', `Folder not found: ${from}`)
       if (error instanceof MarkdownScanLimitError)
@@ -301,6 +308,7 @@ export class NoteQueryCache {
           const relativePath = files[index]
           const absolutePath = join(root, ...relativePath.split('/'))
           try {
+            await workspaceTarget(root, relativePath)
             const info = await stat(absolutePath)
             const stamp = `${info.mtimeMs}:${info.size}`
             const cached = current.get(relativePath)

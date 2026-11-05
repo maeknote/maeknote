@@ -2,6 +2,9 @@
 // Both Main and Renderer processes should import from here
 
 export const IPC_CHANNELS = {
+  NATIVE_REGISTER_FILE: 'native:register-file',
+  NATIVE_PASTE: 'native:paste',
+  UI_RESTORE_CSV_VIEW: 'ui:restore-csv-view',
   CSV_WRITE: 'csv:write',
   OPEN_DIRECTORY: 'dialog:openDirectory',
   PICK_DIRECTORY: 'dialog:pickDirectory',

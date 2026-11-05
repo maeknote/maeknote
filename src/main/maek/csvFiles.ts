@@ -1,4 +1,5 @@
-import type { IpcMain } from 'electron'
+import type { IpcRegistrar } from '../security/ipc'
+import { revalidateMutation, revalidateRequest } from '../security/ipc'
 import { realpath } from 'fs/promises'
 import { extname } from 'path'
 import { SafeWriteError, writeFileSafely } from '../fs/safeWrite'
@@ -7,11 +8,11 @@ import { CSV_EDIT_LIMITS } from '../../shared/csv'
 import type { CsvWriteRequest, CsvWriteResult } from '../../shared/types'
 import { IPC_CHANNELS } from '../../shared/constants'
 
-export function registerCsvHandlers(ipc: IpcMain): void {
+export function registerCsvHandlers(ipc: IpcRegistrar): void {
   const queues = new Map<string, Promise<CsvWriteResult>>()
   ipc.handle(
     IPC_CHANNELS.CSV_WRITE,
-    async (_, request: CsvWriteRequest): Promise<CsvWriteResult> => {
+    async (event, request: CsvWriteRequest): Promise<CsvWriteResult> => {
       if (!request || typeof request.filePath !== 'string')
         return { success: false, error: 'Invalid CSV save request' }
       let targetPath: string
@@ -27,6 +28,7 @@ export function registerCsvHandlers(ipc: IpcMain): void {
       const pending = (queues.get(targetPath) ?? Promise.resolve()).then(
         async (): Promise<CsvWriteResult> => {
           try {
+            await revalidateRequest(event)
             if (
               typeof request.filePath !== 'string' ||
               extname(request.filePath).toLowerCase() !== '.csv' ||
@@ -41,7 +43,8 @@ export function registerCsvHandlers(ipc: IpcMain): void {
             // Same atomic, conflict-checked write as notes (hash checked before
             // and again right before the rename).
             const written = await writeFileSafely(targetPath, request.content, {
-              base: { hash: request.expectedHash }
+              base: { hash: request.expectedHash },
+              authorize: () => revalidateMutation(event)
             })
             return { success: true, hash: written.hash }
           } catch (error) {

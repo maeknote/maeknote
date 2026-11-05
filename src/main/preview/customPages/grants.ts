@@ -1,68 +1,104 @@
-// Pages the user allowed to save, and pages allowed to read note properties
-// across the workspace (`_api/query`), in `.maek/custom-page-grants.json`.
-// The web version reads and writes the same file.
+// Device-local approvals. Only main supplies the app data directory; workspace
+// grant files are never imported as evidence of a user's permission decision.
 
-import { randomUUID } from 'crypto'
-import { mkdir, readFile, rename, unlink, writeFile } from 'fs/promises'
-import { join } from 'path'
+import { createHash, randomUUID } from 'crypto'
+import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'fs/promises'
+import { join, resolve } from 'path'
+import { z } from 'zod'
+import { isInside, realpathAllowingMissing } from './paths'
 
-const GRANTS_FILE = 'custom-page-grants.json'
+const grantMap = z.record(
+  z.string(),
+  z.object({ grantedAt: z.number().int().nonnegative() }).strict()
+)
+const grantsDocument = z
+  .object({
+    version: z.literal(2),
+    root: z.string(),
+    pages: grantMap,
+    reads: grantMap
+  })
+  .strict()
 
-interface GrantsDocument {
-  version: 1
-  /** Save grants, keyed by the page HTML's workspace-relative path. */
-  pages: Record<string, { grantedAt: number }>
-  /** Read grants for `_api/query`, same keys. Optional for files written before it existed. */
-  reads?: Record<string, { grantedAt: number }>
-}
-
+type GrantsDocument = z.infer<typeof grantsDocument>
 type GrantKind = 'pages' | 'reads'
 
-const empty = (): GrantsDocument => ({ version: 1, pages: {}, reads: {} })
-
-const isRecordMap = (value: unknown): value is Record<string, { grantedAt: number }> =>
-  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-
+const empty = (root: string): GrantsDocument => ({ version: 2, root, pages: {}, reads: {} })
 const isAffected = (key: string, source: string): boolean =>
   key === source || key.startsWith(source + '/')
 
-function grantsPath(root: string): string {
-  return join(root, '.maek', GRANTS_FILE)
-}
+/** One document per canonical workspace, shared by all page transports. */
+export class CustomPageGrants {
+  private readonly metadataDirectory: string
+  private readonly directory: string
+  private readonly locks = new Map<string, Promise<void>>()
 
-async function readGrants(root: string): Promise<GrantsDocument> {
-  try {
-    const parsed = JSON.parse(await readFile(grantsPath(root), 'utf8')) as Partial<GrantsDocument>
-    if (!isRecordMap(parsed?.pages)) return empty()
-    return { version: 1, pages: parsed.pages, reads: isRecordMap(parsed.reads) ? parsed.reads : {} }
-  } catch {
-    // A missing or unreadable file grants nothing.
-    return empty()
+  constructor(appDataDirectory: string) {
+    // Reserved path components also protect this store when an ancestor of
+    // userData is opened as a workspace. Mounting inside it is denied below.
+    this.metadataDirectory = resolve(appDataDirectory, '.maek')
+    this.directory = join(this.metadataDirectory, 'custom-page-grants')
   }
-}
 
-async function writeGrants(root: string, document: GrantsDocument): Promise<void> {
-  const target = grantsPath(root)
-  await mkdir(join(root, '.maek'), { recursive: true })
-  const temporary = `${target}.${randomUUID()}.tmp`
-  try {
-    await writeFile(temporary, JSON.stringify(document, null, 2) + '\n', 'utf8')
-    await rename(temporary, target)
-  } catch (error) {
-    await unlink(temporary).catch(() => {})
-    throw error
+  async containsStoragePath(absolutePath: string): Promise<boolean> {
+    const storage = await realpathAllowingMissing(this.metadataDirectory)
+    return isInside(storage, absolutePath)
   }
-}
 
-/**
- * A grant follows its page when the page or a parent folder moves, and
- * survives edits to the page content. Callers hold the workspace lock for
- * every write.
- */
-export const customPageGrants = {
+  private filePath(root: string): string {
+    const key = createHash('sha256').update(root).digest('hex')
+    return join(this.directory, `${key}.json`)
+  }
+
+  private async read(root: string): Promise<GrantsDocument> {
+    try {
+      const value: unknown = JSON.parse(await readFile(this.filePath(root), 'utf8'))
+      const parsed = grantsDocument.safeParse(value)
+      return parsed.success && parsed.data.root === root ? parsed.data : empty(root)
+    } catch {
+      // Missing, unreadable or corrupt app records grant nothing.
+      return empty(root)
+    }
+  }
+
+  private async write(root: string, document: GrantsDocument): Promise<void> {
+    await mkdir(this.directory, { recursive: true, mode: 0o700 })
+    const target = this.filePath(root)
+    const temporary = `${target}.${randomUUID()}.tmp`
+    try {
+      await writeFile(temporary, JSON.stringify(document, null, 2) + '\n', {
+        flag: 'wx',
+        mode: 0o600
+      })
+      await rename(temporary, target)
+    } catch (error) {
+      await unlink(temporary).catch(() => {})
+      throw error
+    }
+  }
+
+  private async update(root: string, change: (document: GrantsDocument) => boolean): Promise<void> {
+    const canonicalRoot = await realpath(root)
+    const previous = this.locks.get(canonicalRoot) ?? Promise.resolve()
+    const next = previous
+      .catch(() => {})
+      .then(async () => {
+        const document = await this.read(canonicalRoot)
+        if (change(document)) await this.write(canonicalRoot, document)
+      })
+    this.locks.set(canonicalRoot, next)
+    try {
+      await next
+    } finally {
+      if (this.locks.get(canonicalRoot) === next) this.locks.delete(canonicalRoot)
+    }
+  }
+
   async has(root: string, page: string, kind: GrantKind = 'pages'): Promise<boolean> {
-    return Object.hasOwn((await readGrants(root))[kind] ?? {}, page)
-  },
+    const canonicalRoot = await realpath(root)
+    await this.locks.get(canonicalRoot)?.catch(() => {})
+    return Object.hasOwn((await this.read(canonicalRoot))[kind], page)
+  }
 
   async set(
     root: string,
@@ -70,43 +106,45 @@ export const customPageGrants = {
     granted: boolean,
     kind: GrantKind = 'pages'
   ): Promise<void> {
-    const document = await readGrants(root)
-    const grants = (document[kind] ??= {})
-    if (granted === Object.hasOwn(grants, page)) return
-    if (granted) grants[page] = { grantedAt: Date.now() }
-    else delete grants[page]
-    await writeGrants(root, document)
-  },
+    await this.update(root, (document) => {
+      const grants = document[kind]
+      if (granted === Object.hasOwn(grants, page)) return false
+      if (granted) grants[page] = { grantedAt: Date.now() }
+      else delete grants[page]
+      return true
+    })
+  }
 
+  /** In-app moves preserve approval; normal edits do not require reapproval. */
   async move(root: string, source: string, destination: string): Promise<void> {
     if (source === destination) return
-    const document = await readGrants(root)
-    let changed = false
-    for (const kind of ['pages', 'reads'] as const) {
-      const grants = document[kind] ?? {}
-      const moved = Object.keys(grants).filter((key) => isAffected(key, source))
-      if (!moved.length) continue
-      const next: Record<string, { grantedAt: number }> = {}
-      for (const [key, value] of Object.entries(grants))
-        if (!isAffected(key, source)) next[key] = value
-      for (const key of moved) next[destination + key.slice(source.length)] = grants[key]
-      document[kind] = next
-      changed = true
-    }
-    if (changed) await writeGrants(root, document)
-  },
+    await this.update(root, (document) => {
+      let changed = false
+      for (const kind of ['pages', 'reads'] as const) {
+        const grants = document[kind]
+        const moved = Object.keys(grants).filter((key) => isAffected(key, source))
+        const next = Object.fromEntries(
+          Object.entries(grants).filter(([key]) => !isAffected(key, source))
+        )
+        for (const key of moved) next[destination + key.slice(source.length)] = grants[key]
+        document[kind] = next
+        changed ||= moved.length > 0
+      }
+      return changed
+    })
+  }
 
   async remove(root: string, paths: string[]): Promise<void> {
-    const document = await readGrants(root)
-    let changed = false
-    for (const kind of ['pages', 'reads'] as const) {
-      const grants = document[kind] ?? {}
-      for (const key of Object.keys(grants))
-        if (paths.some((removed) => isAffected(key, removed))) {
-          delete grants[key]
+    await this.update(root, (document) => {
+      let changed = false
+      for (const kind of ['pages', 'reads'] as const) {
+        for (const key of Object.keys(document[kind])) {
+          if (!paths.some((removed) => isAffected(key, removed))) continue
+          delete document[kind][key]
           changed = true
         }
-    }
-    if (changed) await writeGrants(root, document)
+      }
+      return changed
+    })
   }
 }

@@ -24,6 +24,7 @@ export interface DocumentRef {
   absolutePath: string
   format: DocumentFormat
   maxBytes: number
+  validate: () => Promise<string>
 }
 
 export interface PreparedWrite {
@@ -53,6 +54,7 @@ export function documentVersion(bytes: Buffer): string {
 export async function readDocument(
   ref: DocumentRef
 ): Promise<{ bytes: Buffer; version: string; mode: number }> {
+  await ref.validate()
   const info = await lstat(ref.absolutePath).catch((error) => {
     throw fsError(error, ref.label)
   })
@@ -118,6 +120,7 @@ export async function prepareWrite(
   content: unknown,
   backup: { directory: string | null; keep: number }
 ): Promise<PreparedWrite> {
+  await ref.validate()
   const existing = await lstat(ref.absolutePath).catch((error) => {
     if (isErrno(error, 'ENOENT')) return null
     throw fsError(error, ref.label)
@@ -177,6 +180,7 @@ export async function commitDocuments(writes: PreparedWrite[]): Promise<void> {
   const temporary = writes.map((write) => `${write.ref.absolutePath}.${randomUUID()}.tmp`)
   const committed: PreparedWrite[] = []
   try {
+    for (const write of writes) await write.ref.validate()
     for (const [index, write] of writes.entries()) {
       await writeFile(temporary[index], write.next, { flag: 'wx', mode: write.mode })
       await chmod(temporary[index], write.mode)
@@ -184,6 +188,7 @@ export async function commitDocuments(writes: PreparedWrite[]): Promise<void> {
     for (const write of writes)
       if (write.original && write.backupDirectory)
         await backupOriginal(write as PreparedWrite & { original: Buffer; backupDirectory: string })
+    for (const write of writes) await write.ref.validate()
     for (const [index, write] of writes.entries()) {
       if (write.original) {
         await rename(temporary[index], write.ref.absolutePath)

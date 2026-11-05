@@ -33,6 +33,7 @@ features/settings/
 - Radix Dialog traps focus, closes on Escape, outside click, or the close button, and returns focus to the element that opened it. The page title is the dialog name; a screen-reader description is included.
 - The Font dropdown (`FloatingMenu`) works inside the modal. Escape with the dropdown open closes only the dropdown.
 - Theme and key color apply immediately and persist through `window.api.setAppSettings` (electron-store `appSettings.theme` / `appSettings.keyColor`). Swatches expose `aria-pressed` and their label via the global tooltip.
+- General includes **Confirm before opening external links**. It defaults to on, including for older settings without the key. The native external-link dialog offers **Don't ask again for external links**; choosing Open with that box checked turns this setting off for the app on this device. Cancel leaves it unchanged. General reloads the preference when opened so changes from the native dialog are reflected.
 
 ## Pages
 
@@ -132,6 +133,7 @@ removed together with AI chat and the terminal.
 |---------|-------------|
 | `theme` | Light/Dark/System |
 | `keyColor` | Accent color: red, blue, green, purple, orange, pink |
+| `confirmExternalLinks` | Confirm external links before opening them; defaults to true. Stored in local app settings, shared across windows and workspaces |
 | `editor.fontFamily` | Editor font (coming soon) |
 | `editor.fontSize` | Editor body font size (10–20px, 0.1 step). New installs default to 16px; installs whose config file predates this default keep 14px |
 | `editor.lineSpacing` | Editor line height (1.0–2.0). New installs default to 1.6; older installs keep 1.5 |

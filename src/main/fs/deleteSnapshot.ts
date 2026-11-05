@@ -97,7 +97,11 @@ export class DeleteSnapshotStore {
     }
     return token
   }
-  async restore(token: string, owner: number): Promise<string> {
+  async restore(
+    token: string,
+    owner: number,
+    authorize: (path: string) => void = () => {}
+  ): Promise<string> {
     const snapshot = this.snapshots.get(token)
     if (!snapshot || snapshot.owner !== owner) throw new Error('Snapshot is no longer available')
     this.snapshots.delete(token)
@@ -112,11 +116,13 @@ export class DeleteSnapshotStore {
       }
     }
     if (await exists()) throw new Error('CONFLICT_EXISTS')
+    authorize(snapshot.path)
     const temp = await mkdtemp(join(dirname(snapshot.path), '.maek-restore-'))
     const staged = join(temp, 'item')
     try {
       for (const entry of snapshot.entries) {
         const dest = entry.rel ? join(staged, entry.rel) : staged
+        authorize(dest)
         if (entry.kind === 'dir') await mkdir(dest)
         else if (entry.kind === 'link') await symlink(entry.link!, dest)
         else await writeFile(dest, entry.bytes!, { flag: 'wx' })
@@ -128,6 +134,7 @@ export class DeleteSnapshotStore {
         await utimes(dest, entry.mtime / 1000, entry.mtime / 1000)
       }
       if (await exists()) throw new Error('CONFLICT_EXISTS')
+      authorize(snapshot.path)
       await rename(staged, snapshot.path)
       return snapshot.path
     } finally {

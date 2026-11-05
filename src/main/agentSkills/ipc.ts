@@ -1,4 +1,5 @@
-import { app, shell, type IpcMain } from 'electron'
+import { app, shell } from 'electron'
+import type { IpcRegistrar } from '../security/ipc'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../../shared/constants'
@@ -37,7 +38,7 @@ function messageOf(error: unknown, fallback: string): string {
 }
 
 /** Writes outside the workspace only happen from these explicit user actions. */
-export function registerAgentSkillHandlers(ipcMain: IpcMain): void {
+export function registerAgentSkillHandlers(ipcMain: IpcRegistrar): void {
   ipcMain.handle(
     IPC_CHANNELS.AGENT_SKILLS_GET_STATUS,
     async (): Promise<GetAgentSkillsStatusResult> => {

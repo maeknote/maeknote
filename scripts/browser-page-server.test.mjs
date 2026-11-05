@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { join, extname } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,10 @@ import { loadTs } from './lib/loadTs.mjs'
 
 const { CustomPageHost } = await loadTs('src/main/preview/customPages/host.ts')
 const { BrowserPageServers } = await loadTs('src/main/preview/customPages/browserServer.ts')
+const { CustomPageGrants } = await loadTs('src/main/preview/customPages/grants.ts')
+const appData = await mkdtemp(join(tmpdir(), 'maek-browser-app-data-'))
+const grants = new CustomPageGrants(appData)
+after(() => rm(appData, { recursive: true, force: true }))
 
 function rawRequest(url, headers) {
   return new Promise((resolve, reject) => {
@@ -24,6 +28,7 @@ test('external page API retains versions, first-save permission, origin isolatio
   const root = await mkdtemp(join(tmpdir(), 'maek-browser-page-'))
   let prompt
   const host = new CustomPageHost({
+    grants,
     notifyPermission: (_, event) => {
       if (event.status === 'pending') prompt = event
     },
@@ -104,6 +109,7 @@ test('external page API retains versions, first-save permission, origin isolatio
 test('concurrent open limit and owner shutdown include in-flight browser mounts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'maek-browser-lifecycle-'))
   const host = new CustomPageHost({
+    grants,
     notifyPermission: () => undefined,
     notifyGrant: () => undefined,
     getMimeType: () => 'text/html',

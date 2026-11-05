@@ -26,7 +26,7 @@ import {
   type PreparedWrite
 } from './documents'
 import { PageError, badRequest, conflict, fsError, pageError } from './errors'
-import { customPageGrants } from './grants'
+import type { CustomPageGrants } from './grants'
 import {
   loadManifestPage,
   readResource,
@@ -64,6 +64,8 @@ const PAGE_WRITE_HISTORY = 20
 const MAX_BODY_BYTES = 48 * 1024 * 1024
 
 export interface CustomPageHostOptions {
+  /** Device-local approvals owned by main, shared with the browser transport. */
+  grants: CustomPageGrants
   /** How long a save waits for the user to allow it. */
   permissionTimeoutMs?: number
   /** Sends a permission prompt update to the window that shows the page. */
@@ -308,6 +310,8 @@ export class CustomPageHost {
     const root = await realpath(request.root).catch((error) => {
       throw fsError(error, 'Workspace')
     })
+    if (await this.options.grants.containsStoragePath(root))
+      throw pageError(403, 'forbidden', 'Pages inside app permission storage cannot be opened')
     const lexicalRoot = resolve(request.root)
     const pageAbsolute = resolve(request.entryPath)
     if (!isInside(lexicalRoot, pageAbsolute) || pageAbsolute === lexicalRoot)
@@ -389,11 +393,11 @@ export class CustomPageHost {
       throw pageError(404, 'not_found', 'This save request has already ended')
     if (allow && target.kind === 'read') {
       await this.serial(target.root, () =>
-        customPageGrants.set(target.root, target.page, true, 'reads')
+        this.options.grants.set(target.root, target.page, true, 'reads')
       )
       this.permissions.resolvePage(target.root, target.page, true, 'read')
     } else if (allow) {
-      await this.serial(target.root, () => customPageGrants.set(target.root, target.page, true))
+      await this.serial(target.root, () => this.options.grants.set(target.root, target.page, true))
       this.emitGrant(target.root, target.page, true, ownerId)
       this.permissions.resolvePage(target.root, target.page, true, 'save')
     } else {
@@ -410,9 +414,9 @@ export class CustomPageHost {
     if (mount.mode !== 'free' || !mount.writable)
       throw badRequest('Only free pages in a workspace can be allowed to save')
     await this.serial(mount.root, async () => {
-      await customPageGrants.set(mount.root, mount.page, granted)
+      await this.options.grants.set(mount.root, mount.page, granted)
       // Locking a page also takes back its workspace read grant.
-      if (!granted) await customPageGrants.set(mount.root, mount.page, false, 'reads')
+      if (!granted) await this.options.grants.set(mount.root, mount.page, false, 'reads')
     })
     this.emitGrant(mount.root, mount.page, granted, ownerId)
     if (granted) {
@@ -442,13 +446,13 @@ export class CustomPageHost {
   /** Keeps grants with their pages after an in-app move or rename. */
   async movePaths(root: string, source: string, destination: string): Promise<void> {
     const rootReal = await realpath(root).catch(() => resolve(root))
-    await this.serial(rootReal, () => customPageGrants.move(rootReal, source, destination))
+    await this.serial(rootReal, () => this.options.grants.move(rootReal, source, destination))
   }
 
   /** Drops the grants of deleted pages. */
   async removePaths(root: string, paths: string[]): Promise<void> {
     const rootReal = await realpath(root).catch(() => resolve(root))
-    await this.serial(rootReal, () => customPageGrants.remove(rootReal, paths))
+    await this.serial(rootReal, () => this.options.grants.remove(rootReal, paths))
   }
 
   close(): void {
@@ -525,7 +529,7 @@ export class CustomPageHost {
 
   private async isGranted(mount: PageMount): Promise<boolean> {
     if (!mount.writable) return false
-    return mount.mode === 'manifest' || (await customPageGrants.has(mount.root, mount.page))
+    return mount.mode === 'manifest' || (await this.options.grants.has(mount.root, mount.page))
   }
 
   private emitGrant(root: string, page: string, granted: boolean, requester: number): void {
@@ -571,13 +575,14 @@ export class CustomPageHost {
         // Rejects a symlink anywhere on the path.
         absolutePath: await workspaceTarget(mount.root, target),
         format,
-        maxBytes: FREE_PAGE_MAX_BYTES
+        maxBytes: FREE_PAGE_MAX_BYTES,
+        validate: () => workspaceTarget(mount.root, target)
       }
     }
   }
 
   private async requireGrant(mount: PageMount, files: string[]): Promise<void> {
-    if (await customPageGrants.has(mount.root, mount.page)) return
+    if (await this.options.grants.has(mount.root, mount.page)) return
     const denied = (): PageError =>
       pageError(403, 'permission_denied', 'Saving is not allowed for this page')
     if (mount.denied) throw denied()
@@ -606,7 +611,7 @@ export class CustomPageHost {
   private async requireReadGrant(mount: PageMount): Promise<void> {
     if (!mount.writable)
       throw pageError(403, 'read_only', 'Pages outside a workspace cannot query notes')
-    if (await customPageGrants.has(mount.root, mount.page, 'reads')) return
+    if (await this.options.grants.has(mount.root, mount.page, 'reads')) return
     const denied = (): PageError =>
       pageError(403, 'permission_denied', 'Reading notes is not allowed for this page')
     if (mount.readDenied) throw denied()
@@ -686,12 +691,12 @@ export class CustomPageHost {
         const resource = this.resourceOrThrow(manifest, write.resource)
         if (resource.definition.access !== 'read-write')
           throw pageError(403, 'read_only', `${resource.name} is read-only`)
-        await resolveInWorkspace(mount.root, resource.relativePath)
+        await workspaceTarget(mount.root, resource.relativePath)
         // Declared resources exist at mount time; they are never created.
         if (write.baseVersion === null)
           throw conflict('changed', `${resource.name} changed after it was read`)
         prepared.push(
-          await prepareWrite(resourceRef(resource), write.baseVersion, write.content, {
+          await prepareWrite(resourceRef(mount.root, resource), write.baseVersion, write.content, {
             directory: await resolveInWorkspace(
               mount.root,
               `.maek/custom-page-backups/${manifest.manifest.id}/${resource.name}`
@@ -749,7 +754,8 @@ export class CustomPageHost {
               )
             : true,
         granted: await this.isGranted(mount),
-        readGranted: mount.writable && (await customPageGrants.has(mount.root, mount.page, 'reads'))
+        readGranted:
+          mount.writable && (await this.options.grants.has(mount.root, mount.page, 'reads'))
       })
 
     if (action === 'query' && !rest.length && method === 'POST') {

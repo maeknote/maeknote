@@ -87,7 +87,8 @@ async function importFileSource(
   notePath: string,
   assetsDir: string,
   source: NoteImageImportFileSource,
-  index: number
+  index: number,
+  authorize: (path: string, mode: 'source' | 'write') => void
 ): Promise<ImportedNoteImage> {
   const mimeType = resolveFileMimeType(source)
   if (!mimeType) {
@@ -96,6 +97,8 @@ async function importFileSource(
 
   const extension = extname(source.filePath).toLowerCase()
   const assetPath = await generateUniqueAssetPath(assetsDir, notePath, index, extension)
+  authorize(source.filePath, 'source')
+  authorize(assetPath, 'write')
   await copyFile(source.filePath, assetPath)
 
   return {
@@ -111,7 +114,8 @@ async function importClipboardSource(
   notePath: string,
   assetsDir: string,
   source: NoteImageImportClipboardSource,
-  index: number
+  index: number,
+  authorize: (path: string, mode: 'source' | 'write') => void
 ): Promise<ImportedNoteImage> {
   const extension = resolveClipboardExtension(source)
   if (!extension) {
@@ -120,6 +124,7 @@ async function importClipboardSource(
 
   const assetPath = await generateUniqueAssetPath(assetsDir, notePath, index, extension)
   const buffer = Buffer.from(source.dataBase64, 'base64')
+  authorize(assetPath, 'write')
   await writeFile(assetPath, buffer)
 
   return {
@@ -132,7 +137,8 @@ async function importClipboardSource(
 }
 
 export async function importNoteImages(
-  req: ImportNoteImagesRequest
+  req: ImportNoteImagesRequest,
+  authorize: (path: string, mode: 'source' | 'write') => void = () => {}
 ): Promise<{ imported: ImportedNoteImage[]; errors: string[] }> {
   const { notePath, sources } = req
   const imported: ImportedNoteImage[] = []
@@ -143,14 +149,15 @@ export async function importNoteImages(
   }
 
   const assetsDir = join(dirname(notePath), '.maek-assets')
+  authorize(assetsDir, 'write')
   await mkdir(assetsDir, { recursive: true })
 
   for (const [index, source] of sources.entries()) {
     try {
       if (source.kind === 'file') {
-        imported.push(await importFileSource(notePath, assetsDir, source, index))
+        imported.push(await importFileSource(notePath, assetsDir, source, index, authorize))
       } else {
-        imported.push(await importClipboardSource(notePath, assetsDir, source, index))
+        imported.push(await importClipboardSource(notePath, assetsDir, source, index, authorize))
       }
     } catch (error) {
       errors.push(error instanceof Error ? error.message : 'Failed to import image')

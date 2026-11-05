@@ -4,7 +4,7 @@
 // Design: docs/design-docs/html-page-runtime.md
 
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import { createHash } from 'node:crypto'
 import {
   cp,
@@ -23,7 +23,16 @@ import { join, resolve } from 'node:path'
 import { loadTs } from './lib/loadTs.mjs'
 
 const { CustomPageHost, pageHost } = await loadTs('src/main/preview/customPages/host.ts')
-const { customPageGrants } = await loadTs('src/main/preview/customPages/grants.ts')
+const { CustomPageGrants } = await loadTs('src/main/preview/customPages/grants.ts')
+const appData = await realpath(await mkdtemp(join(tmpdir(), 'maek-page-app-data-')))
+const customPageGrants = new CustomPageGrants(appData)
+after(() => rm(appData, { recursive: true, force: true }))
+const grantFile = (root) =>
+  join(
+    appData,
+    '.maek/custom-page-grants',
+    createHash('sha256').update(root).digest('hex') + '.json'
+  )
 
 const FIXTURES = resolve(process.cwd(), 'scripts/fixtures/custom-pages')
 const contract = JSON.parse(await readFile(join(FIXTURES, 'contract.json'), 'utf8'))
@@ -39,6 +48,7 @@ const MIME = {
 function createHost(options = {}) {
   const events = { permission: [], grant: [] }
   const host = new CustomPageHost({
+    grants: customPageGrants,
     notifyPermission: (ownerId, event) => events.permission.push({ ownerId, ...event }),
     notifyGrant: (ownerId, event) => events.grant.push({ ownerId, ...event }),
     getMimeType: (file) => MIME[file.slice(file.lastIndexOf('.')).toLowerCase()] ?? null,
@@ -209,7 +219,7 @@ async function waitForPending(host, mountId) {
 }
 
 const readGrants = async (root) =>
-  Object.keys(JSON.parse(await readFile(join(root, '.maek/custom-page-grants.json'), 'utf8')).pages)
+  Object.keys(JSON.parse(await readFile(grantFile(root), 'utf8')).pages)
 
 test('each page gets a stable origin of its own', async () => {
   await withHost(async ({ root, host, mount }) => {
@@ -413,13 +423,15 @@ test('grants follow in-app moves and disappear with deleted pages', async () => 
     assert.deepEqual((await readGrants(root)).sort(), ['moved/page.html', 'other/a.html'])
     await host.removePaths(root, ['moved'])
     assert.deepEqual(await readGrants(root), ['other/a.html'])
-    // A web-version grant file is read as is.
+    // Workspace records from another source are never imported as app approvals.
     const file = join(root, '.maek/custom-page-grants.json')
+    await mkdir(join(root, '.maek'), { recursive: true })
     await writeFile(
       file,
       JSON.stringify({ version: 1, pages: { 'tracker/other.html': { grantedAt: 1 } } })
     )
-    assert.equal(await customPageGrants.has(root, 'tracker/other.html'), true)
+    assert.equal(await customPageGrants.has(root, 'tracker/other.html'), false)
+    assert.deepEqual(await readGrants(root), ['other/a.html'])
   })
 })
 
@@ -604,7 +616,7 @@ test('a notes query asks once, then returns frontmatter from the whole workspace
       assert.equal(body.scanned, 3) // notes without frontmatter, skipped and linked folders excluded
       assert.equal(body.keys[0].key, 'status')
       // A read grant is not a save grant, and it does not announce a save grant.
-      const grants = JSON.parse(await readFile(join(root, '.maek/custom-page-grants.json'), 'utf8'))
+      const grants = JSON.parse(await readFile(grantFile(root), 'utf8'))
       assert.deepEqual(Object.keys(grants.reads), ['app/index.html'])
       assert.deepEqual(Object.keys(grants.pages), [])
       assert.equal(events.grant.length, 0)

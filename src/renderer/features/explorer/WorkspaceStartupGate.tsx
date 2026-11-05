@@ -140,6 +140,7 @@ export function WorkspaceStartupGate(): ReactElement {
 
     try {
       const result = await window.api.pickDirectory({
+        purpose: 'workspace-parent',
         defaultPath: selectedRootPath,
         title: 'Select a parent folder for your first workspace'
       })

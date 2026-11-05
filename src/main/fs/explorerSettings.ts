@@ -1,3 +1,4 @@
+import { workspaceMetadataPath } from '../security/paths'
 // Per-workspace explorer settings shared by the scanner, the watcher and the
 // renderer. Stored in `<workspace>/.maek/explorer-settings.json`.
 
@@ -26,7 +27,7 @@ export const DEFAULT_EXPLORER_SETTINGS: ExplorerSettings = {
 const cache = new Map<string, { mtimeMs: number; settings: ExplorerSettings }>()
 
 function settingsPath(rootPath: string): string {
-  return join(rootPath, EXPLORER_SETTINGS_FILE)
+  return workspaceMetadataPath(rootPath, 'explorer-settings.json')
 }
 
 function normalize(value: unknown): ExplorerSettings {

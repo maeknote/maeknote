@@ -150,12 +150,21 @@ maek-preview://p-<page hash>/_pages/<mount>/<workspace 상대 경로>
   배너는 iframe의 postMessage를 받지 않는다.
 - 같은 페이지의 다른 mount(여러 패널) 요청도 허용 한 번으로 함께 풀린다. 툴바에서 허용하면
   거부 상태도 풀린다.
-- 허용 기록 `.maek/custom-page-grants.json`:
-  `{ "version": 1, "pages": { "<페이지 경로>": { "grantedAt": <ms> } } }`.
-  웹 버전과 같은 파일이다. 앱 안의 이동·이름 변경은 기록을 따라 옮기고, 앱 안의 삭제는
+- 허용 기록은 기기 로컬 앱 저장소
+  `<userData>/.maek/custom-page-grants/<워크스페이스 실제 경로의 SHA-256>.json`에 저장한다.
+  형식은 `{ "version": 2, "root": "<실제 경로>", "pages": { "<페이지 경로>": { "grantedAt": <ms> } }, "reads": {} }`이며
+  저장·조회 권한을 분리한다. main이 저장소를 생성해 Host에 주입하며, 미리보기와 외부 브라우저 API가
+  같은 인스턴스를 사용한다. 워크스페이스의 기존 `.maek/custom-page-grants.json`은 읽거나 이전하지
+  않으므로 다음 권한 사용 때 한 번 다시 승인받는다. 앱 안의 이동·이름 변경은 기록을 따라 옮기고, 앱 안의 삭제는
   지운다. HTML 내용이 바뀌어도 허용은 유지한다. 외부(Finder) 폴더 이름 변경은 이 앱에 이름 변경
   감지가 없어 아직 따라가지 않는다(다시 허용해야 함).
 - manifest 페이지는 허용을 묻지 않는다.
+- 문서는 스키마·버전·워크스페이스 실제 경로를 검증한다. 같은 워크스페이스의 변경을 직렬화하고
+  0600 임시 파일에 기록한 뒤 rename한다. 기록 실패 시 승인 요청을 허용으로 완료하지 않는다.
+  앱 보호 폴더 `.maek`는 상위 폴더가 워크스페이스여도 HTML 경로 규칙으로 보호하고,
+  해당 보호 폴더 또는 하위 폴더를 루트로 하는 mount는 거부한다.
+  이 경계는 워크스페이스 데이터로 사용자 승인을 위조하는 경로를 막으며, 동일 사용자 권한의
+  악성 로컬 프로세스에 대한 무결성 보장은 제공하지 않는다.
 
 ## Self-save
 
@@ -194,3 +203,17 @@ CDN·외부 API를 쓸 수 있으므로, 외부 자원을 쓰는 페이지는 �
 - 차이: 저장 결정은 IPC(웹은 앱 origin의 HTTP), 외부 네트워크 차단, origin 형식.
 - 두 구현은 같은 fixture와 기대 응답 목록(계약 테스트)으로 맞춘다. 웹 구현의 위치는
   maek 저장소의 `server/features/custom-pages/`다.
+
+## Document path boundary enforcement
+
+Page document paths use `workspaceTarget` for free files and manifest resources.
+It rejects parent symlinks and case variants of protected metadata names. Internal
+manifest discovery and backup writes use their existing workspace-containment
+checks rather than the page document policy. Every document reference carries a
+required validator, rerun before reads, preparation and commit; mounts do not cache
+path authorization. Normal manifest automatic writes remain supported.
+
+The shared Markdown walker checks the real starting directory and each ancestor
+through `fs/workspacePath.ts`. Query refresh also validates files before using
+cached results. Filesystem checks and subsequent I/O are separate operations;
+concurrent replacement by another local process is not made atomic by rechecking.
