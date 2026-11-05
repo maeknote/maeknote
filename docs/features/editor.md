@@ -467,6 +467,7 @@ Editor.tsx (Orchestrator)
     │   └── Heading selector (H1-H3)
     ├── LinkHoverMenu.tsx          # Link hover popup (URL + copy/edit/unlink)
     ├── CodeBlockView.tsx          # Custom code block (language selector + copy button)
+    ├── MermaidPreview.tsx         # Debounced Mermaid diagram preview for ```mermaid blocks (lazy-loaded renderer, SVG cache in utils/mermaidRender.ts)
     ├── MathInlineView.tsx         # Inline math node view
     ├── MathBlockView.tsx          # KaTeX-backed block math node view
     ├── TableOverlay.tsx           # Table controls container

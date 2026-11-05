@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react'
 import { NodeViewWrapper, NodeViewContent } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
-import { Copy, Check } from 'lucide-react'
+import { Copy, Check, Code2 } from 'lucide-react'
 import { FloatingMenu, MenuItem } from '@renderer/shared/components'
+import { MermaidPreview } from './MermaidPreview'
 
 const LANGUAGES = [
   'arduino',
@@ -23,6 +24,7 @@ const LANGUAGES = [
   'lua',
   'makefile',
   'markdown',
+  'mermaid',
   'objectivec',
   'perl',
   'php',
@@ -55,6 +57,10 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
   const listRef = useRef<HTMLDivElement>(null)
 
   const language = node.attrs.language || 'plaintext'
+  const isMermaid = language === 'mermaid'
+  const [codeVisible, setCodeVisible] = useState(false)
+  // An empty block must stay editable, otherwise there is nothing to click into.
+  const showCode = !isMermaid || codeVisible || node.textContent.trim() === ''
 
   const handleCopy = useCallback(() => {
     navigator.clipboard.writeText(node.textContent)
@@ -134,7 +140,10 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
   }, [isLangMenuOpen, selectedIndex])
 
   return (
-    <NodeViewWrapper as="div" className="tiptap-code-block">
+    <NodeViewWrapper
+      as="div"
+      className={`tiptap-code-block${isMermaid ? ' is-mermaid' : ''}${showCode ? '' : ' is-code-hidden'}`}
+    >
       <div className="code-block-header" contentEditable={false}>
         <button
           ref={langBtnRef}
@@ -144,6 +153,17 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
         >
           {language}
         </button>
+        {isMermaid && (
+          <button
+            className="code-block-copy-btn code-block-source-toggle"
+            onClick={() => setCodeVisible((visible) => !visible)}
+            type="button"
+            aria-label={codeVisible ? 'Hide source' : 'Show source'}
+            data-tooltip={codeVisible ? 'Hide source' : 'Show source'}
+          >
+            <Code2 className="w-3 h-3" />
+          </button>
+        )}
         <button
           className="code-block-copy-btn"
           onClick={handleCopy}
@@ -189,6 +209,12 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
       </FloatingMenu>
 
       <NodeViewContent as="div" className="code-block-content" />
+
+      {isMermaid && (
+        <div className="mermaid-shell" contentEditable={false}>
+          <MermaidPreview code={node.textContent} />
+        </div>
+      )}
     </NodeViewWrapper>
   )
 }

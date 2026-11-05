@@ -917,6 +917,66 @@
   opacity: 1;
 }
 
+/* Mermaid diagram preview (code block with language "mermaid") */
+.ProseMirror .tiptap-code-block.is-code-hidden .code-block-content {
+  display: none;
+}
+
+.ProseMirror .tiptap-code-block .code-block-source-toggle {
+  margin-left: auto;
+  margin-right: 4px;
+}
+
+.ProseMirror .tiptap-code-block.is-mermaid .code-block-source-toggle {
+  opacity: 1;
+}
+
+.ProseMirror .tiptap-code-block .mermaid-shell {
+  padding: 1rem;
+  overflow-x: auto;
+  text-align: center;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.ProseMirror .tiptap-code-block.is-code-hidden .mermaid-shell {
+  border-top: none;
+}
+
+/* mermaid sets an inline max-width equal to the natural size; override it so diagrams fill the block. */
+.ProseMirror .tiptap-code-block .mermaid-preview svg {
+  display: block;
+  width: 100%;
+  max-width: none !important;
+  height: auto;
+  /* Tall diagrams would scale with the width; cap the height and let the viewBox letterbox (centered). */
+  max-height: 420px;
+}
+
+.ProseMirror .tiptap-code-block .mermaid-placeholder {
+  font-size: 0.9rem;
+  color: var(--color-text-dim);
+}
+
+.ProseMirror .tiptap-code-block .mermaid-error {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: left;
+  color: var(--color-destructive);
+}
+
+.ProseMirror .tiptap-code-block .mermaid-error-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ProseMirror .tiptap-code-block .mermaid-error-message {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
 /* ===========================================
    Math Block Styles
    =========================================== */
