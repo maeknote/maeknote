@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Deck</title>
+    <link rel="stylesheet" href="./slides-kit/maek-slides.css" />
+    <style>
+      /* Theme: change these variables, or add rules such as `.ms-slide h2 { … }`. */
+      :root {
+        --slide-accent: #c04e3e;
+        --slide-bg: #ffffff;
+        --slide-fg: #171717;
+        --slide-font: Inter, system-ui, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="deck"></div>
+    <!-- The page API exists only inside Maek Note; the kit saves through it. -->
+    <script src="_api/page.js"></script>
+    <script src="./slides-kit/maek-slides.js"></script>
+    <script>
+      MaekSlides.mount(document.getElementById('deck'), {
+        source: 'Deck.md', // the deck next to this page; created from `template` when missing
+        template: 'talk' // blank | talk | project-update | pitch
+      })
+    </script>
+  </body>
+</html>

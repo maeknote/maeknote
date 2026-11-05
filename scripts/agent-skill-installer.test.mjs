@@ -703,3 +703,43 @@ test('maek-graph ships the same page.d.ts and a dependency-free graph template',
     await cleanup()
   }
 })
+
+// ---------------------------------------------------------------- maek-slides
+
+test('maek-slides ships the kit, the page, the decks and the shared page.d.ts', async () => {
+  const html = await readFile('resources/agent-skills/maek-html/page.d.ts', 'utf8')
+  const slides = await readFile('resources/agent-skills/maek-slides/page.d.ts', 'utf8')
+  assert.equal(slides, html, 'copy maek-html/page.d.ts into maek-slides after changing it')
+
+  const { ctx, cleanup } = await sandbox()
+  try {
+    const skill = ctx.bundled.find((candidate) => candidate.id === 'maek-slides')
+    assert.ok(skill, 'maek-slides is listed')
+    assert.equal(skill.displayName, 'Slides')
+    assert.deepEqual(
+      skill.commands.map((command) => command.name),
+      ['create', 'convert', 'export']
+    )
+    for (const file of [
+      'kit/maek-slides.js',
+      'kit/maek-slides.css',
+      'kit/VERSION',
+      'templates/deck.html',
+      'templates/decks/blank.md',
+      'templates/decks/talk.md',
+      'templates/decks/project-update.md',
+      'templates/decks/pitch.md',
+      'reference.md'
+    ])
+      assert.ok(skill.files[file], `${file} is bundled`)
+    const page = await readFile(join(BUNDLE_ROOT, 'maek-slides/templates/deck.html'), 'utf8')
+    assert.match(page, /_api\/page\.js/)
+    assert.match(page, /\.\/slides-kit\/maek-slides\.js/)
+    assert.match(page, /MaekSlides\.mount\(/)
+    assert.doesNotMatch(page, /https?:\/\//, 'no remote requests')
+    const kit = await readFile(join(BUNDLE_ROOT, 'maek-slides/kit/maek-slides.js'), 'utf8')
+    assert.doesNotMatch(kit, /\b(?:src|href)=["']https?:/, 'the kit loads nothing remote')
+  } finally {
+    await cleanup()
+  }
+})
