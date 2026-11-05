@@ -95,3 +95,19 @@ All processing happens locally. Only LLM API calls go external via BYOK.
 - Keep documentation in sync with code
 - Include implementation details in feature docs
 - Track quality metrics visibly
+
+---
+
+## 11. Data in the App, Views by Skills
+
+**The app owns editing the user's data and the contract around it (file formats, indexes, the page API); new ways to view that data are built by agents as skills, and the set of native views does not grow.**
+
+> 앱은 사용자의 데이터를 편집하는 화면과 그 계약(파일 형식, 인덱스, 페이지 API)을 맡고, 그 데이터를 보는 새로운 방식은 에이전트가 스킬로 만든다. 네이티브 보기는 지금보다 늘리지 않는다.
+
+| Native (app) | Skills (`resources/agent-skills/`) |
+|---|---|
+| Note editor, databases and their four views (table, kanban, calendar, timeline), All notes, backlinks, the link index, the page API | Link graph (`maek-graph`), note queries (`maek-dataview`), slides (`maek-slides`), dashboards and tools (`maek-html`) |
+
+- A request for a new view (a graph, a board of a different shape, a dashboard) becomes a skill or a skill template, not a new native view type.
+- When a skill needs data it cannot reach, extend the contract (a page API endpoint, an index), not the app's screens.
+- Existing native views stay: they edit data (drag to change status or dates) and their settings live in the database manifest.

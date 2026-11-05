@@ -237,3 +237,5 @@ See [docs/design-docs/core-beliefs.md](./docs/design-docs/core-beliefs.md) for o
 - **Stateless Mindset**: Do not rely on context from previous conversations
 - **Code First Review**: Read adjacent files before writing code to understand existing style
 - **Type Safety**: Focus on logic, architecture, and type safety
+- **Data in the App, Views by Skills**: The app owns editing data and its contract (file formats, indexes, page API); new views are built as skills, and native views do not grow
+- **Data in the App, Views by Skills**: The app owns editing data and its contract (file formats, indexes, page API); new views are built as skills, and native views do not grow
