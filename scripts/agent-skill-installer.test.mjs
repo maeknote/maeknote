@@ -676,3 +676,30 @@ test('maek-dataview ships the same page.d.ts as maek-html and a notes browser te
     await cleanup()
   }
 })
+
+// ---------------------------------------------------------------- maek-graph
+
+test('maek-graph ships the same page.d.ts and a dependency-free graph template', async () => {
+  const html = await readFile('resources/agent-skills/maek-html/page.d.ts', 'utf8')
+  const graph = await readFile('resources/agent-skills/maek-graph/page.d.ts', 'utf8')
+  assert.equal(graph, html, 'copy maek-html/page.d.ts into maek-graph after changing it')
+  assert.match(html, /linkGraph\(query\?: MaekLinkGraphQuery\): Promise<MaekLinkGraph>/)
+  assert.match(html, /openNote\(path: string/)
+
+  const { ctx, cleanup } = await sandbox()
+  try {
+    const skill = ctx.bundled.find((candidate) => candidate.id === 'maek-graph')
+    assert.ok(skill, 'maek-graph is listed')
+    assert.equal(skill.displayName, 'Graph')
+    assert.ok(skill.files['templates/graph.html'])
+    const template = await readFile(join(BUNDLE_ROOT, 'maek-graph/templates/graph.html'), 'utf8')
+    assert.match(template, /_api\/page\.js/)
+    assert.match(template, /page\.linkGraph\(/)
+    assert.match(template, /page\.openNote\(/)
+    assert.match(template, /MaekPage\.PermissionDenied/)
+    assert.match(template, /const CONFIG = \{/)
+    assert.doesNotMatch(template, /https?:\/\//, 'no remote requests')
+  } finally {
+    await cleanup()
+  }
+})

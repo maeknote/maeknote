@@ -108,6 +108,23 @@ differently here.
 - **Never scanned**: hidden folders, `.maek`, heavy folders (`HEAVY_DIRECTORY_NAMES`), folders excluded in explorer settings, symlinks. `from` cannot leave the workspace. Above 300,000 directory entries or 20,000 notes the query returns `too_large`.
 - Dates come back as `YYYY-MM-DD` strings. The `maek-dataview` skill builds pages on this API and ships a notes browser template.
 
+## Links, Graph and Opening Notes
+
+These read the backlink index ([backlinks.md](./backlinks.md)) under the same read grant as `page.query()`:
+
+| Helper | Request | Returns |
+|---|---|---|
+| `page.links(path)` | `GET _api/links?path=` | `{ path, outgoing: [{ path, title, kind, lines }], backlinks: [{ path, title, snippets }] }` |
+| `page.linkGraph({ from, include, limit })` | `POST _api/link-graph` | `{ nodes: [{ path, title, folder, kind, outgoing, backlinks }], edges: [{ source, target, count }], total, truncated }` |
+| `page.openNote(path, mode?)` | `POST _api/open` | Opens the file in a tab of the window that shows the page |
+
+- `kind` is `note`, `file`, `folder` (databases too) or `missing`. `linkGraph` includes orphan notes and, by default, missing targets but not files (`include: { missing, files }`). `limit` keeps the most connected nodes (default 2000, max 10000).
+- Images are never links here, and self-links are dropped.
+- Hidden, ignored and excluded paths never appear.
+- `page.openNote` needs no grant: it reveals nothing to the page. It accepts existing visible workspace files only, at most one per 300 ms per page (`too_many_requests`). The renderer opens it only while the window has focus.
+- The host gets these as options (`links`, `openNote`) from `src/main/index.ts`, so the runtime keeps no Electron or SQLite imports. Without them the routes answer `unsupported` (501).
+- The `maek-graph` skill builds a graph page on this API (`templates/graph.html`). On a 2,173-note workspace it draws all 2,179 nodes and settles in under 2 s.
+
 ## External Links
 
 HTTP, HTTPS, `mailto:`, and `tel:` navigations are not opened inside Maek Note. They are handed to
