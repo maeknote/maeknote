@@ -1,0 +1,552 @@
+/* Maek slides kit. Override the variables in the page's own <style>. */
+
+:root {
+  color-scheme: light dark;
+  /* page chrome */
+  --ms-bg: #ffffff;
+  --ms-fg: #171717;
+  --ms-muted: #6b7280;
+  --ms-line: #e5e7eb;
+  --ms-soft: #f6f6f4;
+  --ms-accent: #c04e3e;
+  --ms-font: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ms-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  /* slides */
+  --slide-bg: #ffffff;
+  --slide-fg: #171717;
+  --slide-muted: #6b7280;
+  --slide-accent: var(--ms-accent);
+  --slide-font: var(--ms-font);
+  --slide-heading-font: var(--slide-font);
+  --slide-padding: 72px 88px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ms-bg: #1a1a1a;
+    --ms-fg: #e8e6e3;
+    --ms-muted: #9a9894;
+    --ms-line: #2e2e2e;
+    --ms-soft: #222222;
+  }
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ms-bg);
+  color: var(--ms-fg);
+  font: 14px/1.5 var(--ms-font);
+}
+
+.ms-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------- toolbar */
+
+.ms-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--ms-line);
+  flex-shrink: 0;
+}
+
+.ms-name {
+  font-weight: 500;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.ms-spacer {
+  flex: 1;
+}
+
+.ms-status {
+  color: var(--ms-muted);
+  font-size: 12px;
+}
+
+.ms-button {
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.ms-button:hover {
+  background: var(--ms-soft);
+  border-color: var(--ms-line);
+}
+
+.ms-button.ms-act-present {
+  color: var(--ms-accent);
+  font-weight: 500;
+}
+
+.ms-banner {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  background: #fff4e5;
+  color: #8a4b00;
+  border-bottom: 1px solid var(--ms-line);
+}
+
+.ms-banner[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- split */
+
+.ms-split {
+  --ms-split: 0.5;
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--ms-split) * 100%)) 1px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.ms-layout-editor .ms-split {
+  grid-template-columns: 1fr;
+}
+.ms-layout-editor .ms-divider,
+.ms-layout-editor .ms-preview,
+.ms-layout-preview .ms-editor,
+.ms-layout-preview .ms-divider {
+  display: none;
+}
+.ms-layout-preview .ms-split {
+  grid-template-columns: 1fr;
+}
+
+.ms-divider {
+  background: var(--ms-line);
+  cursor: col-resize;
+  position: relative;
+}
+
+.ms-divider::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.ms-editor,
+.ms-preview {
+  overflow: auto;
+  min-height: 0;
+}
+
+.ms-preview {
+  background: var(--ms-soft);
+}
+
+/* ---------------------------------------------------------------- editor (app note typography) */
+
+.ms-prose .ProseMirror {
+  outline: none;
+  min-height: 100%;
+  padding: 28px 32px 40vh;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.ms-prose .ProseMirror > * + * {
+  margin-top: 0;
+}
+
+.ms-prose h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  margin: 1.5rem 0 1rem;
+  line-height: 1.25;
+}
+
+.ms-prose h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 1.25rem 0 0.75rem;
+  line-height: 1.3;
+}
+
+.ms-prose h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 1rem 0 0.5rem;
+  line-height: 1.4;
+}
+
+.ms-prose .ProseMirror > :first-child {
+  margin-top: 0;
+}
+
+.ms-prose p {
+  margin: 0 0 0.5rem;
+}
+
+.ms-prose ul,
+.ms-prose ol {
+  padding-left: 1.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.ms-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.ms-prose ul[data-type='taskList'] li {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ms-prose code {
+  font-family: var(--ms-mono);
+  font-size: 0.88em;
+  background: var(--ms-soft);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+
+.ms-prose pre {
+  background: var(--ms-soft);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+
+.ms-prose pre code {
+  background: none;
+  padding: 0;
+}
+
+.ms-prose blockquote {
+  border-left: 3px solid var(--ms-line);
+  margin: 0 0 0.75rem;
+  padding-left: 1rem;
+  color: var(--ms-muted);
+}
+
+.ms-prose table {
+  border-collapse: collapse;
+  margin: 0 0 0.75rem;
+}
+
+.ms-prose th,
+.ms-prose td {
+  border: 1px solid var(--ms-line);
+  padding: 4px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.ms-prose img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.ms-prose a {
+  color: var(--ms-accent);
+}
+
+.ms-prose .is-empty:first-child::before,
+.ms-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--ms-muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.ms-prose .md-comment {
+  color: var(--ms-muted);
+  font-family: var(--ms-mono);
+  font-size: 0.8em;
+}
+
+.ms-prose .md-comment::before {
+  content: '<!-- ';
+}
+
+.ms-prose .md-comment::after {
+  content: ' -->';
+}
+
+/* Each separator starts the next slide; it shows that slide's number. */
+.ms-prose .ProseMirror {
+  counter-reset: slide 1;
+}
+
+.ms-prose hr {
+  counter-increment: slide;
+  border: none;
+  border-top: 1px dashed var(--ms-line);
+  margin: 2rem 0 1.25rem;
+  overflow: visible;
+  height: 0;
+  text-align: center;
+}
+
+.ms-prose hr::after {
+  content: counter(slide);
+  position: relative;
+  top: -0.7em;
+  padding: 0 8px;
+  background: var(--ms-bg);
+  color: var(--ms-muted);
+  font-size: 11px;
+}
+
+.ms-prose hr.ProseMirror-selectednode {
+  border-top-color: var(--ms-accent);
+}
+
+/* ---------------------------------------------------------------- slides */
+
+.ms-slide {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--ms-width, 1280px);
+  height: var(--ms-height, 720px);
+  padding: var(--slide-padding);
+  overflow: hidden;
+  background: var(--slide-bg);
+  color: var(--slide-fg);
+  font-family: var(--slide-font);
+  font-size: 32px;
+  line-height: 1.45;
+}
+
+.ms-slide h1,
+.ms-slide h2,
+.ms-slide h3 {
+  font-family: var(--slide-heading-font);
+  line-height: 1.2;
+  margin: 0 0 0.6em;
+}
+
+.ms-slide h1 {
+  font-size: 2.2em;
+}
+.ms-slide h2 {
+  font-size: 1.5em;
+}
+.ms-slide h3 {
+  font-size: 1.15em;
+}
+
+.ms-slide p {
+  margin: 0 0 0.6em;
+}
+
+.ms-slide ul,
+.ms-slide ol {
+  margin: 0 0 0.6em;
+  padding-left: 1.2em;
+}
+
+.ms-slide li + li {
+  margin-top: 0.25em;
+}
+
+.ms-slide li > input[type='checkbox'] {
+  margin-right: 0.4em;
+}
+
+.ms-slide table {
+  border-collapse: collapse;
+  font-size: 0.8em;
+}
+
+.ms-slide th,
+.ms-slide td {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 0.35em 0.8em;
+  text-align: left;
+}
+
+.ms-slide th {
+  font-weight: 600;
+}
+
+.ms-slide img {
+  max-width: 100%;
+  max-height: 420px;
+}
+
+.ms-slide pre {
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 10px;
+  padding: 0.6em 0.8em;
+  font-size: 0.65em;
+  overflow: hidden;
+}
+
+.ms-slide code {
+  font-family: var(--ms-mono);
+}
+
+.ms-slide a {
+  color: var(--slide-accent);
+}
+
+.ms-slide blockquote {
+  margin: 0 0 0.6em;
+  padding-left: 0.8em;
+  border-left: 4px solid var(--slide-accent);
+  color: var(--slide-muted);
+}
+
+/* Headings and at most one paragraph: a centered title slide. */
+.ms-slide.ms-title {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.ms-slide.ms-title h1 {
+  color: var(--slide-accent);
+}
+
+.ms-slide.ms-title p {
+  color: var(--slide-muted);
+}
+
+.ms-page {
+  position: absolute;
+  right: 40px;
+  bottom: 28px;
+  font-size: 18px;
+  color: var(--slide-muted);
+}
+
+/* ---------------------------------------------------------------- preview cards */
+
+.ms-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 28px 40vh 40px;
+}
+
+.ms-card {
+  position: relative;
+  cursor: pointer;
+}
+
+.ms-frame {
+  width: calc(var(--ms-width, 1280px) * var(--ms-scale, 0.3));
+  height: calc(var(--ms-height, 720px) * var(--ms-scale, 0.3));
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px var(--ms-line),
+    0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.ms-frame > .ms-slide {
+  transform: scale(var(--ms-scale, 0.3));
+  transform-origin: 0 0;
+}
+
+.ms-card.ms-current .ms-frame {
+  box-shadow: 0 0 0 2px var(--ms-accent);
+}
+
+.ms-number {
+  position: absolute;
+  left: -24px;
+  top: 0;
+  font-size: 11px;
+  color: var(--ms-muted);
+}
+
+.ms-card.ms-current .ms-number {
+  color: var(--ms-accent);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- present */
+
+.ms-show {
+  outline: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  cursor: none;
+}
+
+.ms-show[hidden] {
+  display: none;
+}
+
+.ms-stage > .ms-slide {
+  transform: scale(var(--ms-stage-scale, 1));
+}
+
+.ms-stage {
+  width: calc(var(--ms-width, 1280px) * var(--ms-stage-scale, 1));
+  height: calc(var(--ms-height, 720px) * var(--ms-stage-scale, 1));
+}
+
+.ms-stage > .ms-slide {
+  transform-origin: 0 0;
+}
+
+.ms-counter {
+  position: fixed;
+  right: 16px;
+  bottom: 12px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- print: one slide per page */
+
+.ms-print {
+  display: none;
+}
+
+@media print {
+  .ms-bar,
+  .ms-banner,
+  .ms-split,
+  .ms-show {
+    display: none !important;
+  }
+  .ms-print {
+    display: block;
+  }
+  .ms-print > .ms-slide {
+    break-after: page;
+  }
+}
