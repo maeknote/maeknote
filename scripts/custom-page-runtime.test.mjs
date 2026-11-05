@@ -729,3 +729,110 @@ test('query conditions: lists, ranges, missing values and file fields', () => {
   assert.equal(normalizeFrom('./projects/'), 'projects')
   assert.throws(() => normalizeFrom('a/../../x'))
 })
+
+// ---------------------------------------------------------------- links, graph, open
+
+function linksRequest(host, mounted, path) {
+  const url = new URL(mounted.pageUrl)
+  return host.handle(
+    new Request(
+      `maek-preview://${url.host}/_pages/${mounted.mountId}/app/_api/links?path=${encodeURIComponent(path)}`
+    )
+  )
+}
+const graphRequest = (host, mounted, body) =>
+  pageRequest(host, mounted, 'POST', 'app/_api/link-graph', body)
+const openRequest = (host, mounted, body) =>
+  pageRequest(host, mounted, 'POST', 'app/_api/open', body)
+
+function fakeLinks(calls) {
+  return {
+    noteLinks: async (root, path) => {
+      calls.push(['links', path])
+      return { path, outgoing: [], backlinks: [{ path: 'b.md', title: 'b', snippets: [] }] }
+    },
+    graph: async (root, query) => {
+      calls.push(['graph', query])
+      return { nodes: [], edges: [], total: 0, truncated: false }
+    }
+  }
+}
+
+test('links and the link graph share the read grant of query()', async () => {
+  const calls = []
+  await withHost(
+    async ({ host, events, mount }) => {
+      const mounted = await mount('app/index.html')
+      const asking = linksRequest(host, mounted, 'notes/a.md')
+      const pending = await waitForPending(host, mounted.mountId)
+      assert.equal(pending.kind, 'read')
+      await host.decide(OWNER, pending.requestId, true)
+      const links = await asking
+      assert.equal(links.status, 200)
+      assert.equal((await links.json()).backlinks[0].path, 'b.md')
+
+      const graph = await graphRequest(host, mounted, { from: './projects/', limit: 10 })
+      assert.equal(graph.status, 200)
+      assert.deepEqual(calls.at(-1), ['graph', { from: 'projects', limit: 10 }])
+      // Allowed once: the query does not ask again either.
+      assert.equal((await query(host, mounted, {})).status, 200)
+      assert.equal(events.permission.filter((e) => e.status === 'pending').length, 1)
+
+      assert.equal((await linksRequest(host, mounted, '../outside.md')).status, 400)
+      assert.equal((await linksRequest(host, mounted, '.maek/x.md')).status, 400)
+      assert.equal((await linksRequest(host, mounted, '')).status, 400)
+      assert.equal((await graphRequest(host, mounted, { from: '../' })).status, 400)
+      assert.equal((await graphRequest(host, mounted, { limit: 0 })).status, 400)
+      assert.equal((await graphRequest(host, mounted, { bogus: true })).status, 400)
+    },
+    { links: fakeLinks(calls) }
+  )
+})
+
+test('a denied read also denies links; without the index the routes are unsupported', async () => {
+  await withHost(
+    async ({ host, mount }) => {
+      const mounted = await mount('app/index.html')
+      const asking = graphRequest(host, mounted, {})
+      await host.decide(OWNER, (await waitForPending(host, mounted.mountId)).requestId, false)
+      assert.equal((await asking).status, 403)
+      assert.equal((await linksRequest(host, mounted, 'a.md')).status, 403)
+    },
+    { links: fakeLinks([]) }
+  )
+  await withHost(async ({ host, mount }) => {
+    const mounted = await mount('app/index.html')
+    const response = await graphRequest(host, mounted, {})
+    assert.equal(response.status, 501)
+    assert.equal((await response.json()).error, 'unsupported')
+  })
+})
+
+test('a page opens existing workspace files in its own window, not too fast', async () => {
+  const opened = []
+  await withHost(
+    async ({ root, host, mount }) => {
+      await mkdir(join(root, 'notes'), { recursive: true })
+      await writeFile(join(root, 'notes', '한글 노트.md'), '# x\n')
+      const mounted = await mount('app/index.html')
+      const first = await openRequest(host, mounted, { path: 'notes/한글 노트.md', mode: 'pin' })
+      assert.equal(first.status, 200)
+      assert.deepEqual(opened, [[OWNER, 'notes/한글 노트.md', 'pin']])
+      // No permission prompt: opening reveals nothing to the page.
+      assert.equal((await host.state(OWNER, mounted.mountId)).pending, null)
+
+      assert.equal((await openRequest(host, mounted, { path: 'notes/한글 노트.md' })).status, 429)
+      await new Promise((done) => setTimeout(done, 320))
+      assert.equal((await openRequest(host, mounted, { path: 'notes/missing.md' })).status, 404)
+      await new Promise((done) => setTimeout(done, 320))
+      assert.equal((await openRequest(host, mounted, { path: '../etc/passwd' })).status, 400)
+      assert.equal((await openRequest(host, mounted, { path: '.maek/x' })).status, 400)
+      assert.equal((await openRequest(host, mounted, { path: 'notes' })).status, 404)
+      assert.equal(opened.length, 1)
+
+      const viewOnly = await mount('app/index.html', { writable: false })
+      assert.equal((await openRequest(host, viewOnly, { path: 'notes/한글 노트.md' })).status, 403)
+    },
+    { openNote: (ownerId, _root, path, mode) => opened.push([ownerId, path, mode]) }
+  )
+})

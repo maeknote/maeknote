@@ -3,7 +3,7 @@ name: maek-dataview
 description: Build HTML pages that query notes across a Maek Note workspace by their YAML frontmatter, like Obsidian Dataview, and show them as tables, boards, lists or charts. Ships a ready notes browser with filters, sorting and column choice.
 metadata:
   maek-page-api: "1"
-  skill-version: "1.0.0"
+  skill-version: "1.1.0"
   display-name: "Dataview"
   request-starter: "Use the /maek-dataview skill to build the following:"
   request-hint: "a table of notes that have a due date, newest first"

@@ -6,6 +6,7 @@ import { IPC_CHANNELS } from '../shared/constants'
 import type {
   CustomPageActionResult,
   CustomPageGrantEvent,
+  CustomPageOpenFileEvent,
   CustomPagePermissionEvent,
   CustomPageStateResult,
   OpenDirectoryResult,
@@ -400,6 +401,13 @@ const api = {
     }
     ipcRenderer.on(IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.CUSTOM_PAGE_PERMISSION, handler)
+  },
+
+  onCustomPageOpenFile: (callback: (event: CustomPageOpenFileEvent) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: CustomPageOpenFileEvent): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.CUSTOM_PAGE_OPEN_FILE, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.CUSTOM_PAGE_OPEN_FILE, handler)
   },
 
   onCustomPageGrant: (callback: (event: CustomPageGrantEvent) => void): (() => void) => {

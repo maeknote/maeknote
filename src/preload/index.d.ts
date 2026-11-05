@@ -4,6 +4,7 @@ import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   CustomPageActionResult,
   CustomPageGrantEvent,
+  CustomPageOpenFileEvent,
   CustomPagePermissionEvent,
   CustomPageStateResult,
   OpenDirectoryResult,
@@ -309,6 +310,7 @@ export interface MaekAPI {
   onCustomPagePermission: (callback: (event: CustomPagePermissionEvent) => void) => () => void
 
   onCustomPageGrant: (callback: (event: CustomPageGrantEvent) => void) => () => void
+  onCustomPageOpenFile: (callback: (event: CustomPageOpenFileEvent) => void) => () => void
 
   /**
    * Opens a file with the operating system's default application.

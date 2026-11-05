@@ -20,6 +20,7 @@ const result = await build({
       'src/main/backlinks/markdownLinks.ts',
       'src/main/backlinks/backlinkIndex.ts',
       'src/main/backlinks/backlinkService.ts',
+      'src/main/backlinks/linkGraph.ts',
       'src/main/maek/databaseDb.ts',
       'src/main/maek/databaseHandlers.ts'
     ]
@@ -421,5 +422,95 @@ test('change events are reported to the listener', async () => {
     const aPath = await write(folder, 'A.md', '[B](./B.md)\n')
     await api.handleBacklinkFileEvent(folder, 'change', aPath)
     assert.ok(changed.includes('B.md'))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Page API reads: page.links, page.linkGraph
+
+const GRAPH = {
+  'Home.md':
+    '[A](./notes/A.md) [A again](./notes/A.md) [gone](./Gone.md) [db](./Tasks) [pdf](./doc.pdf) [self](./Home.md)\n',
+  'notes/A.md': '[B](./B.md)\n',
+  'notes/B.md': '![img](./p.png)\n',
+  'notes/Orphan.md': '# alone\n',
+  'Tasks/Row.md': '[home](../Home.md)\n',
+  'doc.pdf': '',
+  'notes/p.png': '',
+  'node_modules/x/Hidden.md': '[A](../../notes/A.md)\n'
+}
+
+test('link graph: notes, merged edges, kinds, no self-links or embeds', async () => {
+  await workspace(GRAPH, async (folder, db) => {
+    const graph = await api.readLinkGraph(db, folder, {})
+    const nodes = Object.fromEntries(graph.nodes.map((node) => [node.path, node]))
+    assert.deepEqual(Object.keys(nodes).sort(), [
+      'Gone.md',
+      'Home.md',
+      'Tasks/Row.md',
+      'notes/A.md',
+      'notes/B.md',
+      'notes/Orphan.md'
+    ])
+    assert.equal(nodes['Gone.md'].kind, 'missing')
+    assert.equal(nodes['notes/Orphan.md'].backlinks, 0)
+    assert.equal(nodes['notes/A.md'].title, 'A')
+    assert.equal(nodes['notes/A.md'].folder, 'notes')
+    assert.deepEqual(
+      graph.edges.find((edge) => edge.source === 'Home.md' && edge.target === 'notes/A.md'),
+      { source: 'Home.md', target: 'notes/A.md', count: 2 }
+    )
+    assert.ok(!graph.edges.some((edge) => edge.source === edge.target))
+    assert.ok(!graph.edges.some((edge) => edge.target === 'notes/p.png'), 'embeds are not edges')
+    assert.ok(!graph.nodes.some((node) => node.path.startsWith('node_modules')))
+    assert.equal(graph.truncated, false)
+
+    const withFiles = await api.readLinkGraph(db, folder, {
+      include: { files: true, missing: false }
+    })
+    const kinds = Object.fromEntries(withFiles.nodes.map((node) => [node.path, node.kind]))
+    assert.equal(kinds['Tasks'], 'folder')
+    assert.equal(kinds['doc.pdf'], 'file')
+    assert.equal(kinds['Gone.md'], undefined)
+  })
+})
+
+test('link graph: from limits the sources; limit keeps the most connected nodes', async () => {
+  await workspace(GRAPH, async (folder, db) => {
+    const scoped = await api.readLinkGraph(db, folder, { from: 'notes' })
+    assert.deepEqual(
+      scoped.edges.map((edge) => `${edge.source}>${edge.target}`),
+      ['notes/A.md>notes/B.md']
+    )
+    assert.ok(scoped.nodes.some((node) => node.path === 'notes/Orphan.md'))
+    assert.ok(!scoped.nodes.some((node) => node.path === 'Home.md'))
+
+    const top = await api.readLinkGraph(db, folder, { limit: 2 })
+    assert.equal(top.truncated, true)
+    assert.equal(top.nodes.length, 2)
+    assert.equal(top.total, 6)
+    const kept = new Set(top.nodes.map((node) => node.path))
+    assert.ok(top.edges.every((edge) => kept.has(edge.source) && kept.has(edge.target)))
+  })
+})
+
+test('note links: outgoing with lines and kinds, backlinks with snippets', async () => {
+  await workspace(GRAPH, async (folder, db) => {
+    const home = await api.readNoteLinks(db, folder, 'Home.md')
+    assert.deepEqual(
+      home.outgoing.map((link) => [link.path, link.kind, link.lines]),
+      [
+        ['notes/A.md', 'note', [1, 1]],
+        ['Gone.md', 'missing', [1]],
+        ['Tasks', 'folder', [1]],
+        ['doc.pdf', 'file', [1]]
+      ]
+    )
+    assert.deepEqual(
+      home.backlinks.map((link) => link.path),
+      ['Tasks/Row.md']
+    )
+    const a = await api.readNoteLinks(db, folder, 'notes/A.md')
+    assert.deepEqual(a.backlinks[0].snippets, [{ line: 1, text: 'A A again gone db pdf self' }])
   })
 })

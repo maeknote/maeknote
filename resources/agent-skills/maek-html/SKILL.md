@@ -3,7 +3,7 @@ name: maek-html
 description: Create or edit interactive HTML tools for Maek Note that read and save local workspace files through the MaekPage API. Also connects an HTML made in another tool to that API.
 metadata:
   maek-page-api: "1"
-  skill-version: "1.1.0"
+  skill-version: "1.2.0"
   display-name: "HTML tools"
   request-starter: "Use the /maek-html skill to build the following:"
   request-hint: "a habit tracker with a weekly view"
@@ -48,9 +48,11 @@ await page.saveAll([json, text]);          // all or nothing
 await page.create('logs/today.json', { done: true }); // must not exist yet
 await json.reload();                      // replaces value AND version with the disk contents
 const { notes } = await page.query({ where: { status: 'active' } }); // read-only, whole workspace
+const { backlinks } = await page.links('projects/plan.md');           // read-only, link index
+await page.openNote('projects/plan.md');                               // open it in a Maek Note tab
 ```
 
-`page.query()` reads note frontmatter across the workspace and asks the user once. For dashboards and note browsers, use the `maek-dataview` skill.
+`page.query()`, `page.links()` and `page.linkGraph()` read note frontmatter and links across the workspace and ask the user once. For dashboards and note browsers, use the `maek-dataview` skill; for link graphs, `maek-graph`. `page.openNote()` needs no permission; call it from a click.
 
 ## Rules
 

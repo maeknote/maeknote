@@ -23,6 +23,13 @@ import {
   type BacklinkSource
 } from './backlinkIndex'
 import { rewriteLinks } from './markdownLinks'
+import {
+  readLinkGraph,
+  readNoteLinks,
+  type LinkGraph,
+  type LinkGraphQuery,
+  type NoteLinks
+} from './linkGraph'
 
 /** How long a deleted note keeps its rows: an add with the same bytes in this window is a move or a restore. */
 export const DELETE_GRACE_MS = 1500
@@ -309,5 +316,28 @@ export function updateWorkspaceLinksAfterMove(
       oldAbsolutePath,
       newAbsolutePath
     )
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Page API reads (page.links, page.linkGraph)
+
+/** One note's outgoing links and backlinks (`path` is workspace-relative). */
+export function getWorkspaceNoteLinks(workspacePath: string, path: string): Promise<NoteLinks> {
+  return runDatabaseOperation(workspacePath, async () =>
+    readNoteLinks(await getDatabaseDb(workspacePath), workspacePath, path.normalize('NFC'))
+  )
+}
+
+/** The link graph; waits for a reconcile already queued on workspace open. */
+export function getWorkspaceLinkGraph(
+  workspacePath: string,
+  query: LinkGraphQuery
+): Promise<LinkGraph> {
+  return runDatabaseOperation(workspacePath, async () =>
+    readLinkGraph(await getDatabaseDb(workspacePath), workspacePath, {
+      ...query,
+      from: query.from?.normalize('NFC')
+    })
   )
 }

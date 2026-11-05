@@ -380,8 +380,8 @@ export function HtmlPreviewPane({
           <ShieldQuestion className="h-4 w-4 shrink-0 text-[var(--color-muted-text)]" />
           {pending.kind === 'read' ? (
             <span className="min-w-0 flex-1">
-              This page wants to read the properties (YAML frontmatter) of notes across this
-              workspace. It cannot change them. Allow it from now on?
+              This page wants to read the properties (YAML frontmatter) and links of notes across
+              this workspace. It cannot change them. Allow it from now on?
             </span>
           ) : (
             <span className="min-w-0 flex-1">

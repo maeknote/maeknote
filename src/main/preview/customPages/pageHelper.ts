@@ -187,6 +187,38 @@ export const PAGE_HELPER_SCRIPT = String.raw`/* Maek page helper (apiVersion 1) 
       this.readGranted = true
       return { notes: result.notes, total: result.total, scanned: result.scanned, keys: result.keys }
     }
+    /**
+     * One note's outgoing links and backlinks, from the app's link index.
+     * Uses the same one-time read permission as query().
+     */
+    async links(path) {
+      const response = await fetch(apiBase + 'links?path=' + encodeURIComponent(path))
+      if (!response.ok) throw await errorFor(response, null)
+      const result = await response.json()
+      this.readGranted = true
+      return { path: result.path, outgoing: result.outgoing, backlinks: result.backlinks }
+    }
+    /** Notes and the links between them (options.from: a folder). Resolves to { nodes, edges, total, truncated }. */
+    async linkGraph(options) {
+      const response = await fetch(apiBase + 'link-graph', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(options || {})
+      })
+      if (!response.ok) throw await errorFor(response, null)
+      const result = await response.json()
+      this.readGranted = true
+      return { nodes: result.nodes, edges: result.edges, total: result.total, truncated: result.truncated }
+    }
+    /** Opens a workspace file in a Maek Note tab (mode: 'preview' or 'pin'). */
+    async openNote(path, mode) {
+      const response = await fetch(apiBase + 'open', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(mode ? { path, mode } : { path })
+      })
+      if (!response.ok) throw await errorFor(response, null)
+    }
     /** Saves several documents together: all of them or none. */
     saveAll(docs) {
       return this.run(async () => {

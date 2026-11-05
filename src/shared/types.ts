@@ -1930,3 +1930,10 @@ export interface BacklinksChangedEvent {
   workspacePath: string
   targets: string[]
 }
+
+/** Main → renderer: an HTML page asked to open a workspace file (`page.openNote`). */
+export interface CustomPageOpenFileEvent {
+  /** Workspace-relative, forward slashes. */
+  path: string
+  mode: 'preview' | 'pin'
+}

@@ -180,6 +180,8 @@ import { registerBacklinkHandlers } from './backlinks/backlinkHandlers'
 import {
   handleBacklinkFileEvent,
   handleBacklinkFolderEvent,
+  getWorkspaceLinkGraph,
+  getWorkspaceNoteLinks,
   reconcileWorkspaceBacklinks,
   updateWorkspaceLinksAfterMove
 } from './backlinks/backlinkService'
@@ -907,7 +909,13 @@ const customPageHost = new CustomPageHost({
   getMimeType: getMimeTypeFromPath,
   assetHeaders: () => ({ 'content-security-policy': htmlPreviewCspHeader() }),
   // Activity prelude first (in <head>, before page scripts), bridge at </body>.
-  transformHtml: (html) => injectHtmlPreviewNavigationBridge(withPreviewActivity(html))
+  transformHtml: (html) => injectHtmlPreviewNavigationBridge(withPreviewActivity(html)),
+  links: {
+    noteLinks: (root, path) => getWorkspaceNoteLinks(root, path),
+    graph: (root, query) => getWorkspaceLinkGraph(root, query)
+  },
+  openNote: (ownerId, _root, path, mode) =>
+    sendToWebContents(ownerId, IPC_CHANNELS.CUSTOM_PAGE_OPEN_FILE, { path, mode })
 })
 const browserPages = new BrowserPageServers(customPageHost)
 const browserPageOwners = new Set<number>()

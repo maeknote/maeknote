@@ -15,6 +15,8 @@ export type PageErrorCode =
   | 'unsupported_format'
   | 'invalid_json'
   | 'invalid_text'
+  | 'unsupported'
+  | 'too_many_requests'
   | 'internal'
 
 export type ConflictReason = 'changed' | 'deleted'

@@ -10,7 +10,7 @@ import type {
 } from '../../../shared/types'
 
 export interface PermissionTarget {
-  /** `save`: write files in the page folder. `read`: query note properties in the workspace. */
+  /** `save`: write files in the page folder. `read`: query note properties and links in the workspace. */
   kind: CustomPagePermissionKind
   mountId: string
   /** webContents id of the window that shows the page. */

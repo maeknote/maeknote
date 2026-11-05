@@ -34,7 +34,8 @@ import {
   type ManifestPage,
   type ResolvedResource
 } from './manifest'
-import { NoteQueryCache, noteQueryInput } from './noteQuery'
+import type { LinkGraph, LinkGraphQuery, NoteLinks } from '../../backlinks/linkGraph'
+import { NoteQueryCache, normalizeFrom, noteQueryInput } from './noteQuery'
 import { PAGE_HELPER_SCRIPT } from './pageHelper'
 import {
   FREE_PAGE_MAX_BYTES,
@@ -73,6 +74,43 @@ export interface CustomPageHostOptions {
   /** Extra headers for static page files (the preview CSP). */
   assetHeaders: () => Record<string, string>
   transformHtml?: (html: string) => string
+  /** The backlink index, for `_api/links` and `_api/link-graph` (main only). */
+  links?: {
+    noteLinks: (root: string, path: string) => Promise<NoteLinks>
+    graph: (root: string, query: LinkGraphQuery) => Promise<LinkGraph>
+  }
+  /** Opens a workspace file in the window that shows the page (`_api/open`). */
+  openNote?: (ownerId: number, root: string, path: string, mode: 'preview' | 'pin') => void
+}
+
+const linkGraphInput = z
+  .object({
+    from: z.string().max(4096).optional(),
+    include: z
+      .object({ missing: z.boolean().optional(), files: z.boolean().optional() })
+      .strict()
+      .optional(),
+    limit: z.number().int().min(1).max(10000).optional()
+  })
+  .strict()
+
+const openNoteInput = z
+  .object({
+    path: z.string().min(1).max(4096),
+    mode: z.enum(['preview', 'pin']).optional()
+  })
+  .strict()
+
+/** A page may open at most one note per this many ms. */
+const OPEN_NOTE_INTERVAL_MS = 300
+
+/** Workspace-relative file path from a page; same rules as `from`, and not empty. */
+function notePathInput(value: string | null | undefined): string {
+  const path = normalizeFrom(value ?? '')
+  if (!path) throw badRequest('A note path is required')
+  if (isIgnoredPath(path) || path.split('/').some((segment) => segment.startsWith('.')))
+    throw badRequest(`Not a visible workspace file: ${value}`)
+  return path
 }
 
 export interface MountRequest {
@@ -106,6 +144,8 @@ interface PageMount {
   pageWrites: string[]
   /** True once the page asked for `_api/page.js`, i.e. it uses the page API helper. */
   helperRequested: boolean
+  /** When the page last opened a note (`_api/open`), for the rate guard. */
+  lastOpenAt: number
 }
 
 interface FreeWrite {
@@ -299,7 +339,8 @@ export class CustomPageHost {
       denied: false,
       readDenied: false,
       pageWrites: [],
-      helperRequested: false
+      helperRequested: false,
+      lastOpenAt: 0
     }
     this.mounts.set(mount.mountId, mount)
     return {
@@ -555,6 +596,12 @@ export class CustomPageHost {
     if (!allowed) throw denied()
   }
 
+  private requireLinks(): NonNullable<CustomPageHostOptions['links']> {
+    if (!this.options.links)
+      throw pageError(501, 'unsupported', 'Links are not available in this app version')
+    return this.options.links
+  }
+
   /** `_api/query` reads note properties across the workspace, so it asks once per page. */
   private async requireReadGrant(mount: PageMount): Promise<void> {
     if (!mount.writable)
@@ -711,6 +758,43 @@ export class CustomPageHost {
       if (!this.mounts.has(mount.mountId))
         throw pageError(403, 'permission_denied', 'The page was closed')
       return jsonResponse(200, { ok: true, ...(await this.notes.query(mount.root, query)) })
+    }
+
+    if (action === 'links' && !rest.length && isRead) {
+      const links = this.requireLinks()
+      const path = notePathInput(new URL(request.url).searchParams.get('path'))
+      await this.requireReadGrant(mount)
+      if (!this.mounts.has(mount.mountId))
+        throw pageError(403, 'permission_denied', 'The page was closed')
+      return jsonResponse(200, { ok: true, ...(await links.noteLinks(mount.root, path)) })
+    }
+
+    if (action === 'link-graph' && !rest.length && method === 'POST') {
+      const links = this.requireLinks()
+      const query = parse(linkGraphInput, (await readJsonBody(request)) ?? {})
+      const from = normalizeFrom(query.from)
+      await this.requireReadGrant(mount)
+      if (!this.mounts.has(mount.mountId))
+        throw pageError(403, 'permission_denied', 'The page was closed')
+      return jsonResponse(200, { ok: true, ...(await links.graph(mount.root, { ...query, from })) })
+    }
+
+    if (action === 'open' && !rest.length && method === 'POST') {
+      const openNote = this.options.openNote
+      if (!openNote) throw pageError(501, 'unsupported', 'Opening notes is not available here')
+      if (!mount.writable)
+        throw pageError(403, 'read_only', 'Pages outside a workspace cannot open notes')
+      const input = parse(openNoteInput, await readJsonBody(request))
+      const path = notePathInput(input.path)
+      const absolute = await resolveInWorkspace(mount.root, path)
+      const info = await stat(absolute).catch(() => null)
+      if (!info?.isFile()) throw pageError(404, 'not_found', `File not found: ${path}`)
+      const now = Date.now()
+      if (now - mount.lastOpenAt < OPEN_NOTE_INTERVAL_MS)
+        throw pageError(429, 'too_many_requests', 'Opening notes too quickly')
+      mount.lastOpenAt = now
+      openNote(mount.ownerId, mount.root, path, input.mode ?? 'preview')
+      return jsonResponse(200, { ok: true })
     }
 
     if (action === 'page.js' && !rest.length && isRead) {

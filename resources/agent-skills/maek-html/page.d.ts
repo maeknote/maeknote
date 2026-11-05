@@ -1,7 +1,9 @@
 // Typings for the Maek page helper (`<script src="_api/page.js">`), API version 1.
 // Keep in sync with src/main/preview/customPages/pageHelper.ts (checked by a test).
 
-type MaekPageTarget = { path: string; resource?: undefined } | { resource: string; path?: undefined }
+type MaekPageTarget =
+  | { path: string; resource?: undefined }
+  | { resource: string; path?: undefined }
 
 interface MaekPageStatusEvent {
   state: 'saving' | 'saved' | 'error'
@@ -94,6 +96,50 @@ interface MaekNoteQueryResult {
   keys: Array<{ key: string; count: number }>
 }
 
+type MaekLinkKind = 'note' | 'file' | 'folder' | 'missing'
+
+interface MaekNoteLinks {
+  /** Workspace-relative path of the note asked about. */
+  path: string
+  /** Links written in this note (not images), one entry per target. */
+  outgoing: Array<{ path: string; title: string; kind: MaekLinkKind; lines: number[] }>
+  /** Notes that link to this note, with the plain text of each linking line. */
+  backlinks: Array<{ path: string; title: string; snippets: Array<{ line: number; text: string }> }>
+}
+
+interface MaekLinkGraphQuery {
+  /** Folder whose notes are the sources, with subfolders. Default: the whole workspace. */
+  from?: string
+  /** Targets that do not exist (default true); files and folders such as PDFs and databases (default false). */
+  include?: { missing?: boolean; files?: boolean }
+  /** Most connected nodes kept. Default 2000, at most 10000. */
+  limit?: number
+}
+
+interface MaekLinkGraphNode {
+  /** Workspace-relative path: the node id. */
+  path: string
+  /** File name without .md. */
+  title: string
+  /** Folder of the file ('' at the workspace root). */
+  folder: string
+  kind: MaekLinkKind
+  /** Distinct targets this node links to (edges out). */
+  outgoing: number
+  /** Distinct notes linking here (edges in). */
+  backlinks: number
+}
+
+interface MaekLinkGraph {
+  /** Every note under `from` (orphans included) plus the targets of their links. */
+  nodes: MaekLinkGraphNode[]
+  /** One edge per source → target pair; `count` links in the source. */
+  edges: Array<{ source: string; target: string; count: number }>
+  /** Nodes before limit. */
+  total: number
+  truncated: boolean
+}
+
 interface MaekPageClient {
   mode: 'free' | 'manifest'
   /** False until the user allows the first save of a free page. */
@@ -124,6 +170,18 @@ interface MaekPageClient {
    * Notes without frontmatter, hidden and ignored folders are never included.
    */
   query(query?: MaekNoteQuery): Promise<MaekNoteQueryResult>
+  /**
+   * One note's outgoing links and backlinks from the app's link index
+   * (workspace-relative path). Same one-time read permission as query().
+   */
+  links(path: string): Promise<MaekNoteLinks>
+  /** Notes and the links between them. Same read permission as query(). */
+  linkGraph(query?: MaekLinkGraphQuery): Promise<MaekLinkGraph>
+  /**
+   * Opens a workspace file in a Maek Note tab ('preview' by default, 'pin' keeps
+   * the tab). Call it from a click: at most one open per 300 ms.
+   */
+  openNote(path: string, mode?: 'preview' | 'pin'): Promise<void>
 }
 
 interface MaekPageStatic {

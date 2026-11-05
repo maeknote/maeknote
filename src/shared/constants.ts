@@ -50,6 +50,7 @@ export const IPC_CHANNELS = {
   CUSTOM_PAGE_IS_SELF_SAVE: 'customPage:isSelfSave',
   CUSTOM_PAGE_PERMISSION: 'customPage:permission',
   CUSTOM_PAGE_GRANT: 'customPage:grant',
+  CUSTOM_PAGE_OPEN_FILE: 'customPage:openFile',
   FILE_OPEN_IN_DEFAULT_APP: 'fs:file:openInDefaultApp',
   FILE_WRITE: 'fs:file:write',
   FILE_RESTORE_SNAPSHOT: 'file:restore-snapshot',

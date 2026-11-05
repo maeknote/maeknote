@@ -47,6 +47,7 @@ import { useAutoSave } from './hooks/useAutoSave'
 import { describeUnsavedOutcome, runAfterSave, saveTabSession } from './services/tabSaveService'
 import { finishLinkUpdate, saveNotesBeforeMove } from './services/linkUpdates'
 import { BacklinksSection } from './components/backlinks/BacklinksSection'
+import { usePageOpenRequests } from './hooks/usePageOpenRequests'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useOrphanTabs } from './hooks/useOrphanTabs'
 import {
@@ -82,6 +83,7 @@ export function Editor(): ReactElement {
   useAutoSave()
   // Detect external file modifications and sync open tabs
   useExternalFileSync()
+  usePageOpenRequests()
   // Mark tabs whose file was deleted/moved outside the app.
   useOrphanTabs()
 
