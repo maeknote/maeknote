@@ -4,7 +4,7 @@ This changes many notes. Do not write anything until the user has seen the previ
 
 ## 1. Scope
 
-- Confirm the folder. If it already has a `.maek-database.json`, use `edit.md`.
+- Confirm the folder. If it is the workspace root, stop: the root cannot be a database (the app uses it for "All notes"), so offer a subfolder instead. If it already has a `.maek-database.json`, use `edit.md`.
 - List its **direct** `.md` files and give the count. Say that nested folders are not rows and are left alone. Do not move, copy or rename any note.
 - If the user wants notes from several folders in one database, say that a database holds one folder, and offer to convert the folder that holds most of them. Moving notes breaks their relative links, so do not move them unless the user asks for that exact change.
 

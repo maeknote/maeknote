@@ -138,6 +138,12 @@ function main() {
     console.error('Usage: node scripts/check-manifest.mjs <database folder>')
     process.exit(2)
   }
+  if (existsSync(join(folder, '.maek'))) {
+    console.error(
+      `${folder} is the workspace root. Its manifest is the app's "All notes" index, not a database to edit.`
+    )
+    process.exit(1)
+  }
   const file = join(folder, '.maek-database.json')
   if (!existsSync(file)) {
     console.error(`No .maek-database.json in ${folder}`)

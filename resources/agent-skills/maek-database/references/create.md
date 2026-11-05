@@ -4,7 +4,7 @@ Read `manifest.md` first.
 
 ## 1. Decide the shape
 
-- **Folder**: a new folder under the workspace root or under a folder the user names. If the folder already holds notes, stop and use `convert.md` instead. Never put a manifest into a folder that has one already: use `edit.md`.
+- **Folder**: a new folder under the workspace root or under a folder the user names, never the workspace root itself. If the folder already holds notes, stop and use `convert.md` instead. Never put a manifest into a folder that has one already: use `edit.md`.
 - **Name**: what the user would call it ("Projects", "Reading list").
 - **Columns**: three to six that the user will really fill in. Prefer `select` for anything with a small fixed set of values (status, priority, stage), `date` or `date-range` for time, `multi-select` for tags, `text` for the rest.
 - **Views**: always a `table`. Add a `kanban` when there is a `select` column to group by, a `calendar` when there is a `date` column, a `timeline` when there is a `date-range` column or a start and end.

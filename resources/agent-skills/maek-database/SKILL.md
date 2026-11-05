@@ -31,7 +31,7 @@ Read `references/manifest.md` first, whatever the task. It has the manifest form
 
 ## Rules for every task
 
-1. Know the folder. Paths are relative to the workspace root. If it is unclear which folder is meant, ask.
+1. Know the folder. Paths are relative to the workspace root. If it is unclear which folder is meant, ask. The workspace root itself (the folder that holds `.maek/`) is never a database folder: a `.maek-database.json` there is the app's own "All notes" index of every note. Do not edit it or create one there. If the user asks to change All notes, say that the app manages it.
 2. Never overwrite a value the user wrote. Add missing keys only. Keep key order, comments, line endings and the note body exactly as they are.
 3. Rows are the **direct** `.md` children of the database folder. Nested folders are not rows. Never move, copy, rename or delete notes unless the user asks for that exact change.
 4. The app reads a manifest only when the workspace is opened, and it ignores an invalid one without any message. So: write the manifest, run `scripts/check-manifest.mjs`, and tell the user to **reopen the workspace** (or restart the app) to see the change. Do not say the database is ready before that.

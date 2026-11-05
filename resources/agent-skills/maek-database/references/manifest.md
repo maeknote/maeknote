@@ -2,6 +2,8 @@
 
 The manifest is `<database folder>/.maek-database.json`. It is plain JSON, version 1.
 
+The one exception is the workspace root (the folder that holds `.maek/`). A manifest there has the same format but belongs to "All notes", which the app creates and rewrites itself: it lists every note in the workspace, keeps a single table view and adds a column for every frontmatter key. Leave it alone.
+
 ```json
 {
   "version": 1,
