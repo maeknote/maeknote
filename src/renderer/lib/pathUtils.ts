@@ -2,6 +2,14 @@
 // Simple path operations that work in the browser environment
 // (Node.js path module is not directly available in renderer)
 
+import {
+  decodeInternalHrefPath,
+  encodeInternalHrefPath,
+  isWorkspaceLinkHref
+} from '@shared/workspaceLinks'
+
+export { isWorkspaceLinkHref }
+
 /**
  * Join path segments together with forward slashes
  */
@@ -48,30 +56,6 @@ export function dirname(path: string): string {
 export function basename(path: string): string {
   const parts = path.split('/')
   return parts[parts.length - 1] || ''
-}
-
-function decodePathSegment(segment: string): string {
-  try {
-    return decodeURIComponent(segment)
-  } catch {
-    return segment
-  }
-}
-
-function decodeInternalHrefPath(path: string): string {
-  const [pathWithoutHash] = path.split('#')
-  const [pathWithoutQuery] = pathWithoutHash.split('?')
-  return pathWithoutQuery.split('/').map(decodePathSegment).join('/')
-}
-
-function encodeInternalHrefPath(path: string): string {
-  return path
-    .split('/')
-    .map((segment) => {
-      if (segment === '.' || segment === '..' || segment === '') return segment
-      return encodeURIComponent(segment)
-    })
-    .join('/')
 }
 
 /**
@@ -133,15 +117,6 @@ export function normalizeWorkspaceHref(href: string): string {
   const pathPart = trimmed.slice(0, suffixStart)
   const suffix = trimmed.slice(suffixStart)
   return `${encodeInternalHrefPath(decodeInternalHrefPath(pathPart))}${suffix}`
-}
-
-/**
- * Check if an href points to an internal workspace link.
- */
-export function isWorkspaceLinkHref(href: string): boolean {
-  if (!href) return false
-  if (/^(https?:\/\/|mailto:|tel:|#|data:|file:)/.test(href)) return false
-  return true
 }
 
 /**
