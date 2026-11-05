@@ -139,6 +139,10 @@ export const IPC_CHANNELS = {
   DB_APPLY_KANBAN_DROP: 'database:applyKanbanDrop',
   DB_ROWS_CHANGED: 'database:rowsChanged',
   DB_REGISTRY_CHANGED: 'database:registryChanged',
+  // Backlinks (index of links between notes)
+  BACKLINKS_GET: 'backlinks:get',
+  BACKLINKS_REBUILD: 'backlinks:rebuild',
+  BACKLINKS_CHANGED: 'backlinks:changed',
   // Onboarding
   ONBOARDING_GET_SEEN: 'onboarding:getSeen',
   ONBOARDING_SET_SEEN: 'onboarding:setSeen',

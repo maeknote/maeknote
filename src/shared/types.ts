@@ -394,8 +394,14 @@ export type MoveErrorCode =
 /**
  * Result of a file move operation
  */
+/** Notes whose links the app rewrote after a move (absolute paths). */
+export interface LinksUpdated {
+  files: string[]
+  links: number
+}
+
 export type MoveFileResult =
-  | { success: true }
+  | { success: true; linksUpdated?: LinksUpdated }
   | { success: false; error: string; code: MoveErrorCode }
 
 // ========================================
@@ -1723,6 +1729,7 @@ export type DatabaseRenameResult =
       database: DatabaseMeta
       oldAbsolutePath: string
       newAbsolutePath: string
+      linksUpdated?: LinksUpdated
     }
   | { success: false; error: string }
 
@@ -1778,7 +1785,7 @@ export interface DatabaseRenameRowRequest {
 }
 
 export type DatabaseRenameRowResult =
-  | { success: true; row: DatabaseRow }
+  | { success: true; row: DatabaseRow; linksUpdated?: LinksUpdated }
   | { success: false; error: string }
 
 export interface DatabaseUpdateViewTypeRequest {
@@ -1889,4 +1896,37 @@ export interface DiagnosticsRecordRequest {
   format?: string
   /** Byte count of the last opened document. */
   byteCount?: number
+}
+
+// ========================================
+// Backlinks
+// ========================================
+
+export interface BacklinksGetRequest {
+  workspacePath: string
+  /** Absolute path of the note (or folder) whose backlinks to list. */
+  path: string
+}
+
+export interface BacklinkItem {
+  /** Absolute path of the note that links here. */
+  sourcePath: string
+  /** The same note, workspace-relative. */
+  relativePath: string
+  /** Lines that link here (1-based, whole file) with their plain text. */
+  snippets: Array<{ line: number; text: string }>
+}
+
+export type BacklinksGetResult =
+  | { success: true; items: BacklinkItem[] }
+  | { success: false; error: string }
+
+export type BacklinksRebuildResult =
+  | { success: true; sources: number }
+  | { success: false; error: string }
+
+/** Main → renderer after the index changed. Targets are workspace-relative. */
+export interface BacklinksChangedEvent {
+  workspacePath: string
+  targets: string[]
 }

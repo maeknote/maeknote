@@ -27,6 +27,7 @@
     "perf:resize": "node scripts/resize-performance.mjs",
     "test:agent-skills": "node --test scripts/agent-skill-installer.test.mjs",
     "skills:link": "node scripts/link-agent-skills.mjs",
+    "test:backlinks": "ELECTRON_RUN_AS_NODE=1 electron --test scripts/backlinks.test.mjs",
     "test:workspace-database": "ELECTRON_RUN_AS_NODE=1 electron --test scripts/workspace-database.test.mjs scripts/database-structured.test.mjs",
     "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs scripts/preview-activity.test.mjs",
     "test:watch-service": "node --test scripts/watch-service.test.mjs",
@@ -57,6 +58,7 @@
     "electron-store": "^11.0.2",
     "electron-updater": "^6.3.9",
     "ignore": "^5.3.2",
+    "markdown-it": "^14.1.0",
     "picomatch": "^4.0.7",
     "yaml": "^2.8.2",
     "zod": "^4.3.6"

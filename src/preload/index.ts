@@ -95,6 +95,9 @@ import type {
   SetUpdateStateResult,
   InstallUpdateNowResult,
   DatabaseColumnSchema,
+  BacklinksChangedEvent,
+  BacklinksGetResult,
+  BacklinksRebuildResult,
   DatabaseCreateResult,
   DatabaseDeleteResult,
   DatabaseGetAllResult,
@@ -829,6 +832,19 @@ const api = {
     ): void => callback(payload)
     ipcRenderer.on(IPC_CHANNELS.DB_ROWS_CHANGED, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.DB_ROWS_CHANGED, handler)
+  },
+
+  backlinksGet: (workspacePath: string, path: string): Promise<BacklinksGetResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BACKLINKS_GET, { workspacePath, path }),
+
+  backlinksRebuild: (workspacePath: string): Promise<BacklinksRebuildResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BACKLINKS_REBUILD, { workspacePath }),
+
+  onBacklinksChanged: (callback: (payload: BacklinksChangedEvent) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: BacklinksChangedEvent): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.BACKLINKS_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.BACKLINKS_CHANGED, handler)
   },
 
   onDatabaseRegistryChanged: (

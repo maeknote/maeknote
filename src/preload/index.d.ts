@@ -93,6 +93,9 @@ import type {
   PersistedUpdateState,
   InstallUpdateNowResult,
   DatabaseColumnSchema,
+  BacklinksChangedEvent,
+  BacklinksGetResult,
+  BacklinksRebuildResult,
   DatabaseCreateResult,
   DatabaseDeleteResult,
   DatabaseGetAllResult,
@@ -525,6 +528,9 @@ export interface MaekAPI {
   onDatabaseRowsChanged: (
     callback: (payload: { workspacePath: string; databaseId: string }) => void
   ) => () => void
+  backlinksGet: (workspacePath: string, path: string) => Promise<BacklinksGetResult>
+  backlinksRebuild: (workspacePath: string) => Promise<BacklinksRebuildResult>
+  onBacklinksChanged: (callback: (payload: BacklinksChangedEvent) => void) => () => void
   onDatabaseRegistryChanged: (callback: (payload: { workspacePath: string }) => void) => () => void
 
   // Onboarding

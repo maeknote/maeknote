@@ -74,6 +74,26 @@ export async function getDatabaseDb(workspacePath: string): Promise<Database.Dat
 
     CREATE UNIQUE INDEX IF NOT EXISTS idx_rows_db_file
       ON database_rows(database_id, file_name);
+
+    -- Backlink index (src/main/backlinks): links written in every note,
+    -- keyed by workspace-relative path. A cache; "Rebuild" recomputes it.
+    CREATE TABLE IF NOT EXISTS link_sources (
+      path TEXT PRIMARY KEY,
+      mtime_ms INTEGER NOT NULL,
+      size INTEGER NOT NULL,
+      hash TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS links (
+      source_path TEXT NOT NULL,
+      target_path TEXT NOT NULL,
+      line INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      embed INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS links_by_target ON links(target_path);
+    CREATE INDEX IF NOT EXISTS links_by_source ON links(source_path);
   `)
 
   if (

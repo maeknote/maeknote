@@ -1,4 +1,5 @@
 import { runDatabaseOperation } from './databaseQueue'
+import { updateLinksAfterMove } from '../backlinks/backlinkService'
 import type { IpcMain } from 'electron'
 import crypto from 'crypto'
 import { existsSync } from 'fs'
@@ -58,6 +59,7 @@ import {
   getDatabaseByFolderPath,
   getDatabaseById,
   getDatabaseDb,
+  getRowById,
   getRowsByDatabase,
   hydrateDatabaseRecordFromManifest,
   renameDatabase,
@@ -737,6 +739,7 @@ export function registerDatabaseHandlers(rawIpcMain: IpcMain): void {
         }
         if (req.expectedUpdatedAt !== undefined && req.expectedUpdatedAt !== database.updatedAt)
           throw new Error('Schema changed. Refresh before saving.')
+        const before = getRowById(db, req.rowId)
         const row = await renameRowFile(
           db,
           req.workspacePath,
@@ -745,7 +748,27 @@ export function registerDatabaseHandlers(rawIpcMain: IpcMain): void {
           req.newTitle,
           req.expectedRowHash
         )
-        return { success: true, row }
+        // Links to the row's note follow its new name (the folder stays).
+        const folder = path.join(req.workspacePath, database.folderPath)
+        const linksUpdated =
+          before && before.fileName !== row.fileName
+            ? await updateLinksAfterMove(
+                db,
+                req.workspacePath,
+                path.join(folder, before.fileName),
+                path.join(folder, row.fileName)
+              ).catch((error) => {
+                console.error('[IPC] database:renameRow link update failed:', error)
+                return null
+              })
+            : null
+        return {
+          success: true,
+          row,
+          ...(linksUpdated
+            ? { linksUpdated: { files: linksUpdated.files, links: linksUpdated.links } }
+            : {})
+        }
       } catch (err) {
         console.error('[IPC] database:renameRow error:', err)
         return { success: false, error: errorMessage(err, 'Failed to rename row') }
@@ -831,11 +854,26 @@ export function registerDatabaseHandlers(rawIpcMain: IpcMain): void {
             throw new Error('Database row could not be updated')
           }
           await writeDatabaseManifestForMeta(req.workspacePath, updated)
+          // Links into the folder (the database and its rows) follow it.
+          const linksUpdated = diskRenamed
+            ? await updateLinksAfterMove(
+                db,
+                req.workspacePath,
+                oldAbsolutePath,
+                newAbsolutePath
+              ).catch((error) => {
+                console.error('[IPC] database:rename link update failed:', error)
+                return null
+              })
+            : null
           return {
             success: true,
             database: updated,
             oldAbsolutePath,
-            newAbsolutePath
+            newAbsolutePath,
+            ...(linksUpdated
+              ? { linksUpdated: { files: linksUpdated.files, links: linksUpdated.links } }
+              : {})
           }
         } catch (sqlErr) {
           if (diskRenamed) {

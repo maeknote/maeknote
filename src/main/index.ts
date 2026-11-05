@@ -176,6 +176,13 @@ import { registerDatabaseHandlers } from './maek/databaseHandlers'
 import { registerAgentSkillHandlers } from './agentSkills/ipc'
 import { closeAllDatabaseDbs, getDatabaseDb, updateDatabaseFolderPrefix } from './maek/databaseDb'
 import { handleDatabaseFileEvent } from './maek/databaseSync'
+import { registerBacklinkHandlers } from './backlinks/backlinkHandlers'
+import {
+  handleBacklinkFileEvent,
+  handleBacklinkFolderEvent,
+  reconcileWorkspaceBacklinks,
+  updateWorkspaceLinksAfterMove
+} from './backlinks/backlinkService'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
 import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
@@ -1772,10 +1779,17 @@ app.whenReady().then(async () => {
         }
         // Forward add/delete events to the database layer so indexed folders stay in sync.
         for (const change of changes.changes) {
-          if (change.isDir) continue
           const absolutePath = change.op === 'add' ? change.node?.id : change.path
           if (!absolutePath) continue
           const eventKind = change.op === 'add' ? 'add' : 'unlink'
+          // The backlink index follows every note, including those inside a folder
+          // that was added or removed as a whole.
+          void (
+            change.isDir
+              ? handleBacklinkFolderEvent(rootPath, eventKind, absolutePath)
+              : handleBacklinkFileEvent(rootPath, eventKind, absolutePath)
+          ).catch((error) => console.error('[backlinks] watcher event failed:', error))
+          if (change.isDir) continue
           void handleDatabaseFileEvent(rootPath, eventKind, absolutePath).then((touched) =>
             touched.forEach(notifyDatabaseRowsChanged)
           )
@@ -1789,6 +1803,9 @@ app.whenReady().then(async () => {
         void handleDatabaseFileEvent(rootPath, 'change', filePath).then((touched) =>
           touched.forEach(notifyDatabaseRowsChanged)
         )
+        void handleBacklinkFileEvent(rootPath, 'change', filePath).catch((error) =>
+          console.error('[backlinks] content change failed:', error)
+        )
 
         if (webContents.isDestroyed() || isSelfWriteFor(filePath, webContents.id)) return
         webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
@@ -1799,6 +1816,11 @@ app.whenReady().then(async () => {
         webContents.send(IPC_CHANNELS.WATCH_STATUS, payload)
       }
     })
+
+    // Index links on open: only notes changed since the last session are read.
+    void reconcileWorkspaceBacklinks(rootPath).catch((error) =>
+      console.error('[backlinks] reconcile failed:', error)
+    )
 
     return { success: true }
   })
@@ -1961,12 +1983,25 @@ app.whenReady().then(async () => {
             }
           }
         }
+        // Links that pointed at the old path, and the moved notes' own relative
+        // links, are rewritten so they still reach their targets.
+        const linksUpdated = rootPath
+          ? await updateWorkspaceLinksAfterMove(rootPath, sourcePath, destPath).catch((linkErr) => {
+              console.error('[IPC] file move: failed to update links:', linkErr)
+              return null
+            })
+          : null
         emitFileOperationChange(event.sender.id, rootPath, [
           { op: 'delete', path: sourcePath, isDir: sourceStat.isDirectory() }
         ])
         await emitAddedFileOperationChange(event.sender.id, rootPath, destPath)
 
-        return { success: true }
+        return {
+          success: true,
+          ...(linksUpdated?.files.length
+            ? { linksUpdated: { files: linksUpdated.files, links: linksUpdated.links } }
+            : {})
+        }
       } catch (err) {
         console.error('[IPC] file move error:', err)
         return {
@@ -3071,6 +3106,7 @@ app.whenReady().then(async () => {
   })
 
   registerDatabaseHandlers(ipcMain)
+  registerBacklinkHandlers(ipcMain)
   registerAgentSkillHandlers(ipcMain)
   registerCsvHandlers(ipcMain)
 
