@@ -5,6 +5,7 @@ import { existsSync } from 'fs'
 import { mkdir, rename as fsRename, rm } from 'fs/promises'
 import path from 'path'
 import { IPC_CHANNELS } from '../../shared/constants'
+import { isWorkspaceDatabase } from '../../shared/workspaceDatabase'
 import type {
   DatabaseAddRowRequest,
   DatabaseAddRowResult,
@@ -70,7 +71,6 @@ import {
   createRowFile,
   createRowFileAtPosition,
   deleteRowFile,
-  isWorkspaceDatabase,
   removeRowCell,
   renameRowFile,
   syncDatabaseFromDisk,

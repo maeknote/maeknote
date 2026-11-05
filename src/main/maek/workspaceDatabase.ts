@@ -13,7 +13,8 @@ import {
   updateDatabaseSchema
 } from './databaseDb'
 import { writeDatabaseManifestForMeta } from './databaseManifest'
-import { isWorkspaceDatabase, syncDatabaseFromDisk } from './databaseSync'
+import { isWorkspaceDatabase } from '../../shared/workspaceDatabase'
+import { syncDatabaseFromDisk } from './databaseSync'
 
 export const WORKSPACE_DATABASE_NAME = 'All notes'
 

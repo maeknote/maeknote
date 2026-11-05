@@ -17,6 +17,7 @@ import { createBaseline, writeFileSafely } from '../fs/safeWrite'
 import { getExcludeMatcher } from '../fs/excludeMatcher'
 import { isSkippedNotePath, listWorkspaceMarkdown } from '../fs/markdownWalk'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '../../shared/types'
+import { isWorkspaceDatabase } from '../../shared/workspaceDatabase'
 import {
   deleteRowByFileName,
   deleteRowsNotIn,
@@ -35,14 +36,9 @@ const fileSnapshots = new DatabaseFileSnapshots((raw) =>
   parseYamlData(splitMarkdownFile(raw).frontmatterRaw)
 )
 
-/**
- * The workspace database ("All notes") is registered at the root folder. Its rows
- * are every note anywhere in the workspace (with or without frontmatter), keyed by
- * workspace-relative path; other databases use the direct children of their folder.
- */
-export function isWorkspaceDatabase(database: Pick<DatabaseMeta, 'folderPath'>): boolean {
-  return database.folderPath.split('/').filter(Boolean).length === 0
-}
+// The workspace database ("All notes", see isWorkspaceDatabase) has every note
+// anywhere in the workspace as a row, keyed by workspace-relative path; other
+// databases use the direct children of their folder.
 
 /** Workspace-relative note path (forward slashes) when the workspace database covers it. */
 function workspaceNotePath(workspacePath: string, absolutePath: string): string | null {

@@ -124,6 +124,33 @@ test('deriveVisibleFiles reveals descendants when browsing as folder', () => {
   assert.ok(visible.includes(`${ROOT}/db/nested/deep.md`))
 })
 
+test('All notes preserves the file tree while folder databases still collapse', () => {
+  const raw = [
+    node('root.md'),
+    node('notes', true),
+    node('notes/nested.md'),
+    node('db', true),
+    node('db/row.md')
+  ]
+  const databases = [{ folderPath: '', name: 'All notes' }, { folderPath: 'db' }]
+
+  const visible = deriveVisibleFiles(raw, ROOT, databases)
+  assert.deepEqual(
+    visible.map((file) => file.id).sort(),
+    ['db', 'notes', 'notes/nested.md', 'root.md'].map((path) => `${ROOT}/${path}`).sort()
+  )
+  assert.equal(visible.find((file) => file.id === `${ROOT}/db`).isDatabase, true)
+  assert.ok(!visible.find((file) => file.id === `${ROOT}/notes`).isDatabase)
+
+  const searchable = deriveSearchableFiles(raw, ROOT, databases)
+  assert.deepEqual(
+    searchable.map((file) => file.id).sort(),
+    raw.map((file) => file.id).sort()
+  )
+  assert.equal(searchable.find((file) => file.id === `${ROOT}/db`).isDatabase, true)
+  assert.equal(searchable.find((file) => file.id === `${ROOT}/notes`).isDatabase, false)
+})
+
 test('deriveVisibleFiles agrees with the old prefix scan on nested database folders', () => {
   // A database folder nested inside a collapsed database folder: both the old
   // scan and the ancestor walk must hide everything under the outer folder.

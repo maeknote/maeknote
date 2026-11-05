@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { DatabaseCustomViewType } from '@shared/types'
+import { isWorkspaceDatabase } from '@shared/workspaceDatabase'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
 import { ViewSwitcher } from './components/ViewSwitcher'
 import { DatabaseTableView } from './DatabaseTableView'
@@ -42,9 +43,9 @@ export function DatabaseViewContainer({
   }, [rootPath, databaseFolderPath, databases])
 
   // All notes: add columns for keys that appeared since it was last opened.
-  const isWorkspaceDatabase = meta !== null && !meta.folderPath.split('/').some(Boolean)
+  const isAllNotes = meta !== null && isWorkspaceDatabase(meta)
   useEffect(() => {
-    if (!rootPath || !isWorkspaceDatabase) return
+    if (!rootPath || !isAllNotes) return
     let cancelled = false
     void window.api.databaseEnsureWorkspace(rootPath).then((result) => {
       if (cancelled || !result.success) return
@@ -54,7 +55,7 @@ export function DatabaseViewContainer({
     return () => {
       cancelled = true
     }
-  }, [rootPath, isWorkspaceDatabase])
+  }, [rootPath, isAllNotes])
 
   const switchQueue = useRef(Promise.resolve())
   const intent = useRef(0)
@@ -158,7 +159,7 @@ export function DatabaseViewContainer({
   }
 
   // All notes (the workspace database, folder '') is a single table.
-  if (isWorkspaceDatabase) {
+  if (isAllNotes) {
     return (
       <div className="flex h-full flex-col overflow-hidden">
         <div className="flex-1 overflow-hidden">

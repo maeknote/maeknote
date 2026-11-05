@@ -22,6 +22,7 @@ import type {
   DatabaseViewType,
   ViewTypeConfig
 } from '@shared/types'
+import { isWorkspaceDatabase } from '@shared/workspaceDatabase'
 import { useBrowseAsFolderStore } from '../stores/browseAsFolderStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFavoritesStore } from '../stores/favoritesStore'
@@ -233,7 +234,7 @@ export function useDatabaseOperations(): DatabaseOperations {
       const databases = useWorkspaceStore.getState().databases
       const dbMeta = databases.find((d) => d.id === databaseId)
       // "All notes" lives at the workspace root: never trash that folder.
-      if (dbMeta && !dbMeta.folderPath.split('/').some(Boolean)) return false
+      if (dbMeta && isWorkspaceDatabase(dbMeta)) return false
 
       const result = await window.api.databaseDelete(rootPath, databaseId)
       if (!result.success) {

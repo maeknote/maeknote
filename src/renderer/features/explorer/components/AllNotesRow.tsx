@@ -1,6 +1,7 @@
 import { useCallback, useRef, type ReactElement } from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Table2 } from 'lucide-react'
+import { isWorkspaceDatabase } from '@shared/workspaceDatabase'
 import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -34,9 +35,7 @@ export function AllNotesRow({ rootPath }: AllNotesRowProps): ReactElement {
           mode,
           kind: 'database'
         })
-      const exists = useWorkspaceStore
-        .getState()
-        .databases.some((db) => !db.folderPath.split('/').some(Boolean))
+      const exists = useWorkspaceStore.getState().databases.some(isWorkspaceDatabase)
       if (exists) return openTab()
       if (ensuring.current) return
       ensuring.current = true

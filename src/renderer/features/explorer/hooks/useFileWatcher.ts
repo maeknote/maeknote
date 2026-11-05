@@ -1,4 +1,5 @@
 import type { FileChangeList } from '@shared/types'
+import { isWorkspaceDatabase } from '@shared/workspaceDatabase'
 // useFileWatcher - Hook that manages file watcher subscription for the current workspace
 
 import { useEffect, useRef } from 'react'
@@ -20,12 +21,12 @@ export function useFileWatcher(): void {
   // subscription value-stable, because Zustand compares with Object.is and
   // equal strings are Object.is-equal.
   const openFilePathsKey = useTabStore((s) => s.tabs.map((tab) => tab.id).join('\n'))
-  // "All notes" (folder '') covers the whole workspace; it never widens the
-  // watch scope and refreshes from disk when it opens.
+  // "All notes" covers the whole workspace; it never widens the watch scope and
+  // refreshes from disk when it opens.
   const databaseFolderPathsKey = useWorkspaceStore((s) =>
     s.databases
+      .filter((db) => !isWorkspaceDatabase(db))
       .map((db) => db.folderPath)
-      .filter(Boolean)
       .join('\n')
   )
   const applyFileChanges = useWorkspaceStore((s) => s.applyFileChangeBatches)

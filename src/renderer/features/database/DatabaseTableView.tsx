@@ -35,6 +35,7 @@ import type {
   SortDirection,
   TableViewConfig
 } from '@shared/types'
+import { isWorkspaceDatabase } from '@shared/workspaceDatabase'
 import type { FloatingMenuPosition } from '@renderer/shared/components'
 import { useDatabaseView } from './hooks/useDatabaseView'
 import { Cell } from './components/Cell'
@@ -240,11 +241,11 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   const [renderLimit, setRenderLimit] = useState(ROW_RENDER_PAGE)
   const moreRowsRef = useRef<HTMLTableRowElement>(null)
 
-  const isWorkspaceDatabase = meta !== null && !meta.folderPath.split('/').some(Boolean)
+  const isAllNotes = meta !== null && isWorkspaceDatabase(meta)
   const visibleRows = useMemo(() => {
     const sorted = applySort(filteredRows, columns, viewState.sort)
-    return isWorkspaceDatabase ? propertiesFirst(sorted) : sorted
-  }, [filteredRows, columns, viewState.sort, isWorkspaceDatabase])
+    return isAllNotes ? propertiesFirst(sorted) : sorted
+  }, [filteredRows, columns, viewState.sort, isAllNotes])
   const renderedRows =
     visibleRows.length > renderLimit ? visibleRows.slice(0, renderLimit) : visibleRows
   const hasMoreRows = renderedRows.length < visibleRows.length
@@ -759,7 +760,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
-        <table className={cn('w-full border-collapse', isWorkspaceDatabase && ONE_LINE_ROWS)}>
+        <table className={cn('w-full border-collapse', isAllNotes && ONE_LINE_ROWS)}>
           {/*
            * Border convention: borders are attached to data cells only — never to
            * <tr> rows or to the leading handle / trailing "+" columns. This keeps

@@ -5,6 +5,7 @@
 
 import type { DatabaseMeta, FileNode } from '@shared/types'
 import { isHiddenRelativePath } from '@shared/hiddenPaths'
+import { isWorkspaceDatabase } from '@shared/workspaceDatabase'
 import { isWorkspaceSettingsPath } from './workspaceSettings'
 
 /**
@@ -18,8 +19,8 @@ export function databaseAbsolutePaths(rootPath: string, databases: DatabaseMeta[
   if (cached?.root === rootPath) return cached.paths
   const set = new Set<string>()
   for (const db of databases) {
-    const normalized = db.folderPath.split('/').filter(Boolean).join('/')
-    if (normalized) set.add(`${rootPath}/${normalized}`)
+    if (isWorkspaceDatabase(db)) continue
+    set.add(`${rootPath}/${db.folderPath.split('/').filter(Boolean).join('/')}`)
   }
   databasePathsMemo.set(databases, { root: rootPath, paths: set })
   return set
