@@ -557,6 +557,20 @@
   padding: 0 12px 0 16px;
   flex-shrink: 0;
   background: var(--color-background);
+  /* Lets header buttons drop their labels when the pane is narrow. */
+  container: file-header / inline-size;
+}
+
+/* Note info in the header ("3 properties", "2 backlinks"). Narrow panes keep
+   only the icon and the count. */
+.file-header-meta-button {
+  @apply flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs text-muted-text transition-colors hover:bg-surface-overlay hover:text-neutral-ink;
+}
+
+@container file-header (max-width: 560px) {
+  .file-header-meta-label {
+    display: none;
+  }
 }
 
 .file-header-title {

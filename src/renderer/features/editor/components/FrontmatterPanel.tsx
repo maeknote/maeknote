@@ -1,4 +1,4 @@
-import { useCallback, type KeyboardEvent, type ReactElement } from 'react'
+import { useCallback, type KeyboardEvent, type ReactElement, type Ref } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { TabItem } from '../types'
 import { useTabStore } from '../stores/tabStore'
@@ -7,14 +7,16 @@ import { PropertiesView } from './frontmatter/PropertiesView'
 interface FrontmatterPanelProps {
   tab: TabItem
   onSave: () => void
+  ref?: Ref<HTMLElement>
 }
 
 /**
- * Frontmatter body shown under the file header. The expand toggle and the
- * Source / Properties switch live in the header (TitleBar). Invalid YAML always
- * shows the raw source so nothing is lost.
+ * Frontmatter body shown above the note body, inside the editor scroll area so
+ * it scrolls away with the note. The expand toggle and the Source / Properties
+ * switch live in the file header (TitleBar). Invalid YAML always shows the raw
+ * source so nothing is lost.
  */
-export function FrontmatterPanel({ tab, onSave }: FrontmatterPanelProps): ReactElement | null {
+export function FrontmatterPanel({ tab, onSave, ref }: FrontmatterPanelProps): ReactElement | null {
   const updateFrontmatterRaw = useTabStore((s) => s.updateFrontmatterRaw)
   const setFrontmatterViewMode = useTabStore((s) => s.setFrontmatterViewMode)
   const isInvalid = Boolean(tab.frontmatter.validationError)
@@ -37,7 +39,7 @@ export function FrontmatterPanel({ tab, onSave }: FrontmatterPanelProps): ReactE
   if (!tab.frontmatter.expanded) return null
 
   return (
-    <section className="shrink-0 px-8 pb-1 pt-3" aria-label="Properties">
+    <section ref={ref} className="px-8 pb-1 pt-3" aria-label="Properties">
       {viewMode === 'properties' ? (
         <PropertiesView tab={tab} onSave={onSave} onSwitchToRaw={handleSwitchToRaw} />
       ) : (

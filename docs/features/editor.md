@@ -19,10 +19,10 @@
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
 │  │  │ TitleBar (32px file header: path, name, actions slot)       ││    │
-│  │  │ FrontmatterPanel (optional YAML editor)                     ││    │
+│  │  │   (+ "N properties" / "N backlinks" buttons)                ││    │
 │  │  └─────────────────────────────────────────────────────────────┘│    │
 │  │  ┌─────────────────────────────────────────────────────────────┐│    │
-│  │  │ EditorPane (Tiptap)                                         ││    │
+│  │  │ EditorPane (Tiptap; header = FrontmatterPanel, scrolls)     ││    │
 │  │  │  ┌──────────────┐ ┌────────────────────────────────────────┐││    │
 │  │  │  │BubbleToolbar │ │ Content Area                           │││    │
 │  │  │  │ + LinkInput  │ │  - Headings (H1-H3, collapsible)       │││    │

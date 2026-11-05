@@ -46,7 +46,11 @@ import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave } from './hooks/useAutoSave'
 import { describeUnsavedOutcome, runAfterSave, saveTabSession } from './services/tabSaveService'
 import { finishLinkUpdate, saveNotesBeforeMove } from './services/linkUpdates'
-import { BacklinksSection } from './components/backlinks/BacklinksSection'
+import {
+  BacklinksSection,
+  scrollIntoViewNextFrame,
+  useNoteBacklinks
+} from './components/backlinks/BacklinksSection'
 import { usePageOpenRequests } from './hooks/usePageOpenRequests'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useOrphanTabs } from './hooks/useOrphanTabs'
@@ -383,6 +387,10 @@ function EditorPaneHost({
     useTabStore.getState().setActivePane(paneId)
   }, [paneId])
   const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null)
+  const isNote = tab ? isEditableMarkdownTab(tab) : false
+  const backlinks = useNoteBacklinks(tab && isNote ? tab.id : null)
+  const propertiesRef = useRef<HTMLElement>(null)
+  const revealProperties = useCallback(() => scrollIntoViewNextFrame(propertiesRef), [])
 
   if (!tab) {
     return (
@@ -415,31 +423,35 @@ function EditorPaneHost({
           tab={tab}
           onRename={(newName) => onRename(tab, newName)}
           actionsRef={setHeaderActions}
+          backlinks={isNote ? backlinks : undefined}
+          onPropertiesOpened={revealProperties}
         />
         {isEditableMarkdownTab(tab) && <SaveProblemBanner tab={tab} />}
         <div className="min-h-0 flex-1 overflow-hidden">
           {isEditableMarkdownTab(tab) ? (
-            <div className="flex h-full min-h-0 flex-col overflow-hidden">
-              {tab.frontmatter.hasFrontmatter && (
-                <FrontmatterPanel tab={tab} onSave={() => void onSave(tab.id, tab.bodyContent)} />
-              )}
-              <div className="min-h-0 flex-1 overflow-hidden">
-                <ViewErrorBoundary
-                  resetKey={`editor:${tab.sessionId}:${paneId}`}
-                  viewLabel="markdown-editor"
-                  fallback={({ retry }) => <ViewErrorFallback title="This note" retry={retry} />}
-                >
-                  <EditorPane
-                    key={tab.id}
-                    tabId={tab.id}
-                    initialContent={tab.bodyContent}
-                    onUpdate={(content) => onUpdate(tab.id, content)}
-                    onSave={(content) => onSave(tab.id, content)}
-                    footer={<BacklinksSection notePath={tab.id} />}
-                  />
-                </ViewErrorBoundary>
-              </div>
-            </div>
+            <ViewErrorBoundary
+              resetKey={`editor:${tab.sessionId}:${paneId}`}
+              viewLabel="markdown-editor"
+              fallback={({ retry }) => <ViewErrorFallback title="This note" retry={retry} />}
+            >
+              <EditorPane
+                key={tab.id}
+                tabId={tab.id}
+                initialContent={tab.bodyContent}
+                onUpdate={(content) => onUpdate(tab.id, content)}
+                onSave={(content) => onSave(tab.id, content)}
+                header={
+                  tab.frontmatter.hasFrontmatter && (
+                    <FrontmatterPanel
+                      ref={propertiesRef}
+                      tab={tab}
+                      onSave={() => void onSave(tab.id, tab.bodyContent)}
+                    />
+                  )
+                }
+                footer={<BacklinksSection backlinks={backlinks} />}
+              />
+            </ViewErrorBoundary>
           ) : tab.viewKind === 'preview' ? (
             // Previews fill the pane edge to edge like Markdown notes (no inset card).
             <div

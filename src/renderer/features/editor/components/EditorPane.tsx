@@ -84,6 +84,7 @@ function EditorPaneContent({
   initialContent,
   onUpdate,
   onSave,
+  header,
   footer
 }: EditorPaneProps): ReactElement {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -578,12 +579,18 @@ function EditorPaneContent({
     const el = scrollRef.current
     if (!el) return
 
+    // Inputs in the header (properties) keep the browser's own drop behavior.
+    const isInHeader = (e: DragEvent): boolean =>
+      e.target instanceof Element && e.target.closest('[data-note-header]') !== null
+
     const handleContainerDragOver = (e: DragEvent): void => {
+      if (isInHeader(e)) return
       e.preventDefault()
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
     }
 
     const handleContainerDrop = (e: DragEvent): void => {
+      if (isInHeader(e)) return
       // ProseMirror already handled the drop via handleEditorDrop
       if (dropHandledByPmRef.current) return
 
@@ -685,10 +692,11 @@ function EditorPaneContent({
   return (
     <div className="maek-editor-pane">
       <div ref={scrollRef} className="maek-editor-scroll">
-        {footer ? (
+        {header || footer ? (
           // The body grows to fill the pane, so clicking below short notes
-          // still focuses the editor; the footer follows the content.
+          // still focuses the editor; header and footer scroll with the content.
           <div className="flex min-h-full flex-col">
+            {header && <div data-note-header>{header}</div>}
             <EditorContent editor={editor} className="maek-editor-body" />
             {footer}
           </div>

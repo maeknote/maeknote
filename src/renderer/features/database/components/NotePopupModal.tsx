@@ -20,6 +20,7 @@ import { SaveProblemBanner } from '../../editor/components/SaveProblemBanner'
 import { TitleBar } from '../../editor/components/TitleBar'
 import { FrontmatterPanel } from '../../editor/components/FrontmatterPanel'
 import { EditorPane } from '../../editor/components/EditorPane'
+import { scrollIntoViewNextFrame } from '../../editor/components/backlinks/BacklinksSection'
 import { toTabOpenPayload } from '../../editor/utils/readFileView'
 import { describeMarkdownAdmissionFailure } from '@shared/documentAdmission'
 import { UnsupportedFileView } from '../../editor/components/UnsupportedFileView'
@@ -54,6 +55,8 @@ export function NotePopupModal({
   /** Old path of a rename started here; the next filePath is its destination. */
   const renameFromRef = useRef<string | null>(null)
   const closingRef = useRef(false)
+  const propertiesRef = useRef<HTMLElement>(null)
+  const revealProperties = useCallback(() => scrollIntoViewNextFrame(propertiesRef), [])
   const { showToast } = useToast()
 
   const popupTab = useTabStore((s) =>
@@ -338,41 +341,43 @@ export function NotePopupModal({
 
         {popupTab && (
           <>
-            <TitleBar tab={popupTab} onRename={handleRename} actions={closeButton} />
+            <TitleBar
+              tab={popupTab}
+              onRename={handleRename}
+              actions={closeButton}
+              onPropertiesOpened={revealProperties}
+            />
             <SaveProblemBanner tab={popupTab} onDiscardClose={discardAndClose} />
             <div className="flex-1 overflow-hidden">
-              <div className="flex h-full flex-col overflow-hidden">
-                {popupTab.frontmatter.hasFrontmatter && (
-                  <FrontmatterPanel
-                    tab={popupTab}
-                    onSave={() => void handleSave(popupTab.bodyContent)}
+              {popupTab.viewKind === 'blocked' ? (
+                <UnsupportedFileView
+                  message={describeMarkdownAdmissionFailure(popupTab.blockedReason)}
+                  filePath={popupTab.id}
+                />
+              ) : (
+                <ViewErrorBoundary
+                  resetKey={`popup-editor:${popupTab.sessionId}`}
+                  viewLabel="popup-markdown-editor"
+                  fallback={({ retry }) => <ViewErrorFallback title="This note" retry={retry} />}
+                >
+                  <EditorPane
+                    key={popupTab.id}
+                    tabId={popupTab.id}
+                    initialContent={popupTab.bodyContent}
+                    onUpdate={handleUpdate}
+                    onSave={(content) => void handleSave(content)}
+                    header={
+                      popupTab.frontmatter.hasFrontmatter && (
+                        <FrontmatterPanel
+                          ref={propertiesRef}
+                          tab={popupTab}
+                          onSave={() => void handleSave(popupTab.bodyContent)}
+                        />
+                      )
+                    }
                   />
-                )}
-                <div className="flex-1 overflow-hidden">
-                  {popupTab.viewKind === 'blocked' ? (
-                    <UnsupportedFileView
-                      message={describeMarkdownAdmissionFailure(popupTab.blockedReason)}
-                      filePath={popupTab.id}
-                    />
-                  ) : (
-                    <ViewErrorBoundary
-                      resetKey={`popup-editor:${popupTab.sessionId}`}
-                      viewLabel="popup-markdown-editor"
-                      fallback={({ retry }) => (
-                        <ViewErrorFallback title="This note" retry={retry} />
-                      )}
-                    >
-                      <EditorPane
-                        key={popupTab.id}
-                        tabId={popupTab.id}
-                        initialContent={popupTab.bodyContent}
-                        onUpdate={handleUpdate}
-                        onSave={(content) => void handleSave(content)}
-                      />
-                    </ViewErrorBoundary>
-                  )}
-                </div>
-              </div>
+                </ViewErrorBoundary>
+              )}
             </div>
           </>
         )}

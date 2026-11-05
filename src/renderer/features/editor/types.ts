@@ -19,6 +19,8 @@ export interface EditorPaneProps {
   initialContent: string
   onUpdate?: (content: string) => void
   onSave?: (content: string) => void
+  /** Shown above the note body inside the scroll area (Properties). */
+  header?: ReactNode
   /** Shown under the note body inside the scroll area (Backlinks). */
   footer?: ReactNode
 }

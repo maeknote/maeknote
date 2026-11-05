@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Check, Copy, ListTree } from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode
+} from 'react'
+import { Check, Copy, Link2, ListTree } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { useToast } from '@renderer/shared/components'
 import type { TabItem } from '../types'
@@ -10,6 +18,8 @@ import {
 } from '../utils/frontmatter'
 import { flushEditBuffers } from '../services/editBuffers'
 import { useTabStore } from '../stores/tabStore'
+import { parseYamlToProperties } from '../utils/yamlProperties'
+import type { NoteBacklinks } from './backlinks/BacklinksSection'
 import { Breadcrumb } from './Breadcrumb'
 import { SplitLayoutControl } from './SplitLayoutControl'
 import { useFileRename } from './file-header/useFileRename'
@@ -21,6 +31,10 @@ interface TitleBarProps {
   actionsRef?: (element: HTMLDivElement | null) => void
   /** Extra built-in actions rendered after the slot. */
   actions?: ReactNode
+  /** Backlinks of the open note; shows a count that scrolls to the list. */
+  backlinks?: NoteBacklinks
+  /** Called after the properties panel is opened, to scroll it into view. */
+  onPropertiesOpened?: () => void
 }
 
 function getTypeLabel(tab: TabItem): string | undefined {
@@ -31,9 +45,16 @@ function getTypeLabel(tab: TabItem): string | undefined {
 /**
  * Shared 32px file header for every viewer (Markdown, previews, databases). Shows the folder path, an inline-editable
  * name with a fixed extension or type label, the format's actions (slot), and
- * the Markdown-only copy / properties controls, and the split layout control.
+ * the Markdown-only copy / properties / backlinks controls, and the split layout control.
  */
-export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps): ReactElement {
+export function TitleBar({
+  tab,
+  onRename,
+  actionsRef,
+  actions,
+  backlinks,
+  onPropertiesOpened
+}: TitleBarProps): ReactElement {
   const typeLabel = getTypeLabel(tab)
   const rename = useFileRename({
     fileName: tab.name,
@@ -51,7 +72,20 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
   const hasFrontmatter = isMarkdown && tab.frontmatter.hasFrontmatter
   const isFrontmatterInvalid = Boolean(tab.frontmatter.validationError)
   const frontmatterMode = tab.frontmatter.viewMode ?? 'properties'
-  const propertyCount = hasFrontmatter ? getFrontmatterLineCount(tab.frontmatter.raw) : 0
+  const frontmatterRaw = tab.frontmatter.raw
+  const propertyCount = useMemo(() => {
+    if (!hasFrontmatter) return 0
+    // Invalid YAML has no keys to count; fall back to its line count.
+    if (isFrontmatterInvalid) return getFrontmatterLineCount(frontmatterRaw)
+    return parseYamlToProperties(frontmatterRaw).properties.length
+  }, [hasFrontmatter, isFrontmatterInvalid, frontmatterRaw])
+  const backlinkCount = backlinks?.items?.length ?? 0
+
+  const handleToggleProperties = useCallback(() => {
+    const opening = !tab.frontmatter.expanded
+    toggleFrontmatterExpanded(tab.id)
+    if (opening) onPropertiesOpened?.()
+  }, [tab.id, tab.frontmatter.expanded, toggleFrontmatterExpanded, onPropertiesOpened])
 
   useEffect(() => {
     return () => {
@@ -135,8 +169,11 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
             )}
             <button
               type="button"
-              onClick={() => toggleFrontmatterExpanded(tab.id)}
-              className={cn('icon-button', tab.frontmatter.expanded && 'bg-surface-overlay')}
+              onClick={handleToggleProperties}
+              className={cn(
+                'file-header-meta-button',
+                tab.frontmatter.expanded && 'bg-surface-overlay text-neutral-ink'
+              )}
               aria-label={
                 tab.frontmatter.expanded
                   ? 'Hide properties'
@@ -144,9 +181,27 @@ export function TitleBar({ tab, onRename, actionsRef, actions }: TitleBarProps):
               }
               aria-pressed={tab.frontmatter.expanded}
             >
-              <ListTree size={14} />
+              <ListTree size={14} className="shrink-0" />
+              <span className="tabular-nums">{propertyCount}</span>
+              <span className="file-header-meta-label">
+                {propertyCount === 1 ? 'property' : 'properties'}
+              </span>
             </button>
           </>
+        )}
+        {backlinks && backlinkCount > 0 && (
+          <button
+            type="button"
+            onClick={backlinks.reveal}
+            className="file-header-meta-button"
+            aria-label={`Show ${backlinkCount} ${backlinkCount === 1 ? 'backlink' : 'backlinks'}`}
+          >
+            <Link2 size={14} className="shrink-0" />
+            <span className="tabular-nums">{backlinkCount}</span>
+            <span className="file-header-meta-label">
+              {backlinkCount === 1 ? 'backlink' : 'backlinks'}
+            </span>
+          </button>
         )}
         {isMarkdown && (
           <button

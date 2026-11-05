@@ -81,9 +81,16 @@ but other notes' links are not rewritten and keep pointing at the old path.
 
 ## UI
 
-`features/editor/components/backlinks/BacklinksSection.tsx` is passed to `EditorPane`
-as `footer`. It sits below the note body inside the scroll area. The body still fills
-the pane, so clicking below a short note focuses the editor.
+`features/editor/components/backlinks/BacklinksSection.tsx` holds the list and
+`useNoteBacklinks`. `EditorPaneHost` (in `Editor.tsx`) loads the list once and shares it
+between the file header and the section.
+
+- **Header count**: `TitleBar` shows "N backlinks" next to "N properties". Hidden when
+  nothing links here. Clicking it expands the list and scrolls to it. When the header
+  is 560px wide or less, both buttons show only the icon and the count (container query
+  on `.file-header`).
+- **Section**: passed to `EditorPane` as `footer`, below the note body inside the scroll
+  area. The body still fills the pane, so clicking below a short note focuses the editor.
 
 - A collapsible header "Backlinks N".
 - Each source shows its title, folder, and up to three snippets (the plain text of
