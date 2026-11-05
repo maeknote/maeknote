@@ -9,6 +9,19 @@ view config. It is managed by `src/main/maek/databaseDb.ts`; see
 [docs/features/database.md](./features/database.md) for the tables and the
 disk ↔ SQLite sync rules. `database_rows.file_hash` is an additive `TEXT NOT NULL DEFAULT ''` column containing the observed SHA-256 file hash; it is populated during reconciliation and used to reject stale row commands.
 
+### Backlink index tables
+
+Managed by `src/main/backlinks/backlinkIndex.ts`
+([docs/features/backlinks.md](./features/backlinks.md)). A cache rebuilt from note
+bodies; safe to drop.
+
+| Table | Columns | Notes |
+|---|---|---|
+| `link_sources` | `path` (PK), `mtime_ms`, `size`, `hash` | One row per indexed note; mtime + size skip unchanged notes on open |
+| `links` | `source_path`, `target_path`, `line`, `text`, `embed` | One row per link; indexed by `target_path` (backlinks) and `source_path` (reindex) |
+
+Paths are workspace-relative, forward slashes, NFC.
+
 ## Removed: Chat Database (`chat.db`)
 
 The AI chat panel stored sessions and messages in `{userData}/chat.db`. Chat was

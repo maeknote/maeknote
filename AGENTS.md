@@ -58,6 +58,8 @@ npm run format       # Prettier formatting
 npm run test:watch-plan  # File watcher policy regression test
 npm run test:custom-pages  # HTML page runtime contract tests
 npm run test:agent-skills  # Bundled agent skills, installer, page.d.ts sync
+npm run test:backlinks  # Backlink index, link rewriting on move, delete grace window
+npm run test:backlinks  # Backlink index, link rewriting on move, delete grace window
 npm run skills:link  # Symlink bundled skills into ~/.claude/skills and ~/.agents/skills (dev)
 npm run test:save-safety  # Atomic save/conflict, save pipeline, frontmatter/YAML, .maek metadata
 npm run test:watch-service  # Shared watcher worker lifecycle per workspace root
@@ -193,6 +195,8 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
 | Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings and workspace management |
 | Database | [docs/features/database.md](./docs/features/database.md) | Notion-style database views (table, kanban, calendar, timeline) backed by SQLite index |
+| Backlinks | [docs/features/backlinks.md](./docs/features/backlinks.md) | Link index, Backlinks section under notes, link rewriting when notes move |
+| Backlinks | [docs/features/backlinks.md](./docs/features/backlinks.md) | Link index, Backlinks section under notes, link rewriting when notes move |
 | Onboarding | [docs/features/onboarding.md](./docs/features/onboarding.md) | First-launch onboarding modal walkthrough |
 | Updater | [docs/features/updater.md](./docs/features/updater.md) | Auto-update banner and main-process update state |
 
