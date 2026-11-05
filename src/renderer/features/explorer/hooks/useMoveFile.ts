@@ -9,6 +9,8 @@ import {
   describeUnsavedOutcome,
   runPathChangeAfterSave
 } from '../../editor/services/tabSaveService'
+import { finishLinkUpdate, saveNotesBeforeMove } from '../../editor/services/linkUpdates'
+import type { LinksUpdated } from '@shared/types'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
 import { useFavoritesStore } from '../stores/favoritesStore'
 
@@ -49,6 +51,7 @@ export function useMoveFile(): UseMoveFileReturn {
       setIsMoving(true)
 
       try {
+        await saveNotesBeforeMove()
         const moved = await runPathChangeAfterSave(sourcePath, async () => {
           const result = await window.api.moveFile(sourcePath, destPath)
           if (result.success) useTabStore.getState().rebasePaths(sourcePath, destPath)
@@ -67,6 +70,7 @@ export function useMoveFile(): UseMoveFileReturn {
 
         await useFolderAppearanceStore.getState().rebasePath(sourcePath, destPath)
         await useFavoritesStore.getState().rebasePath(sourcePath, destPath)
+        await finishLinkUpdate(result.linksUpdated, (message) => showToast(message, 'info'))
         if (options.recordUndo !== false)
           useFileUndoStore
             .getState()
@@ -89,8 +93,10 @@ export function useMoveFile(): UseMoveFileReturn {
       let success = 0
       let failed = 0
       const steps: FileUndoStep[] = []
+      const linksUpdated: LinksUpdated = { files: [], links: 0 }
 
       try {
+        await saveNotesBeforeMove()
         for (const item of items) {
           const moved = await runPathChangeAfterSave(item.sourcePath, async () => {
             const moveResult = await window.api.moveFile(item.sourcePath, item.destPath)
@@ -107,6 +113,10 @@ export function useMoveFile(): UseMoveFileReturn {
             await useFolderAppearanceStore.getState().rebasePath(item.sourcePath, item.destPath)
             await useFavoritesStore.getState().rebasePath(item.sourcePath, item.destPath)
             steps.push({ kind: 'move', from: item.sourcePath, to: item.destPath })
+            if (result.linksUpdated) {
+              linksUpdated.files.push(...result.linksUpdated.files)
+              linksUpdated.links += result.linksUpdated.links
+            }
             success++
           } else {
             failed++
@@ -116,6 +126,13 @@ export function useMoveFile(): UseMoveFileReturn {
             }
           }
         }
+
+        // A note rewritten for one item may have moved with a later one; its
+        // old path matches no tab and is skipped.
+        linksUpdated.files = [...new Set(linksUpdated.files)]
+        await finishLinkUpdate(linksUpdated, (message) => {
+          if (failed === 0) showToast(message, 'info')
+        })
 
         // Summary toast for partial success
         if (success > 0 && failed > 0) {

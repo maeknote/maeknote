@@ -45,6 +45,8 @@ import { useTabBridge } from './hooks/useTabBridge'
 import { useTabPersistence } from './hooks/useTabPersistence'
 import { useAutoSave } from './hooks/useAutoSave'
 import { describeUnsavedOutcome, runAfterSave, saveTabSession } from './services/tabSaveService'
+import { finishLinkUpdate, saveNotesBeforeMove } from './services/linkUpdates'
+import { BacklinksSection } from './components/backlinks/BacklinksSection'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useOrphanTabs } from './hooks/useOrphanTabs'
 import {
@@ -130,13 +132,17 @@ export function Editor(): ReactElement {
       // The header rolls the name back when this throws.
       let message: string | null = null
       try {
+        await saveNotesBeforeMove()
         const renamed = await runAfterSave(tab.sessionId, async () => {
           const result = await window.api.moveFile(oldPath, newPath)
           if (!result.success) throw new Error(result.error)
           useTabStore.getState().rebasePaths(oldPath, newPath)
+          return result.linksUpdated
         })
-        if (renamed.ok) void useFavoritesStore.getState().rebasePath(oldPath, newPath)
-        else message = describeUnsavedOutcome(renamed.outcome)
+        if (renamed.ok) {
+          void useFavoritesStore.getState().rebasePath(oldPath, newPath)
+          await finishLinkUpdate(renamed.value, (linkMessage) => showToast(linkMessage, 'info'))
+        } else message = describeUnsavedOutcome(renamed.outcome)
       } catch (err) {
         message = err instanceof Error ? err.message : 'Failed to rename'
       }
@@ -427,6 +433,7 @@ function EditorPaneHost({
                     initialContent={tab.bodyContent}
                     onUpdate={(content) => onUpdate(tab.id, content)}
                     onSave={(content) => onSave(tab.id, content)}
+                    footer={<BacklinksSection notePath={tab.id} />}
                   />
                 </ViewErrorBoundary>
               </div>

@@ -16,6 +16,7 @@ import { useCallback } from 'react'
 import { useToast } from '@renderer/shared/components'
 import { join } from '@renderer/lib/pathUtils'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
+import { useLinkUpdateReporter } from '@renderer/features/editor/hooks/useLinkUpdateReporter'
 import type {
   DatabaseColumnSchema,
   DatabaseMeta,
@@ -116,6 +117,7 @@ async function refreshRegistry(rootPath: string): Promise<void> {
 
 export function useDatabaseOperations(): DatabaseOperations {
   const { showToast } = useToast()
+  const reportLinkUpdate = useLinkUpdateReporter()
 
   const createDatabase = useCallback(
     async (parentDir: string | null, viewType: DatabaseViewType = 'table'): Promise<void> => {
@@ -219,9 +221,10 @@ export function useDatabaseOperations(): DatabaseOperations {
           .record(`Rename ${trimmed}`, [
             { kind: 'move', from: result.oldAbsolutePath, to: result.newAbsolutePath, databaseId }
           ])
+      await reportLinkUpdate(result.linksUpdated)
       return result.database
     },
-    [showToast]
+    [showToast, reportLinkUpdate]
   )
 
   const deleteDatabase = useCallback(

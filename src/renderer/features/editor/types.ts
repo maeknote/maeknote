@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { JSONContent } from '@tiptap/core'
 import type { FileBaseline } from '@shared/types'
@@ -18,6 +19,8 @@ export interface EditorPaneProps {
   initialContent: string
   onUpdate?: (content: string) => void
   onSave?: (content: string) => void
+  /** Shown under the note body inside the scroll area (Backlinks). */
+  footer?: ReactNode
 }
 
 export type PreviewFormat =

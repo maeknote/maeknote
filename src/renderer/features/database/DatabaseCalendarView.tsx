@@ -56,6 +56,7 @@ import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
 import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 import { rowTitle } from './utils/rowTitle'
+import { useLinkUpdateReporter } from '@renderer/features/editor/hooks/useLinkUpdateReporter'
 
 const ROW_DRAG_MIME = 'application/x-maek-row-id'
 
@@ -311,6 +312,7 @@ export function DatabaseCalendarView({
     [rootPath, meta]
   )
 
+  const reportLinkUpdate = useLinkUpdateReporter()
   const handlePopupRename = useCallback(
     async (newFileName: string): Promise<void> => {
       if (!rootPath || !meta || !popupFilePath) throw new Error('Workspace not ready')
@@ -328,11 +330,12 @@ export function DatabaseCalendarView({
         meta.updatedAt
       )
       if (!result.success) throw new Error(result.error)
+      void reportLinkUpdate(result.linksUpdated)
       const newPath = resolveRowFilePath(rootPath, meta.folderPath, result.row.fileName)
       setPopupFilePath(newPath)
       await reload()
     },
-    [rootPath, meta, rows, popupFilePath, reload]
+    [rootPath, meta, rows, popupFilePath, reload, reportLinkUpdate]
   )
 
   const handleDayClick = useCallback(

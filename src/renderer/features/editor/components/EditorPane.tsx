@@ -83,7 +83,8 @@ function EditorPaneContent({
   tabId,
   initialContent,
   onUpdate,
-  onSave
+  onSave,
+  footer
 }: EditorPaneProps): ReactElement {
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -684,7 +685,16 @@ function EditorPaneContent({
   return (
     <div className="maek-editor-pane">
       <div ref={scrollRef} className="maek-editor-scroll">
-        <EditorContent editor={editor} className="h-full" />
+        {footer ? (
+          // The body grows to fill the pane, so clicking below short notes
+          // still focuses the editor; the footer follows the content.
+          <div className="flex min-h-full flex-col">
+            <EditorContent editor={editor} className="maek-editor-body" />
+            {footer}
+          </div>
+        ) : (
+          <EditorContent editor={editor} className="h-full" />
+        )}
         <BubbleToolbar editor={editor} notePath={tabId} />
         <LinkHoverMenu editor={editor} notePath={tabId} />
         <TableOverlay editor={editor} />

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '@shared/types'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
+import { useLinkUpdateReporter } from '@renderer/features/editor/hooks/useLinkUpdateReporter'
 
 interface RowSnapshot {
   rows: DatabaseRow[]
@@ -268,6 +269,7 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     [rootPath, meta]
   )
 
+  const reportLinkUpdate = useLinkUpdateReporter()
   const renameRow = useCallback(
     async (rowId: string, newTitle: string): Promise<boolean> => {
       if (!rootPath || !meta) return false
@@ -284,9 +286,10 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
         return false
       }
       await reload()
+      await reportLinkUpdate(result.linksUpdated)
       return true
     },
-    [rootPath, meta, reload, snapshot]
+    [rootPath, meta, reload, snapshot, reportLinkUpdate]
   )
 
   const reorderRows = useCallback(

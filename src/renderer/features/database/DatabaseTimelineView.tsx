@@ -54,6 +54,7 @@ import { deriveDefaultsFromFilter } from './utils/filterDefaults'
 import { applySort } from './utils/rowSort'
 import { mergeViewConfig, readViewState } from './viewConfigHelpers'
 import { rowTitle } from './utils/rowTitle'
+import { useLinkUpdateReporter } from '@renderer/features/editor/hooks/useLinkUpdateReporter'
 
 interface DatabaseTimelineViewProps {
   databaseFolderPath: string
@@ -431,6 +432,7 @@ export function DatabaseTimelineView({
     [rootPath, meta]
   )
 
+  const reportLinkUpdate = useLinkUpdateReporter()
   const handlePopupRename = useCallback(
     async (newFileName: string): Promise<void> => {
       if (!rootPath || !meta || !popupFilePath) throw new Error('Workspace not ready')
@@ -449,13 +451,14 @@ export function DatabaseTimelineView({
         meta.updatedAt
       )
       if (!result.success) throw new Error(result.error)
+      void reportLinkUpdate(result.linksUpdated)
       const newPath = resolveRowFilePath(rootPath, meta.folderPath, result.row.fileName)
       // Drive the popup to reload from the new path. The modal's load effect
       // tears down the old tab and re-injects a fresh one keyed by newPath.
       setPopupFilePath(newPath)
       await reload()
     },
-    [rootPath, meta, rows, popupFilePath, reload]
+    [rootPath, meta, rows, popupFilePath, reload, reportLinkUpdate]
   )
 
   const handleAddRow = useCallback(async (): Promise<void> => {

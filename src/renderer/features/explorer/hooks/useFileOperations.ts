@@ -12,6 +12,7 @@ import {
   runPathChangeAfterSave
 } from '../../editor/services/tabSaveService'
 import { isTabDirty } from '@renderer/features/editor/utils/frontmatter'
+import { finishLinkUpdate, saveNotesBeforeMove } from '../../editor/services/linkUpdates'
 import { useClipboardStore, type ClipboardItem } from '../stores/clipboardStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useFolderAppearanceStore } from '../stores/folderAppearanceStore'
@@ -198,6 +199,7 @@ export function useFileOperations(): UseFileOperationsReturn {
       if (oldPath === newPath) return true
       try {
         // Open notes under the path are saved first and wait during the move.
+        await saveNotesBeforeMove()
         const moved = await runPathChangeAfterSave(oldPath, async () => {
           const result = await window.api.moveFile(oldPath, newPath)
           if (result.success) useTabStore.getState().rebasePaths(oldPath, newPath)
@@ -213,6 +215,7 @@ export function useFileOperations(): UseFileOperationsReturn {
         }
         await useFolderAppearanceStore.getState().rebasePath(oldPath, newPath)
         await useFavoritesStore.getState().rebasePath(oldPath, newPath)
+        await finishLinkUpdate(moved.value.linksUpdated, (message) => showToast(message, 'info'))
         if (options.recordUndo !== false)
           useFileUndoStore
             .getState()

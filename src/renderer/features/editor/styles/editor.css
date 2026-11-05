@@ -27,6 +27,17 @@
   overflow-y: auto;
 }
 
+/* With a footer (Backlinks) the editor fills the space above it. */
+.maek-editor-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.maek-editor-body > .ProseMirror {
+  flex: 1 0 auto;
+}
+
 .ProseMirror {
   outline: none;
   min-height: 100%;

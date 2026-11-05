@@ -52,6 +52,7 @@ import { applySort, propertiesFirst, TITLE_SORT_COLUMN_ID } from './utils/rowSor
 import { isOperatorAllowed } from './utils/filterOperators'
 import { mergeTableViewConfig, resolveColumnOrder } from './tableViewConfig'
 import { rowFolder, rowOpenNames, rowTitle } from './utils/rowTitle'
+import { useLinkUpdateReporter } from '@renderer/features/editor/hooks/useLinkUpdateReporter'
 
 /** Rows mounted per page; more mount as the table scrolls. */
 const ROW_RENDER_PAGE = 200
@@ -524,6 +525,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     setPopupFilePath(null)
   }, [])
 
+  const reportLinkUpdate = useLinkUpdateReporter()
   const handlePopupRename = useCallback(
     async (newFileName: string): Promise<void> => {
       if (!rootPath || !meta || !popupFilePath) throw new Error('Workspace not ready')
@@ -540,10 +542,11 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
         meta.updatedAt
       )
       if (!result.success) throw new Error(result.error)
+      void reportLinkUpdate(result.linksUpdated)
       setPopupFilePath(`${databaseFolderPath}/${result.row.fileName}`)
       await reload()
     },
-    [rootPath, meta, rows, popupFilePath, databaseFolderPath, reload]
+    [rootPath, meta, rows, popupFilePath, databaseFolderPath, reload, reportLinkUpdate]
   )
 
   if (!meta) {
