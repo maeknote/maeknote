@@ -27,6 +27,31 @@
   overflow-y: auto;
 }
 
+/* HTML comments kept from the Markdown source (read-only, delete to remove). */
+.ProseMirror .md-comment {
+  color: var(--color-text-tertiary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8em;
+}
+
+.ProseMirror div.md-comment {
+  margin: 0.25rem 0;
+  white-space: pre-wrap;
+}
+
+.ProseMirror .md-comment::before {
+  content: '<!-- ';
+}
+
+.ProseMirror .md-comment::after {
+  content: ' -->';
+}
+
+.ProseMirror .md-comment.ProseMirror-selectednode {
+  outline: 1px solid var(--color-input-border-focus);
+  border-radius: 4px;
+}
+
 /* With a footer (Backlinks) the editor fills the space above it. */
 .maek-editor-body {
   display: flex;

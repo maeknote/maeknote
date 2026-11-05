@@ -1,6 +1,7 @@
 import { Markdown } from 'tiptap-markdown'
 import { Extension } from '@tiptap/core'
 import type MarkdownIt from 'markdown-it'
+import { MarkdownComments } from './markdownComment'
 
 const MarkdownRules = Extension.create({
   name: 'maekMarkdownRules',
@@ -31,6 +32,7 @@ const MarkdownRules = Extension.create({
  */
 export const MaekMarkdown = Markdown.extend({
   addExtensions() {
-    return [...(this.parent?.() ?? []), MarkdownRules]
+    // Comments (Marp directives, speaker notes) are kept verbatim.
+    return [...(this.parent?.() ?? []), MarkdownRules, ...MarkdownComments]
   }
 })

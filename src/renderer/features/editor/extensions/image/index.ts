@@ -3,7 +3,7 @@ import type { Editor, Range } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { defaultMarkdownSerializer } from 'prosemirror-markdown'
+import { serializeBlockImage } from './imageMarkdown'
 import { ImageView } from '../../components/image/ImageView'
 
 interface MarkdownImageOptions {
@@ -177,7 +177,7 @@ export const MaekImage = TiptapImage.extend<MarkdownImageOptions>({
   addStorage() {
     return {
       markdown: {
-        serialize: defaultMarkdownSerializer.nodes.image,
+        serialize: serializeBlockImage,
         parse: {
           // Standard markdown image parsing is handled by tiptap-markdown.
         }
