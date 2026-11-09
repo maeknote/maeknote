@@ -31,6 +31,7 @@
     "build:slides-kit": "node scripts/build-slides-kit.mjs",
     "test:slides-kit": "node scripts/build-slides-kit.mjs --check && node --test scripts/slides-kit.test.mjs",
     "test:backlinks": "ELECTRON_RUN_AS_NODE=1 electron --test scripts/backlinks.test.mjs",
+    "test:note-links": "node --test scripts/missing-note-links.test.mjs",
     "test:workspace-database": "ELECTRON_RUN_AS_NODE=1 electron --test scripts/workspace-database.test.mjs scripts/database-structured.test.mjs",
     "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs scripts/page-boundary.test.mjs scripts/page-grants.test.mjs scripts/preview-activity.test.mjs",
     "test:page-grants:app": "node scripts/page-grants-app.mjs",

@@ -5,6 +5,7 @@ import { useTabStore } from '../stores/tabStore'
 import { resolveTabOpenPayload } from './openFileTab'
 import { createDatabaseTabOpenPayload } from './readFileView'
 import type { FileNode } from '@shared/types'
+import { hasUrlScheme } from '@shared/workspaceLinks'
 
 function findWorkspaceNode(absPath: string): FileNode | null {
   return normalizedPathIndex(getSearchableFilesSnapshot()).get(pathKey(absPath)) ?? null
@@ -42,4 +43,27 @@ export async function openWorkspaceTargetPath(absPath: string): Promise<boolean>
 export async function openWorkspaceTargetHref(sourcePath: string, href: string): Promise<boolean> {
   const absPath = resolvePath(dirname(sourcePath), href)
   return openWorkspaceTargetPath(absPath)
+}
+
+/**
+ * Why a note link did not open, as a toast message, or null when nothing should
+ * be said (`scheme:` links such as `obsidian:` are not files).
+ */
+async function describeUnopenedLink(sourcePath: string, href: string): Promise<string | null> {
+  if (hasUrlScheme(href)) return null
+  const absPath = resolvePath(dirname(sourcePath), href)
+  const [exists] = await window.api.pathsExist([absPath], { match: 'openable' }).catch(() => [true])
+  return exists ? "Couldn't open this link" : 'Note not found'
+}
+
+/** Opens a note link; on failure, passes the reason to `report`. */
+export async function openWorkspaceLink(
+  sourcePath: string,
+  href: string,
+  report: (message: string) => void
+): Promise<boolean> {
+  if (await openWorkspaceTargetHref(sourcePath, href)) return true
+  const message = await describeUnopenedLink(sourcePath, href)
+  if (message) report(message)
+  return false
 }

@@ -60,6 +60,7 @@ npm run test:custom-pages  # HTML page runtime contract tests
 npm run test:agent-skills  # Bundled agent skills, installer, page.d.ts sync
 npm run test:backlinks  # Backlink index, link rewriting on move, delete grace window
 npm run test:backlinks  # Backlink index, link rewriting on move, delete grace window
+npm run test:note-links  # Missing note link targets (dimmed links to deleted notes)
 npm run skills:link  # Symlink bundled skills into ~/.claude/skills and ~/.agents/skills (dev)
 npm run test:save-safety  # Atomic save/conflict, save pipeline, frontmatter/YAML, .maek metadata
 npm run test:watch-service  # Shared watcher worker lifecycle per workspace root

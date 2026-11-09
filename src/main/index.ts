@@ -19,7 +19,7 @@ import {
 import type { MenuItemConstructorOptions, MessageBoxOptions, OpenDialogOptions } from 'electron'
 import { join, basename, dirname, extname, relative, resolve, sep } from 'path'
 import { existsSync, statSync, lstatSync } from 'fs'
-import { rename, writeFile, mkdir, stat, realpath, rm } from 'fs/promises'
+import { access, rename, writeFile, mkdir, stat, realpath, rm } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
@@ -77,6 +77,7 @@ import type {
   RescanWorkspaceResult,
   ReconcileDirectoriesRequest,
   ReconcileDirectoriesResult,
+  PathsExistOptions,
   WatchStatusEvent,
   MoveFileRequest,
   MoveFileResult,
@@ -2602,19 +2603,26 @@ app.whenReady().then(async () => {
     }
   )
 
-  // IPC Handler: exact-case existence check for a batch of paths. Used by the
-  // renderer to confirm an external delete really removed a file (orphan tabs).
-  // Inputs must be inside the window's workspace root.
+  // IPC Handler: existence check for a batch of paths inside the window's
+  // workspace root. `exact` (default) compares names exactly: orphan tabs use it
+  // to confirm an external delete. `openable` asks the file system, which on
+  // macOS ignores case and NFC/NFD: missing note links use it, so a link is
+  // marked missing only when opening it would fail.
   ipcMain.handle(
     IPC_CHANNELS.FS_PATHS_EXIST,
-    async (event, paths: string[]): Promise<boolean[]> => {
+    async (event, paths: string[], options?: PathsExistOptions): Promise<boolean[]> => {
       const root = watchService.getRootPath(event.sender.id)
+      const openable = options?.match === 'openable'
       const probe = createExactCaseProbe()
       return Promise.all(
         paths.map(async (path) => {
           if (typeof path !== 'string') return false
           if (!root || !isPathWithinWorkspace(root, path)) return false
-          return probe.exists(path)
+          if (!openable) return probe.exists(path)
+          return access(path).then(
+            () => true,
+            () => false
+          )
         })
       )
     }

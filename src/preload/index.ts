@@ -33,6 +33,7 @@ import type {
   RescanWorkspaceResult,
   ReconcileDirectoriesRequest,
   ReconcileDirectoriesResult,
+  PathsExistOptions,
   WatchStatusEvent,
   MoveFileResult,
   ReadFileResult,
@@ -281,11 +282,12 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.FS_RECONCILE_DIRECTORIES, req),
 
   /**
-   * Exact-case existence check for a batch of paths (inside the workspace).
-   * Used to confirm an external delete before orphaning a tab.
+   * Existence check for a batch of paths (inside the workspace). `exact`
+   * (default) confirms an external delete before orphaning a tab; `openable`
+   * tells whether a note link can be opened.
    */
-  pathsExist: (paths: string[]): Promise<boolean[]> =>
-    ipcRenderer.invoke(IPC_CHANNELS.FS_PATHS_EXIST, paths),
+  pathsExist: (paths: string[], options?: PathsExistOptions): Promise<boolean[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FS_PATHS_EXIST, paths, options),
 
   /**
    * Subscribe to watcher health (restart recovered / gave up).

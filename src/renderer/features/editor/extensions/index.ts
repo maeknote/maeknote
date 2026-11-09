@@ -20,6 +20,7 @@ import { MaekHeading } from './heading'
 import { MaekImage } from './image'
 import { NoteLinkTrigger } from './note-link-trigger'
 import { SearchHighlight } from './search-highlight'
+import { MissingNoteLinks } from './missing-note-links'
 import { DocumentAdmission } from './documentAdmission'
 import type { MarkdownAdmissionFailure } from '@shared/documentAdmission'
 import type { Node } from '@tiptap/pm/model'
@@ -83,6 +84,8 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     TypographyRules,
     // Find-in-note match highlighting (decorations only)
     SearchHighlight,
+    // Dims note links whose target file is gone (decorations only)
+    MissingNoteLinks,
     DocumentAdmission.configure({
       onRejected: config.onDocumentRejected,
       readSnapshot: config.readMarkdownSnapshot,

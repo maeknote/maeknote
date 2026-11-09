@@ -319,6 +319,16 @@ export interface RescanDirectoryRequest {
  * renderer can feed it back through `applyFileChanges` unchanged. Only
  * additions are emitted — deletions remain chokidar's responsibility.
  */
+/**
+ * How `pathsExist` decides that a path exists:
+ * - `exact`: the name matches the directory entry exactly (default).
+ * - `openable`: the file system finds it, so opening it would succeed
+ *   (on macOS case and NFC/NFD are ignored).
+ */
+export interface PathsExistOptions {
+  match?: 'exact' | 'openable'
+}
+
 export type RescanDirectoryResult =
   | { success: true; changes: FileChangeList }
   | { success: false; error: string }

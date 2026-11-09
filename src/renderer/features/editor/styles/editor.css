@@ -1291,6 +1291,15 @@
   cursor: pointer;
 }
 
+/* Note link whose target file is gone. The decoration span sits inside the
+   <a>, so the anchor is selected with :has(). Kept after the :hover rule. */
+.ProseMirror a.maek-note-link:has(.maek-note-link-missing),
+.ProseMirror a.maek-note-link:has(.maek-note-link-missing):hover {
+  color: var(--color-text-dim);
+  text-decoration-style: dashed;
+  text-decoration-color: color-mix(in srgb, var(--color-text-dim) 60%, transparent);
+}
+
 .ProseMirror a.maek-note-link::before {
   content: '';
   display: inline-block;

@@ -79,6 +79,24 @@ rewrite runs in reverse.
 Out of scope: moves made outside the app (Finder, git). The index treats them as moves,
 but other notes' links are not rewritten and keep pointing at the old path.
 
+## Missing links
+
+Deleting a note does not touch links to it. In the editor, a note link whose target can no longer
+be opened is dimmed with a dashed underline, and clicking it shows `Note not found`. Nothing is
+written to the note: when the file comes back (undo, restore from Trash, a new note with that
+name), the link looks normal again.
+
+- `extensions/missing-note-links.ts`: decorations only (`maek-note-link-missing`), mapped through edits.
+- `hooks/useMissingNoteLinks.ts`: 300 ms after a document change or any file tree batch, checks
+  every link target of the open note with `pathsExist(paths, { match: 'openable' })`. That asks the
+  file system, so on macOS a wrong-case or NFD/NFC-different name that still opens is not marked.
+- `utils/noteLinkTargets.ts`: resolves hrefs like the click handler. URLs, `scheme:` links, bare
+  `#fragment` links and paths outside the workspace are never marked.
+- A click that fails says `Note not found` when the target is gone and `Couldn't open this link`
+  otherwise (a plain folder, for example).
+
+Tests: `npm run test:note-links`.
+
 ## UI
 
 `features/editor/components/backlinks/BacklinksSection.tsx` holds the list and

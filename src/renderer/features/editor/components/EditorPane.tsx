@@ -23,6 +23,7 @@ import {
   readImageFilesAsImportSources
 } from '../services/noteImageImport'
 import { useHeadingCollapseSync } from '../hooks/useHeadingCollapseSync'
+import { useMissingNoteLinks } from '../hooks/useMissingNoteLinks'
 import { workspaceHref } from '@renderer/lib/pathUtils'
 import { getDisplayName } from '../utils/displayName'
 import {
@@ -32,7 +33,7 @@ import {
 import { assessEditableContent } from '../utils/frontmatter'
 import { assessMarkdownContent, describeMarkdownAdmissionFailure } from '@shared/documentAdmission'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { openWorkspaceTargetHref } from '../utils/openWorkspaceTarget'
+import { openWorkspaceLink } from '../utils/openWorkspaceTarget'
 import type { FileNode } from '@shared/types'
 import '../styles/editor.css'
 import { UnsupportedFileView } from './UnsupportedFileView'
@@ -399,9 +400,7 @@ function EditorPaneContent({
         const href = linkEl.getAttribute('href')
         if (!href) return false
 
-        void (async () => {
-          await openWorkspaceTargetHref(tabId, href)
-        })()
+        void openWorkspaceLink(tabId, href, (message) => showToast(message, 'error'))
 
         return true // ProseMirror calls event.preventDefault()
       }
@@ -427,6 +426,7 @@ function EditorPaneContent({
   })
 
   useHeadingCollapseSync(editor, tabId)
+  useMissingNoteLinks(editor, tabId)
 
   // ── Find in note (Cmd/Ctrl+F) ──
   const [findOpen, setFindOpen] = useState(false)

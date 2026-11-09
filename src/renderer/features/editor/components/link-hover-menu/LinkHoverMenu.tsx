@@ -15,8 +15,9 @@ import { getDisplayName } from '../../utils/displayName'
 import {
   getWorkspaceTargetDisplayName,
   getWorkspaceTargetIsDatabase,
-  openWorkspaceTargetHref
+  openWorkspaceLink
 } from '../../utils/openWorkspaceTarget'
+import { useToast } from '@renderer/shared/components'
 import type { FileNode } from '@shared/types'
 
 /** Long enough to move the pointer from the link onto the menu. */
@@ -41,6 +42,7 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
   const [editUrl, setEditUrl] = useState('')
   const [editText, setEditText] = useState('')
   const [position, setPosition] = useState({ x: 0, y: 0 })
+  const { showToast } = useToast()
 
   const containerRef = useRef<HTMLDivElement>(null)
   const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -203,9 +205,11 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
 
   const handleOpenWorkspaceTarget = useCallback(async () => {
     if (!linkData) return
-    const opened = await openWorkspaceTargetHref(notePath, linkData.href)
+    const opened = await openWorkspaceLink(notePath, linkData.href, (message) =>
+      showToast(message, 'error')
+    )
     if (opened) hide()
-  }, [linkData, notePath, hide])
+  }, [linkData, notePath, hide, showToast])
 
   const handleEditNote = useCallback(() => {
     if (!linkData) return

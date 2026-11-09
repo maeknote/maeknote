@@ -618,6 +618,7 @@ Editor.tsx (Orchestrator)
 | Link             | `@tiptap/extension-link`                               | `openOnClick: false`, `autolink: true`, `linkOnPaste: true`                                                                                                                 |
 | TypographyRules  | Custom (`typographyRules.ts`)                          | Input rules: `->` → `→`, `<-` → `←`                                                                                                                                         |
 | SearchHighlight  | Custom (`search-highlight.ts`)                         | Cmd/Ctrl+F find in note: opens when the note is the focused pane's tab, seeds the query from a short selection, starts at the cursor, closes by selecting the current match |
+| MissingNoteLinks | Custom (`missing-note-links.ts`)                       | Dims note links whose target is gone (decorations only; checked by `useMissingNoteLinks`). See [backlinks.md](./backlinks.md#missing-links) |
 | SlashCommand     | Custom (`slash-command/slashCommand.ts`)               | Triggered by `/`, renders command palette                                                                                                                                   |
 
 ### Slash Command Items

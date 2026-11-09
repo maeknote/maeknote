@@ -223,6 +223,10 @@ export class IpcFilePolicy {
         return
       case C.FS_PATHS_EXIST:
         for (const path of texts.parse(args[0])) this.files.check(owner, path)
+        z.object({ match: z.enum(['exact', 'openable']).optional() })
+          .strict()
+          .optional()
+          .parse(args[1])
         return
       case C.FILE_VALIDATE_UNDO:
         for (const path of texts.parse(req().paths)) this.files.check(owner, path, 'write')
