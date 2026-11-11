@@ -136,6 +136,9 @@ export function NotePicker(): React.ReactNode {
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      // Let the IME finish composing first. Selecting here moves focus to the
+      // editor, and the IME would then commit the pending character there.
+      if (e.nativeEvent.isComposing) return
       if (e.key === 'Escape') {
         e.preventDefault()
         close()
