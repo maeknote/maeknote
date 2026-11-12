@@ -179,16 +179,16 @@
 /* Base menu container */
 .menu-container {
   min-width: 180px;
-  padding: 6px;
+  padding: 4px;
 }
 
 /* Menu item - common style for all menu items */
 .menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 5px 10px;
   font-size: 13px;
   font-weight: 450;
   color: var(--color-neutral-ink);
@@ -249,7 +249,7 @@
 .menu-separator {
   height: 1px;
   background: var(--color-border-subtle);
-  margin: 4px 6px;
+  margin: 3px 6px;
 }
 
 /* ========== Animations ========== */
