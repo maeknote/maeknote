@@ -37,3 +37,16 @@ code {
 .no-drag {
   -webkit-app-region: no-drag;
 }
+
+/*
+ * Drag regions are resolved by Electron from element rectangles, not by
+ * stacking order (z-index). Any overlay that can reach the title bar area
+ * (context menus, popovers, modal backdrops, portaled content) must opt out
+ * explicitly, otherwise the header drag region swallows clicks beneath it.
+ */
+body > *:not(#root),
+.fixed,
+[role='menu'],
+[role='dialog'] {
+  -webkit-app-region: no-drag;
+}
