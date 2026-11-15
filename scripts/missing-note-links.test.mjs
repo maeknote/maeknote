@@ -112,3 +112,41 @@ test('missingRanges keeps only links whose target was reported missing', () => {
   ])
   assert.deepEqual(missingRanges(links, ['/w/a.md', '/w/b.md'], [true, true]), [])
 })
+
+const { workspacePathsExist } = await loadTs('src/main/fs/workspacePathsExist.ts')
+const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises')
+const { tmpdir } = await import('node:os')
+const { join } = await import('node:path')
+
+test(
+  'openable links accept the filesystem Unicode spelling of the workspace root',
+  {
+    skip: process.platform !== 'darwin'
+  },
+  async () => {
+    const base = await mkdtemp(join(tmpdir(), 'note-link-'))
+    try {
+      const root = join(base, '노트'.normalize('NFD'))
+      await mkdir(root)
+      const file = join(root, 'B.md')
+      await writeFile(file, 'note')
+      assert.deepEqual(
+        await workspacePathsExist(root, [file.normalize('NFC')], {
+          match: 'openable'
+        }),
+        [true]
+      )
+      const outside = join(base, 'outside.md')
+      await writeFile(outside, 'outside')
+      assert.deepEqual(await workspacePathsExist(root, [outside], { match: 'openable' }), [false])
+      assert.deepEqual(
+        await workspacePathsExist(root, [join(root, 'missing.md')], {
+          match: 'openable'
+        }),
+        [false]
+      )
+    } finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  }
+)

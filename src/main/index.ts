@@ -1,5 +1,6 @@
 import { DeleteSnapshotStore, fileFingerprint } from './fs/deleteSnapshot'
 import { createExactCaseProbe } from './fs/exactPath'
+import { isPathWithinWorkspace, workspacePathsExist } from './fs/workspacePathsExist'
 import { copyIntoDirectory } from './fs/copyIntoDirectory'
 import { registerCsvHandlers } from './maek/csvFiles'
 import { ExternalLinks, isExternalAppUrl } from './externalLinks'
@@ -19,7 +20,7 @@ import {
 import type { MenuItemConstructorOptions, MessageBoxOptions, OpenDialogOptions } from 'electron'
 import { join, basename, dirname, extname, relative, resolve, sep } from 'path'
 import { existsSync, statSync, lstatSync } from 'fs'
-import { access, rename, writeFile, mkdir, stat, realpath, rm } from 'fs/promises'
+import { rename, writeFile, mkdir, stat, realpath, rm } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
@@ -755,15 +756,6 @@ function isDirectoryPath(path: string): boolean {
   } catch {
     return false
   }
-}
-
-function isPathWithinWorkspace(workspacePath: string, targetPath: string): boolean {
-  const normalizedWorkspacePath = resolve(workspacePath)
-  const normalizedTargetPath = resolve(targetPath)
-  return (
-    normalizedTargetPath === normalizedWorkspacePath ||
-    normalizedTargetPath.startsWith(normalizedWorkspacePath + sep)
-  )
 }
 
 async function isRealPathWithinWorkspace(
@@ -2612,19 +2604,7 @@ app.whenReady().then(async () => {
     IPC_CHANNELS.FS_PATHS_EXIST,
     async (event, paths: string[], options?: PathsExistOptions): Promise<boolean[]> => {
       const root = watchService.getRootPath(event.sender.id)
-      const openable = options?.match === 'openable'
-      const probe = createExactCaseProbe()
-      return Promise.all(
-        paths.map(async (path) => {
-          if (typeof path !== 'string') return false
-          if (!root || !isPathWithinWorkspace(root, path)) return false
-          if (!openable) return probe.exists(path)
-          return access(path).then(
-            () => true,
-            () => false
-          )
-        })
-      )
+      return workspacePathsExist(root, paths, options)
     }
   )
 
