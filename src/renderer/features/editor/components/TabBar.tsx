@@ -855,6 +855,15 @@ function TabGroupEditMenu({ x, y, group, onClose }: TabGroupEditMenuProps): Reac
           </div>
         </div>
       </div>
+      <MenuSeparator />
+      <MenuItem
+        icon={<Ungroup className="h-4 w-4" />}
+        label="Ungroup"
+        onClick={() => {
+          useTabStore.getState().ungroupTabs(group.id)
+          onClose()
+        }}
+      />
     </FloatingMenu>
   )
 }
