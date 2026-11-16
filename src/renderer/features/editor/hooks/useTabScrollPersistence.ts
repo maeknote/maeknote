@@ -3,6 +3,12 @@ import { useTabStore } from '../stores/tabStore'
 
 const SCROLL_SAVE_INTERVAL_MS = 150
 const RESTORE_WINDOW_MS = 1500
+const pdfPositions = new Map<string, { page: number; fraction: number; left: number }>()
+useTabStore.subscribe((state) => {
+  const sessions = new Set(state.tabs.map((tab) => tab.sessionId))
+  for (const sessionId of pdfPositions.keys())
+    if (!sessions.has(sessionId)) pdfPositions.delete(sessionId)
+})
 
 /**
  * Preserve a tab's scroll position across tab switches within the window session.
@@ -27,6 +33,9 @@ export function useTabScrollPersistence(
     restoredRef.current = false
     const target = useTabStore.getState().scrollPositionsByTabId[tabId] ?? 0
 
+    const sessionId = useTabStore.getState().tabs.find((tab) => tab.id === tabId)?.sessionId
+    const pageTarget = sessionId ? pdfPositions.get(sessionId) : undefined
+    const pages = Array.from(el.querySelectorAll<HTMLElement>('[data-pdf-page]'))
     let pendingScrollTop: number | null = null
     let saveTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -38,6 +47,25 @@ export function useTabScrollPersistence(
 
     const handleScroll = (): void => {
       if (!restoredRef.current) return
+      if (sessionId) {
+        const top = el.getBoundingClientRect().top + 20
+        let low = 0
+        let high = pages.length - 1
+        while (low < high) {
+          const middle = (low + high) >> 1
+          if (pages[middle].getBoundingClientRect().bottom <= top) low = middle + 1
+          else high = middle
+        }
+        const page = pages[low]
+        if (page) {
+          const rect = page.getBoundingClientRect()
+          pdfPositions.set(sessionId, {
+            page: Number(page.dataset.pdfPage),
+            fraction: rect.height > 0 ? (top - rect.top) / rect.height : 0,
+            left: el.scrollLeft
+          })
+        }
+      }
       pendingScrollTop = el.scrollTop
       if (saveTimer !== null) return
       saveTimer = setTimeout(() => {
@@ -61,14 +89,24 @@ export function useTabScrollPersistence(
       }
     }
 
-    if (target <= 0) {
+    if (target <= 0 && !pageTarget) {
       finishRestore()
     } else {
       const applyTarget = (): void => {
         if (restoredRef.current) return
         const maxScroll = el.scrollHeight - el.clientHeight
         if (maxScroll <= 0) return
-        const next = Math.min(target, maxScroll)
+        const page = pageTarget ? pages[Math.min(pageTarget.page, pages.length) - 1] : undefined
+        const pageTop =
+          page && pageTarget
+            ? el.scrollTop +
+              page.getBoundingClientRect().top -
+              el.getBoundingClientRect().top +
+              pageTarget.fraction * page.getBoundingClientRect().height -
+              20
+            : target
+        const next = Math.max(0, Math.min(pageTop, maxScroll))
+        if (pageTarget) el.scrollLeft = pageTarget.left
         if (Math.abs(el.scrollTop - next) > 0.5) {
           el.scrollTop = next
         }

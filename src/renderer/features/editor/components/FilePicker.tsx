@@ -1,3 +1,4 @@
+import { manuallyReloadTab } from '../services/externalFileSync'
 import { getTreeIndex, revealInTree } from '@renderer/features/explorer'
 import { useLayout } from '@renderer/context'
 import { useToast } from '@renderer/shared/components'
@@ -32,6 +33,7 @@ import {
 import type { FileNode } from '../../../../shared/types'
 
 interface FilePickerProps {
+  initialQuery?: string
   onClose: () => void
 }
 
@@ -41,10 +43,22 @@ const OVERSCAN = 4
 const LIST_ID = 'file-picker-results'
 const optionId = (index: number): string => `${LIST_ID}-option-${index}`
 
-export function FilePicker({ onClose }: FilePickerProps): ReactElement {
+export function FilePicker({ onClose, initialQuery = '' }: FilePickerProps): ReactElement {
   const { isLeftCollapsed, toggleLeft } = useLayout()
   const { showToast } = useToast()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
+  const commandMode = query.startsWith('>')
+  const activeTab = useTabStore((state) => state.tabs.find((tab) => tab.id === state.activeTabId))
+  const canReload = !!activeTab && ['editor', 'preview', 'blocked'].includes(activeTab.viewKind)
+  const commandVisible =
+    commandMode && canReload && 'reload from disk'.includes(query.slice(1).trim().toLowerCase())
+  const runReload = useCallback(() => {
+    if (!activeTab) return
+    onClose()
+    void manuallyReloadTab(activeTab.id).catch((error) =>
+      showToast(error instanceof Error ? error.message : 'Reload failed', 'error')
+    )
+  }, [activeTab, onClose, showToast])
   const deferredQuery = useDeferredValue(query)
   const [focusedIndex, setFocusedIndex] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -94,10 +108,14 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
   )
 
   // Build Fuse index once per `files` change
-  const fuse = useMemo(() => getWorkspaceSearchIndex(files, rootPath), [files, rootPath])
+  const fuse = useMemo(
+    () => (commandMode ? null : getWorkspaceSearchIndex(files, rootPath)),
+    [commandMode, files, rootPath]
+  )
 
   // Rank results against the current query (deferred to keep input responsive)
   const results = useMemo((): RankedResult[] => {
+    if (!fuse) return []
     if (!deferredQuery.trim()) {
       const topRecents = topRecentsFrom(recentEntries, SEARCH_TUNING.emptyStateRecentsLimit)
       const byId = getTreeIndex(files)
@@ -160,6 +178,13 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
         return
       }
 
+      if (commandMode) {
+        if (e.key === 'Enter' && commandVisible) {
+          e.preventDefault()
+          runReload()
+        }
+        return
+      }
       const last = results.length - 1
       const page = Math.max(1, Math.floor(viewportHeight / ROW_HEIGHT) - 1)
       if (e.key === 'ArrowDown' && e.metaKey) {
@@ -185,7 +210,16 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
         handleSelect(results[focusedIndex].file)
       }
     },
-    [results, focusedIndex, handleSelect, onClose, viewportHeight]
+    [
+      results,
+      focusedIndex,
+      handleSelect,
+      onClose,
+      viewportHeight,
+      commandMode,
+      commandVisible,
+      runReload
+    ]
   )
 
   // Keep the focused row in view (rows outside the window are not in the DOM,
@@ -228,13 +262,21 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
             value={query}
             onChange={(e) => handleQueryChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search files..."
+            placeholder="Search files or type > for commands..."
             role="combobox"
-            aria-label="Search files"
-            aria-expanded={results.length > 0}
+            aria-label={commandMode ? 'Search commands' : 'Search files'}
+            aria-expanded={commandMode ? commandVisible : results.length > 0}
             aria-controls={LIST_ID}
             aria-autocomplete="list"
-            aria-activedescendant={focusedIndex >= 0 ? optionId(focusedIndex) : undefined}
+            aria-activedescendant={
+              commandMode
+                ? commandVisible
+                  ? optionId(0)
+                  : undefined
+                : focusedIndex >= 0
+                  ? optionId(focusedIndex)
+                  : undefined
+            }
             className="flex-1 text-sm text-neutral-ink bg-transparent placeholder:text-muted-text"
             style={{ outline: 'none', boxShadow: 'none', border: 'none' }}
             spellCheck={false}
@@ -254,7 +296,25 @@ export function FilePicker({ onClose }: FilePickerProps): ReactElement {
           className="flex-1 overflow-y-auto"
           onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         >
-          {results.length === 0 ? (
+          {commandMode ? (
+            <div id={LIST_ID} role="listbox" aria-label="Commands">
+              {commandVisible ? (
+                <button
+                  id={optionId(0)}
+                  role="option"
+                  aria-selected="true"
+                  onClick={runReload}
+                  className="w-full px-4 py-3 text-left text-sm text-neutral-ink bg-surface-overlay hover:bg-surface-overlay-strong"
+                >
+                  Reload from Disk
+                </button>
+              ) : (
+                <div className="px-4 py-8 text-center text-sm text-muted-text">
+                  No commands found
+                </div>
+              )}
+            </div>
+          ) : results.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-text">
               {query ? 'No results found' : 'No files'}
             </div>

@@ -34,6 +34,7 @@ import type {
   ReconcileDirectoriesRequest,
   ReconcileDirectoriesResult,
   PathsExistOptions,
+  FileDiskStat,
   WatchStatusEvent,
   MoveFileResult,
   ReadFileResult,
@@ -280,6 +281,10 @@ const api = {
    */
   reconcileDirectories: (req: ReconcileDirectoriesRequest): Promise<ReconcileDirectoriesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FS_RECONCILE_DIRECTORIES, req),
+
+  /** Metadata for visible-tab drift checks, inside the workspace. */
+  statBatch: (paths: string[]): Promise<Array<FileDiskStat | null>> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FS_STAT_BATCH, paths),
 
   /**
    * Existence check for a batch of paths (inside the workspace). `exact`

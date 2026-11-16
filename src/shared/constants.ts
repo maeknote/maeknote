@@ -34,6 +34,7 @@ export const IPC_CHANNELS = {
   FS_RESCAN_DIRECTORY: 'fs:rescan:directory',
   FS_RESCAN_WORKSPACE: 'fs:rescan:workspace',
   FS_RECONCILE_DIRECTORIES: 'fs:reconcile:directories',
+  FS_STAT_BATCH: 'fs:stat:batch',
   FS_PATHS_EXIST: 'fs:paths:exist',
   WATCH_STATUS: 'fs:watch:status',
   // File content change (external modification)

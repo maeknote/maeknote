@@ -196,12 +196,25 @@ by user-visible saves.
 
 ### 3c. External File Sync Flow (useExternalFileSync)
 
-- Main suppresses the watcher change only for the **window that wrote** the
-  file (2s); other windows with the same note open are notified.
-- Same hash as the tab's baseline, or same content as the last save → ignored.
-- **Clean tab** → silent reload (new baseline, save problem cleared).
-- **Dirty tab** → `saveState: conflict (changed)`; the draft and the old
-  baseline are kept and autosave pauses until the user picks a banner action.
+- One worker-wide watcher per root/depth fans events out to subscribed windows;
+  hidden-file filtering is applied per window, including after scope changes.
+- Main suppresses an event for the writer for up to 2s only when the current disk
+  hash still matches the written bytes. Other windows receive the event.
+- `services/externalFileSync.ts` handles both watcher events and recovery checks.
+  Same bytes update the baseline metadata without reloading.
+- Window focus, visibility restoration and split-pane tab activation trigger a
+  debounced `fs:stat:batch` for visible tabs. Unchanged mtime/size cause no content
+  read. Preview reads record their disk metadata, including the bounded XLSX worker.
+- **Clean tab** → silent reload with scroll and a clamped selection preserved.
+- **Dirty tab or pending input** → `saveState: conflict (changed)`; the draft and
+  old baseline are kept and autosave pauses until the user chooses a banner action.
+- A recovered change absent from watcher notifications records
+  `[external-sync] missed-by-watcher`, with watch mode and workspace window count.
+- The tab context menu offers **Reload from Disk**. Open the command picker with
+  Cmd/Ctrl+Shift+P, or type `>` in file search, to run the same action. Dirty drafts
+  require the same discard confirmation as the save problem banner.
+- Preview reloads retain zoom; PDFs restore the visible page and its relative
+  scroll position even when page dimensions change.
 
 ### 3d. Edit Buffers (`services/editBuffers.ts`, `hooks/useEditBuffer.ts`)
 
@@ -450,7 +463,7 @@ matches the sidebar visually:
 
 ## Component Hierarchy
 
-```
+````
 Editor.tsx (Orchestrator)
 ├── TabBar.tsx                     # Tab strip with drag-drop reordering
 │   ├── Tab.tsx                    # Individual straight tab (preview, pinned, dirty state)
@@ -477,7 +490,7 @@ Editor.tsx (Orchestrator)
     │   └── TableContextMenu.tsx   # Right-click menu (add/delete row/column)
     └── SlashMenu.tsx              # Command palette (SlashCommand extension)
         └── SlashMenuItem.tsx      # Individual command (icon, title, description)
-```
+````
 
 ---
 
@@ -597,29 +610,29 @@ Editor.tsx (Orchestrator)
 
 ## Tiptap Extensions
 
-| Extension        | Package                                                | Configuration                                                                                                                                                               |
-| ---------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| StarterKit       | `@tiptap/starter-kit`                                  | `heading: false`, `codeBlock: false`, `dropcursor: { color: 'var(--color-accent)', width: 2 }`                                                                              |
-| MaekHeading      | Custom (`heading/index.ts`)                            | Restricts headings to H1-H3 and adds collapsible section toggles via ProseMirror decorations                                                                                |
-| Placeholder      | `@tiptap/extension-placeholder`                        | `"Type '/' for commands..."`                                                                                                                                                |
-| Markdown         | `tiptap-markdown`                                      | `html: true`, `transformPastedText: true` (preserves non-serializable pasted table HTML instead of degrading to `[table]`)                                                  |
-| MarkdownComments | Custom (`markdownComment.ts`, part of `MaekMarkdown`)  | Keeps `<!-- … -->` verbatim as read-only block and inline atoms (Marp directives, speaker notes); before, comments were dropped on the first save                          |
-| TaskList         | `@tiptap/extension-task-list`                          | -                                                                                                                                                                           |
-| TaskItem         | `@tiptap/extension-task-item`                          | `nested: true`                                                                                                                                                              |
-| TaskListShortcut | Custom (`taskListInputRule.ts`)                        | Input rule for task list creation                                                                                                                                           |
-| MaekTable        | Custom (`table/MaekTable.ts`)                          | No manual column resize                                                                                                                                                     |
-| TableRow         | `@tiptap/extension-table-row`                          | -                                                                                                                                                                           |
-| TableHeader      | `@tiptap/extension-table-header`                       | -                                                                                                                                                                           |
-| TableCell        | `@tiptap/extension-table-cell`                         | -                                                                                                                                                                           |
-| MaekCodeBlock    | Custom (`code-block/index.ts`)                         | Extends `CodeBlockLowlight` with `ReactNodeViewRenderer(CodeBlockView)` — language selector dropdown, copy button, `lowlight` for common languages, default: `plaintext`    |
-| MathInline       | Custom (`math-inline/index.ts`)                        | Parses `$...$` inline math, inserts editable inline KaTeX atoms, serializes back to Markdown                                                                                |
-| MathBlock        | Custom (`math-block/index.ts`)                         | Parses `$$...$$` blocks, supports the `$$ ` input rule and `Mod-Alt-M`, renders editable KaTeX preview blocks                                                               |
+| Extension        | Package                                                | Configuration                                                                                                                                                                                                         |
+| ---------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| StarterKit       | `@tiptap/starter-kit`                                  | `heading: false`, `codeBlock: false`, `dropcursor: { color: 'var(--color-accent)', width: 2 }`                                                                                                                        |
+| MaekHeading      | Custom (`heading/index.ts`)                            | Restricts headings to H1-H3 and adds collapsible section toggles via ProseMirror decorations                                                                                                                          |
+| Placeholder      | `@tiptap/extension-placeholder`                        | `"Type '/' for commands..."`                                                                                                                                                                                          |
+| Markdown         | `tiptap-markdown`                                      | `html: true`, `transformPastedText: true` (preserves non-serializable pasted table HTML instead of degrading to `[table]`)                                                                                            |
+| MarkdownComments | Custom (`markdownComment.ts`, part of `MaekMarkdown`)  | Keeps `<!-- … -->` verbatim as read-only block and inline atoms (Marp directives, speaker notes); before, comments were dropped on the first save                                                                     |
+| TaskList         | `@tiptap/extension-task-list`                          | -                                                                                                                                                                                                                     |
+| TaskItem         | `@tiptap/extension-task-item`                          | `nested: true`                                                                                                                                                                                                        |
+| TaskListShortcut | Custom (`taskListInputRule.ts`)                        | Input rule for task list creation                                                                                                                                                                                     |
+| MaekTable        | Custom (`table/MaekTable.ts`)                          | No manual column resize                                                                                                                                                                                               |
+| TableRow         | `@tiptap/extension-table-row`                          | -                                                                                                                                                                                                                     |
+| TableHeader      | `@tiptap/extension-table-header`                       | -                                                                                                                                                                                                                     |
+| TableCell        | `@tiptap/extension-table-cell`                         | -                                                                                                                                                                                                                     |
+| MaekCodeBlock    | Custom (`code-block/index.ts`)                         | Extends `CodeBlockLowlight` with `ReactNodeViewRenderer(CodeBlockView)` — language selector dropdown, copy button, `lowlight` for common languages, default: `plaintext`                                              |
+| MathInline       | Custom (`math-inline/index.ts`)                        | Parses `$...$` inline math, inserts editable inline KaTeX atoms, serializes back to Markdown                                                                                                                          |
+| MathBlock        | Custom (`math-block/index.ts`)                         | Parses `$$...$$` blocks, supports the `$$ ` input rule and `Mod-Alt-M`, renders editable KaTeX preview blocks                                                                                                         |
 | MaekImage        | `@tiptap/extension-image` extended in `image/index.ts` | Markdown image node with blob-URL rendering, interactive resize handles, and inline delete. Serialized by `serializeBlockImage` (`image/imageMarkdown.ts`), which ends the block so the next block keeps its own line |
-| Link             | `@tiptap/extension-link`                               | `openOnClick: false`, `autolink: true`, `linkOnPaste: true`                                                                                                                 |
-| TypographyRules  | Custom (`typographyRules.ts`)                          | Input rules: `->` → `→`, `<-` → `←`                                                                                                                                         |
-| SearchHighlight  | Custom (`search-highlight.ts`)                         | Cmd/Ctrl+F find in note: opens when the note is the focused pane's tab, seeds the query from a short selection, starts at the cursor, closes by selecting the current match |
-| MissingNoteLinks | Custom (`missing-note-links.ts`)                       | Dims note links whose target is gone (decorations only; checked by `useMissingNoteLinks`). See [backlinks.md](./backlinks.md#missing-links) |
-| SlashCommand     | Custom (`slash-command/slashCommand.ts`)               | Triggered by `/`, renders command palette                                                                                                                                   |
+| Link             | `@tiptap/extension-link`                               | `openOnClick: false`, `autolink: true`, `linkOnPaste: true`                                                                                                                                                           |
+| TypographyRules  | Custom (`typographyRules.ts`)                          | Input rules: `->` → `→`, `<-` → `←`                                                                                                                                                                                   |
+| SearchHighlight  | Custom (`search-highlight.ts`)                         | Cmd/Ctrl+F find in note: opens when the note is the focused pane's tab, seeds the query from a short selection, starts at the cursor, closes by selecting the current match                                           |
+| MissingNoteLinks | Custom (`missing-note-links.ts`)                       | Dims note links whose target is gone (decorations only; checked by `useMissingNoteLinks`). See [backlinks.md](./backlinks.md#missing-links)                                                                           |
+| SlashCommand     | Custom (`slash-command/slashCommand.ts`)               | Triggered by `/`, renders command palette                                                                                                                                                                             |
 
 ### Slash Command Items
 

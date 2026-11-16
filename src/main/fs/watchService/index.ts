@@ -323,6 +323,24 @@ export class UtilityProcessWatchService {
     this.releaseWorker(worker, meta, windowId)
   }
 
+  /** Scope and workspace window count for missed-event diagnostics. */
+  getDiagnosticContext(windowId: number): { watchMode: string; windowCount: number } {
+    const session = this.sessions.get(windowId)
+    return {
+      watchMode: session
+        ? buildWatchPolicy(
+            session.rootPath,
+            session.metrics,
+            session.scope,
+            readExplorerSettings(session.rootPath)
+          ).mode
+        : 'stopped',
+      windowCount: Array.from(this.sessions.values()).filter(
+        (other) => other.rootPath === session?.rootPath
+      ).length
+    }
+  }
+
   /** Number of watcher processes and window sessions (diagnostics/tests). */
   getStats(): { workers: number; sessions: number } {
     return { workers: this.workers.size, sessions: this.sessions.size }

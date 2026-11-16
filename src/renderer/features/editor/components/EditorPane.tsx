@@ -672,7 +672,23 @@ function EditorPaneContent({
       if (currentContent !== initialContent) {
         const issue = assessMarkdownContent(initialContent)
         if (issue) throw new Error(describeMarkdownAdmissionFailure(issue))
+        const scroll = scrollRef.current
+        const scrollTop = scroll?.scrollTop ?? 0
+        const scrollLeft = scroll?.scrollLeft ?? 0
+        const { from, to } = editor.state.selection
         editor.commands.setContent(initialContent, { emitUpdate: false })
+        const end = editor.state.doc.content.size
+        editor.commands.setTextSelection({ from: Math.min(from, end), to: Math.min(to, end) })
+        if (scroll) {
+          scroll.scrollTop = scrollTop
+          scroll.scrollLeft = scrollLeft
+        }
+        requestAnimationFrame(() => {
+          if (scroll?.isConnected) {
+            scroll.scrollTop = scrollTop
+            scroll.scrollLeft = scrollLeft
+          }
+        })
         // Re-align baseline to the post-setContent normalized output so the tab is clean
         // and matches Tiptap's actual document state.
         const reNormalized = readMarkdown(editor)

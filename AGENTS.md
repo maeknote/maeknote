@@ -64,6 +64,7 @@ npm run test:note-links  # Missing note link targets (dimmed links to deleted no
 npm run skills:link  # Symlink bundled skills into ~/.claude/skills and ~/.agents/skills (dev)
 npm run test:save-safety  # Atomic save/conflict, save pipeline, frontmatter/YAML, .maek metadata
 npm run test:watch-service  # Shared watcher worker lifecycle per workspace root
+npm run test:watch-worker  # Watcher worker on real chokidar: delivery, scope, multi-window edge cases
 npm run test:resize-memory  # Tree update patch, heading sections, PDF render queue, preview budget
 npm run perf:resize  # Resize/preview-memory measurements in an isolated Electron profile
 npm run release:build:mac  # Local mac release build (no publish)

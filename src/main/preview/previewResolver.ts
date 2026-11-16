@@ -4,6 +4,7 @@ import { CODE_LANGUAGE_BY_BASENAME, CODE_LANGUAGE_BY_EXTENSION } from '../../sha
 import { stat, open } from 'fs/promises'
 import type {
   CustomPageMountInfo,
+  FileDiskStat,
   PreviewFormat,
   ReadPreviewSourceResult
 } from '../../shared/types'
@@ -111,6 +112,7 @@ export async function resolvePreviewSource(
         sourceOrigin: 'original',
         derivedFromFormat: null,
         fallbackReason: 'CSV exceeds the editing byte limit. Partial read-only preview.',
+        diskStat: { mtimeMs: Math.floor(fileStat.mtimeMs), size: fileStat.size },
         size: fileStat.size,
         mime: getMimeTypeFromPath(filePath),
         bytes: bufferToArrayBuffer(buffer.subarray(0, bytesRead))
@@ -128,6 +130,7 @@ export async function resolvePreviewSource(
   }
 
   const handle = await open(filePath, 'r')
+  let diskStat: FileDiskStat
   let bytes: Buffer
   try {
     const before = await handle.stat()
@@ -148,6 +151,7 @@ export async function resolvePreviewSource(
       after.ctimeMs !== before.ctimeMs
     )
       return { success: false, error: 'The file changed while being read. Reopen the preview.' }
+    diskStat = { mtimeMs: Math.floor(after.mtimeMs), size: after.size }
     bytes = buffer.subarray(0, used)
   } finally {
     await handle.close()
@@ -162,6 +166,7 @@ export async function resolvePreviewSource(
     sourceOrigin: 'original',
     derivedFromFormat: null,
     fallbackReason: null,
+    diskStat,
     size: bytes.length,
     mime: getMimeTypeFromPath(filePath),
     bytes: bufferToArrayBuffer(bytes),

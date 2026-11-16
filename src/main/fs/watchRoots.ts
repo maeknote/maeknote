@@ -69,3 +69,28 @@ export function reconcileWatchers<T>(
 
   return { next, retired: Array.from(carried.values()) }
 }
+
+/** A root has one watcher across all sessions in a worker. */
+export class WatcherRegistry<T> {
+  readonly entries = new Map<string, { watcher: T; sessions: Set<string> }>()
+
+  acquire(sessionId: string, root: WatchRoot, create: () => T): T {
+    const key = rootKey(root)
+    let entry = this.entries.get(key)
+    if (!entry) {
+      entry = { watcher: create(), sessions: new Set() }
+      this.entries.set(key, entry)
+    }
+    entry.sessions.add(sessionId)
+    return entry.watcher
+  }
+
+  release(sessionId: string, key: string): T | undefined {
+    const entry = this.entries.get(key)
+    if (!entry) return
+    entry.sessions.delete(sessionId)
+    if (entry.sessions.size > 0) return
+    this.entries.delete(key)
+    return entry.watcher
+  }
+}

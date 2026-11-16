@@ -1,3 +1,4 @@
+import { previewDiskStats } from '../../services/externalFileSync'
 import {
   useCallback,
   useEffect,
@@ -84,6 +85,7 @@ function XlsxDocument({ tab, onResources }: PreviewPaneProps): ReactElement {
       .then((next) => {
         if (cancelled) return
         if (next.success) {
+          previewDiskStats.set(tab.id, { ...next.diskStat, nonce: tab.previewNonce })
           version.current = next.sourceVersion
           setSheetNames(next.sheetNames)
           resourcesRef.current?.({ source: null, renderBytes: next.estimatedBytes })
@@ -102,7 +104,7 @@ function XlsxDocument({ tab, onResources }: PreviewPaneProps): ReactElement {
       void window.api.cancelXlsxPreview(requestId).catch(() => {})
       resourcesRef.current?.({ source: null, renderBytes: 0 })
     }
-  }, [tab.id, tab.sessionId, requestedSheet, attempt])
+  }, [tab.id, tab.sessionId, tab.previewNonce, requestedSheet, attempt])
 
   useEffect(() => {
     const container = scrollRef.current

@@ -78,3 +78,37 @@ test('duplicate roots in one policy create a single watcher', () => {
   assert.equal(next.size, 1)
   assert.deepEqual(retired, [])
 })
+
+test('registry shares roots and retires a watcher only on the last release', async () => {
+  const { WatcherRegistry } = await loadTs('src/main/fs/watchRoots.ts')
+  const registry = new WatcherRegistry()
+  let created = 0
+  const make = () => ({ id: ++created })
+  const a = root('/w/note', 'open-file', 0)
+  const watcher = registry.acquire('window-1', a, make)
+  assert.equal(registry.acquire('window-2', a, make), watcher)
+  assert.equal(registry.acquire('window-1', a, make), watcher)
+  assert.equal(created, 1)
+  assert.equal(registry.release('window-2', rootKey(a)), undefined)
+  assert.equal(registry.entries.size, 1)
+  assert.equal(registry.release('window-1', rootKey(a)), watcher)
+  assert.equal(registry.entries.size, 0)
+  assert.notEqual(registry.acquire('window-3', a, make), watcher)
+  assert.equal(created, 2)
+})
+
+test('registry releases only the roots a session drops', async () => {
+  const { WatcherRegistry } = await loadTs('src/main/fs/watchRoots.ts')
+  const registry = new WatcherRegistry()
+  const a = root('/w/a')
+  const b = root('/w/b')
+  const first = registry.acquire('1', a, () => ({}))
+  registry.acquire('2', a, () => ({}))
+  const second = registry.acquire('1', b, () => ({}))
+  assert.equal(registry.release('1', rootKey(b)), second)
+  assert.equal(
+    registry.acquire('2', a, () => ({})),
+    first
+  )
+  assert.deepEqual([...registry.entries.keys()], [rootKey(a)])
+})

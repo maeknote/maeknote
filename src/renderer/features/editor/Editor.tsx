@@ -52,6 +52,7 @@ import {
   useNoteBacklinks
 } from './components/backlinks/BacklinksSection'
 import { usePageOpenRequests } from './hooks/usePageOpenRequests'
+import { useOpenTabDiskCheck } from './hooks/useOpenTabDiskCheck'
 import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useOrphanTabs } from './hooks/useOrphanTabs'
 import {
@@ -72,11 +73,15 @@ export function Editor(): ReactElement {
   const splitLayout = useSplitLayout()
   const splitPanes = useSplitPanes()
   const activePaneId = useActivePaneId()
+  const [pickerInitialQuery, setPickerInitialQuery] = useState('')
   const [showFilePicker, setShowFilePicker] = useState(false)
 
   // Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9)
   useGlobalShortcuts({
-    onOpenFilePicker: useCallback(() => setShowFilePicker(true), [])
+    onOpenFilePicker: useCallback((commandMode?: boolean) => {
+      setPickerInitialQuery(commandMode ? '>' : '')
+      setShowFilePicker(true)
+    }, [])
   })
 
   // Bridge: explorer file selection → tab store
@@ -87,6 +92,7 @@ export function Editor(): ReactElement {
   useAutoSave()
   // Detect external file modifications and sync open tabs
   useExternalFileSync()
+  useOpenTabDiskCheck()
   usePageOpenRequests()
   // Mark tabs whose file was deleted/moved outside the app.
   useOrphanTabs()
@@ -205,7 +211,9 @@ export function Editor(): ReactElement {
       </div>
 
       {/* File picker modal (for EmptyState) */}
-      {showFilePicker && <FilePicker onClose={() => setShowFilePicker(false)} />}
+      {showFilePicker && (
+        <FilePicker initialQuery={pickerInitialQuery} onClose={() => setShowFilePicker(false)} />
+      )}
     </div>
   )
 }

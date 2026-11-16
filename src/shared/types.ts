@@ -325,6 +325,11 @@ export interface RescanDirectoryRequest {
  * - `openable`: the file system finds it, so opening it would succeed
  *   (on macOS case and NFC/NFD are ignored).
  */
+export interface FileDiskStat {
+  mtimeMs: number
+  size: number
+}
+
 export interface PathsExistOptions {
   match?: 'exact' | 'openable'
 }
@@ -467,6 +472,7 @@ export type ReadPreviewSourceResult =
       filePath: string
       originalFormat: PreviewFormat
       rendererKind: PreviewRendererKind
+      diskStat: FileDiskStat
       sourceOrigin: PreviewSourceOrigin
       derivedFromFormat: Exclude<PreviewFormat, 'pdf' | 'csv' | 'xlsx' | 'image'> | null
       fallbackReason: string | null
@@ -1899,6 +1905,7 @@ export interface DiagnosticsRecordRequest {
     | 'view-boundary'
     | 'async-load-error'
     | 'document-opened'
+    | 'external-sync'
   sessionId?: string | null
   message?: string
   stack?: string

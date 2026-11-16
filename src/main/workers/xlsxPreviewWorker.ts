@@ -1,3 +1,4 @@
+import type { FileDiskStat } from '../../shared/types'
 import { open } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { parseXlsxPreview } from '../preview/xlsx/parseXlsxPreview'
@@ -21,6 +22,7 @@ port.on('message', async ({ data: request }) => {
   let result: XlsxPreviewResult
   try {
     const handle = await open(request.filePath, 'r')
+    let diskStat: FileDiskStat
     let bytes: Buffer
     try {
       const stat = await handle.stat()
@@ -41,6 +43,7 @@ port.on('message', async ({ data: request }) => {
         after.ctimeMs !== stat.ctimeMs
       )
         throw new Error('Spreadsheet changed while being read. Reopen the preview.')
+      diskStat = { mtimeMs: Math.floor(after.mtimeMs), size: after.size }
       bytes = buffer.subarray(0, used)
     } finally {
       await handle.close()
@@ -53,7 +56,7 @@ port.on('message', async ({ data: request }) => {
         error: 'Spreadsheet changed. Reopen the preview to load the latest version.'
       }
     } else {
-      result = { success: true, sourceVersion, ...parseXlsxPreview(bytes, request.sheet) }
+      result = { success: true, diskStat, sourceVersion, ...parseXlsxPreview(bytes, request.sheet) }
     }
   } catch (error) {
     result = {

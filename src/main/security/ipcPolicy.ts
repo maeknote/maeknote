@@ -221,6 +221,9 @@ export class IpcFilePolicy {
         )
         this.files.check(owner, field('destDir'), 'write')
         return
+      case C.FS_STAT_BATCH:
+        for (const path of texts.max(256).parse(args[0])) this.files.check(owner, path)
+        return
       case C.FS_PATHS_EXIST:
         for (const path of texts.parse(args[0])) this.files.check(owner, path)
         z.object({ match: z.enum(['exact', 'openable']).optional() })

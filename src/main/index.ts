@@ -1,6 +1,8 @@
+import { SelfWriteTracker } from './fs/selfWriteTracker'
 import { DeleteSnapshotStore, fileFingerprint } from './fs/deleteSnapshot'
 import { createExactCaseProbe } from './fs/exactPath'
 import { isPathWithinWorkspace, workspacePathsExist } from './fs/workspacePathsExist'
+import { workspaceStatBatch } from './fs/workspaceStatBatch'
 import { copyIntoDirectory } from './fs/copyIntoDirectory'
 import { registerCsvHandlers } from './maek/csvFiles'
 import { ExternalLinks, isExternalAppUrl } from './externalLinks'
@@ -79,6 +81,7 @@ import type {
   ReconcileDirectoriesRequest,
   ReconcileDirectoriesResult,
   PathsExistOptions,
+  FileDiskStat,
   WatchStatusEvent,
   MoveFileRequest,
   MoveFileResult,
@@ -376,24 +379,9 @@ function releaseTabSessionRole(windowId: number, workspacePath: string | null): 
 }
 
 // Self-write tracking: the window that saved a file already holds its content,
-// so only that window skips the next watcher change event. Other windows with
+// so that window skips events only while the disk hash still matches. Other windows with
 // the same file open still hear about it and can reload or flag a conflict.
-const SELF_WRITE_WINDOW_MS = 2000
-const recentSelfWrites = new Map<
-  string,
-  { writerId: number; timer: ReturnType<typeof setTimeout> }
->()
-
-function markSelfWrite(filePath: string, writerId: number): void {
-  const previous = recentSelfWrites.get(filePath)
-  if (previous) clearTimeout(previous.timer)
-  const timer = setTimeout(() => recentSelfWrites.delete(filePath), SELF_WRITE_WINDOW_MS)
-  recentSelfWrites.set(filePath, { writerId, timer })
-}
-
-function isSelfWriteFor(filePath: string, windowId: number): boolean {
-  return recentSelfWrites.get(filePath)?.writerId === windowId
-}
+const selfWrites = new SelfWriteTracker()
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   '.md': 'text/markdown',
@@ -1960,8 +1948,10 @@ app.whenReady().then(async () => {
           console.error('[backlinks] content change failed:', error)
         )
 
-        if (webContents.isDestroyed() || isSelfWriteFor(filePath, webContents.id)) return
-        webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
+        void selfWrites.matches(filePath, webContents.id).then((selfWrite) => {
+          if (!webContents.isDestroyed() && !selfWrite)
+            webContents.send(IPC_CHANNELS.FILE_CONTENT_CHANGED, filePath)
+        })
       },
       onStatus: (status, degradedRoots) => {
         if (webContents.isDestroyed()) return
@@ -2454,7 +2444,7 @@ app.whenReady().then(async () => {
       const { filePath, content, base, force, createOnly } = req
       // Mark before writing: the watcher can report the change before the
       // rename call returns.
-      markSelfWrite(filePath, event.sender.id)
+      selfWrites.mark(filePath, event.sender.id, content)
       try {
         const ticket = ipcSecurity.capture(event)
         const baseline = await writeFileSafely(filePath, content, {
@@ -2592,6 +2582,14 @@ app.whenReady().then(async () => {
           code: message === 'CONFLICT_EXISTS' ? 'CONFLICT_EXISTS' : 'UNKNOWN'
         }
       }
+    }
+  )
+
+  // IPC Handler: batch metadata for visible-tab drift checks.
+  ipcMain.handle(
+    IPC_CHANNELS.FS_STAT_BATCH,
+    async (event, paths: string[]): Promise<Array<FileDiskStat | null>> => {
+      return workspaceStatBatch(watchService.getRootPath(event.sender.id), paths)
     }
   )
 
@@ -3423,7 +3421,11 @@ app.whenReady().then(async () => {
               : null
         })
       }
-      logDiagnostic({ ...request, windowId })
+      logDiagnostic({
+        ...request,
+        windowId,
+        ...(request.category === 'external-sync' ? watchService.getDiagnosticContext(windowId) : {})
+      })
     } catch {
       // Never let a diagnostics record disrupt the renderer.
     }

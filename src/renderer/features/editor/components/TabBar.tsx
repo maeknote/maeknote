@@ -1,3 +1,4 @@
+import { manuallyReloadTab } from '../services/externalFileSync'
 import { useLayout } from '@renderer/context'
 import {
   useCallback,
@@ -734,6 +735,22 @@ function TabGroupMenu({
           const error = revealInTree(tabId)
           if (error) showToast(error, 'info')
           else if (isLeftCollapsed) toggleLeft()
+          onClose()
+        }}
+      />
+      <MenuItem
+        label="Reload from Disk"
+        disabled={
+          !useTabStore
+            .getState()
+            .tabs.some(
+              (tab) => tab.id === tabId && ['editor', 'preview', 'blocked'].includes(tab.viewKind)
+            )
+        }
+        onClick={() => {
+          void manuallyReloadTab(tabId).catch((error) =>
+            showToast(error instanceof Error ? error.message : 'Reload failed', 'error')
+          )
           onClose()
         }}
       />

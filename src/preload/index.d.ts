@@ -31,6 +31,7 @@ import type {
   ReconcileDirectoriesRequest,
   ReconcileDirectoriesResult,
   PathsExistOptions,
+  FileDiskStat,
   WatchStatusEvent,
   MoveFileResult,
   ReadFileResult,
@@ -246,6 +247,7 @@ export interface MaekAPI {
    * Compare visible folders with disk; returns the missing adds/deletes.
    */
   reconcileDirectories: (req: ReconcileDirectoriesRequest) => Promise<ReconcileDirectoriesResult>
+  statBatch: (paths: string[]) => Promise<Array<FileDiskStat | null>>
   pathsExist: (paths: string[], options?: PathsExistOptions) => Promise<boolean[]>
 
   /**

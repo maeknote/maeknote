@@ -380,3 +380,19 @@ test('product IPC registrations cannot bypass the verified registrar', async () 
     visit(tree)
   }
 })
+
+test('stat batches authorize workspace reads and reject outside paths and oversized requests', async () => {
+  await fixture(async ({ files, root, outside }) => {
+    const policy = new IpcFilePolicy(files, root)
+    const event = { sender: { id: 1 } }
+    const note = join(root, 'note.md')
+    await writeFile(note, 'note')
+    await policy.authorize(event, IPC_CHANNELS.FS_STAT_BATCH, [[note]])
+    await assert.rejects(
+      policy.authorize(event, IPC_CHANNELS.FS_STAT_BATCH, [[join(outside, 'private.md')]])
+    )
+    await assert.rejects(
+      policy.authorize(event, IPC_CHANNELS.FS_STAT_BATCH, [Array(257).fill(note)])
+    )
+  })
+})

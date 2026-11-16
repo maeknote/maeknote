@@ -40,7 +40,7 @@ test('worker uses opt-in polling, does not follow links, reports each root and w
     assert.equal(root.options.interval, 2000)
     assert.equal(root.options.binaryInterval, 5000)
     assert.equal(root.options.ignored('/w/.gitignore'), false)
-    assert.equal(root.options.ignored('/w/.hidden'), true)
+    assert.equal(root.options.ignored('/w/.hidden'), false)
     sub.watcher.emit('ready')
     sub.watcher.emit('error', new Error('Permission denied'))
     sub.watcher.emit('change', '/w/sub/.gitignore')

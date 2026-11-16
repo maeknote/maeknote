@@ -6,7 +6,7 @@ import { closeTabAfterSave, describeUnsavedOutcome } from '../services/tabSaveSe
 import { useToast } from '@renderer/shared/components'
 
 interface GlobalShortcutCallbacks {
-  onOpenFilePicker: () => void
+  onOpenFilePicker: (commandMode?: boolean) => void
 }
 
 export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks): void {
@@ -22,10 +22,11 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
           e.preventDefault()
           createNewNote()
           break
+        case 'P':
         case 'p':
         case 'o':
           e.preventDefault()
-          onOpenFilePicker()
+          onOpenFilePicker(e.shiftKey)
           break
         case 'w':
           e.preventDefault()

@@ -1,3 +1,5 @@
+import type { FileDiskStat } from './types'
+
 export const XLSX_PREVIEW_LIMITS = {
   sourceBytes: 40 * 1024 * 1024,
   expandedBytes: 64 * 1024 * 1024,
@@ -35,6 +37,7 @@ export interface XlsxPreviewRequest {
 export type XlsxPreviewResult =
   | {
       success: true
+      diskStat: FileDiskStat
       sourceVersion: string
       sheetNames: string[]
       grid: XlsxSheetGrid | null

@@ -1,3 +1,4 @@
+import { previewDiskStats } from '../../services/externalFileSync'
 import { useTabStore } from '../../stores/tabStore'
 import { useEffect, useState } from 'react'
 import { recordAsyncLoadError } from '@renderer/shared/diagnostics/diagnostics'
@@ -100,6 +101,7 @@ export function usePreviewSource(
           return
         }
 
+        previewDiskStats.set(filePath, { ...result.diskStat, nonce: previewNonce })
         if (canUseCache) {
           sourceCache.delete(cacheKey)
           sourceCache.set(cacheKey, { nonce: previewNonce, source: result })
