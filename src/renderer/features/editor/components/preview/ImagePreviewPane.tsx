@@ -69,7 +69,7 @@ export function ImagePreviewPane({ tab, source }: PreviewFormatProps): ReactElem
       tabId={tab.id}
       scrollContainerRef={scrollRef}
       backgroundClassName="bg-warm-concrete"
-      contentClassName="min-h-full w-max min-w-full justify-center"
+      contentClassName="min-h-full justify-center"
       zoom={{
         scale: effectiveScale,
         onZoomOut: () => setScale(clampScale(effectiveScale - 0.1)),

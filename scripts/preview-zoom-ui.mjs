@@ -14,6 +14,7 @@ try {
 import React, { useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useAnchoredPreviewZoom } from './src/renderer/features/editor/components/preview/useAnchoredPreviewZoom'
+import { DocumentViewer } from './src/renderer/features/editor/components/preview/DocumentViewer'
 import { ImagePreviewPane } from './src/renderer/features/editor/components/preview/ImagePreviewPane'
 import { SpreadsheetEditor } from './src/renderer/features/spreadsheet/SpreadsheetEditor'
 window.api = { setPinchZoomEnabled: async () => {} }
@@ -23,9 +24,15 @@ function Surface({ id }) {
   useAnchoredPreviewZoom({scrollContainerRef: ref, scale, setScale, clampScale: value => Math.min(8, Math.max(0.1, value))})
   return <div id={id} ref={ref} data-scale={scale} style={{width:300,height:200,overflow:'auto'}}><div style={{width:1000*scale,height:1000*scale}} /></div>
 }
+function PagedSurface() {
+  const ref = useRef(null)
+  const [scale, setScale] = useState(1)
+  const zoomBy = useAnchoredPreviewZoom({scrollContainerRef: ref, scale, setScale, clampScale: value => Math.max(0.1, value)})
+  return <div id="paged" style={{width:300,height:200}}><DocumentViewer scrollContainerRef={ref} zoom={{scale,onZoomIn:()=>zoomBy(1),onZoomOut:()=>zoomBy(-1)}}><div data-pdf-page="1" style={{width:200*scale,height:400*scale}} /></DocumentViewer></div>
+}
 const bytes = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"><rect width="1000" height="500" fill="red"/></svg>').buffer
 const csv = new TextEncoder().encode(Array.from({length:1000}, (_,i)=>i+',value').join('\\n')).buffer
-createRoot(document.getElementById('root')).render(<><Surface id="a"/><Surface id="b"/><div id="image" style={{height:300,width:500}}><ImagePreviewPane tab={{id:'zoom-test',name:'test.svg'}} source={{bytes,filePath:'test.svg',mime:'image/svg+xml'}}/></div><div id="csv" style={{height:300,width:500}}><SpreadsheetEditor tab={{id:"zoom.csv",name:"zoom.csv"}} source={{bytes:csv,size:csv.byteLength}}/></div></>)
+createRoot(document.getElementById('root')).render(<><PagedSurface/><Surface id="a"/><Surface id="b"/><div id="image" style={{height:300,width:500}}><ImagePreviewPane tab={{id:'zoom-test',name:'test.svg'}} source={{bytes,filePath:'test.svg',mime:'image/svg+xml'}}/></div><div id="csv" style={{height:300,width:500}}><SpreadsheetEditor tab={{id:"zoom.csv",name:"zoom.csv"}} source={{bytes:csv,size:csv.byteLength}}/></div></>)
 `,
       resolveDir: process.cwd(),
       loader: 'jsx'
@@ -42,7 +49,7 @@ createRoot(document.getElementById('root')).render(<><Surface id="a"/><Surface i
     join(directory, 'index.html'),
     '<!doctype html><meta charset="utf-8"><style>' +
       css +
-      ' #image>div{height:100%;display:flex;flex-direction:column} #image>div>div:last-child{flex:1;min-height:0;overflow:auto;padding:20px} #image>div>div:last-child>div{display:flex;align-items:center;justify-content:center;min-width:100%;width:max-content;min-height:100%}</style><div id="root"></div><script src="renderer.js"></script>'
+      ' #paged>div{height:100%;display:flex;flex-direction:column} #paged>div>div:last-child{flex:1;min-height:0;overflow:auto;padding:20px;box-sizing:border-box} #paged>div>div:last-child>div.flex{display:flex;flex-direction:column;align-items:center} #paged .w-max{width:max-content} #paged .min-w-full{min-width:100%} #image>div{height:100%;display:flex;flex-direction:column} #image>div>div:last-child{flex:1;min-height:0;overflow:auto;padding:20px} #image>div>div:last-child>div{display:flex;align-items:center;justify-content:center;min-width:100%;width:max-content;min-height:100%}</style><div id="root"></div><script src="renderer.js"></script>'
   )
   await writeFile(
     join(directory, 'main.cjs'),
@@ -57,6 +64,45 @@ app.whenReady().then(async()=>{
   const run=fn=>win.webContents.executeJavaScript('('+fn.toString()+')()')
   const wait=async()=>{for(let i=0;i<100;i++){if(await run(()=>!!document.querySelector('#image img')?.naturalWidth))return;await new Promise(r=>setTimeout(r,20))}throw Error('render timeout')}
   await wait()
+  // A real DocumentViewer must center narrow pages and expose both edges after zoom.
+  assert.ok(await run(()=>{
+    const c=document.querySelector('#paged>div>div:last-child')
+    const p=c.querySelector('[data-pdf-page]').getBoundingClientRect()
+    return Math.abs(p.left-c.getBoundingClientRect().left-(c.clientWidth-p.width)/2)<1
+  }))
+  await run(()=>document.querySelector('#paged [aria-label="Zoom in"]').click())
+  await new Promise(r=>setTimeout(r,30))
+  assert.ok(await run(()=>{
+    const c=document.querySelector('#paged>div>div:last-child')
+    const p=c.querySelector('[data-pdf-page]').getBoundingClientRect()
+    return Math.abs(p.left+p.width/2-c.getBoundingClientRect().left-c.clientWidth/2)<1
+  }))
+  await run(()=>document.querySelector('#paged [aria-label="Zoom in"]').click())
+  await new Promise(r=>setTimeout(r,30))
+  assert.ok(await run(()=>{
+    const c=document.querySelector('#paged>div>div:last-child')
+    c.scrollLeft=0
+    return c.querySelector('[data-pdf-page]').getBoundingClientRect().left>=c.getBoundingClientRect().left+19
+  }))
+  assert.ok(await run(()=>{
+    const c=document.querySelector('#paged>div>div:last-child')
+    c.scrollLeft=c.scrollWidth
+    return c.querySelector('[data-pdf-page]').getBoundingClientRect().right<=c.getBoundingClientRect().left+c.clientWidth-19
+  }))
+  const pageAnchor=await run(()=>{
+    const c=document.querySelector('#paged>div>div:last-child')
+    c.scrollLeft=100
+    const page=c.querySelector('[data-pdf-page]')
+    const rect=page.getBoundingClientRect()
+    const x=c.getBoundingClientRect().left+80
+    const y=c.getBoundingClientRect().top+40
+    const fraction=(x-rect.left)/rect.width
+    page.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,metaKey:true,deltaY:-100,clientX:x,clientY:y}))
+    return {x,fraction}
+  })
+  await new Promise(r=>setTimeout(r,30))
+  const anchoredX=await win.webContents.executeJavaScript('(()=>{const r=document.querySelector("#paged [data-pdf-page]").getBoundingClientRect();return r.left+r.width*'+pageAnchor.fraction+'})()')
+  assert.ok(Math.abs(anchoredX-pageAnchor.x)<1)
   const wheel=async(options)=>{await win.webContents.executeJavaScript('document.querySelector("#a").firstElementChild.dispatchEvent(new WheelEvent("wheel",'+JSON.stringify({bubbles:true,cancelable:true,clientX:100,clientY:100,deltaY:-40,...options})+'))');await new Promise(r=>setTimeout(r,30))}
   await wheel({})
   assert.equal(await run(()=>Number(document.querySelector('#a').dataset.scale)),1)
@@ -111,7 +157,7 @@ app.whenReady().then(async()=>{
   })
   await new Promise(r=>setTimeout(r,30))
   assert.equal(await run(()=>parseFloat(document.querySelector('#csv [role="gridcell"]').style.width)),beforeWidth+20)
-  console.log('PASS: CSV zoom, virtual scrolling and editing; normal scroll, Cmd/Ctrl wheel, pane isolation, two-axis anchor, zoom limit, image actual size and zoom')
+  console.log('PASS: paged overflow edges, toolbar and cursor anchoring; CSV zoom, virtual scrolling and editing; normal scroll, Cmd/Ctrl wheel, pane isolation, two-axis anchor, zoom limit, image actual size and zoom')
   app.exit(0)
  }catch(error){console.error(error);app.exit(1)}
 })`

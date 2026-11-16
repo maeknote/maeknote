@@ -286,7 +286,7 @@ function XlsxDocument({ tab, onResources }: PreviewPaneProps): ReactElement {
     <DocumentViewer
       scrollContainerRef={scrollRef}
       scrollClassName="p-0"
-      contentClassName="items-stretch gap-0"
+      layout="flush"
       footer={footer}
       statusText={
         grid?.truncated

@@ -432,7 +432,7 @@ export function PdfPreviewPane({ tab, source, isActive = true }: PreviewFormatPr
     resetKey: bytes
   })
 
-  useAnchoredPreviewZoom({ scrollContainerRef, scale, setScale, clampScale })
+  const zoomBy = useAnchoredPreviewZoom({ scrollContainerRef, scale, setScale, clampScale })
 
   const search = usePdfSearch(document)
   const activeMatchPage = search.activeMatch?.pageIndex ?? null
@@ -870,8 +870,8 @@ export function PdfPreviewPane({ tab, source, isActive = true }: PreviewFormatPr
           }}
           zoom={{
             scale,
-            onZoomOut: () => setScale((value) => clampScale(value - 0.1)),
-            onZoomIn: () => setScale((value) => clampScale(value + 0.1))
+            onZoomOut: () => zoomBy(-0.1),
+            onZoomIn: () => zoomBy(0.1)
           }}
         >
           {pageSizes.map(([width, height], index) => {

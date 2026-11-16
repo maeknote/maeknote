@@ -16,7 +16,8 @@ interface DocumentViewerProps {
   scrollContainerRef?: RefObject<HTMLDivElement | null>
   tabId?: string
   backgroundClassName?: string
-  /** Classes for the inner content wrapper. Overrides the default page layout. */
+  layout?: 'paged' | 'flush'
+  /** Additional classes for the inner content wrapper. */
   contentClassName?: string
   /**
    * Classes for the scroll viewport. Defaults to centered page padding suited
@@ -50,6 +51,7 @@ export function DocumentViewer({
   tabId,
   backgroundClassName,
   contentClassName,
+  layout = 'paged',
   scrollClassName,
   toolbarActions,
   footer,
@@ -131,7 +133,16 @@ export function DocumentViewer({
         ref={effectiveScrollRef}
         className={cn('flex-1 overflow-auto', scrollClassName ?? 'px-5 py-5')}
       >
-        <div className={cn('flex flex-col items-center gap-5', contentClassName)}>{children}</div>
+        <div
+          className={cn(
+            layout === 'paged'
+              ? 'flex w-max min-w-full flex-col items-center gap-5'
+              : 'flex min-w-0 flex-col items-stretch gap-0',
+            contentClassName
+          )}
+        >
+          {children}
+        </div>
       </div>
       {footer}
     </div>

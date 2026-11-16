@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -23,7 +24,7 @@ export function useAnchoredPreviewZoom({
   scale,
   setScale,
   clampScale
-}: UseAnchoredPreviewZoomOptions): void {
+}: UseAnchoredPreviewZoomOptions): (delta: number) => void {
   const anchor = useRef<{
     content: Element
     x: number
@@ -31,6 +32,30 @@ export function useAnchoredPreviewZoom({
     clientX: number
     clientY: number
   } | null>(null)
+
+  const captureAnchor = useCallback(
+    (clientX: number, clientY: number): void => {
+      const container = scrollContainerRef.current
+      if (!container || anchor.current) return
+      const page = container.ownerDocument
+        .elementFromPoint(clientX, clientY)
+        ?.closest('[data-pdf-page]')
+      const content =
+        (page && container.contains(page) ? page : null) ??
+        zoomContentRef?.current ??
+        container.firstElementChild
+      if (!content) return
+      const rect = content.getBoundingClientRect()
+      anchor.current = {
+        content,
+        x: (clientX - rect.left) / Math.max(1, rect.width),
+        y: (clientY - rect.top) / Math.max(1, rect.height),
+        clientX,
+        clientY
+      }
+    },
+    [scrollContainerRef, zoomContentRef]
+  )
 
   useLayoutEffect(() => {
     const pending = anchor.current
@@ -58,19 +83,7 @@ export function useAnchoredPreviewZoom({
       const next = clampScale(currentScale * factor)
       if (next === currentScale) return
       // Capture once per commit: consecutive wheel events share the same DOM layout.
-      if (!anchor.current) {
-        const content = zoomContentRef?.current ?? container.firstElementChild
-        if (content) {
-          const rect = content.getBoundingClientRect()
-          anchor.current = {
-            content,
-            x: (anchorClientX - rect.left) / Math.max(1, rect.width),
-            y: (anchorClientY - rect.top) / Math.max(1, rect.height),
-            clientX: anchorClientX,
-            clientY: anchorClientY
-          }
-        }
-      }
+      captureAnchor(anchorClientX, anchorClientY)
       currentScale = next
       setScale(next)
     }
@@ -140,5 +153,18 @@ export function useAnchoredPreviewZoom({
       })
       window.removeEventListener('gestureend', handleGestureEnd, { capture: true })
     }
-  }, [clampScale, scale, scrollContainerRef, setScale, zoomContentRef])
+  }, [captureAnchor, clampScale, scale, scrollContainerRef, setScale])
+
+  return useCallback(
+    (delta: number): void => {
+      const container = scrollContainerRef.current
+      if (!container) return
+      const next = clampScale(scale + delta)
+      if (next === scale) return
+      const rect = container.getBoundingClientRect()
+      captureAnchor(rect.left + container.clientWidth / 2, rect.top + container.clientHeight / 2)
+      setScale(next)
+    },
+    [captureAnchor, clampScale, scale, scrollContainerRef, setScale]
+  )
 }

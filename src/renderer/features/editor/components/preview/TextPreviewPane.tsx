@@ -60,7 +60,7 @@ export function TextPreviewPane({ tab, source }: PreviewFormatProps): ReactEleme
     <DocumentViewer
       tabId={tab.id}
       scrollClassName="p-0"
-      contentClassName="items-stretch gap-0"
+      layout="flush"
       toolbarActions={
         <>
           <button
