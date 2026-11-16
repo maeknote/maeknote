@@ -13,10 +13,10 @@ import {
   splitMarkdownFile,
   type LineEnding
 } from '../../shared/frontmatter'
-import type { FileBaseline } from '../../shared/types'
+import type { DatabaseSyncProgressEvent, FileBaseline } from '../../shared/types'
 import { createBaseline, writeFileSafely } from '../fs/safeWrite'
 import { getExcludeMatcher } from '../fs/excludeMatcher'
-import { isSkippedNotePath, listWorkspaceMarkdown } from '../fs/markdownWalk'
+import { isSkippedNotePath, listWorkspaceMarkdown, UNLIMITED_SCAN } from '../fs/markdownWalk'
 import type { DatabaseColumnSchema, DatabaseMeta, DatabaseRow } from '../../shared/types'
 import { isWorkspaceDatabase } from '../../shared/workspaceDatabase'
 import {
@@ -36,6 +36,8 @@ const MD_EXTENSION = '.md'
 const fileSnapshots = new DatabaseFileSnapshots((raw) =>
   parseYamlData(splitMarkdownFile(raw).frontmatterRaw)
 )
+
+export const databaseSyncMetrics = fileSnapshots.metrics
 
 // The workspace database ("All notes", see isWorkspaceDatabase) has every note
 // anywhere in the workspace as a row, keyed by workspace-relative path; other
@@ -99,6 +101,7 @@ interface ReadFileResult {
 
 /** What a row write leaves on disk, for re-indexing without a re-read. */
 interface RowWriteResult {
+  size: number
   mtimeMs: number
   hash: string
   yamlData: Record<string, unknown>
@@ -138,7 +141,7 @@ async function writeMarkdownWithFrontmatter(
   const content = composeMarkdownFile(frontmatterRaw, body, lineEnding)
   // Never replace an existing note: the unique-name pick can race a new file.
   const baseline = await writeFileSafely(absolutePath, content, { createOnly: true })
-  return { mtimeMs: baseline.mtimeMs, hash: baseline.hash, yamlData }
+  return { size: baseline.size, mtimeMs: baseline.mtimeMs, hash: baseline.hash, yamlData }
 }
 
 /**
@@ -169,6 +172,7 @@ async function patchRowFrontmatter(
   )
   const baseline = await writeFileSafely(absolutePath, content, { base: current.baseline })
   return {
+    size: baseline.size,
     mtimeMs: baseline.mtimeMs,
     hash: baseline.hash,
     yamlData: parseYamlData(frontmatterRaw)
@@ -230,19 +234,51 @@ async function pickUniqueFileName(absoluteFolder: string, base: string): Promise
  * Strategy:
  * 1. Read the folder listing.
  * 2. Read stable file fingerprints with at most eight concurrent workers.
- * 3. Reuse parsed snapshots and reconcile changed content hashes in one transaction.
+ * 3. Reuse snapshots and commit changed rows in chunks of 500.
  * 4. Delete rows whose files are gone from disk.
  * 5. Return the freshly synced rows.
  */
-export async function syncDatabaseFromDisk(
+const inFlight = new WeakMap<Database.Database, Map<string, Promise<DatabaseRow[]>>>()
+let progressListener: (workspace: string, event: DatabaseSyncProgressEvent) => void = () => {}
+export function onDatabaseSyncProgress(listener: typeof progressListener): void {
+  progressListener = listener
+}
+export function syncDatabaseFromDisk(
   db: Database.Database,
   workspacePath: string,
   database: DatabaseMeta
 ): Promise<DatabaseRow[]> {
+  let pending = inFlight.get(db)
+  if (!pending) {
+    pending = new Map()
+    inFlight.set(db, pending)
+  }
+  const existing = pending.get(database.id)
+  if (existing) return existing
+  const promise = performSync(db, workspacePath, database).finally(() =>
+    pending.delete(database.id)
+  )
+  pending.set(database.id, promise)
+  return promise
+}
+async function performSync(
+  db: Database.Database,
+  workspacePath: string,
+  database: DatabaseMeta
+): Promise<DatabaseRow[]> {
+  const started = Date.now()
+  let lastSent = 0
+  const progress = (event: DatabaseSyncProgressEvent): void => {
+    const now = Date.now()
+    if (now - started < 300 || now - lastSent < 100) return
+    lastSent = now
+    progressListener(workspacePath, event)
+  }
   const absoluteFolder = resolveAbsoluteDatabaseFolder(workspacePath, database.folderPath)
   const workspaceScope = isWorkspaceDatabase(database)
 
   if (!existsSync(absoluteFolder)) {
+    if (workspaceScope) throw new Error('Could not read the workspace: folder does not exist')
     // Folder was deleted externally; clear all rows for this database.
     deleteRowsNotIn(db, database.id, new Set())
     return []
@@ -251,11 +287,13 @@ export async function syncDatabaseFromDisk(
   let mdFiles: string[]
   try {
     mdFiles = workspaceScope
-      ? await listWorkspaceMarkdown(workspacePath)
+      ? await listWorkspaceMarkdown(workspacePath, '', UNLIMITED_SCAN, (done) =>
+          progress({ databaseId: database.id, phase: 'finding', done })
+        )
       : (await readdir(absoluteFolder)).filter((e) => e.toLowerCase().endsWith(MD_EXTENSION))
   } catch (error) {
     throw new Error(
-      `Failed to read database folder: ${error instanceof Error ? error.message : String(error)}`
+      `Could not read the workspace: ${error instanceof Error ? error.message : String(error)}`
     )
   }
 
@@ -267,43 +305,69 @@ export async function syncDatabaseFromDisk(
   const existingByFileName = new Map<string, DatabaseRow>()
   for (const row of existingRows) existingByFileName.set(row.fileName, row)
 
-  const changes: Array<{ fileName: string; parsed: FileSnapshot }> = []
-  let cursor = 0
-  await Promise.all(
-    Array.from({ length: Math.min(8, mdFiles.length) }, async () => {
-      while (cursor < mdFiles.length) {
-        const fileName = mdFiles[cursor++]
-        const absolutePath = workspaceDocumentPath(
-          workspacePath,
-          path.join(absoluteFolder, fileName)
-        )
-        const existing = existingByFileName.get(fileName)
-        let parsed: FileSnapshot
-        try {
-          parsed = await fileSnapshots.get(absolutePath)
-        } catch (error) {
-          // Across a whole workspace a note changing mid-scan is normal: keep
-          // its last row and pick it up on the next sync.
-          if (!workspaceScope) throw error
-          continue
+  let nextSortOrder = existingRows.reduce((max, row) => Math.max(max, row.sortOrder + 1), 0)
+  let done = 0
+  for (let start = 0; start < mdFiles.length; start += 500) {
+    const chunk = mdFiles.slice(start, start + 500)
+    const changes: Array<{ fileName: string; parsed: FileSnapshot }> = []
+    let cursor = 0
+    await Promise.all(
+      Array.from({ length: Math.min(8, chunk.length) }, async () => {
+        while (cursor < chunk.length) {
+          const fileName = chunk[cursor++]
+          const absolutePath = workspaceDocumentPath(
+            workspacePath,
+            path.join(absoluteFolder, fileName)
+          )
+          const existing = existingByFileName.get(fileName)
+          let parsed: FileSnapshot
+          try {
+            const info = await stat(absolutePath, { bigint: true })
+            if (
+              existing &&
+              existing.fileMtime === Number(info.mtimeNs / 1_000_000n) &&
+              existing.fileSize === Number(info.size)
+            )
+              continue
+            parsed = await fileSnapshots.get(absolutePath)
+          } catch (error) {
+            // Across a whole workspace a note changing mid-scan is normal: keep
+            // its last row and pick it up on the next sync.
+            if (!workspaceScope) throw error
+            continue
+          } finally {
+            progress({
+              databaseId: database.id,
+              phase: 'indexing',
+              done: ++done,
+              total: mdFiles.length
+            })
+          }
+          if (
+            existing?.fileHash !== parsed.hash ||
+            existing.fileMtime !== parsed.mtimeMs ||
+            existing.fileSize !== parsed.size
+          ) {
+            changes.push({ fileName, parsed })
+          }
         }
-        if (existing?.fileHash !== parsed.hash || existing.fileMtime !== parsed.mtimeMs) {
-          changes.push({ fileName, parsed })
-        }
-      }
-    })
-  )
-  db.transaction(() => {
-    for (const { fileName, parsed } of changes)
-      upsertRow(db, {
-        databaseId: database.id,
-        fileName,
-        yamlData: parsed.yamlData,
-        fileHash: parsed.hash,
-        fileMtime: parsed.mtimeMs
       })
-    deleteRowsNotIn(db, database.id, keepSet)
-  })()
+    )
+    db.transaction(() => {
+      for (const { fileName, parsed } of changes)
+        upsertRow(db, {
+          databaseId: database.id,
+          fileName,
+          sortOrder: existingByFileName.get(fileName)?.sortOrder ?? nextSortOrder++,
+          yamlData: parsed.yamlData,
+          fileSize: parsed.size,
+          fileHash: parsed.hash,
+          fileMtime: parsed.mtimeMs
+        })
+    })()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  deleteRowsNotIn(db, database.id, keepSet)
   if (workspaceScope)
     fileSnapshots.retainUnder(
       workspacePath,
@@ -352,6 +416,7 @@ export async function createRowFile(
     fileName,
     yamlData,
     fileHash: mtime.hash,
+    fileSize: mtime.size,
     fileMtime: mtime.mtimeMs
   })
 }
@@ -395,6 +460,7 @@ export async function updateRowCell(
     fileName: target.fileName,
     yamlData: mtime.yamlData,
     fileHash: mtime.hash,
+    fileSize: mtime.size,
     fileMtime: mtime.mtimeMs
   })
 }
@@ -440,6 +506,7 @@ export async function removeRowCell(
     fileName: target.fileName,
     yamlData: mtime.yamlData,
     fileHash: mtime.hash,
+    fileSize: mtime.size,
     fileMtime: mtime.mtimeMs
   })
 }
@@ -505,6 +572,7 @@ export async function createRowFileAtPosition(
     fileName,
     yamlData,
     fileHash: mtime.hash,
+    fileSize: mtime.size,
     fileMtime: mtime.mtimeMs,
     sortOrder: targetOrder
   })
@@ -592,6 +660,7 @@ export async function reindexSingleFile(
     fileName,
     yamlData: parsed.yamlData,
     fileHash: parsed.hash,
+    fileSize: parsed.baseline.size,
     fileMtime: parsed.mtimeMs
   })
 }
@@ -688,6 +757,7 @@ export async function handleDatabaseFileEvent(
     const indexed = {
       yamlData: parsed.yamlData,
       fileHash: parsed.hash,
+      fileSize: parsed.baseline.size,
       fileMtime: parsed.mtimeMs
     }
     if (folderDatabase) {

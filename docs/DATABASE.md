@@ -27,3 +27,9 @@ Paths are workspace-relative, forward slashes, NFC.
 The AI chat panel stored sessions and messages in `{userData}/chat.db`. Chat was
 removed, and the app no longer opens or migrates this file. An existing
 `chat.db` is left on disk untouched; it is the user's data.
+
+
+`database_rows.file_size INTEGER NOT NULL DEFAULT -1` stores observed file size.
+Sync skips content reads when both persisted mtime and size match. Legacy rows
+are read once to populate the size. Chunk transactions retain completed work if
+a later chunk fails; missing rows are removed only after the entire scan succeeds.

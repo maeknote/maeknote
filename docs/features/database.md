@@ -51,7 +51,7 @@ One per workspace. **All notes** sits with the workspace tools in the sidebar (u
 - **Notes without any property sort last**, whatever the sort (`propertiesFirst` in `rowSort.ts`); a filter can still narrow them.
 - **Rendering**: rows mount 200 at a time as the table scrolls, and each row is one line (long values end in an ellipsis; the cell editor shows the full value). Filter and Sort menus show a column search and the first 8 columns with "Show N more" once a table has more than 8 columns (`ColumnPickerList.tsx`).
 - Rows are keyed by workspace-relative path (`projects/Plan.md`); the title shows the file name and the table shows the folder next to it. Renaming a row keeps it in its folder; new rows are created at the root.
-- Scanned like `page.query()` (`src/main/fs/markdownWalk.ts`): hidden folders, `.maek`, heavy folders, explorer exclusions and symlinks are skipped; past 20,000 notes the sync fails with a message.
+- Scanned like `page.query()` (`src/main/fs/markdownWalk.ts`): hidden folders, `.maek`, heavy folders, explorer exclusions and symlinks are skipped; All notes has no note or entry cap. Only HTML page queries retain bounded scans.
 - Watcher events update both the folder database that holds a note and All notes (`handleDatabaseFileEvent` returns every touched id).
 - It never widens the watch scope, cannot be renamed (that would rename the workspace), and deleting it never trashes the root folder.
 - Measured on a 114k-file workspace (2,173 notes, 52 columns): first open 0.4 s to index, re-open 0.06 s, table on screen in 0.8 s with 29k DOM nodes. Rendering every row at once took 3.7 s and 300k DOM nodes, which is why rows are paged.
@@ -202,7 +202,7 @@ src/renderer/features/database/
 
 Rows are shared by workspace/database key across view mounts. View changes render the last intent immediately while saves are serialized; failed view saves restore the persisted view. Watcher notifications invalidate only the matching database, including while no view is mounted. Drag suspends snapshot refreshes and replays invalidation afterward. Initial loading and refresh failures are distinct: a successful snapshot, including an empty one, stays visible with an error/retry message.
 
-`fileSnapshots.ts` caches stable `(mtimeNs, ctimeNs, size, ino, dev)` fingerprints and parsed YAML/content hashes. Sync has at most eight concurrent readers and commits the completed reconciliation in one SQLite transaction. Unreadable/changing files abort a refresh rather than remove their rows. `database_rows.file_hash TEXT NOT NULL DEFAULT ''` is an additive migration; initial sync fills it without replacing row IDs or manual order. A content hash is also returned as `DatabaseRow.fileHash`.
+`fileSnapshots.ts` caches stable `(mtimeNs, ctimeNs, size, ino, dev)` fingerprints and parsed YAML/content hashes. Sync has at most eight concurrent readers and commits in transactions of 500 notes, yielding between chunks. Completed chunks survive a failed sync. Concurrent syncs for the same database share a promise. Workspace scans preserve the last row for unreadable/changing files and retry them on a later refresh. Folder database read failures abort the refresh. `database_rows.file_hash TEXT NOT NULL DEFAULT ''` is an additive migration; initial sync fills it without replacing row IDs or manual order. A content hash is also returned as `DatabaseRow.fileHash`.
 
 Row edits/deletes/renames and kanban moves carry observed hashes; schema/cell commands also carry observed metadata versions. Commands reject changed file bytes or schema versions, and metadata versions advance monotonically. The main IPC and watcher bridge share one workspace queue. Editors await boolean save results: failed cell/card/option saves retain drafts, and a new option is persisted before its row value.
 
@@ -211,3 +211,32 @@ Row and manifest writes use temporary siblings. Existing row writes retain YAML 
 Timeline dates use local ISO calendar-day parsing, include today and 365-day margins, center once after initial hydration, and preserve pan when data changes. Wheel translation respects native horizontal gestures, vertical overflow, delta modes, Shift and scroll boundaries. Drag previews expose dates; the background grid fills the viewport, and unscheduled drops show the candidate date.
 
 See [CSV spreadsheet editor](./spreadsheet.md) for regression commands and the independent structured-data implementation record.
+
+
+### Large All notes indexes
+
+All notes opens its tab immediately. After 300 ms, long scans show Finding notes
+and Indexing notes counts, with an accessible progress bar during indexing.
+Failures show the reason and Try again. Closing the tab leaves indexing running.
+Existing SQLite rows appear before reconciliation and remain read-only while updating.
+
+An additive `file_size INTEGER NOT NULL DEFAULT -1` migration lets sync compare
+persisted size and mtime before reading contents, including after restart. App
+edits still read and hash bytes for conflict checks. The first sync populates old
+rows' missing sizes. Progress arrives on `database:syncProgress`, throttled to
+100 ms after the first 300 ms, for windows showing the workspace.
+
+Run `npm run perf:all-notes -- --json /tmp/all-notes.json` for seeded synthetic
+workspaces (2k/20k/50k/100k), warm filesystem cache. The default is 2k notes once; explicit `--full` selects the complete matrix. `--baseline`
+bundles the pinned pre-change sync with the walk cap removed; `--sizes 2000 --runs 1` selects
+a shorter run. The harness asserts complete row counts, first-index reads, and
+zero content reads after a fresh-process restart.
+
+
+2026-11-16 diagnostic observations (warm cache): at 2k notes the first sync was
+442 ms median and restart sync 314 ms; at 50k they were 12.95 s and 9.04 s.
+Restart runs read zero file contents. The one completed 100k run returned all rows
+with a 44.09 MB JSON payload. Larger cases overlapped fixture I/O, so these are
+not isolated performance comparisons. The user accepted the completed tests and
+stopped additional large local runs. See the execution plan for the full record
+and unmeasured renderer/paging gates.

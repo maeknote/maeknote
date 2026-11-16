@@ -230,3 +230,71 @@ test('All notes is one table and picks up keys added later', async () => {
     assert.equal(new Set(after).size, after.length, 'no duplicate columns')
   })
 })
+
+test('concurrent uncapped syncs share reads; persisted fingerprints skip reads after reopen', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'maek-large-index-'))
+  try {
+    await mkdir(join(folder, 'notes'))
+    for (let start = 0; start < 20001; start += 200)
+      await Promise.all(
+        Array.from({ length: Math.min(200, 20001 - start) }, (_, i) =>
+          writeFile(join(folder, 'notes', start + i + '.md'), '---\nstatus: todo\n---\n')
+        )
+      )
+    let db = await api.getDatabaseDb(folder)
+    const meta = api.createDatabaseRecord(db, { folderPath: '', name: 'All notes' })
+    const before = api.databaseSyncMetrics.reads
+    const progress = []
+    api.onDatabaseSyncProgress((_workspace, event) => progress.push(event))
+    const first = api.syncDatabaseFromDisk(db, folder, meta)
+    const second = api.syncDatabaseFromDisk(db, folder, meta)
+    assert.equal(first, second)
+    const rows = await first
+    assert.ok(progress.length > 0)
+    for (const phase of ['finding', 'indexing']) {
+      const events = progress.filter((event) => event.phase === phase)
+      assert.deepEqual(
+        events.map((event) => event.done),
+        events.map((event) => event.done).toSorted((a, b) => a - b)
+      )
+      for (const event of events) if (phase === 'indexing') assert.ok(event.done <= event.total)
+    }
+    api.onDatabaseSyncProgress(() => {})
+    assert.equal(rows.length, 20001)
+    assert.equal(api.databaseSyncMetrics.reads - before, 20001)
+    api.closeDatabaseDb(folder)
+    db = await api.getDatabaseDb(folder)
+    const reads = api.databaseSyncMetrics.reads
+    await api.syncDatabaseFromDisk(db, folder, meta)
+    assert.equal(api.databaseSyncMetrics.reads, reads)
+    await writeFile(join(folder, 'notes', '0.md'), '---\nstatus: changed\n---\nlonger')
+    await api.syncDatabaseFromDisk(db, folder, meta)
+    assert.equal(api.databaseSyncMetrics.reads, reads + 1)
+  } finally {
+    api.closeDatabaseDb(folder)
+    await rm(folder, { recursive: true, force: true })
+  }
+})
+
+test('failed chunk preserves previous commits and resumes without rereading them', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'maek-resume-index-'))
+  try {
+    await Promise.all(
+      Array.from({ length: 1200 }, (_, i) => writeFile(join(folder, i + '.md'), '# Note'))
+    )
+    const db = await api.getDatabaseDb(folder)
+    const meta = api.createDatabaseRecord(db, { folderPath: '', name: 'All notes' })
+    db.exec(`CREATE TRIGGER interrupt_index BEFORE INSERT ON database_rows
+      WHEN (SELECT COUNT(*) FROM database_rows) >= 1000
+      BEGIN SELECT RAISE(ABORT, 'interrupted'); END`)
+    await assert.rejects(api.syncDatabaseFromDisk(db, folder, meta), /interrupted/)
+    assert.equal(api.getRowsByDatabase(db, meta.id).length, 1000)
+    db.exec('DROP TRIGGER interrupt_index')
+    const before = api.databaseSyncMetrics.reads
+    assert.equal((await api.syncDatabaseFromDisk(db, folder, meta)).length, 1200)
+    assert.ok(api.databaseSyncMetrics.reads - before <= 200)
+  } finally {
+    api.closeDatabaseDb(folder)
+    await rm(folder, { recursive: true, force: true })
+  }
+})

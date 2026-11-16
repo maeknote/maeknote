@@ -14,6 +14,7 @@ import { z } from 'zod'
 import {
   listWorkspaceMarkdown,
   MarkdownScanLimitError,
+  QUERY_SCAN_LIMITS,
   MarkdownScanForbiddenError,
   MarkdownScanMissingError,
   SKIPPED_NOTE_DIRECTORIES
@@ -280,7 +281,7 @@ export class NoteQueryCache {
 
   private async listMarkdown(root: string, from: string): Promise<string[]> {
     try {
-      return await listWorkspaceMarkdown(root, from)
+      return await listWorkspaceMarkdown(root, from, QUERY_SCAN_LIMITS)
     } catch (error) {
       if (error instanceof MarkdownScanForbiddenError)
         throw pageError(403, 'forbidden', 'Folder cannot be queried')

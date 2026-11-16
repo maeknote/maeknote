@@ -68,6 +68,7 @@ npm run test:watch-worker  # Watcher worker on real chokidar: delivery, scope, m
 npm run test:workspace-scan  # Workspace scan results, protected paths through links, scan cost targets
 npm run test:workspace-open  # Tabs before the tree, scan progress, large-folder hint and its exclude pattern
 npm run test:resize-memory  # Tree update patch, heading sections, PDF render queue, preview budget
+npm run perf:all-notes  # All notes sync, restart, payload and memory benchmark
 npm run perf:resize  # Resize/preview-memory measurements in an isolated Electron profile
 npm run release:build:mac  # Local mac release build (no publish)
 npm run release:publish    # Upload release assets to maeknote-release

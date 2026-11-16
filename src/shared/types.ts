@@ -1659,6 +1659,8 @@ export interface DatabaseRow {
   fileName: string
   /** Parsed frontmatter as arbitrary key/value map */
   yamlData: Record<string, unknown>
+  /** Observed byte size; legacy callers without a fingerprint leave it unset. */
+  fileSize?: number
   /** File system mtime (ms) for drift detection */
   fileMtime: number
   /** Manual sort order (dense integers, 0-based) */
@@ -2006,3 +2008,7 @@ export interface CustomPageOpenFileEvent {
   path: string
   mode: 'preview' | 'pin'
 }
+
+export type DatabaseSyncProgressEvent =
+  | { databaseId: string; phase: 'finding'; done: number }
+  | { databaseId: string; phase: 'indexing'; done: number; total: number }

@@ -135,3 +135,9 @@ between the file header and the section.
 - A renamed, moved, deleted (grace window and undo), and moved outside the app;
 - folder moves and undo;
 - database row and folder renames.
+
+
+Backlink reconciliation and folder event scans have no note or entry cap. Rebuild
+lists the workspace before clearing index rows, so a failed listing preserves the
+existing index. Folder-add scan failures are logged rather than treated as empty
+folders. HTML page queries keep their own bounded scan policy.

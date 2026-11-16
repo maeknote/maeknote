@@ -10,7 +10,7 @@ import { createHash } from 'crypto'
 import { readFile, stat } from 'fs/promises'
 import path from 'path'
 import { getExcludeMatcher } from '../fs/excludeMatcher'
-import { isSkippedNotePath, listWorkspaceMarkdown } from '../fs/markdownWalk'
+import { isSkippedNotePath, listWorkspaceMarkdown, UNLIMITED_SCAN } from '../fs/markdownWalk'
 import { extractLinks } from './markdownLinks'
 
 export interface BacklinkSnippet {
@@ -175,14 +175,25 @@ export function indexedSourcesUnder(db: Database.Database, folder: string): stri
 /**
  * Brings the index in line with the disk: re-reads notes whose mtime or size
  * changed and drops notes that are gone. Runs on workspace open; unchanged
- * notes are only stat'ed. Returns changed targets.
+ * notes are only stat'ed. Returns changed targets. No note cap: the index is
+ * built in the background and queried one note at a time.
  */
 export async function reconcileBacklinks(
   db: Database.Database,
   workspacePath: string,
   options: { force?: boolean } = {}
 ): Promise<{ targets: string[]; sources: number }> {
-  const files = await listWorkspaceMarkdown(workspacePath)
+  const files = await listWorkspaceMarkdown(workspacePath, '', UNLIMITED_SCAN)
+  return reconcileListedBacklinks(db, workspacePath, files, options)
+}
+
+/** `reconcileBacklinks` over notes already listed by `listWorkspaceMarkdown`. */
+async function reconcileListedBacklinks(
+  db: Database.Database,
+  workspacePath: string,
+  files: string[],
+  options: { force?: boolean } = {}
+): Promise<{ targets: string[]; sources: number }> {
   const seen = new Set<string>()
   const targets = new Set<string>()
   for (const relative of files) {
@@ -207,14 +218,18 @@ export async function reconcileBacklinks(
   return { targets: [...targets], sources: seen.size }
 }
 
-/** Drops every row and indexes the workspace again. */
+/**
+ * Drops every row and indexes the workspace again. Lists the notes first, so a
+ * listing that fails leaves the existing index in place.
+ */
 export async function rebuildBacklinks(
   db: Database.Database,
   workspacePath: string
 ): Promise<{ targets: string[]; sources: number }> {
+  const files = await listWorkspaceMarkdown(workspacePath, '', UNLIMITED_SCAN)
   db.transaction(() => {
     db.prepare('DELETE FROM links').run()
     db.prepare('DELETE FROM link_sources').run()
   })()
-  return reconcileBacklinks(db, workspacePath)
+  return reconcileListedBacklinks(db, workspacePath, files)
 }

@@ -1,8 +1,6 @@
-import { useCallback, useRef, type ReactElement } from 'react'
+import { useCallback, type ReactElement } from 'react'
 import { cn } from '@renderer/lib/utils'
 import { Table2 } from 'lucide-react'
-import { isWorkspaceDatabase } from '@shared/workspaceDatabase'
-import { useToast } from '@renderer/shared/components'
 import { useTabStore } from '@renderer/features/editor/stores/tabStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 
@@ -20,13 +18,11 @@ interface AllNotesRowProps {
  * each time it mounts (DatabaseViewContainer).
  */
 export function AllNotesRow({ rootPath }: AllNotesRowProps): ReactElement {
-  const { showToast } = useToast()
   const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
   const isActive = useTabStore((s) => s.activeTabId === rootPath)
-  const ensuring = useRef(false)
 
   const open = useCallback(
-    async (mode: 'preview' | 'pin') => {
+    (mode: 'preview' | 'pin') => {
       const openTab = (): void =>
         setFileOpenIntent({
           fileId: rootPath,
@@ -35,25 +31,9 @@ export function AllNotesRow({ rootPath }: AllNotesRowProps): ReactElement {
           mode,
           kind: 'database'
         })
-      const exists = useWorkspaceStore.getState().databases.some(isWorkspaceDatabase)
-      if (exists) return openTab()
-      if (ensuring.current) return
-      ensuring.current = true
-      try {
-        const result = await window.api.databaseEnsureWorkspace(rootPath)
-        if (!result.success) {
-          showToast(result.error, 'error')
-          return
-        }
-        const { databases, setDatabases } = useWorkspaceStore.getState()
-        if (!databases.some((db) => db.id === result.database.id))
-          setDatabases([...databases, result.database])
-        openTab()
-      } finally {
-        ensuring.current = false
-      }
+      openTab()
     },
-    [rootPath, setFileOpenIntent, showToast]
+    [rootPath, setFileOpenIntent]
   )
 
   // Same shape as the Search and Add new rows: a workspace-wide tool, not a file.

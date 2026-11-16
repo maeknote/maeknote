@@ -12,6 +12,7 @@ import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { useLinkUpdateReporter } from '@renderer/features/editor/hooks/useLinkUpdateReporter'
 
 interface RowSnapshot {
+  freshlyEnsured?: boolean
   rows: DatabaseRow[]
   loaded: boolean
   error?: string | null
@@ -31,6 +32,12 @@ function snapshotFor(key: string): RowSnapshot {
   return snapshot
 }
 
+export function primeDatabaseRows(root: string, id: string, rows: DatabaseRow[]): void {
+  const snapshot = snapshotFor(JSON.stringify([root, id]))
+  snapshot.rows = rows
+  snapshot.loaded = true
+  snapshot.freshlyEnsured = true
+}
 let watcherInstalled = false
 function ensureRowsWatcher(): void {
   if (watcherInstalled) return
@@ -113,7 +120,7 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
     },
     [snapshot]
   )
-  const [isLoading, setIsLoading] = useState(!snapshot.loaded)
+  const isLoading = !snapshot.loaded || Boolean(snapshot.pending)
   const [mutationError, setError] = useState<string | null>(null)
   const error = mutationError ?? snapshot.error ?? null
   const watcherSuspendedRef = useRef(false)
@@ -127,11 +134,26 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
       return
     }
     if (snapshot.pending) return snapshot.pending
-    setIsLoading(true)
+    snapshot.error = null
     setError(null)
     snapshot.pending = (async () => {
       try {
-        const result = await window.api.databaseSync(rootPath, databaseId)
+        if (!snapshot.loaded) {
+          const stored = await window.api.databaseGetRows(rootPath, databaseId)
+          if (stored.success && stored.rows.length) setRows(stored.rows)
+        }
+        if (databaseFolderPath === rootPath) {
+          const ensured = await window.api.databaseEnsureWorkspace(rootPath)
+          if (!ensured.success) throw new Error(ensured.error)
+          const state = useWorkspaceStore.getState()
+          state.setDatabases(
+            state.databases.map((db) => (db.id === databaseId ? ensured.database : db))
+          )
+        }
+        const result =
+          databaseFolderPath === rootPath
+            ? await window.api.databaseGetRows(rootPath, databaseId)
+            : await window.api.databaseSync(rootPath, databaseId)
         if (!result.success) throw new Error(result.error)
         if (snapshot.suspended) snapshot.invalidated = true
         else {
@@ -143,18 +165,20 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
         for (const listener of snapshot.listeners) listener()
       } finally {
         snapshot.pending = undefined
-        setIsLoading(false)
+        for (const listener of snapshot.listeners) listener()
       }
     })()
+    for (const listener of snapshot.listeners) listener()
     return snapshot.pending
-  }, [rootPath, databaseId, snapshot, setRows])
+  }, [rootPath, databaseId, databaseFolderPath, snapshot, setRows])
 
   useEffect(() => {
     const listener = (): void => notify((value) => value + 1)
     ensureRowsWatcher()
     snapshot.refresh = reload
     snapshot.listeners.add(listener)
-    if (!snapshot.loaded || snapshot.invalidated) {
+    if (snapshot.freshlyEnsured) snapshot.freshlyEnsured = false
+    else if (!snapshot.loaded || snapshot.invalidated || databaseFolderPath === rootPath) {
       snapshot.invalidated = false
       void reload()
     }
@@ -166,7 +190,7 @@ export function useDatabaseView(databaseFolderPath: string): DatabaseViewApi {
         snapshot.suspended = Math.max(0, snapshot.suspended - 1)
       }
     }
-  }, [snapshot, reload])
+  }, [snapshot, reload, databaseFolderPath, rootPath])
 
   const reloadWithRegistry = useCallback(async () => {
     if (rootPath) await refreshRegistry(rootPath)

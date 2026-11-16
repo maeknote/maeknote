@@ -514,3 +514,30 @@ test('note links: outgoing with lines and kinds, backlinks with snippets', async
     assert.deepEqual(a.backlinks[0].snippets, [{ line: 1, text: 'A A again gone db pdf self' }])
   })
 })
+
+test('reconcile indexes more than 20000 notes and failed rebuild keeps the index', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'maek-backlinks-large-'))
+  try {
+    for (let start = 0; start < 20001; start += 200)
+      await Promise.all(
+        Array.from({ length: Math.min(200, 20001 - start) }, (_, i) =>
+          writeFile(join(folder, start + i + '.md'), '[Target](Target.md)')
+        )
+      )
+    const db = await api.getDatabaseDb(folder)
+    const result = await api.reconcileBacklinks(db, folder)
+    assert.equal(result.sources, 20001)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM link_sources').get().n, 20001)
+    const moved = folder + '-moved'
+    await rename(folder, moved)
+    try {
+      await assert.rejects(api.rebuildBacklinks(db, folder))
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM link_sources').get().n, 20001)
+    } finally {
+      await rename(moved, folder)
+    }
+  } finally {
+    api.closeDatabaseDb(folder)
+    await rm(folder, { recursive: true, force: true })
+  }
+})

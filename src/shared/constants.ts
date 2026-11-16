@@ -21,6 +21,7 @@ export const IPC_CHANNELS = {
   WORKSPACE_OPEN_PATH: 'workspace:openPath',
   WORKSPACE_CANCEL_OPEN: 'workspace:cancelOpen',
   // Main → renderer: entries found so far by an `openWorkspacePath` scan.
+  DATABASE_SYNC_PROGRESS: 'database:syncProgress',
   WORKSPACE_SCAN_PROGRESS: 'workspace:scanProgress',
   EXPLORER_GET_SETTINGS: 'explorer:getSettings',
   EXPLORER_SET_SETTINGS: 'explorer:setSettings',

@@ -9,10 +9,17 @@ import { assertWorkspacePath } from './workspacePath'
 import { getExcludeMatcher } from './excludeMatcher'
 import { HEAVY_DIRECTORY_NAMES } from './ignorePatterns'
 
-/** Directory entries one scan may visit. */
-export const MAX_VISITED_ENTRIES = 300_000
-/** Markdown files one scan may return. */
-export const MAX_NOTES = 20_000
+export interface MarkdownScanLimits {
+  /** Markdown files one scan may return. */
+  maxNotes: number
+  /** Directory entries one scan may visit. */
+  maxEntries: number
+}
+
+/** page.query(): no index, every matching note is returned per call. */
+export const QUERY_SCAN_LIMITS: MarkdownScanLimits = { maxNotes: 20_000, maxEntries: 300_000 }
+/** Indexed features (backlinks, All notes): no cap; symlinks are skipped, so the walk ends. */
+export const UNLIMITED_SCAN: MarkdownScanLimits = { maxNotes: Infinity, maxEntries: Infinity }
 
 export const SKIPPED_NOTE_DIRECTORIES = new Set<string>([
   ...HEAVY_DIRECTORY_NAMES,
@@ -21,8 +28,15 @@ export const SKIPPED_NOTE_DIRECTORIES = new Set<string>([
 ])
 
 export class MarkdownScanLimitError extends Error {
-  constructor(message: string) {
-    super(message)
+  constructor(
+    readonly kind: 'notes' | 'entries',
+    readonly limit: number
+  ) {
+    super(
+      kind === 'notes'
+        ? `More than ${limit} notes to scan`
+        : 'The workspace is too large to scan at once'
+    )
     this.name = 'MarkdownScanLimitError'
   }
 }
@@ -51,9 +65,15 @@ export function isSkippedNotePath(relativePath: string): boolean {
 
 /**
  * Lists `.md` files under `from` ('' = the whole workspace) as workspace-relative
- * paths with forward slashes. Throws MarkdownScanLimitError past the limits.
+ * paths with forward slashes. Throws MarkdownScanLimitError past `limits`.
+ * `onFound` gets the running note count (throttled by the caller).
  */
-export async function listWorkspaceMarkdown(root: string, from = ''): Promise<string[]> {
+export async function listWorkspaceMarkdown(
+  root: string,
+  from: string,
+  limits: MarkdownScanLimits,
+  onFound?: (count: number) => void
+): Promise<string[]> {
   const isExcluded = getExcludeMatcher(root)
   if (
     from &&
@@ -91,9 +111,11 @@ export async function listWorkspaceMarkdown(root: string, from = ''): Promise<st
     try {
       entries = await readdir(absoluteDir, { withFileTypes: true })
     } catch (error) {
-      if (relativeDir === from && (error as NodeJS.ErrnoException).code === 'ENOENT')
-        throw new MarkdownScanMissingError(from)
-      return
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+        if (relativeDir === from) throw new MarkdownScanMissingError(from)
+        return
+      }
+      throw error
     }
     const subdirectories: string[] = []
     const childCanonical = (name: string): string =>
@@ -101,8 +123,8 @@ export async function listWorkspaceMarkdown(root: string, from = ''): Promise<st
     // Symlinks are skipped below, so every entry checked here is a plain one.
     const plainEntry = { canonicalDir, isSymlink: false }
     for (const entry of entries) {
-      if (++visited > MAX_VISITED_ENTRIES)
-        throw new MarkdownScanLimitError('The workspace is too large to scan at once')
+      if (++visited > limits.maxEntries)
+        throw new MarkdownScanLimitError('entries', limits.maxEntries)
       if (entry.isSymbolicLink()) continue
       const relativePath = relativeDir ? `${relativeDir}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
@@ -112,10 +134,11 @@ export async function listWorkspaceMarkdown(root: string, from = ''): Promise<st
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
         if (isExcluded(join(root, ...relativePath.split('/')), false, plainEntry)) continue
         files.push(relativePath)
-        if (files.length > MAX_NOTES)
-          throw new MarkdownScanLimitError(`More than ${MAX_NOTES} notes to scan`)
+        if (files.length > limits.maxNotes)
+          throw new MarkdownScanLimitError('notes', limits.maxNotes)
       }
     }
+    onFound?.(files.length)
     for (const directory of subdirectories)
       await walk(directory, childCanonical(directory.slice(directory.lastIndexOf('/') + 1)))
   }

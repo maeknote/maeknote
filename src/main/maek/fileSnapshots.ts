@@ -5,6 +5,7 @@ import path from 'path'
 export interface FileSnapshot {
   fingerprint: string
   hash: string
+  size: number
   mtimeMs: number
   yamlData: Record<string, unknown>
 }
@@ -30,9 +31,10 @@ export class DatabaseFileSnapshots {
       throw new Error('Database changed during refresh. Retry.')
     this.metrics.reads++
     const snapshot = {
+      size: bytes.length,
       fingerprint,
       hash: createHash('sha256').update(bytes).digest('hex'),
-      mtimeMs: Math.floor(Number(after.mtimeNs) / 1e6),
+      mtimeMs: Number(after.mtimeNs / 1_000_000n),
       yamlData: this.parse(bytes.toString('utf8'))
     }
     this.files.set(filePath, snapshot)

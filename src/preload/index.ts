@@ -1,4 +1,4 @@
-import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
+import type { DatabaseSyncProgressEvent, CsvWriteRequest, CsvWriteResult } from '../shared/types'
 import type { XlsxPreviewRequest, XlsxPreviewResult } from '../shared/xlsxPreview'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { APP_UI_URL, isAppDocument } from '../shared/appDocument'
@@ -222,6 +222,12 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_CANCEL_OPEN, { requestId }),
 
   /** Entries found so far by an `openWorkspacePath` scan (about every 250 ms). */
+  onDatabaseSyncProgress: (callback: (event: DatabaseSyncProgressEvent) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: DatabaseSyncProgressEvent): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.DATABASE_SYNC_PROGRESS, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.DATABASE_SYNC_PROGRESS, handler)
+  },
   onWorkspaceScanProgress: (
     callback: (payload: WorkspaceScanProgressEvent) => void
   ): (() => void) => {

@@ -47,7 +47,9 @@ test('query refuses a starting symlink to external notes', async () => {
     await symlink(outside, join(root, 'linked'))
     await assert.rejects(new NoteQueryCache().query(root, { from: 'linked' }))
     const { listWorkspaceMarkdown } = await loadTs('src/main/fs/markdownWalk.ts')
-    await assert.rejects(listWorkspaceMarkdown(root, 'linked'))
+    await assert.rejects(
+      listWorkspaceMarkdown(root, 'linked', { maxNotes: Infinity, maxEntries: Infinity })
+    )
   } finally {
     await rm(root, { recursive: true, force: true })
     await rm(outside, { recursive: true, force: true })

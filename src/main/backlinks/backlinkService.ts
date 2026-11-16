@@ -5,7 +5,7 @@ import type Database from 'better-sqlite3'
 import { existsSync } from 'fs'
 import { readFile, stat } from 'fs/promises'
 import { hashBytes, SafeWriteError, writeFileSafely } from '../fs/safeWrite'
-import { listWorkspaceMarkdown } from '../fs/markdownWalk'
+import { listWorkspaceMarkdown, UNLIMITED_SCAN } from '../fs/markdownWalk'
 import { getDatabaseDb } from '../maek/databaseDb'
 import { runDatabaseOperation } from '../maek/databaseQueue'
 import {
@@ -159,7 +159,10 @@ export async function handleBacklinkFolderEvent(
       ? await runDatabaseOperation(workspacePath, async () =>
           indexedSourcesUnder(await getDatabaseDb(workspacePath), folder)
         )
-      : await listWorkspaceMarkdown(workspacePath, folder).catch(() => [])
+      : await listWorkspaceMarkdown(workspacePath, folder, UNLIMITED_SCAN).catch((error) => {
+          console.warn('[backlinks] could not list added folder', folder, error)
+          return []
+        })
   await Promise.all(
     notes.map((note) =>
       handleBacklinkFileEvent(workspacePath, kind, toAbsolutePath(workspacePath, note), graceMs)
@@ -287,7 +290,7 @@ export async function updateLinksAfterMove(
   // The moved notes, by their new path.
   let moved: string[] = []
   if (isDirectory) {
-    moved = await listWorkspaceMarkdown(workspacePath, newPath).catch(() =>
+    moved = await listWorkspaceMarkdown(workspacePath, newPath, UNLIMITED_SCAN).catch(() =>
       indexedSourcesUnder(db, oldPath).map((source) => mapTarget(source) ?? source)
     )
     moved = moved.map((note) => note.normalize('NFC'))

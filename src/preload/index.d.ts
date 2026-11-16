@@ -1,4 +1,4 @@
-import type { CsvWriteRequest, CsvWriteResult } from '../shared/types'
+import type { DatabaseSyncProgressEvent, CsvWriteRequest, CsvWriteResult } from '../shared/types'
 import type { XlsxPreviewRequest, XlsxPreviewResult } from '../shared/xlsxPreview'
 import type {
   CustomPageActionResult,
@@ -198,6 +198,7 @@ export interface MaekAPI {
   cancelWorkspaceOpen: (requestId: string) => Promise<void>
 
   /** Entries found so far by an `openWorkspacePath` scan (about every 250 ms). */
+  onDatabaseSyncProgress: (callback: (event: DatabaseSyncProgressEvent) => void) => () => void
   onWorkspaceScanProgress: (callback: (payload: WorkspaceScanProgressEvent) => void) => () => void
 
   /** Reads the workspace's explorer settings (`.maek/explorer-settings.json`). */

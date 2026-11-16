@@ -274,10 +274,10 @@ test('deferred folders come back unread; opening one reads it, nested ones stay 
     (await findDatabaseManifestFolders(ws)).map((f) => f.slice(ws.length + 1)),
     []
   )
-  assert.deepEqual((await listWorkspaceMarkdown(ws, '')).sort(), [
-    'notes/a.md',
-    'outputs/REPORT.md'
-  ])
+  assert.deepEqual(
+    (await listWorkspaceMarkdown(ws, '', { maxNotes: Infinity, maxEntries: Infinity })).sort(),
+    ['notes/a.md', 'outputs/REPORT.md']
+  )
 })
 
 // --- cost targets (fail until steps 1-2 land) ----------------------------------

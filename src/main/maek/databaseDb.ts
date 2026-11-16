@@ -103,6 +103,12 @@ export async function getDatabaseDb(workspacePath: string): Promise<Database.Dat
   ) {
     db.exec("ALTER TABLE database_rows ADD COLUMN file_hash TEXT NOT NULL DEFAULT ''")
   }
+  if (
+    !(db.pragma('table_info(database_rows)') as Array<{ name: string }>).some(
+      (column) => column.name === 'file_size'
+    )
+  )
+    db.exec('ALTER TABLE database_rows ADD COLUMN file_size INTEGER NOT NULL DEFAULT -1')
   // --- Migration: add sort_order column if missing ---
   const hasColumn = (db.pragma('table_info(database_rows)') as Array<{ name: string }>).some(
     (col) => col.name === 'sort_order'
@@ -190,6 +196,7 @@ interface DatabaseRowRawRow {
   database_id: string
   file_name: string
   yaml_data: string
+  file_size: number
   file_hash: string
   file_mtime: number
   sort_order: number
@@ -443,6 +450,7 @@ function mapRowRow(raw: DatabaseRowRawRow): DatabaseRow {
     databaseId: raw.database_id,
     fileName: raw.file_name,
     yamlData: parseYamlDataJson(raw.yaml_data),
+    fileSize: raw.file_size,
     fileHash: raw.file_hash,
     fileMtime: raw.file_mtime,
     sortOrder: raw.sort_order,
@@ -885,7 +893,7 @@ export function deleteDatabaseRecord(db: Database.Database, databaseId: string):
 export function getRowsByDatabase(db: Database.Database, databaseId: string): DatabaseRow[] {
   const rows = db
     .prepare(
-      `SELECT id, database_id, file_name, yaml_data, file_hash, file_mtime, sort_order, created_at, updated_at
+      `SELECT id, database_id, file_name, yaml_data, file_size, file_hash, file_mtime, sort_order, created_at, updated_at
        FROM database_rows
        WHERE database_id = ?
        ORDER BY sort_order ASC, file_name ASC`
@@ -901,7 +909,7 @@ export function getRowByFileName(
 ): DatabaseRow | null {
   const row = db
     .prepare(
-      `SELECT id, database_id, file_name, yaml_data, file_hash, file_mtime, sort_order, created_at, updated_at
+      `SELECT id, database_id, file_name, yaml_data, file_size, file_hash, file_mtime, sort_order, created_at, updated_at
        FROM database_rows
        WHERE database_id = ? AND file_name = ?`
     )
@@ -921,6 +929,7 @@ export function upsertRow(
     fileName: string
     yamlData: Record<string, unknown>
     fileMtime: number
+    fileSize?: number
     fileHash?: string
     sortOrder?: number
   }
@@ -932,12 +941,20 @@ export function upsertRow(
   if (existing) {
     db.prepare(
       `UPDATE database_rows
-       SET yaml_data = ?, file_hash = ?, file_mtime = ?, updated_at = ?
+       SET yaml_data = ?, file_size = ?, file_hash = ?, file_mtime = ?, updated_at = ?
        WHERE id = ?`
-    ).run(yamlJson, params.fileHash ?? '', params.fileMtime, now, existing.id)
+    ).run(
+      yamlJson,
+      params.fileSize ?? -1,
+      params.fileHash ?? '',
+      params.fileMtime,
+      now,
+      existing.id
+    )
     return {
       ...existing,
       yamlData: { ...params.yamlData },
+      fileSize: params.fileSize ?? -1,
       fileHash: params.fileHash ?? '',
       fileMtime: params.fileMtime,
       updatedAt: now
@@ -956,13 +973,14 @@ export function upsertRow(
 
   const id = crypto.randomUUID()
   db.prepare(
-    `INSERT INTO database_rows (id, database_id, file_name, yaml_data, file_hash, file_mtime, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO database_rows (id, database_id, file_name, yaml_data, file_size, file_hash, file_mtime, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     params.databaseId,
     params.fileName,
     yamlJson,
+    params.fileSize ?? -1,
     params.fileHash ?? '',
     params.fileMtime,
     sortOrder,
@@ -974,6 +992,7 @@ export function upsertRow(
     databaseId: params.databaseId,
     fileName: params.fileName,
     yamlData: { ...params.yamlData },
+    fileSize: params.fileSize ?? -1,
     fileHash: params.fileHash ?? '',
     fileMtime: params.fileMtime,
     sortOrder,
@@ -1028,7 +1047,7 @@ export function deleteRowsNotIn(
 export function getRowById(db: Database.Database, rowId: string): DatabaseRow | null {
   const row = db
     .prepare(
-      `SELECT id, database_id, file_name, yaml_data, file_hash, file_mtime, sort_order, created_at, updated_at
+      `SELECT id, database_id, file_name, yaml_data, file_size, file_hash, file_mtime, sort_order, created_at, updated_at
        FROM database_rows
        WHERE id = ?`
     )

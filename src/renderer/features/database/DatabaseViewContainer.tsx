@@ -8,9 +8,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { DatabaseCustomViewType } from '@shared/types'
+import type { DatabaseSyncProgressEvent, DatabaseCustomViewType } from '@shared/types'
 import { isWorkspaceDatabase } from '@shared/workspaceDatabase'
 import { useWorkspaceStore } from '../explorer/stores/workspaceStore'
+import { primeDatabaseRows } from './hooks/useDatabaseView'
 import { ViewSwitcher } from './components/ViewSwitcher'
 import { DatabaseTableView } from './DatabaseTableView'
 import { DatabaseKanbanView } from './DatabaseKanbanView'
@@ -43,19 +44,43 @@ export function DatabaseViewContainer({
   }, [rootPath, databaseFolderPath, databases])
 
   // All notes: add columns for keys that appeared since it was last opened.
-  const isAllNotes = meta !== null && isWorkspaceDatabase(meta)
+  const isAllNotes = databaseFolderPath === rootPath || (meta !== null && isWorkspaceDatabase(meta))
+  const [ensureError, setEnsureError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [progress, setProgress] = useState<DatabaseSyncProgressEvent | null>(null)
+  useEffect(
+    () =>
+      window.api.onDatabaseSyncProgress((event) => {
+        if (!meta || event.databaseId === meta.id) setProgress(event)
+      }),
+    [meta]
+  )
+  const [showFinding, setShowFinding] = useState(false)
   useEffect(() => {
-    if (!rootPath || !isAllNotes) return
+    setShowFinding(false)
+    const timer = setTimeout(() => setShowFinding(true), 300)
+    return () => clearTimeout(timer)
+  }, [databaseFolderPath, attempt])
+  useEffect(() => {
+    if (!rootPath || !isAllNotes || meta) return
     let cancelled = false
-    void window.api.databaseEnsureWorkspace(rootPath).then((result) => {
-      if (cancelled || !result.success) return
+    void window.api.databaseEnsureWorkspace(rootPath).then(async (result) => {
+      if (cancelled) return
+      if (!result.success) {
+        setEnsureError(result.error)
+        return
+      }
+      const stored = await window.api.databaseGetRows(rootPath, result.database.id)
+      if (cancelled) return
+      if (stored.success) primeDatabaseRows(rootPath, result.database.id, stored.rows)
+      setEnsureError(null)
       const { databases, setDatabases } = useWorkspaceStore.getState()
-      setDatabases(databases.map((db) => (db.id === result.database.id ? result.database : db)))
+      setDatabases([...databases.filter((db) => db.id !== result.database.id), result.database])
     })
     return () => {
       cancelled = true
     }
-  }, [rootPath, isAllNotes])
+  }, [rootPath, isAllNotes, meta, attempt])
 
   const switchQueue = useRef(Promise.resolve())
   const intent = useRef(0)
@@ -153,7 +178,52 @@ export function DatabaseViewContainer({
   if (!meta) {
     return (
       <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-text" />
+        <div
+          aria-live="polite"
+          aria-busy={!ensureError}
+          className="text-sm text-muted-text text-center"
+        >
+          {ensureError ? (
+            <>
+              <p>Could not index notes.</p>
+              <p>{ensureError}</p>
+              <button
+                onClick={() => {
+                  setEnsureError(null)
+                  setAttempt((n) => n + 1)
+                }}
+              >
+                Try again
+              </button>
+            </>
+          ) : showFinding ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin mx-auto" />
+              <p>
+                {progress?.phase === 'indexing'
+                  ? `Indexing notes… ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()}`
+                  : `Finding notes… ${progress?.done.toLocaleString() ?? '0'} found`}
+              </p>
+              {progress?.phase === 'indexing' && (
+                <>
+                  <div
+                    role="progressbar"
+                    aria-label="Indexing notes"
+                    aria-valuenow={progress.done}
+                    aria-valuemax={progress.total}
+                    className="h-0.5 w-64 bg-surface-overlay"
+                  >
+                    <div
+                      className="h-full bg-muted-text"
+                      style={{ width: `${(100 * progress.done) / Math.max(1, progress.total)}%` }}
+                    />
+                  </div>
+                  <p>The first open reads every note. Later opens only check what changed.</p>
+                </>
+              )}
+            </>
+          ) : null}
+        </div>
       </div>
     )
   }

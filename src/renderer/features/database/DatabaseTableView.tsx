@@ -1,3 +1,4 @@
+import type { DatabaseSyncProgressEvent } from '@shared/types'
 // DatabaseTableView - General-purpose table view for a database folder.
 //
 // Layout contract:
@@ -549,6 +550,58 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     [rootPath, meta, rows, popupFilePath, databaseFolderPath, reload, reportLinkUpdate]
   )
 
+  const [syncProgress, setSyncProgress] = useState<DatabaseSyncProgressEvent | null>(null)
+  useEffect(
+    () =>
+      window.api.onDatabaseSyncProgress((event) => {
+        if (event.databaseId === meta?.id) setSyncProgress(event)
+      }),
+    [meta?.id]
+  )
+  useEffect(() => {
+    if (!isLoading) setSyncProgress(null)
+  }, [isLoading])
+  if (error)
+    return (
+      <div
+        role="alert"
+        className="h-full flex flex-col items-center justify-center gap-2 text-sm text-muted-text"
+      >
+        <p>Could not index notes.</p>
+        <p>{error}</p>
+        <button onClick={() => void reload()}>Try again</button>
+      </div>
+    )
+  if (syncProgress && isLoading && rows.length === 0)
+    return (
+      <div
+        aria-busy="true"
+        aria-live="polite"
+        className="h-full flex flex-col items-center justify-center gap-3 text-sm text-muted-text tabular-nums"
+      >
+        <Loader2 className="w-5 h-5 animate-spin" />
+        <p>
+          {syncProgress.phase === 'finding'
+            ? `Finding notes… ${syncProgress.done.toLocaleString()} found`
+            : `Indexing notes… ${syncProgress.done.toLocaleString()} of ${syncProgress.total.toLocaleString()}`}
+        </p>
+        {syncProgress.phase === 'indexing' && (
+          <div
+            role="progressbar"
+            aria-label="Indexing notes"
+            aria-valuenow={syncProgress.done}
+            aria-valuemax={syncProgress.total}
+            className="h-0.5 w-64 bg-surface-overlay"
+          >
+            <div
+              className="h-full bg-muted-text"
+              style={{ width: `${(100 * syncProgress.done) / Math.max(1, syncProgress.total)}%` }}
+            />
+          </div>
+        )}
+        <p>The first open reads every note. Later opens only check what changed.</p>
+      </div>
+    )
   if (!meta) {
     return (
       <div className="h-full flex items-center justify-center text-muted-text text-sm">
@@ -734,35 +787,37 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
           the middle, [Filter][Sort] buttons on the right. Matches the
           kanban/calendar/timeline layout so all views share one interaction
           pattern. */}
-      <ViewFilterSortToolbar
-        columns={columns}
-        viewState={viewState}
-        onSetFilter={setFilterForColumn}
-        onClearFilter={clearFilterForColumn}
-        onSetSort={setSortForColumn}
-        onReorderSort={reorderSortRules}
-        onClearAll={clearAllViewState}
-        leading={
-          filteredRows.length !== rows.length ? (
-            <span>
-              {visibleRows.length} of {rows.length} rows
-            </span>
-          ) : (
-            <span>
-              {rows.length} {rows.length === 1 ? 'row' : 'rows'}
-            </span>
-          )
-        }
-      />
-
-      {error && (
-        <div className="mx-6 mb-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
-          {error}
-        </div>
-      )}
-
+      <div inert={isLoading}>
+        <ViewFilterSortToolbar
+          columns={columns}
+          viewState={viewState}
+          onSetFilter={setFilterForColumn}
+          onClearFilter={clearFilterForColumn}
+          onSetSort={setSortForColumn}
+          onReorderSort={reorderSortRules}
+          onClearAll={clearAllViewState}
+          leading={
+            syncProgress && isLoading ? (
+              <span>
+                Updating… {syncProgress.done.toLocaleString()}
+                {syncProgress.phase === 'indexing'
+                  ? ` of ${syncProgress.total.toLocaleString()}`
+                  : ' found'}
+              </span>
+            ) : filteredRows.length !== rows.length ? (
+              <span>
+                {visibleRows.length} of {rows.length} rows
+              </span>
+            ) : (
+              <span>
+                {rows.length} {rows.length === 1 ? 'row' : 'rows'}
+              </span>
+            )
+          }
+        />
+      </div>
       {/* Table */}
-      <div className="flex-1 overflow-auto">
+      <div inert={isLoading} className="flex-1 overflow-auto">
         <table className={cn('w-full border-collapse', isAllNotes && ONE_LINE_ROWS)}>
           {/*
            * Border convention: borders are attached to data cells only — never to

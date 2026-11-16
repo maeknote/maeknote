@@ -4,15 +4,16 @@
 // appear later are added the next time it opens.
 
 import type Database from 'better-sqlite3'
+import { existsSync } from 'fs'
+import path from 'path'
 import type { DatabaseColumnSchema, DatabaseColumnType, DatabaseMeta } from '../../shared/types'
 import {
   createDatabaseRecord,
-  deleteDatabaseRecord,
   deleteDatabaseView,
   getAllDatabases,
   updateDatabaseSchema
 } from './databaseDb'
-import { writeDatabaseManifestForMeta } from './databaseManifest'
+import { DATABASE_MANIFEST_FILE, writeDatabaseManifestForMeta } from './databaseManifest'
 import { isWorkspaceDatabase } from '../../shared/workspaceDatabase'
 import { syncDatabaseFromDisk } from './databaseSync'
 
@@ -108,28 +109,23 @@ export async function ensureWorkspaceDatabase(
   const existing = getAllDatabases(db).find(isWorkspaceDatabase)
   const database =
     existing ?? createDatabaseRecord(db, { folderPath: '', name: WORKSPACE_DATABASE_NAME })
-  try {
-    let current = database
-    let changed = !existing
+  // Keep the record and completed chunks if a later phase fails.
+  let current = database
+  let changed = !existing || !existsSync(path.join(workspacePath, DATABASE_MANIFEST_FILE))
 
-    // One table, no kanban, calendar or timeline.
-    for (const view of current.views.filter((view) => view.type !== 'table')) {
-      if (!current.views.some((other) => other.type === 'table')) break
-      current = deleteDatabaseView(db, current.id, view.id) ?? current
-      changed = true
-    }
-
-    const rows = await syncDatabaseFromDisk(db, workspacePath, current)
-    const added = inferWorkspaceColumns(rows, current.schema)
-    if (added.length) {
-      current = updateDatabaseSchema(db, current.id, [...current.schema, ...added]) ?? current
-      changed = true
-    }
-    if (changed) await writeDatabaseManifestForMeta(workspacePath, current)
-    return current
-  } catch (error) {
-    // No half-made database: the next open starts over.
-    if (!existing) deleteDatabaseRecord(db, database.id)
-    throw error
+  // One table, no kanban, calendar or timeline.
+  for (const view of current.views.filter((view) => view.type !== 'table')) {
+    if (!current.views.some((other) => other.type === 'table')) break
+    current = deleteDatabaseView(db, current.id, view.id) ?? current
+    changed = true
   }
+
+  const rows = await syncDatabaseFromDisk(db, workspacePath, current)
+  const added = inferWorkspaceColumns(rows, current.schema)
+  if (added.length) {
+    current = updateDatabaseSchema(db, current.id, [...current.schema, ...added]) ?? current
+    changed = true
+  }
+  if (changed) await writeDatabaseManifestForMeta(workspacePath, current)
+  return current
 }

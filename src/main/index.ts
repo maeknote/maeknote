@@ -1,3 +1,4 @@
+import { onDatabaseSyncProgress } from './maek/databaseSync'
 import { SelfWriteTracker } from './fs/selfWriteTracker'
 import { DeleteSnapshotStore, fileFingerprint } from './fs/deleteSnapshot'
 import { createExactCaseProbe } from './fs/exactPath'
@@ -310,6 +311,11 @@ const watchService = new UtilityProcessWatchService((rootPath) => ({
 }))
 const windowLaunchContexts = new Map<number, WindowLaunchContext | null>()
 const windowWorkspaceContexts = new Map<number, string | null>()
+onDatabaseSyncProgress((workspace, event) => {
+  for (const window of BrowserWindow.getAllWindows())
+    if (windowWorkspaceContexts.get(window.id) === workspace && !window.webContents.isDestroyed())
+      window.webContents.send(IPC_CHANNELS.DATABASE_SYNC_PROGRESS, event)
+})
 // Last document format/byte-count opened per window, attached to crash diagnostics.
 const lastDocumentByWindow = new Map<number, { format: string | null; byteCount: number | null }>()
 let quitting = false
