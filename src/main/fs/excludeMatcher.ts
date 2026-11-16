@@ -1,9 +1,9 @@
 import { readFileSync, statSync } from 'fs'
-import { dirname, isAbsolute, join, relative, sep } from 'path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'path'
 import picomatch from 'picomatch'
 import ignore from 'ignore'
 import { readExplorerSettings } from './explorerSettings'
-import { isProtectedPath } from '../security/paths'
+import { isProtectedChild, isProtectedPath } from '../security/paths'
 
 const globCache = new Map<string, ReturnType<typeof picomatch>>()
 const gitCache = new Map<string, { stamp: string; rules: ReturnType<typeof ignore> }>()
@@ -23,8 +23,21 @@ function gitRules(file: string): ReturnType<typeof ignore> | null {
   }
 }
 
+/**
+ * What a walker already knows about an entry it read from a folder. With it,
+ * a plain entry is checked against protected paths without a `realpathSync`.
+ */
+export interface ExcludeHint {
+  /** Canonical (real) path of the folder that holds the entry. */
+  canonicalDir: string
+  /** Whether the entry is a symbolic link; links keep the full check. */
+  isSymlink: boolean
+}
+
+export type ExcludeMatcher = (path: string, isDir: boolean, hint?: ExcludeHint) => boolean
+
 /** Match lexical workspace paths; never rewrite a path used by the filesystem. */
-export function getExcludeMatcher(rootPath: string): (path: string, isDir: boolean) => boolean {
+export function getExcludeMatcher(rootPath: string): ExcludeMatcher {
   const settings = readExplorerSettings(rootPath)
   const patterns = settings.excludePatterns ?? []
   const key = JSON.stringify(patterns)
@@ -33,12 +46,18 @@ export function getExcludeMatcher(rootPath: string): (path: string, isDir: boole
     globs = picomatch(patterns, { dot: true })
     globCache.set(key, globs)
   }
-  return (path, isDir) => {
+  return (path, isDir, hint) => {
     try {
-      if (isProtectedPath(path)) return true
+      const protectedPath =
+        hint && !hint.isSymlink
+          ? isProtectedChild(hint.canonicalDir, basename(path))
+          : isProtectedPath(path)
+      if (protectedPath) return true
     } catch {
       return true
     }
+    // Nothing else can match: skip the per-entry path work (most workspaces).
+    if (patterns.length === 0 && !settings.respectGitignore) return false
     const rel = relative(rootPath, path).split(sep).join('/')
     if (!rel || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return false
     const segments = rel.split('/')

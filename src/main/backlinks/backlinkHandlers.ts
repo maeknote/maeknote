@@ -9,15 +9,18 @@ import type {
   BacklinksChangedEvent,
   BacklinksGetRequest,
   BacklinksGetResult,
-  BacklinksRebuildResult
+  BacklinksRebuildResult,
+  BacklinksStatusEvent
 } from '../../shared/types'
 import { toAbsolutePath } from './backlinkIndex'
 import {
   flushBacklinkRemovals,
   getWorkspaceBacklinks,
   rebuildWorkspaceBacklinks,
-  setBacklinksChangedListener
+  setBacklinksChangedListener,
+  setBacklinksStatusListener
 } from './backlinkService'
+import { logDiagnostic } from '../diagnostics/diagnosticsLog'
 
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : fallback
@@ -27,6 +30,14 @@ export function registerBacklinkHandlers(ipcMain: IpcRegistrar): void {
     const payload: BacklinksChangedEvent = { workspacePath, targets }
     for (const window of BrowserWindow.getAllWindows())
       if (!window.isDestroyed()) window.webContents.send(IPC_CHANNELS.BACKLINKS_CHANGED, payload)
+  })
+
+  setBacklinksStatusListener((workspacePath, status) => {
+    const payload: BacklinksStatusEvent = { workspacePath, updating: status.updating }
+    for (const window of BrowserWindow.getAllWindows())
+      if (!window.isDestroyed()) window.webContents.send(IPC_CHANNELS.BACKLINKS_STATUS, payload)
+    if (!status.updating && status.ms !== undefined)
+      logDiagnostic({ category: 'backlinks-reconcile', ms: status.ms, notes: status.sources })
   })
 
   ipcMain.handle(

@@ -60,11 +60,13 @@ export async function reindexSource(
   db: Database.Database,
   workspacePath: string,
   absolutePath: string,
-  options: { force?: boolean } = {}
+  options: { force?: boolean; listed?: boolean } = {}
 ): Promise<string[]> {
   const sourcePath = toIndexPath(workspacePath, absolutePath)
   if (sourcePath === null) return []
-  if (!isIndexedNote(workspacePath, absolutePath)) return removeSource(db, sourcePath)
+  // `listed`: the path came from `listWorkspaceMarkdown`, which already applied this scope.
+  if (!options.listed && !isIndexedNote(workspacePath, absolutePath))
+    return removeSource(db, sourcePath)
 
   let info
   let bytes: Buffer
@@ -190,7 +192,7 @@ export async function reconcileBacklinks(
         db,
         workspacePath,
         toAbsolutePath(workspacePath, relative),
-        options
+        { ...options, listed: true }
       ))
         targets.add(target)
     } catch (error) {

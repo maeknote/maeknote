@@ -1,7 +1,7 @@
 import { getExcludeMatcher } from '../fs/excludeMatcher'
 import chokidar, { type FSWatcher } from 'chokidar'
 import type { Stats } from 'fs'
-import { sep } from 'path'
+import { join, sep } from 'path'
 import type { FileChangeType, RawFileEvent } from '../../shared/types'
 import type { WatchPolicy } from '../fs/watchPolicy'
 import { reconcileWatchers, rootKey, WatcherRegistry } from '../fs/watchRoots'
@@ -99,11 +99,32 @@ function isHiddenForSession(sessionId: string, fallback: WatchPolicy, path: stri
   return isHiddenWorkspacePath(policy.rootPath, path, shownHiddenSet(policy))
 }
 
+/**
+ * Deferred folders per workspace root, from the newest policy. Watchers are
+ * shared and outlive the policy that created them, so `ignored` reads this.
+ */
+const deferredByRoot = new Map<string, string[]>()
+
+/**
+ * Inside a folder read only when opened, and not watched from within it. A
+ * watcher rooted inside the folder (an open file, an expanded subfolder) or
+ * at it watches as usual.
+ */
+function isDeferredContent(rootPath: string, watchedPath: string, candidate: string): boolean {
+  for (const folder of deferredByRoot.get(rootPath) ?? []) {
+    if (!candidate.startsWith(folder + sep)) continue
+    if (watchedPath === folder || watchedPath.startsWith(folder + sep)) continue
+    return true
+  }
+  return false
+}
+
 function createWatcher(policy: WatchPolicy, path: string, depth?: number): FSWatcher {
   const excluded = getExcludeMatcher(policy.rootPath)
   const watcher = chokidar.watch(path, {
     ignored: (candidate: string, stats?: Stats) => {
       if (pathHasIgnoredSegment(candidate)) return true
+      if (isDeferredContent(policy.rootPath, path, candidate)) return true
       if (!candidate.endsWith('/.gitignore') && excluded(candidate, stats?.isDirectory() ?? false))
         return true
       if (!stats) return false
@@ -218,6 +239,10 @@ async function applyPolicy(
   policy: WatchPolicy
 ): Promise<void> {
   const existing = sessions.get(sessionId)
+  deferredByRoot.set(
+    policy.rootPath,
+    (policy.deferredFolders ?? []).map((folder) => join(policy.rootPath, ...folder.split('/')))
+  )
   const { next } = reconcileWatchers(
     existing?.watchers ?? new Map<string, FSWatcher>(),
     policy.roots,

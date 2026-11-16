@@ -2,8 +2,10 @@
 
 import { basename } from '@renderer/lib/pathUtils'
 import type { ScanResult } from '@shared/types'
+import { recordWorkspaceOpen } from '@renderer/shared/diagnostics/diagnostics'
 import { useSettingsStore } from '../../settings'
 import { useRecentFilesStore } from '../../search'
+import { useTabStore } from '../../editor/stores/tabStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
 import { useWorkspaceOpenStore } from '../stores/workspaceOpenStore'
 import { prepareWindowWorkspaceContext, saveTabsBeforeWorkspaceSwitch } from './workspaceContext'
@@ -21,10 +23,34 @@ export interface OpenWorkspaceOptions {
 }
 
 /**
+ * A tabs-first run lost its scan to a newer open. If its root is still the
+ * current one, its tree would stay empty; scan it again in the background.
+ */
+function completeAbandonedTree(path: string): void {
+  const workspace = useWorkspaceStore.getState()
+  if (workspace.rootPath === path && workspace.treeStatus === 'loading')
+    void workspace.rescanWorkspace()
+}
+
+/** A tabs-first run whose folder turned out to be gone: back to no workspace. */
+async function abandonTabsFirstWorkspace(path: string): Promise<void> {
+  if (useWorkspaceStore.getState().rootPath !== path) return
+  useTabStore.getState().closeAllTabs()
+  useWorkspaceStore.getState().clearWorkspace()
+  await window.api.setWindowWorkspaceContext({ workspacePath: null })
+}
+
+/**
  * Opens a workspace with visible stages. A newer open or a cancel makes this
  * run stale: its folder scan is aborted in main and the current workspace is kept.
  * Cancelling is possible until the previous workspace's tabs are closed
  * (stages `choosing` and `scanning`).
+ *
+ * When this window has no workspace yet (startup), the run is tabs-first: the
+ * root becomes current right after the scan starts, so saved tabs reopen while
+ * the tree is read. The tree area shows the scan's progress meanwhile, and
+ * everything that needs the whole tree (recent-file pruning, the launch
+ * target, the file watcher) waits for it.
  *
  * Resolves to the scan result, or null when cancelled, superseded or failed.
  */
@@ -51,22 +77,41 @@ export async function openWorkspace(
     }
 
     useWorkspaceOpenStore.getState().setStage(epoch, 'scanning', path)
+    const tabsFirst = useWorkspaceStore.getState().rootPath === null
+    if (tabsFirst) {
+      useWorkspaceOpenStore.getState().setTabsFirst(epoch)
+      // No previous workspace to save or close: this only tells main which
+      // workspace the window reads from, so tab files can load during the scan.
+      // It must come before the scan request: main drops the responses of
+      // requests that were in flight when a window's workspace changed.
+      await prepareWindowWorkspaceContext(path)
+      if (!isCurrent()) return null
+    }
     const requestId = `open-${epoch}-${Date.now()}`
     useWorkspaceOpenStore.getState().setScanRequest(epoch, requestId)
-    const result = await window.api.openWorkspacePath(path, requestId)
+    const scanning = window.api.openWorkspacePath(path, requestId)
+    if (tabsFirst && useWorkspaceStore.getState().rootPath === null)
+      useWorkspaceStore.getState().beginWorkspace(path, basename(path))
+    const result = await scanning
     useWorkspaceOpenStore.getState().setScanRequest(epoch, null)
-    if (!isCurrent()) return null
+    if (!isCurrent()) {
+      if (tabsFirst) completeAbandonedTree(path)
+      return null
+    }
     if (!result.success && result.cancelled) {
       useWorkspaceOpenStore.getState().finish(epoch)
+      if (tabsFirst) completeAbandonedTree(path)
       return null
     }
     if (!result.success) {
       if (result.invalidPath) {
+        if (tabsFirst) await abandonTabsFirstWorkspace(path)
         useSettingsStore.getState().removeMaekWorkspace(path)
         options.onMissing?.(path)
         useWorkspaceOpenStore.getState().finish(epoch)
         return null
       }
+      // A tabs-first tree stays loading; Retry opens the same root and completes it.
       useWorkspaceOpenStore.getState().fail(epoch, result.error, retry)
       return null
     }
@@ -90,26 +135,36 @@ export async function openWorkspace(
     // From here the previous workspace is saved and closed: no more cancel.
     useWorkspaceOpenStore.getState().setStage(epoch, 'preparing')
     const scan = result.data
-    const initResult = await window.api.initMaek(path)
-    if (initResult.success) {
-      const workspace = { path, name: basename(path) }
-      await window.api.registerWorkspace(workspace)
-      useSettingsStore.getState().addMaekWorkspace(workspace)
-    }
+    // `openWorkspacePath` already ran `initMaek` and fails the open if it cannot.
+    const workspace = { path, name: basename(path) }
+    await window.api.registerWorkspace(workspace)
+    useSettingsStore.getState().addMaekWorkspace(workspace)
     await window.api.setLastWorkspace(path)
 
     const recentResult = await window.api.loadRecentFiles(path)
-    const previousRoot = useWorkspaceStore.getState().rootPath
-    await prepareWindowWorkspaceContext(scan.rootPath)
+    // A tabs-first root is current already, but its tabs were restored by this
+    // run; that is tracked by `restoredPath` below, not by `previousRoot`.
+    const previousRoot = tabsFirst ? null : useWorkspaceStore.getState().rootPath
+    if (!tabsFirst) await prepareWindowWorkspaceContext(scan.rootPath)
     if (useWorkspaceOpenStore.getState().epoch !== epoch) return null
 
     useRecentFilesStore.getState().hydrate(path, recentResult.success ? recentResult.data : null)
-    useRecentFilesStore.getState().pruneMissing(new Set(scan.files.map((file) => file.id)))
+    // Only against the whole tree: a partial one would drop recents not read yet.
+    useRecentFilesStore.getState().pruneMissing(
+      new Set(scan.files.map((file) => file.id)),
+      scan.files.filter((file) => file.deferred).map((file) => file.id)
+    )
     useWorkspaceStore.getState().setWorkspace(scan)
+    recordWorkspaceOpen({
+      treeMs: Date.now() - useWorkspaceOpenStore.getState().startedAt,
+      entries: scan.files.length,
+      tabsFirst
+    })
     options.onOpened?.(scan)
 
-    if (previousRoot === scan.rootPath) {
-      // Same workspace reopened: the tab session is already loaded.
+    const restored = useWorkspaceOpenStore.getState().restoredPath === scan.rootPath
+    if (previousRoot === scan.rootPath || restored) {
+      // Same workspace reopened, or tabs came back while the tree loaded.
       useWorkspaceOpenStore.getState().finish(epoch)
     } else {
       useWorkspaceOpenStore.getState().setStage(epoch, 'restoring')

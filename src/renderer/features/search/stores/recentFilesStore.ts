@@ -36,7 +36,11 @@ interface RecentFilesState {
   hydrate: (workspacePath: string, data: RecentFilesData | null) => void
   clear: () => void
   recordOpen: (fileId: string) => void
-  pruneMissing: (existingIds: Set<string>) => void
+  /**
+   * Drops recents that are not in `existingIds`. Recents inside `unreadFolders`
+   * (folders the tree has not read yet) are kept: absent is not missing there.
+   */
+  pruneMissing: (existingIds: Set<string>, unreadFolders?: readonly string[]) => void
 }
 
 // Operations not yet sent. The main process merges them into the shared file
@@ -99,8 +103,10 @@ export const useRecentFilesStore = create<RecentFilesState>((set, get) => ({
     if (get().workspacePath) enqueue(op)
   },
 
-  pruneMissing: (existingIds) => {
-    const missing = Object.keys(get().entries).filter((id) => !existingIds.has(id))
+  pruneMissing: (existingIds, unreadFolders = []) => {
+    const missing = Object.keys(get().entries).filter(
+      (id) => !existingIds.has(id) && !unreadFolders.some((folder) => id.startsWith(`${folder}/`))
+    )
     if (missing.length === 0) return
     const op: RecentFileOp = { type: 'remove', fileIds: missing }
     set((state) => ({

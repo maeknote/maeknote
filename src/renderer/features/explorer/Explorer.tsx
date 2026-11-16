@@ -27,8 +27,11 @@ import {
   useRootPath,
   useRootName,
   useRootStatus,
+  useTreeReady,
   useWorkspaceRestoring
 } from './stores/workspaceStore'
+import { TreeLoadingState } from './components/TreeLoadingState'
+import { LargeFolderHint } from './components/LargeFolderHint'
 import { useFolderAppearanceStore } from './stores/folderAppearanceStore'
 import { useSettingsStore, useMaekWorkspaces } from '../settings'
 import { openWorkspace } from './utils/openWorkspace'
@@ -58,6 +61,7 @@ export function Explorer(): ReactElement {
   const rootName = useRootName()
   const rootStatus = useRootStatus()
   const isRestoring = useWorkspaceRestoring()
+  const treeReady = useTreeReady()
   const maekWorkspaces = useMaekWorkspaces()
 
   // Store actions
@@ -264,7 +268,7 @@ export function Explorer(): ReactElement {
             <div className="flex items-center gap-0.5">
               <button
                 onClick={() => void handleRefreshTree()}
-                disabled={isRefreshing}
+                disabled={isRefreshing || !treeReady}
                 className="icon-button w-6 h-6 disabled:opacity-50 disabled:cursor-not-allowed"
                 aria-label="Refresh folder tree"
               >
@@ -289,6 +293,8 @@ export function Explorer(): ReactElement {
             </button>
           </div>
         )}
+
+        {hasWorkspace && rootStatus === 'ok' && <LargeFolderHint />}
 
         <TreeContainer>
           {/* Restoring State */}
@@ -326,8 +332,11 @@ export function Explorer(): ReactElement {
             </div>
           )}
 
+          {/* Tree still being read (tabs-first open) */}
+          {!isRestoring && hasWorkspace && !treeReady && <TreeLoadingState />}
+
           {/* File Tree - Workspace loaded */}
-          {!isRestoring && hasWorkspace && (
+          {!isRestoring && hasWorkspace && treeReady && (
             <>
               {hasFiles ? (
                 <FileTree

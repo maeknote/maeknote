@@ -41,7 +41,9 @@ test('settings default to hidden and round-trip through the file', () => {
       shownHiddenPaths: [],
       watchMode: 'native',
       excludePatterns: [],
-      respectGitignore: false
+      respectGitignore: false,
+      dismissedFolderHints: [],
+      deferredFolders: []
     }
     assert.deepEqual(settings.readExplorerSettings(root), hidden)
     settings.writeExplorerSettings(root, {
@@ -53,7 +55,9 @@ test('settings default to hidden and round-trip through the file', () => {
       shownHiddenPaths: ['.claude', 'docs/.draft.md'],
       watchMode: 'native',
       excludePatterns: [],
-      respectGitignore: false
+      respectGitignore: false,
+      dismissedFolderHints: [],
+      deferredFolders: []
     })
     // Files written before the list existed keep working.
     writeFileSync(join(root, '.maek', 'explorer-settings.json'), '{"showHiddenFiles":true}')
@@ -62,7 +66,9 @@ test('settings default to hidden and round-trip through the file', () => {
       shownHiddenPaths: [],
       watchMode: 'native',
       excludePatterns: [],
-      respectGitignore: false
+      respectGitignore: false,
+      dismissedFolderHints: [],
+      deferredFolders: []
     })
     writeFileSync(join(root, '.maek', 'explorer-settings.json'), '{broken')
     assert.deepEqual(settings.readExplorerSettings(root), hidden)

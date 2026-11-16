@@ -21,7 +21,19 @@ export const DEFAULT_EXPLORER_SETTINGS: ExplorerSettings = {
   shownHiddenPaths: [],
   watchMode: 'native',
   excludePatterns: [],
-  respectGitignore: false
+  respectGitignore: false,
+  dismissedFolderHints: [],
+  deferredFolders: []
+}
+
+/** Workspace-relative folder paths, trimmed, without duplicates or escapes. */
+function normalizeFolderList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const folders = value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim().replace(/^\/+|\/+$/g, ''))
+    .filter((item) => item.length > 0 && !item.split('/').includes('..'))
+  return [...new Set(folders)].slice(0, 200)
 }
 
 const cache = new Map<string, { mtimeMs: number; settings: ExplorerSettings }>()
@@ -44,7 +56,9 @@ function normalize(value: unknown): ExplorerSettings {
           (p): p is string => typeof p === 'string' && p.trim().length > 0
         )
       : [],
-    respectGitignore: parsed.respectGitignore === true
+    respectGitignore: parsed.respectGitignore === true,
+    dismissedFolderHints: normalizeFolderList(parsed.dismissedFolderHints),
+    deferredFolders: normalizeFolderList(parsed.deferredFolders)
   }
 }
 

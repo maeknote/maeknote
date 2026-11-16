@@ -102,3 +102,13 @@ export function recordAsyncLoadError(view: string, error: unknown): void {
     ...errorSignature(error)
   })
 }
+
+/** Record how long a workspace open took: until the tree is in, or until saved tabs are back. */
+export function recordWorkspaceOpen(timing: {
+  treeMs?: number
+  tabsMs?: number
+  entries?: number
+  tabsFirst: boolean
+}): void {
+  send({ category: 'workspace-open', ...timing })
+}

@@ -88,6 +88,7 @@ import {
   writeDatabaseManifestForMeta
 } from './databaseManifest'
 import { ensureWorkspaceDatabase } from './workspaceDatabase'
+import { logDiagnostic } from '../diagnostics/diagnosticsLog'
 
 /**
  * Normalize a folder path to a POSIX-style, workspace-relative string.
@@ -123,7 +124,13 @@ async function repairDatabaseRegistryFromManifests(
     }
   }
 
+  const walkStarted = Date.now()
   const manifestFolders = await findDatabaseManifestFolders(workspacePath)
+  logDiagnostic({
+    category: 'database-manifest-walk',
+    ms: Date.now() - walkStarted,
+    folders: manifestFolders.length
+  })
   const seenManifestIds = new Set<string>()
   for (const folder of manifestFolders) {
     // '' is the workspace database ("All notes"), registered from a root manifest.

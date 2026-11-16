@@ -64,6 +64,9 @@ import type {
   OpenExternalUrlResult,
   OpenWorkspacePathRequest,
   OpenWorkspacePathResult,
+  WorkspaceScanProgressEvent,
+  ScanFolderRequest,
+  ScanFolderResult,
   GetExplorerSettingsResult,
   ListHiddenEntriesResult,
   SetExplorerSettingsRequest,
@@ -622,15 +625,28 @@ function isAbortError(error: unknown): boolean {
 
 async function scanWorkspaceWithTiming(
   rootPath: string,
-  _reason: string,
-  signal?: AbortSignal
+  reason: string,
+  signal?: AbortSignal,
+  onProgress?: (entries: number) => void
 ): Promise<FileNode[]> {
-  void _reason
-  const { showHiddenFiles, shownHiddenPaths } = readExplorerSettings(rootPath)
-  const files = await scanDirectoryAsync(rootPath, { showHiddenFiles, shownHiddenPaths, signal })
-  workspaceScanMetrics.set(rootPath, {
-    fileCount: files.length,
-    directoryCount: files.filter((file) => file.isDir).length
+  const started = Date.now()
+  const { showHiddenFiles, shownHiddenPaths, deferredFolders } = readExplorerSettings(rootPath)
+  const files = await scanDirectoryAsync(rootPath, {
+    showHiddenFiles,
+    shownHiddenPaths,
+    signal,
+    onProgress,
+    deferredPaths: deferredFolders
+  })
+  const directoryCount = files.filter((file) => file.isDir).length
+  workspaceScanMetrics.set(rootPath, { fileCount: files.length, directoryCount })
+  logDiagnostic({
+    category: 'workspace-scan',
+    reason,
+    ms: Date.now() - started,
+    entries: files.length,
+    folders: directoryCount,
+    notes: files.filter((file) => !file.isDir && file.name.toLowerCase().endsWith('.md')).length
   })
   return files
 }
@@ -659,11 +675,12 @@ async function emitAddedFileOperationChange(
   if (!node) return
   const changes: FileChange[] = [{ op: 'add', node, isDir: node.isDir }]
   if (node.isDir) {
-    const { showHiddenFiles, shownHiddenPaths } = readExplorerSettings(rootPath)
+    const { showHiddenFiles, shownHiddenPaths, deferredFolders } = readExplorerSettings(rootPath)
     const descendants = await scanDirectoryAsync(rootPath, {
       showHiddenFiles,
       shownHiddenPaths,
-      startPath: filePath
+      startPath: filePath,
+      deferredPaths: deferredFolders
     }).catch((error) => {
       console.warn('[IPC] subtree scan failed:', filePath, error)
       return [] as FileNode[]
@@ -1708,7 +1725,7 @@ app.whenReady().then(async () => {
   // IPC Handler: Open workspace by path (no dialog)
   ipcMain.handle(
     IPC_CHANNELS.WORKSPACE_OPEN_PATH,
-    async (_, req: OpenWorkspacePathRequest): Promise<OpenWorkspacePathResult> => {
+    async (event, req: OpenWorkspacePathRequest): Promise<OpenWorkspacePathResult> => {
       const controller = new AbortController()
       if (req.requestId) workspaceOpenAborts.set(req.requestId, controller)
       try {
@@ -1727,10 +1744,19 @@ app.whenReady().then(async () => {
 
         const rootName = basename(rootPath)
         await initMaek(rootPath)
+        const { requestId } = req
+        const sender = event.sender
         const files = await scanWorkspaceWithTiming(
           rootPath,
           'open-workspace-path',
-          controller.signal
+          controller.signal,
+          requestId
+            ? (entries) => {
+                if (sender.isDestroyed()) return
+                const progress: WorkspaceScanProgressEvent = { requestId, entries }
+                sender.send(IPC_CHANNELS.WORKSPACE_SCAN_PROGRESS, progress)
+              }
+            : undefined
         )
 
         return { success: true, data: { rootPath, rootName, files } }
@@ -2021,6 +2047,38 @@ app.whenReady().then(async () => {
     }
   )
 
+  // IPC Handler: read one folder's whole subtree (a folder loaded when opened).
+  ipcMain.handle(
+    IPC_CHANNELS.FS_SCAN_FOLDER,
+    async (event, req: ScanFolderRequest): Promise<ScanFolderResult> => {
+      try {
+        const rootPath =
+          watchService.getRootPath(event.sender.id) ??
+          windowWorkspaceContexts.get(event.sender.id) ??
+          null
+        if (!rootPath || rootPath !== req.rootPath) {
+          return { success: false, error: 'Workspace mismatch' }
+        }
+        const target = resolve(req.absPath)
+        if (!target.startsWith(resolve(rootPath) + sep)) {
+          return { success: false, error: 'Path outside workspace' }
+        }
+        const { showHiddenFiles, shownHiddenPaths, deferredFolders } =
+          readExplorerSettings(rootPath)
+        const files = await scanDirectoryAsync(rootPath, {
+          showHiddenFiles,
+          shownHiddenPaths,
+          startPath: target,
+          deferredPaths: deferredFolders
+        })
+        return { success: true, files }
+      } catch (error) {
+        console.error('[IPC] scanFolder error:', error)
+        return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
+      }
+    }
+  )
+
   // IPC Handler: Compare visible folders with disk and return the difference.
   // Catches events the watcher dropped or never watched (reduced mode depth).
   ipcMain.handle(
@@ -2050,15 +2108,20 @@ app.whenReady().then(async () => {
     IPC_CHANNELS.FS_RESCAN_WORKSPACE,
     async (event): Promise<RescanWorkspaceResult> => {
       try {
-        const rootPath = watchService.getRootPath(event.sender.id)
+        // Before its watcher starts (a tree still loading), the window's
+        // workspace context names the root.
+        const watchedRoot = watchService.getRootPath(event.sender.id)
+        const rootPath = watchedRoot ?? windowWorkspaceContexts.get(event.sender.id) ?? null
         if (!rootPath) {
           return { success: false, error: 'No active workspace' }
         }
-        if (!watchService.checkRootAvailable(event.sender.id)) {
+        if (
+          watchedRoot ? !watchService.checkRootAvailable(event.sender.id) : !existsSync(rootPath)
+        ) {
           return { success: false, error: 'Workspace path no longer exists' }
         }
         // A manual refresh is also the way back from a watcher that gave up.
-        watchService.retryFailed(event.sender.id)
+        if (watchedRoot) watchService.retryFailed(event.sender.id)
         const rootName = basename(rootPath)
         const files = await scanWorkspaceWithTiming(rootPath, 'rescan-workspace')
         return { success: true, data: { rootPath, rootName, files } }

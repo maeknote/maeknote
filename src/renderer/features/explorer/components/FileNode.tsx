@@ -1,6 +1,6 @@
 import { useLayoutEffect, useCallback, useRef, type ReactElement } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
-import { ChevronRight, Link2 } from 'lucide-react'
+import { ChevronRight, Link2, Loader2 } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { FileNameLabel } from '@renderer/shared/components'
 import type { FileNode as FileNodeType } from '../types'
@@ -37,6 +37,8 @@ export function FileNode({
   dragHandle
 }: NodeRendererProps<FileNodeType>): ReactElement {
   const { data, isOpen, isSelected, isFocused, isEditing } = node
+  // Read only when opened: show it, and show the read while it runs.
+  const folderLoading = useWorkspaceStore((s) => s.loadingFolders.includes(data.id))
   const { name, isDir } = data
   const isDatabase = data.isDatabase === true
   const isBrowsing = data.browseAsFolder === true
@@ -351,6 +353,21 @@ export function FileNode({
         <span className={cn('truncate', !hasLeadingIcon && 'ml-1')}>{name}</span>
       ) : (
         <FileNameLabel fileName={name} className={cn(!hasLeadingIcon && 'ml-1')} />
+      )}
+      {folderLoading ? (
+        <Loader2
+          className="ml-1.5 h-3 w-3 shrink-0 animate-spin text-muted-text"
+          aria-label="Loading folder"
+        />
+      ) : (
+        data.deferred && (
+          <span
+            title="Read when you open it, to keep the workspace fast"
+            className="ml-1.5 shrink-0 text-xs text-[var(--color-text-tertiary)]"
+          >
+            loads on open
+          </span>
+        )
       )}
     </div>
   )

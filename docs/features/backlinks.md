@@ -37,7 +37,7 @@ and symlinks are skipped.
 
 | When | Work (`src/main/backlinks/backlinkService.ts`) |
 |---|---|
-| Workspace open (`WATCH_START`) | `reconcileWorkspaceBacklinks`: walk the notes, re-read only those whose mtime or size changed, drop notes that are gone. Runs in the background; no loading state |
+| Workspace open (`WATCH_START`) | `reconcileWorkspaceBacklinks`: walk the notes, re-read only those whose mtime or size changed, drop notes that are gone. Runs in the background. `backlinks:status` tells the windows while it is queued or running; the Backlinks section shows "Updating…" meanwhile. Each run logs a `backlinks-reconcile` diagnostics record (ms, notes) |
 | Watcher add / change (including the app's own saves) | `handleBacklinkFileEvent` → `reindexSource` for that note |
 | Watcher delete | Rows are kept for `DELETE_GRACE_MS` (1.5 s), then dropped. If an add with the same bytes arrives in that window, it is a move and the old path is dropped at once. If the file comes back (undo, restore), the rows stay |
 | Folder added or removed as a whole | `handleBacklinkFolderEvent` handles each note inside |
@@ -123,6 +123,7 @@ between the file header and the section.
 | `backlinks:get` | R → M | `{ workspacePath, path }` → `{ items: { sourcePath, relativePath, snippets }[] }` |
 | `backlinks:rebuild` | R → M | `{ workspacePath }` → `{ sources }` |
 | `backlinks:changed` | M → R (all windows) | `{ workspacePath, targets }` |
+| `backlinks:status` | M → R (all windows) | `{ workspacePath, updating }` |
 
 ## Tests
 

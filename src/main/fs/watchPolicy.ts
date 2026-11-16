@@ -33,6 +33,12 @@ export interface WatchPolicy {
   showHiddenFiles?: boolean
   /** Workspace-relative hidden paths still watched while `showHiddenFiles` is false. */
   shownHiddenPaths?: string[]
+  /**
+   * Workspace-relative folders read only when opened. Their contents are not
+   * watched, except by watchers rooted inside them (an open file or an
+   * expanded folder there).
+   */
+  deferredFolders?: string[]
 }
 
 export const DEFAULT_WATCH_SCOPE: WatchScope = {
@@ -80,6 +86,7 @@ export function buildWatchPolicy(
 ): WatchPolicy {
   const showHiddenFiles = options.showHiddenFiles ?? true
   const shownHiddenPaths = options.shownHiddenPaths ?? []
+  const deferredFolders = options.deferredFolders ?? []
   const normalizedRoot = resolve(rootPath)
   const normalizedScope: WatchScope = {
     openFilePaths: uniqueInside(normalizedRoot, scope.openFilePaths),
@@ -101,7 +108,8 @@ export function buildWatchPolicy(
       metrics,
       scope: normalizedScope,
       showHiddenFiles,
-      shownHiddenPaths
+      shownHiddenPaths,
+      deferredFolders
     }
   }
 
@@ -147,7 +155,8 @@ export function buildWatchPolicy(
     metrics,
     scope: normalizedScope,
     showHiddenFiles,
-    shownHiddenPaths
+    shownHiddenPaths,
+    deferredFolders
   }
 }
 

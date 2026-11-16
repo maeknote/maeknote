@@ -129,6 +129,15 @@ export function FileTree({ data, rootPath, onSelect, scroll }: FileTreeProps): R
   const requestTrash = useRequestTrash()
   const databases = useWorkspaceStore((s) => s.databases)
   const onToggleWatchScope = useWatchScopeStore((s) => s.onToggle)
+  // Opening a folder the scan left unread reads it.
+  const handleToggle = useCallback(
+    (id: string) => {
+      onToggleWatchScope(id)
+      const workspace = useWorkspaceStore.getState()
+      if (getTreeIndex(workspace.rawFiles).get(id)?.deferred) void workspace.loadDeferredFolder(id)
+    },
+    [onToggleWatchScope]
+  )
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
   const [treeApi, setTreeApi] = useState<TreeApi<TreeNode> | null>(null)
   const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null)
@@ -675,7 +684,7 @@ export function FileTree({ data, rootPath, onSelect, scroll }: FileTreeProps): R
                   onMove={handleMove}
                   onRename={handleRename}
                   onDelete={handleDelete}
-                  onToggle={onToggleWatchScope}
+                  onToggle={handleToggle}
                   disableDrag={rootMissing || handleDisableDrag}
                   disableEdit={rootMissing || handleDisableEdit}
                   disableDrop={rootMissing || handleDisableDrop}

@@ -194,6 +194,66 @@ supersedes an older one; the stale scan result is ignored. The workspace
 selector stays usable while a folder is being read. A folder that no longer
 exists is removed from the list with the existing toast.
 
+**Tabs before the tree (startup).** When the window has no workspace yet, the
+run is _tabs-first_. It sets the window's workspace context in main, _then_
+starts the scan (main drops replies to requests in flight when a window's
+workspace changes), and calls `workspaceStore.beginWorkspace(root)`. `rootPath`
+is current while `treeStatus` is `loading`, so `useTabPersistence` reopens the
+saved tabs during the scan (about 0.1 s on a 72k-entry workspace, against 0.7 s
+for the tree). Meanwhile:
+
+- the tree area shows `components/TreeLoadingState.tsx` ("Scanning… N items",
+  from `workspace:scanProgress` events every 250 ms) instead of the toast, and
+  the run cannot be cancelled (there is no previous workspace to go back to);
+- tree changes are held and replayed when the tree lands; reconcile and the
+  Refresh button wait;
+- the file watcher (`useFileWatcher`) and the database registry
+  (`useDatabaseRegistry`) start only after the tree: main picks the watch mode
+  from the finished scan, and the registry's manifest walk then reuses the
+  scan's cached listings instead of competing with it;
+- recent files are pruned and the launch target applied against the whole tree
+  only;
+- Cmd+P and the note picker say "Indexing files…" instead of "No files".
+
+`setWorkspace` with the same root completes the tree and keeps the databases
+and selection loaded meanwhile. A failed scan keeps the root loading with
+"Could not read this folder" and Try again; a folder that is gone clears the
+workspace. Switching workspaces is unchanged: the current one stays until the
+new tree is in, and the toast shows the item count.
+
+Each open writes `workspace-scan` (main: ms, entries, folders, notes) and
+`workspace-open` (renderer: `treeMs`, `tabsMs`) records to the diagnostics log.
+
+### Large-Folder Hint
+
+`components/LargeFolderHint.tsx` suggests excluding the largest folder whose
+entries are at least 10,000 and at most 0.1% notes
+(`utils/largeFolderHints.ts`): the topmost such folder, never one at or under a
+dismissed path. Experiment and build folders often hold a few reports among
+tens of thousands of outputs, so a zero-notes rule would miss them; the hint
+says how many notes would be hidden. **Load when opened** keeps the folder in
+the tree while deferring its contents; **Exclude** adds an exact pattern
+(`src/shared/excludePatterns.ts` escapes glob syntax such as `[ ]`, `+`, `( )`)
+and offers Undo; **Not now** stores the folder in `dismissedFolderHints` in
+`.maek/explorer-settings.json`. The app never excludes on its own.
+
+### Load folders when opened
+
+Choosing **Load when opened** saves the workspace-relative path in
+`deferredFolders` and offers Undo. The folder shows “loads on open” until
+expanded, with a spinner while `fs:scan:folder` reads it. Nested deferred
+folders load separately. Settings → Excluded Files lists these folders and
+offers **Always load** to remove the setting.
+
+Unread descendants are absent from the tree and tree-based search and link
+resolution. Backlinks and All notes still index their notes, but database
+manifest discovery skips these folders. Changes below unread folders are
+discarded from the tree, reconciliation skips them, and recent-file pruning
+preserves their paths. A full refresh reloads deferred folders already opened
+in the session; reveal-in-tree first loads any unread ancestors. The watcher
+does not recursively watch deferred interiors, but does watch open files and
+expanded subfolders.
+
 ### Hidden Files
 
 `stores/explorerSettingsStore.ts` mirrors `.maek/explorer-settings.json` per
@@ -692,7 +752,6 @@ Deleted content stays in main-process memory: up to **5 MB per file**, **50 MB a
 Rename/move inverses follow the existing save, tab-path, favorites, appearance, database, and page-grant flows. Trash restoration also restores captured favorites, folder appearance, and heading folds. Page saving permissions are revoked by deletion and require permission again after restoration.
 
 Regression coverage: `npm run test:file-undo`.
-
 
 ## Filesystem hardening
 

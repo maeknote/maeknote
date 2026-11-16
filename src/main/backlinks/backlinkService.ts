@@ -43,6 +43,25 @@ export function setBacklinksChangedListener(listener: BacklinksChangedListener):
   changedListener = listener
 }
 
+/** Reconcile state of a workspace; `ms` and `sources` come with the end. */
+export interface BacklinksReconcileStatus {
+  updating: boolean
+  ms?: number
+  sources?: number
+}
+
+type BacklinksStatusListener = (workspacePath: string, status: BacklinksReconcileStatus) => void
+
+let statusListener: BacklinksStatusListener = () => {}
+
+/** main broadcasts these to the windows (backlinks:status) and logs the timing. */
+export function setBacklinksStatusListener(listener: BacklinksStatusListener): void {
+  statusListener = listener
+}
+
+/** Reconciles requested and not yet finished, per workspace. */
+const reconciling = new Map<string, number>()
+
 function notify(workspacePath: string, targets: string[]): void {
   if (targets.length) changedListener(workspacePath, [...new Set(targets)])
 }
@@ -157,13 +176,32 @@ export async function flushBacklinkRemovals(workspacePath: string): Promise<void
 
 /** Indexes the workspace on open: only notes whose mtime or size changed are read. */
 export function reconcileWorkspaceBacklinks(workspacePath: string): Promise<void> {
+  // "Updating" covers the wait in the database queue too: lookups queue behind it.
+  const pending = (reconciling.get(workspacePath) ?? 0) + 1
+  reconciling.set(workspacePath, pending)
+  if (pending === 1) statusListener(workspacePath, { updating: true })
+  let result: { ms: number; sources: number } | undefined
   return runDatabaseOperation(workspacePath, async () => {
     const started = Date.now()
     const db = await getDatabaseDb(workspacePath)
     const { targets, sources } = await reconcileBacklinks(db, workspacePath)
-    console.log(`[backlinks] indexed ${sources} notes in ${Date.now() - started} ms`)
+    result = { ms: Date.now() - started, sources }
+    console.log(`[backlinks] indexed ${sources} notes in ${result.ms} ms`)
     notify(workspacePath, targets)
+  }).finally(() => {
+    const left = (reconciling.get(workspacePath) ?? 1) - 1
+    if (left > 0) {
+      reconciling.set(workspacePath, left)
+      return
+    }
+    reconciling.delete(workspacePath)
+    statusListener(workspacePath, { updating: false, ...result })
   })
+}
+
+/** Whether a reconcile of `workspacePath` is queued or running. */
+export function isReconcilingBacklinks(workspacePath: string): boolean {
+  return reconciling.has(workspacePath)
 }
 
 export function rebuildWorkspaceBacklinks(

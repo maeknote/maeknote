@@ -20,6 +20,11 @@ export interface FileNode {
   isDatabase?: boolean
   /** When true, this database folder is being browsed as a regular folder in the tree */
   browseAsFolder?: boolean
+  /**
+   * A folder listed in `deferredFolders` whose contents were not read: the
+   * scan stops at it and the tree loads it when the folder is opened.
+   */
+  deferred?: boolean
 }
 
 /**
@@ -84,6 +89,13 @@ export interface OpenWorkspacePathRequest {
   requestId?: string
 }
 
+/** Main → renderer: how far the scan of one `openWorkspacePath` call has got. */
+export interface WorkspaceScanProgressEvent {
+  requestId: string
+  /** Entries (files and folders) found so far. */
+  entries: number
+}
+
 /** Per-workspace explorer preferences (`.maek/explorer-settings.json`). */
 export interface ExplorerSettings {
   watchMode?: 'native' | 'polling'
@@ -93,6 +105,16 @@ export interface ExplorerSettings {
   showHiddenFiles: boolean
   /** Workspace-relative paths of hidden entries shown even when `showHiddenFiles` is off. */
   shownHiddenPaths: string[]
+  /**
+   * Workspace-relative folders whose "large folder, exclude it?" hint the user
+   * dismissed. The hint never comes back for these.
+   */
+  dismissedFolderHints?: string[]
+  /**
+   * Workspace-relative folders that are listed but not read until opened in
+   * the tree. Their notes still count for backlinks and All notes.
+   */
+  deferredFolders?: string[]
 }
 
 /** A dot-prefixed entry found in the workspace, for the settings list. */
@@ -305,6 +327,18 @@ export interface ApplyChangesResult {
 /**
  * Request payload for the partial directory rescan IPC.
  */
+/** Reads the whole subtree of one folder inside the workspace. */
+export interface ScanFolderRequest {
+  /** Workspace root the caller is currently bound to. */
+  rootPath: string
+  /** Absolute path of the folder (must be inside the workspace). */
+  absPath: string
+}
+
+export type ScanFolderResult =
+  | { success: true; files: FileNode[] }
+  | { success: false; error: string }
+
 export interface RescanDirectoryRequest {
   /** Absolute path of the directory to rescan (must be inside the workspace). */
   absPath: string
@@ -1906,6 +1940,7 @@ export interface DiagnosticsRecordRequest {
     | 'async-load-error'
     | 'document-opened'
     | 'external-sync'
+    | 'workspace-open'
   sessionId?: string | null
   message?: string
   stack?: string
@@ -1916,6 +1951,14 @@ export interface DiagnosticsRecordRequest {
   format?: string
   /** Byte count of the last opened document. */
   byteCount?: number
+  /** workspace-open: ms from the start of the open until the tree is in. */
+  treeMs?: number
+  /** workspace-open: ms from the start of the open until saved tabs are back. */
+  tabsMs?: number
+  /** workspace-open: entries in the scanned tree. */
+  entries?: number
+  /** workspace-open: tabs were restored before the tree arrived. */
+  tabsFirst?: boolean
 }
 
 // ========================================
@@ -1949,6 +1992,12 @@ export type BacklinksRebuildResult =
 export interface BacklinksChangedEvent {
   workspacePath: string
   targets: string[]
+}
+
+/** Main → renderer: whether the index of a workspace is being reconciled with disk. */
+export interface BacklinksStatusEvent {
+  workspacePath: string
+  updating: boolean
 }
 
 /** Main → renderer: an HTML page asked to open a workspace file (`page.openNote`). */

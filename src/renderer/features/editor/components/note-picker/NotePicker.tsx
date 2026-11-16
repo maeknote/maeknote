@@ -33,6 +33,8 @@ export function NotePicker(): React.ReactNode {
 
   const files = useSearchableFiles()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
+  // The tree is still being read: an empty list means "not yet", not "none".
+  const indexing = useWorkspaceStore((s) => s.treeStatus === 'loading')
 
   const getRelativePath = useCallback(
     (file: FileNode): string => {
@@ -202,7 +204,11 @@ export function NotePicker(): React.ReactNode {
       <div ref={listRef} className="maek-note-picker-list">
         {results.length === 0 ? (
           <div className="maek-note-picker-empty">
-            {query ? 'No notes or databases found' : 'No notes or databases in workspace'}
+            {indexing
+              ? 'Indexing files…'
+              : query
+                ? 'No notes or databases found'
+                : 'No notes or databases in workspace'}
           </div>
         ) : (
           results.map((result, index) => {

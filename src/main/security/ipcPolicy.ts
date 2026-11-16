@@ -163,6 +163,7 @@ export class IpcFilePolicy {
           for (const path of texts.parse(req()[key])) this.files.check(owner, path)
         return
       case C.FS_RESCAN_DIRECTORY:
+      case C.FS_SCAN_FOLDER:
         this.files.requireRoot(field('rootPath'))
         this.files.check(owner, field('absPath'))
         return

@@ -12,6 +12,10 @@ import { useWorkspaceStore } from '../stores/workspaceStore'
  */
 export function useDatabaseRegistry(): void {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
+  // The registry repair walks every folder for manifests. During a tabs-first
+  // open that walk would compete with the tree scan on the main thread; after
+  // the scan it mostly reuses the scan's cached directory listings.
+  const treeLoading = useWorkspaceStore((s) => s.treeStatus === 'loading')
   const setDatabases = useWorkspaceStore((s) => s.setDatabases)
 
   useEffect(() => {
@@ -19,6 +23,7 @@ export function useDatabaseRegistry(): void {
       setDatabases([])
       return
     }
+    if (treeLoading) return
 
     let cancelled = false
     const load = async (): Promise<void> => {
@@ -52,5 +57,5 @@ export function useDatabaseRegistry(): void {
       cancelled = true
       unsubscribe()
     }
-  }, [rootPath, setDatabases])
+  }, [rootPath, treeLoading, setDatabases])
 }

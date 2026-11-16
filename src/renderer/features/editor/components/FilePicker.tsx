@@ -67,6 +67,8 @@ export function FilePicker({ onClose, initialQuery = '' }: FilePickerProps): Rea
   const [viewportHeight, setViewportHeight] = useState(ROW_HEIGHT * 7)
   const files = useSearchableFiles()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
+  // The tree is still being read: an empty list means "not yet", not "none".
+  const indexing = useWorkspaceStore((s) => s.treeStatus === 'loading')
   const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
   const setSelectedFile = useWorkspaceStore((s) => s.setSelectedFile)
   const recentEntries = useRecentFilesStore((s) => s.entries)
@@ -316,7 +318,7 @@ export function FilePicker({ onClose, initialQuery = '' }: FilePickerProps): Rea
             </div>
           ) : results.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-text">
-              {query ? 'No results found' : 'No files'}
+              {indexing ? 'Indexing files…' : query ? 'No results found' : 'No files'}
             </div>
           ) : (
             <div

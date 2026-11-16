@@ -16,7 +16,9 @@ const DEFAULT_SETTINGS: ExplorerSettings = {
   shownHiddenPaths: [],
   watchMode: 'native',
   excludePatterns: [],
-  respectGitignore: false
+  respectGitignore: false,
+  dismissedFolderHints: [],
+  deferredFolders: []
 }
 
 interface ExplorerSettingsState extends ExplorerSettings {
@@ -82,14 +84,23 @@ export const useExplorerSettingsStore = create<ExplorerSettingsState>()((set, ge
   clear: () => set({ ...DEFAULT_SETTINGS, rootPath: null, loaded: false }),
 
   updateSettings: async (patch) => {
-    const { showHiddenFiles, shownHiddenPaths, watchMode, excludePatterns, respectGitignore } =
-      get()
+    const {
+      showHiddenFiles,
+      shownHiddenPaths,
+      watchMode,
+      excludePatterns,
+      respectGitignore,
+      dismissedFolderHints,
+      deferredFolders
+    } = get()
     return save({
       showHiddenFiles,
       shownHiddenPaths,
       watchMode,
       excludePatterns,
       respectGitignore,
+      dismissedFolderHints,
+      deferredFolders,
       ...patch
     })
   },

@@ -8,6 +8,7 @@ import { ChevronRight } from 'lucide-react'
 import type { BacklinkItem } from '@shared/types'
 import { cn } from '@renderer/lib/utils'
 import { useWorkspaceStore } from '@renderer/features/explorer/stores/workspaceStore'
+import { useBacklinksUpdating } from '../../stores/backlinksStatusStore'
 
 const REFRESH_DELAY_MS = 200
 
@@ -90,6 +91,8 @@ interface BacklinksProps {
 export function BacklinksSection({ backlinks }: BacklinksProps): ReactElement | null {
   const { items, expanded, setExpanded, sectionRef } = backlinks
   const setFileOpenIntent = useWorkspaceStore((s) => s.setFileOpenIntent)
+  const rootPath = useWorkspaceStore((s) => s.rootPath)
+  const updating = useBacklinksUpdating(rootPath)
 
   const open = useCallback(
     (item: BacklinkItem, mode: 'preview' | 'pin') => {
@@ -104,7 +107,22 @@ export function BacklinksSection({ backlinks }: BacklinksProps): ReactElement | 
     [setFileOpenIntent]
   )
 
-  if (items === null) return null
+  if (items === null) {
+    // The lookup waits behind the reconcile; say so instead of showing nothing.
+    if (!updating) return null
+    return (
+      <section
+        aria-label="Backlinks"
+        className="mx-8 mb-10 mt-4 border-t border-[var(--color-border-subtle)] pt-3"
+        contentEditable={false}
+      >
+        <p className="flex h-7 items-center gap-2 pl-5 text-xs font-medium text-muted-text">
+          <span>Backlinks</span>
+          <span className="font-normal text-[var(--color-text-tertiary)]">Updating…</span>
+        </p>
+      </section>
+    )
+  }
 
   return (
     <section
@@ -125,6 +143,9 @@ export function BacklinksSection({ backlinks }: BacklinksProps): ReactElement | 
         />
         <span>Backlinks</span>
         <span className="tabular-nums text-[var(--color-text-tertiary)]">{items.length}</span>
+        {updating && (
+          <span className="font-normal text-[var(--color-text-tertiary)]">Updating…</span>
+        )}
       </button>
 
       {expanded &&

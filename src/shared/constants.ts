@@ -20,6 +20,8 @@ export const IPC_CHANNELS = {
   // Direct workspace operations (no dialog)
   WORKSPACE_OPEN_PATH: 'workspace:openPath',
   WORKSPACE_CANCEL_OPEN: 'workspace:cancelOpen',
+  // Main → renderer: entries found so far by an `openWorkspacePath` scan.
+  WORKSPACE_SCAN_PROGRESS: 'workspace:scanProgress',
   EXPLORER_GET_SETTINGS: 'explorer:getSettings',
   EXPLORER_SET_SETTINGS: 'explorer:setSettings',
   EXPLORER_LIST_HIDDEN: 'explorer:listHidden',
@@ -34,6 +36,8 @@ export const IPC_CHANNELS = {
   FS_RESCAN_DIRECTORY: 'fs:rescan:directory',
   FS_RESCAN_WORKSPACE: 'fs:rescan:workspace',
   FS_RECONCILE_DIRECTORIES: 'fs:reconcile:directories',
+  // Reads one folder's whole subtree: loads a folder kept unread until opened.
+  FS_SCAN_FOLDER: 'fs:scan:folder',
   FS_STAT_BATCH: 'fs:stat:batch',
   FS_PATHS_EXIST: 'fs:paths:exist',
   WATCH_STATUS: 'fs:watch:status',
@@ -148,6 +152,8 @@ export const IPC_CHANNELS = {
   BACKLINKS_GET: 'backlinks:get',
   BACKLINKS_REBUILD: 'backlinks:rebuild',
   BACKLINKS_CHANGED: 'backlinks:changed',
+  // Main → renderer: the index is being brought in line with disk (reconcile).
+  BACKLINKS_STATUS: 'backlinks:status',
   // Onboarding
   ONBOARDING_GET_SEEN: 'onboarding:getSeen',
   ONBOARDING_SET_SEEN: 'onboarding:setSeen',

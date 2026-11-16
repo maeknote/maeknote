@@ -91,7 +91,11 @@ function reducedRoots(root, { open = [], expanded = [], databases = [] } = {}) {
   ]
 }
 
-function policy(root, watchRoots, { mode = 'reduced', showHiddenFiles = true } = {}) {
+function policy(
+  root,
+  watchRoots,
+  { mode = 'reduced', showHiddenFiles = true, deferredFolders = [] } = {}
+) {
   return {
     watchMode: 'native',
     mode,
@@ -100,7 +104,8 @@ function policy(root, watchRoots, { mode = 'reduced', showHiddenFiles = true } =
     metrics: {},
     scope: {},
     showHiddenFiles,
-    shownHiddenPaths: []
+    shownHiddenPaths: [],
+    deferredFolders
   }
 }
 
@@ -298,6 +303,40 @@ test('excluded folders report nothing', async () => {
     'excluded add'
   )
   await expectEvents(() => writeFileSync(kept, 'x'), [isRaw(s, 'add', kept)], 'kept add')
+  await stop(s)
+})
+
+test('a folder read only when opened is not watched inside, but its open files and opened subfolders are', async () => {
+  const root = workspace({
+    'outputs/run/a.json': '{}',
+    'outputs/report.md': 'v0',
+    'notes/keep.md': 'x'
+  })
+  const options = { mode: 'full', deferredFolders: ['outputs'] }
+  const report = join(root, 'outputs/report.md')
+  const inside = join(root, 'outputs/run/b.json')
+  const beside = join(root, 'notes/new.md')
+  const s = await start(root, [{ path: root, kind: 'workspace-root' }], options)
+  await expectNoEvents(
+    () => writeFileSync(inside, '{}'),
+    [isRaw(s, 'add', inside)],
+    'inside deferred'
+  )
+  await expectEvents(() => writeFileSync(beside, 'x'), [isRaw(s, 'add', beside)], 'beside it')
+  // The tab of a note inside the folder, and the folder opened in the tree.
+  await updateScope(
+    s,
+    root,
+    [
+      { path: root, kind: 'workspace-root' },
+      { path: report, kind: 'open-file', maxDepth: 0 },
+      { path: join(root, 'outputs/run'), kind: 'expanded-folder', maxDepth: 1 }
+    ],
+    options
+  )
+  await expectEvents(atomic(report), [isContent(s, report)], 'open file inside deferred')
+  const added = join(root, 'outputs/run/c.json')
+  await expectEvents(() => writeFileSync(added, '{}'), [isRaw(s, 'add', added)], 'opened subfolder')
   await stop(s)
 })
 

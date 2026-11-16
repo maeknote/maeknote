@@ -27,6 +27,7 @@ import type {
   CreateInitialWorkspaceResult,
   FileChangeList,
   RescanDirectoryResult,
+  ScanFolderResult,
   RescanWorkspaceResult,
   ReconcileDirectoriesRequest,
   ReconcileDirectoriesResult,
@@ -98,6 +99,8 @@ import type {
   BacklinksChangedEvent,
   BacklinksGetResult,
   BacklinksRebuildResult,
+  BacklinksStatusEvent,
+  WorkspaceScanProgressEvent,
   DatabaseCreateResult,
   DatabaseDeleteResult,
   DatabaseGetAllResult,
@@ -194,6 +197,9 @@ export interface MaekAPI {
   /** Aborts the scan of an in-flight `openWorkspacePath` call. */
   cancelWorkspaceOpen: (requestId: string) => Promise<void>
 
+  /** Entries found so far by an `openWorkspacePath` scan (about every 250 ms). */
+  onWorkspaceScanProgress: (callback: (payload: WorkspaceScanProgressEvent) => void) => () => void
+
   /** Reads the workspace's explorer settings (`.maek/explorer-settings.json`). */
   getExplorerSettings: (rootPath: string) => Promise<GetExplorerSettingsResult>
 
@@ -237,6 +243,9 @@ export interface MaekAPI {
    * Rescan a single directory one level deep (orphan recovery).
    */
   rescanDirectory: (absPath: string, rootPath: string) => Promise<RescanDirectoryResult>
+
+  /** Reads one folder's whole subtree (loads a folder kept unread until opened). */
+  scanFolder: (absPath: string, rootPath: string) => Promise<ScanFolderResult>
 
   /**
    * Full workspace rescan triggered by the manual refresh button.
@@ -535,6 +544,8 @@ export interface MaekAPI {
   backlinksGet: (workspacePath: string, path: string) => Promise<BacklinksGetResult>
   backlinksRebuild: (workspacePath: string) => Promise<BacklinksRebuildResult>
   onBacklinksChanged: (callback: (payload: BacklinksChangedEvent) => void) => () => void
+  /** Whether the backlink index of a workspace is being reconciled with disk. */
+  onBacklinksStatus: (callback: (payload: BacklinksStatusEvent) => void) => () => void
   onDatabaseRegistryChanged: (callback: (payload: { workspacePath: string }) => void) => () => void
 
   // Onboarding

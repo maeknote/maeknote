@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react'
 import { basename } from '@renderer/lib/pathUtils'
 import { useToast } from '@renderer/shared/components'
-import { WORKSPACE_OPEN_STAGES, useWorkspaceOpenStore } from '../stores/workspaceOpenStore'
+import {
+  WORKSPACE_OPEN_STAGES,
+  useWorkspaceOpenStore,
+  type WorkspaceOpenStage
+} from '../stores/workspaceOpenStore'
 
 const SHOW_DELAY_MS = 1_000
+
+function stageDescription(stage: WorkspaceOpenStage | null, scanEntries: number | null): string {
+  const label = WORKSPACE_OPEN_STAGES.find((item) => item.id === stage)?.label ?? ''
+  if (stage === 'scanning' && scanEntries)
+    return `${label} · ${scanEntries.toLocaleString('en-US')} items`
+  return label
+}
 
 /** Owns one persistent toast while a workspace is opening. */
 export function WorkspaceOpenProgress(): null {
@@ -15,9 +26,12 @@ export function WorkspaceOpenProgress(): null {
   const epoch = useWorkspaceOpenStore((s) => s.epoch)
   const canCancel = useWorkspaceOpenStore((s) => s.canCancel())
   const cancel = useWorkspaceOpenStore((s) => s.cancel)
+  const scanEntries = useWorkspaceOpenStore((s) => s.scanEntries)
+  // Tabs-first opens show their progress in the tree area instead.
+  const tabsFirst = useWorkspaceOpenStore((s) => s.tabsFirst)
   const { upsertToast, dismissToast } = useToast()
   const [visibleEpoch, setVisibleEpoch] = useState<number | null>(null)
-  const isOpening = status === 'running' && stage !== null && stage !== 'choosing'
+  const isOpening = status === 'running' && stage !== null && stage !== 'choosing' && !tabsFirst
   const toastId = `workspace-open-${epoch}`
 
   useEffect(() => {
@@ -38,9 +52,7 @@ export function WorkspaceOpenProgress(): null {
       id: toastId,
       type: failed ? 'error' : 'info',
       message: failed ? `Could not open ${name}` : `Opening ${name}`,
-      description: failed
-        ? (error ?? undefined)
-        : WORKSPACE_OPEN_STAGES.find((item) => item.id === stage)?.label,
+      description: failed ? (error ?? undefined) : stageDescription(stage, scanEntries),
       loading: !failed,
       dismissible: failed,
       onDismiss: failed ? cancel : undefined,
@@ -60,6 +72,7 @@ export function WorkspaceOpenProgress(): null {
     epoch,
     canCancel,
     cancel,
+    scanEntries,
     isOpening,
     visibleEpoch,
     toastId,

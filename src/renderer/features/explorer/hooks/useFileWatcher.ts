@@ -13,6 +13,9 @@ import { useTabStore } from '@renderer/features/editor/stores/tabStore'
  */
 export function useFileWatcher(): void {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
+  // Main picks the watch mode from the finished scan's counts, so a workspace
+  // whose tree is still loading is not watched yet.
+  const treeLoading = useWorkspaceStore((s) => s.treeStatus === 'loading')
   const expandedFolderPaths = useWatchScopeStore((s) => s.expandedFolderPaths)
   // Watch scope depends on *which* files are open, not on their contents. Tab
   // objects carry the editor body, so `tabs` gets a new identity on every
@@ -43,6 +46,7 @@ export function useFileWatcher(): void {
       void window.api.stopWatching({ reason: 'rootPath-empty', expectedRootPath: null })
       return
     }
+    if (treeLoading) return
 
     let frame: number | null = null
     let pending: FileChangeList[] = []
@@ -84,10 +88,10 @@ export function useFileWatcher(): void {
         expectedRootPath: rootPath
       })
     }
-  }, [rootPath, applyFileChanges])
+  }, [rootPath, treeLoading, applyFileChanges])
 
   useEffect(() => {
-    if (!rootPath) return
+    if (!rootPath || treeLoading) return
     const openFilePaths = openFilePathsKey
       ? openFilePathsKey.split('\n').filter((id) => id.startsWith(`${rootPath}/`))
       : []
@@ -102,5 +106,5 @@ export function useFileWatcher(): void {
       databaseFolderPaths,
       expandedFolderPaths
     })
-  }, [rootPath, openFilePathsKey, databaseFolderPathsKey, expandedFolderPaths])
+  }, [rootPath, treeLoading, openFilePathsKey, databaseFolderPathsKey, expandedFolderPaths])
 }

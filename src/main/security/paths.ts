@@ -46,6 +46,22 @@ export function isProtectedPath(path: string): boolean {
   return protectedPaths.some((root) => pathContains(root, actual))
 }
 
+/**
+ * Whether a plain (non-symlink) entry of an already canonical folder is protected.
+ *
+ * `readdir` returns on-disk names, so the canonical path of such an entry is
+ * the folder's canonical path plus its name. Nothing touches the disk. Symlink
+ * entries can lead elsewhere and still need `isProtectedPath`.
+ */
+export function isProtectedChild(canonicalDir: string, name: string): boolean {
+  // Both sides are canonical absolute paths, so containment is a prefix test;
+  // `path.relative` per root per entry was half the cost of a large scan.
+  const actual = canonicalDir.endsWith(sep) ? canonicalDir + name : canonicalDir + sep + name
+  return protectedPaths.some(
+    (root) => actual === root || actual.startsWith(root.endsWith(sep) ? root : root + sep)
+  )
+}
+
 export function assertPublicPath(path: string, metadata = false): string {
   const actual = canonicalPath(path)
   if (

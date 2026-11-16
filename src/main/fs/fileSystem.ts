@@ -1,6 +1,7 @@
-import { createDirectoryGuard, resolveDirentKind } from './direntKind'
+import { createDirectoryGuard, resolveDirentKind, resolveDirentKinds } from './direntKind'
 import { getExcludeMatcher } from './excludeMatcher'
 import { readDirectoryIndexed } from './directoryIndex'
+import { SCAN_CONCURRENCY, mapLimit } from './parallelWalk'
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
@@ -59,6 +60,22 @@ export interface ScanOptions {
    * included.
    */
   startPath?: string
+  /**
+   * Called with the number of entries found so far, at most every
+   * `SCAN_PROGRESS_INTERVAL_MS` and once more at the end.
+   */
+  onProgress?: (entries: number) => void
+  /**
+   * Workspace-relative folders listed but not read (`deferredFolders`): they
+   * come back as `deferred` nodes without children. `startPath` itself is
+   * always read, which is how the tree loads one of them.
+   */
+  deferredPaths?: readonly string[]
+}
+
+/** Absolute paths of deferred folders, for a quick membership test. */
+function deferredSet(rootPath: string, paths: readonly string[] | undefined): Set<string> {
+  return new Set((paths ?? []).map((path) => join(rootPath, ...path.split('/'))))
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -153,6 +170,9 @@ export function scanDirectory(rootPath: string): FileNode[] {
   return results
 }
 
+/** Minimum time between two `onProgress` calls of one scan. */
+export const SCAN_PROGRESS_INTERVAL_MS = 250
+
 /**
  * Async recursive scan used by workspace open/rescan IPC paths.
  *
@@ -165,68 +185,125 @@ export async function scanDirectoryAsync(
   rootPath: string,
   options: ScanOptions = {}
 ): Promise<FileNode[]> {
-  const { showHiddenFiles = true, shownHiddenPaths = [], signal, startPath } = options
+  const {
+    showHiddenFiles = true,
+    shownHiddenPaths = [],
+    signal,
+    startPath,
+    onProgress,
+    deferredPaths
+  } = options
+  const deferred = deferredSet(rootPath, deferredPaths)
   const rule: HiddenRule = { rootPath, showHiddenFiles, shown: new Set(shownHiddenPaths) }
   const results: FileNode[] = []
-  const mayEnter = await createDirectoryGuard(rootPath)
+  let lastProgressAt = Date.now()
+  const reportProgress = (force: boolean): void => {
+    if (!onProgress) return
+    const now = Date.now()
+    if (!force && now - lastProgressAt < SCAN_PROGRESS_INTERVAL_MS) return
+    lastProgressAt = now
+    onProgress(results.length)
+  }
+  const guard = await createDirectoryGuard(rootPath)
   const excluded = getExcludeMatcher(rootPath)
   const start = startPath ?? rootPath
   if (startPath && ancestorFolderChanges(startPath, rootPath, rule) === null) return []
-  const pending: Array<{ currentPath: string; parentId: string | null }> = [
+  // The walk goes one level at a time. Within a level, folders are resolved and
+  // listed in parallel, but claimed and processed in order, so which alias of a
+  // folder wins and the order of `results` never depend on timing.
+  let level: Array<{ currentPath: string; parentId: string | null }> = [
     { currentPath: start, parentId: start === rootPath ? null : start }
   ]
   let processed = 0
 
-  while (pending.length > 0) {
+  while (level.length > 0) {
     throwIfAborted(signal)
-    const { currentPath, parentId } = pending.pop()!
-    if (!(await mayEnter(currentPath))) continue
-    let entries: Dirent[]
-
-    try {
-      entries = await readDirectoryIndexed(currentPath)
-    } catch (error) {
-      console.warn(`[FileSystem] Cannot read directory: ${currentPath}`, error)
-      continue
-    }
-
-    for (const entry of entries) {
-      if (shouldIgnore(entry.name)) continue
-      const resolved = await resolveDirentKind(currentPath, entry)
-      if (!resolved) continue
-
-      const fullPath = join(currentPath, entry.name)
-      if (hidesEntry(rule, fullPath, entry.name)) continue
-      const isDirectory = resolved.kind === 'dir'
-      if (excluded(fullPath, isDirectory)) continue
-      results.push({
-        id: fullPath,
-        name: entry.name,
-        parent: parentId,
-        isDir: isDirectory,
-        ...(resolved.isSymlink ? { isSymlink: true } : {})
-      })
-
-      if (isDirectory) {
-        pending.push({ currentPath: fullPath, parentId: fullPath })
+    const resolved = await mapLimit(level, SCAN_CONCURRENCY, (dir) =>
+      guard.resolve(dir.currentPath)
+    )
+    const entering: Array<{ currentPath: string; parentId: string | null; canonical: string }> = []
+    level.forEach((dir, index) => {
+      const canonical = resolved[index]
+      if (canonical !== null && guard.claim(canonical)) entering.push({ ...dir, canonical })
+    })
+    throwIfAborted(signal)
+    const listings = await mapLimit(entering, SCAN_CONCURRENCY, async (dir) => {
+      try {
+        return await readDirectoryIndexed(dir.currentPath)
+      } catch (error) {
+        console.warn(`[FileSystem] Cannot read directory: ${dir.currentPath}`, error)
+        return null
       }
+    })
+    const next: typeof level = []
+    // Ignored and hidden entries are dropped by name first, so their links are never followed.
+    const visible = entering.map(({ currentPath }, index) => ({
+      parent: currentPath,
+      entries:
+        listings[index]?.filter(
+          (entry) =>
+            !shouldIgnore(entry.name) &&
+            !hidesEntry(rule, join(currentPath, entry.name), entry.name)
+        ) ?? null
+    }))
+    const kinds = await resolveDirentKinds(visible, SCAN_CONCURRENCY)
+    throwIfAborted(signal)
 
-      processed += 1
-      if (processed % 500 === 0) {
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        throwIfAborted(signal)
+    for (const [index, { currentPath, parentId, canonical }] of entering.entries()) {
+      const entries: Dirent[] | null = visible[index].entries
+      if (!entries) continue
+      for (const [entryIndex, entry] of entries.entries()) {
+        const resolvedKind = kinds[index][entryIndex]
+        if (!resolvedKind) continue
+
+        const fullPath = join(currentPath, entry.name)
+        const isDirectory = resolvedKind.kind === 'dir'
+        if (
+          excluded(fullPath, isDirectory, {
+            canonicalDir: canonical,
+            isSymlink: resolvedKind.isSymlink
+          })
+        )
+          continue
+        const isDeferred = isDirectory && deferred.has(fullPath)
+        results.push({
+          id: fullPath,
+          name: entry.name,
+          parent: parentId,
+          isDir: isDirectory,
+          ...(resolvedKind.isSymlink ? { isSymlink: true } : {}),
+          ...(isDeferred ? { deferred: true } : {})
+        })
+
+        if (isDirectory && !isDeferred) {
+          next.push({ currentPath: fullPath, parentId: fullPath })
+        }
+
+        processed += 1
+        if (processed % 500 === 0) {
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          throwIfAborted(signal)
+          reportProgress(false)
+        }
       }
     }
+    level = next
   }
 
-  results.sort((a, b) => {
-    if (a.isDir !== b.isDir) {
-      return a.isDir ? -1 : 1
-    }
-    return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
-  })
+  reportProgress(true)
+  return sortNodes(results)
+}
 
-  return results
+/** Folders first, then names without regard to case. Ties keep a stable, timing-free order. */
+function sortNodes(nodes: FileNode[]): FileNode[] {
+  const keys = new Map<FileNode, string>()
+  for (const node of nodes) keys.set(node, node.name.toLowerCase())
+  return nodes.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
+    const byName = keys.get(a)!.localeCompare(keys.get(b)!)
+    if (byName !== 0 || a.parent === b.parent) return byName
+    return (a.parent ?? '') < (b.parent ?? '') ? -1 : 1
+  })
 }
 
 const HIDDEN_LIST_MAX_ENTRIES = 500
@@ -322,8 +399,9 @@ export async function rescanDirectoryShallow(
     return { rootPath: absPath, seq: nextRescanSeq(), changes: [], origin: 'rescan' }
   }
 
-  const { showHiddenFiles, shownHiddenPaths } = readExplorerSettings(rootPath)
+  const { showHiddenFiles, shownHiddenPaths, deferredFolders } = readExplorerSettings(rootPath)
   const rule: HiddenRule = { rootPath, showHiddenFiles, shown: new Set(shownHiddenPaths) }
+  const deferred = deferredSet(rootPath, deferredFolders)
 
   const ancestors = ancestorFolderChanges(absPath, rootPath, rule)
   if (ancestors === null)
@@ -345,7 +423,8 @@ export async function rescanDirectoryShallow(
       name: entry.name,
       parent: absPath === rootPath ? null : absPath,
       isDir,
-      ...(resolved.isSymlink ? { isSymlink: true } : {})
+      ...(resolved.isSymlink ? { isSymlink: true } : {}),
+      ...(isDir && deferred.has(fullPath) ? { deferred: true } : {})
     }
     changes.push({ op: 'add', node, isDir })
   }
@@ -380,9 +459,10 @@ export async function reconcileDirectories(
   rootPath: string,
   directories: ReadonlyArray<{ path: string; knownChildren: readonly string[] }>
 ): Promise<FileChangeList> {
-  const { showHiddenFiles, shownHiddenPaths } = readExplorerSettings(rootPath)
+  const { showHiddenFiles, shownHiddenPaths, deferredFolders } = readExplorerSettings(rootPath)
   const rule: HiddenRule = { rootPath, showHiddenFiles, shown: new Set(shownHiddenPaths) }
   const excluded = getExcludeMatcher(rootPath)
+  const deferred = deferredSet(rootPath, deferredFolders)
   const deletes: FileChange[] = []
   const adds: FileNode[] = []
 
@@ -417,18 +497,21 @@ export async function reconcileDirectories(
     const parent = absPath === rootPath ? null : absPath
     for (const [fullPath, { isDir, isSymlink }] of onDisk) {
       if (known.has(fullPath)) continue
+      const isDeferred = isDir && deferred.has(fullPath)
       adds.push({
         id: fullPath,
         name: basename(fullPath),
         parent,
         isDir,
-        ...(isSymlink ? { isSymlink: true } : {})
+        ...(isSymlink ? { isSymlink: true } : {}),
+        ...(isDeferred ? { deferred: true } : {})
       })
-      if (!isDir) continue
+      if (!isDir || isDeferred) continue
       const subtree = await scanDirectoryAsync(rootPath, {
         showHiddenFiles,
         shownHiddenPaths,
-        startPath: fullPath
+        startPath: fullPath,
+        deferredPaths: deferredFolders
       })
       adds.push(...subtree)
     }

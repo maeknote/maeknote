@@ -1,8 +1,9 @@
 import { workspaceDocumentPath } from '../security/paths'
-import { createDirectoryGuard, resolveDirentKind } from '../fs/direntKind'
+import { createDirectoryGuard, resolveDirentKinds } from '../fs/direntKind'
 import { getExcludeMatcher } from '../fs/excludeMatcher'
 import { readExplorerSettings, isHiddenWorkspacePath } from '../fs/explorerSettings'
 import { readDirectoryIndexed } from '../fs/directoryIndex'
+import { SCAN_CONCURRENCY, mapLimit } from '../fs/parallelWalk'
 import { existsSync, type Dirent } from 'fs'
 import { readFile } from 'fs/promises'
 import path from 'path'
@@ -148,36 +149,65 @@ export async function writeDatabaseManifestForMeta(
 
 export async function findDatabaseManifestFolders(workspacePath: string): Promise<string[]> {
   const folders: string[] = []
-  const pending = [workspacePath]
-  const mayEnter = await createDirectoryGuard(workspacePath)
+  const guard = await createDirectoryGuard(workspacePath)
   const excluded = getExcludeMatcher(workspacePath)
   const settings = readExplorerSettings(workspacePath)
+  // Folders kept unread until opened are not walked here either; a database
+  // registered inside one is still restored from SQLite.
+  const deferred = new Set(
+    (settings.deferredFolders ?? []).map((folder) => path.join(workspacePath, ...folder.split('/')))
+  )
   const shown = new Set(settings.shownHiddenPaths)
+  // One level at a time; see scanDirectoryAsync for why claims stay ordered.
+  let level = [workspacePath]
 
-  while (pending.length > 0) {
-    const current = pending.pop()!
-    if (!(await mayEnter(current))) continue
-    let entries: Dirent[]
-    try {
-      entries = await readDirectoryIndexed(current)
-    } catch {
-      continue
+  while (level.length > 0) {
+    const resolved = await mapLimit(level, SCAN_CONCURRENCY, (dir) => guard.resolve(dir))
+    const entering: Array<{ current: string; canonical: string }> = []
+    level.forEach((current, index) => {
+      const canonical = resolved[index]
+      if (canonical !== null && guard.claim(canonical)) entering.push({ current, canonical })
+    })
+    const listings = await mapLimit(entering, SCAN_CONCURRENCY, async ({ current }) => {
+      try {
+        return await readDirectoryIndexed(current)
+      } catch {
+        return null
+      }
+    })
+    const next: string[] = []
+    for (const [index, { current }] of entering.entries()) {
+      if (listings[index]?.some((entry) => entry.isFile() && entry.name === DATABASE_MANIFEST_FILE))
+        folders.push(current)
     }
+    // Only folders matter here; plain files and ignored names are dropped before links are followed.
+    const candidates = entering.map(({ current }, index) => ({
+      parent: current,
+      entries:
+        listings[index]?.filter((entry) => !entry.isFile() && !IGNORED_SCAN_DIRS.has(entry.name)) ??
+        null
+    }))
+    const kinds = await resolveDirentKinds(candidates, SCAN_CONCURRENCY)
 
-    if (entries.some((entry) => entry.isFile() && entry.name === DATABASE_MANIFEST_FILE)) {
-      folders.push(current)
-    }
+    for (const [index, { current, canonical }] of entering.entries()) {
+      const entries: Dirent[] | null = candidates[index].entries
+      if (!entries) continue
 
-    for (const entry of entries) {
-      const resolved = await resolveDirentKind(current, entry)
-      if (resolved?.kind !== 'dir') continue
-      if (IGNORED_SCAN_DIRS.has(entry.name)) continue
-      const fullPath = path.join(current, entry.name)
-      if (excluded(fullPath, true)) continue
-      if (!settings.showHiddenFiles && isHiddenWorkspacePath(workspacePath, fullPath, shown))
-        continue
-      pending.push(fullPath)
+      for (const [entryIndex, entry] of entries.entries()) {
+        const resolvedKind = kinds[index][entryIndex]
+        if (resolvedKind?.kind !== 'dir') continue
+        if (deferred.has(path.join(current, entry.name))) continue
+        const fullPath = path.join(current, entry.name)
+        if (
+          excluded(fullPath, true, { canonicalDir: canonical, isSymlink: resolvedKind.isSymlink })
+        )
+          continue
+        if (!settings.showHiddenFiles && isHiddenWorkspacePath(workspacePath, fullPath, shown))
+          continue
+        next.push(fullPath)
+      }
     }
+    level = next
   }
 
   folders.sort((a, b) => a.localeCompare(b))

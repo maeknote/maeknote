@@ -11,6 +11,7 @@ export function ExcludedFilesSection(): ReactElement {
   const [saving, setSaving] = useState(false)
   const { showToast } = useToast()
   const patterns = settings.excludePatterns ?? []
+  const deferred = settings.deferredFolders ?? []
   const save = async (patch: Partial<ExplorerSettings>): Promise<boolean> => {
     setSaving(true)
     try {
@@ -90,6 +91,33 @@ export function ExcludedFilesSection(): ReactElement {
         <p id="exclude-pattern-error" role="alert" className="text-xs text-red-500">
           {error}
         </p>
+      )}
+      {deferred.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-muted-text">
+            Folders read only when you open them in the tree. Their notes still appear in Backlinks
+            and All notes.
+          </p>
+          <ul className="space-y-1">
+            {deferred.map((folder) => (
+              <li key={folder} className="flex items-center justify-between gap-2">
+                <code className="truncate" title={folder}>
+                  {folder}
+                </code>
+                <Button
+                  variant="ghost"
+                  disabled={saving}
+                  aria-label={`Always load ${folder}`}
+                  onClick={() =>
+                    void save({ deferredFolders: deferred.filter((item) => item !== folder) })
+                  }
+                >
+                  Always load
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <label className="flex items-center gap-2">
         <input

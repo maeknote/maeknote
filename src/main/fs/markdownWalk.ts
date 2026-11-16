@@ -3,8 +3,8 @@
 // folders (node_modules and the like), folders excluded in explorer settings,
 // and symlinks, so a scan never leaves the workspace.
 
-import { readdir } from 'fs/promises'
-import { join } from 'path'
+import { lstat, readdir } from 'fs/promises'
+import { join, sep } from 'path'
 import { assertWorkspacePath } from './workspacePath'
 import { getExcludeMatcher } from './excludeMatcher'
 import { HEAVY_DIRECTORY_NAMES } from './ignorePatterns'
@@ -63,17 +63,29 @@ export async function listWorkspaceMarkdown(root: string, from = ''): Promise<st
     throw new MarkdownScanForbiddenError()
   const files: string[] = []
   let visited = 0
-  const walk = async (relativeDir: string): Promise<void> => {
+  // `knownCanonical` is set for subfolders: the walk reached them through plain
+  // (non-link) folders only, so their canonical path is the parent's plus their
+  // name and their chain needs no re-check. Only the start folder is fully
+  // validated (an lstat per ancestor plus two realpaths was most of the walk).
+  const walk = async (relativeDir: string, knownCanonical?: string): Promise<void> => {
     const absoluteDir = relativeDir ? join(root, ...relativeDir.split('/')) : root
-    try {
-      await assertWorkspacePath(root, absoluteDir)
-    } catch (error) {
-      if (relativeDir === from) {
+    let canonicalDir: string
+    if (knownCanonical === undefined) {
+      try {
+        canonicalDir = await assertWorkspacePath(root, absoluteDir)
+      } catch (error) {
         if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')
           throw new MarkdownScanMissingError(from)
         throw new MarkdownScanForbiddenError()
       }
-      return
+    } else {
+      // Swapped for a link since its parent was read: do not follow it.
+      try {
+        if ((await lstat(absoluteDir)).isSymbolicLink()) return
+      } catch {
+        return
+      }
+      canonicalDir = knownCanonical
     }
     let entries
     try {
@@ -84,6 +96,10 @@ export async function listWorkspaceMarkdown(root: string, from = ''): Promise<st
       return
     }
     const subdirectories: string[] = []
+    const childCanonical = (name: string): string =>
+      canonicalDir.endsWith(sep) ? canonicalDir + name : canonicalDir + sep + name
+    // Symlinks are skipped below, so every entry checked here is a plain one.
+    const plainEntry = { canonicalDir, isSymlink: false }
     for (const entry of entries) {
       if (++visited > MAX_VISITED_ENTRIES)
         throw new MarkdownScanLimitError('The workspace is too large to scan at once')
@@ -91,16 +107,17 @@ export async function listWorkspaceMarkdown(root: string, from = ''): Promise<st
       const relativePath = relativeDir ? `${relativeDir}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
         if (entry.name.startsWith('.') || SKIPPED_NOTE_DIRECTORIES.has(entry.name)) continue
-        if (isExcluded(join(root, ...relativePath.split('/')), true)) continue
+        if (isExcluded(join(root, ...relativePath.split('/')), true, plainEntry)) continue
         subdirectories.push(relativePath)
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
-        if (isExcluded(join(root, ...relativePath.split('/')), false)) continue
+        if (isExcluded(join(root, ...relativePath.split('/')), false, plainEntry)) continue
         files.push(relativePath)
         if (files.length > MAX_NOTES)
           throw new MarkdownScanLimitError(`More than ${MAX_NOTES} notes to scan`)
       }
     }
-    for (const directory of subdirectories) await walk(directory)
+    for (const directory of subdirectories)
+      await walk(directory, childCanonical(directory.slice(directory.lastIndexOf('/') + 1)))
   }
   await walk(from)
   return files

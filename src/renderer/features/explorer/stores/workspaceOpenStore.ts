@@ -1,6 +1,7 @@
 // Workspace Open Store - stage, cancellation and failure state of a workspace open
 
 import { create } from 'zustand'
+import { recordWorkspaceOpen } from '@renderer/shared/diagnostics/diagnostics'
 
 /**
  * Stages of opening a workspace, in order:
@@ -32,11 +33,24 @@ interface WorkspaceOpenState {
   retry: (() => void) | null
   /** Request id of the scan in main; cancel/supersede aborts it there. */
   scanRequestId: string | null
+  /** Entries the current scan has found so far (progress events from main). */
+  scanEntries: number | null
+  /**
+   * The run made its root current before the scan finished, so saved tabs come
+   * back while the tree loads. Such a run shows its progress in the tree, not
+   * in a toast, and cannot be cancelled (there is no previous workspace to keep).
+   */
+  tabsFirst: boolean
+  /** Root whose saved tabs were applied during this run, possibly before `restoring`. */
+  restoredPath: string | null
+  /** `Date.now()` when the run began; for the workspace-open diagnostics record. */
+  startedAt: number
 
   begin: (targetPath: string | null) => number
   isCurrent: (epoch: number) => boolean
   setStage: (epoch: number, stage: WorkspaceOpenStage, targetPath?: string) => void
   setScanRequest: (epoch: number, requestId: string | null) => void
+  setTabsFirst: (epoch: number) => void
   finish: (epoch: number) => void
   fail: (epoch: number, error: string, retry: () => void) => void
   /** Cancels a run in a cancellable stage, or dismisses a failure. */
@@ -51,6 +65,18 @@ function abortScan(requestId: string | null): void {
   if (requestId) void window.api.cancelWorkspaceOpen(requestId)
 }
 
+let progressSubscribed = false
+
+/** Feeds scan progress from main into the store; events of other scans are ignored. */
+function subscribeScanProgress(): void {
+  if (progressSubscribed) return
+  progressSubscribed = true
+  window.api.onWorkspaceScanProgress(({ requestId, entries }) => {
+    if (useWorkspaceOpenStore.getState().scanRequestId === requestId)
+      useWorkspaceOpenStore.setState({ scanEntries: entries })
+  })
+}
+
 export const useWorkspaceOpenStore = create<WorkspaceOpenState>()((set, get) => ({
   epoch: 0,
   status: 'idle',
@@ -59,6 +85,10 @@ export const useWorkspaceOpenStore = create<WorkspaceOpenState>()((set, get) => 
   error: null,
   retry: null,
   scanRequestId: null,
+  scanEntries: null,
+  tabsFirst: false,
+  restoredPath: null,
+  startedAt: 0,
 
   begin: (targetPath) => {
     abortScan(get().scanRequestId)
@@ -70,7 +100,11 @@ export const useWorkspaceOpenStore = create<WorkspaceOpenState>()((set, get) => 
       targetPath,
       error: null,
       retry: null,
-      scanRequestId: null
+      scanRequestId: null,
+      scanEntries: null,
+      tabsFirst: false,
+      restoredPath: null,
+      startedAt: Date.now()
     })
     return epoch
   },
@@ -84,7 +118,11 @@ export const useWorkspaceOpenStore = create<WorkspaceOpenState>()((set, get) => 
       abortScan(requestId)
       return
     }
-    set({ scanRequestId: requestId })
+    if (requestId) subscribeScanProgress()
+    set({ scanRequestId: requestId, ...(requestId ? { scanEntries: 0 } : {}) })
+  },
+  setTabsFirst: (epoch) => {
+    if (get().isCurrent(epoch)) set({ tabsFirst: true })
   },
   finish: (epoch) => {
     if (get().epoch !== epoch) return
@@ -104,18 +142,27 @@ export const useWorkspaceOpenStore = create<WorkspaceOpenState>()((set, get) => 
       targetPath: null,
       error: null,
       retry: null,
-      scanRequestId: null
+      scanRequestId: null,
+      scanEntries: null,
+      tabsFirst: false,
+      restoredPath: null
     }))
   },
   canCancel: () => {
-    const { status, stage } = get()
+    const { status, stage, tabsFirst } = get()
     if (status === 'failed') return true
+    if (tabsFirst) return false
     return status === 'running' && (stage === null || CANCELLABLE_STAGES.has(stage))
   },
   markRestored: (rootPath) => {
-    const { status, stage, targetPath } = get()
+    const { status, stage, targetPath, startedAt, tabsFirst } = get()
+    if (status === 'running' && targetPath === rootPath)
+      recordWorkspaceOpen({ tabsMs: Date.now() - startedAt, tabsFirst })
     if (status === 'running' && stage === 'restoring' && targetPath === rootPath) {
       set({ status: 'idle', stage: null, targetPath: null })
+      return
     }
+    // Tabs-first runs can finish restoring while the tree is still scanning.
+    if (status === 'running' && targetPath === rootPath) set({ restoredPath: rootPath })
   }
 }))

@@ -30,6 +30,7 @@ import type {
   CreateInitialWorkspaceResult,
   FileChangeList,
   RescanDirectoryResult,
+  ScanFolderResult,
   RescanWorkspaceResult,
   ReconcileDirectoriesRequest,
   ReconcileDirectoriesResult,
@@ -101,6 +102,8 @@ import type {
   BacklinksChangedEvent,
   BacklinksGetResult,
   BacklinksRebuildResult,
+  BacklinksStatusEvent,
+  WorkspaceScanProgressEvent,
   DatabaseCreateResult,
   DatabaseDeleteResult,
   DatabaseGetAllResult,
@@ -218,6 +221,16 @@ const api = {
   cancelWorkspaceOpen: (requestId: string): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_CANCEL_OPEN, { requestId }),
 
+  /** Entries found so far by an `openWorkspacePath` scan (about every 250 ms). */
+  onWorkspaceScanProgress: (
+    callback: (payload: WorkspaceScanProgressEvent) => void
+  ): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: WorkspaceScanProgressEvent): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.WORKSPACE_SCAN_PROGRESS, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.WORKSPACE_SCAN_PROGRESS, handler)
+  },
+
   /** Reads the workspace's explorer settings (`.maek/explorer-settings.json`). */
   getExplorerSettings: (rootPath: string): Promise<GetExplorerSettingsResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.EXPLORER_GET_SETTINGS, { rootPath }),
@@ -269,6 +282,10 @@ const api = {
    */
   rescanDirectory: (absPath: string, rootPath: string): Promise<RescanDirectoryResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FS_RESCAN_DIRECTORY, { absPath, rootPath }),
+
+  /** Reads one folder's whole subtree (loads a folder kept unread until opened). */
+  scanFolder: (absPath: string, rootPath: string): Promise<ScanFolderResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.FS_SCAN_FOLDER, { absPath, rootPath }),
 
   /**
    * Full rescan of the active workspace (manual refresh button).
@@ -867,6 +884,13 @@ const api = {
       callback(payload)
     ipcRenderer.on(IPC_CHANNELS.BACKLINKS_CHANGED, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.BACKLINKS_CHANGED, handler)
+  },
+
+  onBacklinksStatus: (callback: (payload: BacklinksStatusEvent) => void): (() => void) => {
+    const handler = (_: Electron.IpcRendererEvent, payload: BacklinksStatusEvent): void =>
+      callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.BACKLINKS_STATUS, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.BACKLINKS_STATUS, handler)
   },
 
   onDatabaseRegistryChanged: (
