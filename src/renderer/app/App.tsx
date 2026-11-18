@@ -1,8 +1,14 @@
 import { useEffect, type ReactElement } from 'react'
 import { MainLayout } from '../layouts/MainLayout'
-import { Explorer, WorkspaceStartupGate } from '../features/explorer'
+import { Explorer, WorkspaceStartupGate, WorkspaceRuntime } from '../features/explorer'
 import { Editor } from '../features/editor'
-import { ToastProvider, ToastContainer, GlobalTooltip } from '../shared/components'
+import {
+  ToastProvider,
+  ToastContainer,
+  GlobalTooltip,
+  ViewErrorBoundary,
+  ViewErrorFallback
+} from '../shared/components'
 import { SettingsModal, useInitializeSettings } from '../features/settings'
 import { OnboardingModal, useInitializeOnboarding } from '../features/onboarding'
 import { UpdateBanner } from '../features/updater'
@@ -20,7 +26,19 @@ function App(): ReactElement {
 
   return (
     <ToastProvider>
-      <MainLayout explorer={<Explorer />} editor={<Editor />} />
+      <WorkspaceRuntime />
+      <MainLayout
+        explorer={
+          <ViewErrorBoundary
+            resetKey="explorer"
+            viewLabel="explorer"
+            fallback={({ retry }) => <ViewErrorFallback title="The sidebar" retry={retry} />}
+          >
+            <Explorer />
+          </ViewErrorBoundary>
+        }
+        editor={<Editor />}
+      />
       <WorkspaceStartupGate />
       <SettingsModal />
       <OnboardingModal />

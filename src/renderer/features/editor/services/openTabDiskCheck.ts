@@ -1,3 +1,4 @@
+import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { useTabStore } from '../stores/tabStore'
 import { getTabSavePath } from '../utils/frontmatter'
 import { previewDiskStats, syncTabFromDisk } from './externalFileSync'
@@ -16,6 +17,7 @@ export function visibleDiskCheckTabIds(): string[] {
 
 /** One stat per visible file, with no overlapping checks on the same path. */
 export async function checkOpenTabsFromDisk(disposed: () => boolean = () => false): Promise<void> {
+  const root = useWorkspaceStore.getState().rootPath
   const ids = visibleDiskCheckTabIds()
   const tabs = useTabStore
     .getState()
@@ -30,7 +32,7 @@ export async function checkOpenTabsFromDisk(disposed: () => boolean = () => fals
   paths.forEach((path) => pending.add(path))
   try {
     const stats = await window.api.statBatch(paths)
-    if (disposed()) return
+    if (disposed() || useWorkspaceStore.getState().rootPath !== root) return
     await Promise.all(
       tabs.map(async (tab, index) => {
         const path = paths[index]

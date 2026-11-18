@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import { useTabStore } from '../stores/tabStore'
 import { checkOpenTabsFromDisk, visibleDiskCheckTabIds } from '../services/openTabDiskCheck'
 import { recordAsyncLoadError } from '@renderer/shared/diagnostics/diagnostics'
@@ -26,6 +27,18 @@ export function useOpenTabDiskCheck(): void {
         schedule()
       }
     })
+    const unsubscribeWorkspace = useWorkspaceStore.subscribe((state, previous) => {
+      if (state.rootPath !== previous.rootPath || state.treeStatus !== previous.treeStatus)
+        schedule()
+    })
+    const unsubscribeWatch = window.api.onWatchStatus?.((event) => {
+      if (
+        event.rootPath === useWorkspaceStore.getState().rootPath &&
+        ['recovered', 'resync', 'rootRestored'].includes(event.status)
+      )
+        schedule()
+    })
+    const interval = setInterval(schedule, 5000)
     window.addEventListener('focus', schedule)
     document.addEventListener('visibilitychange', schedule)
     schedule()
@@ -33,6 +46,9 @@ export function useOpenTabDiskCheck(): void {
       disposed = true
       clearTimeout(timer)
       unsubscribe()
+      unsubscribeWorkspace()
+      unsubscribeWatch?.()
+      clearInterval(interval)
       window.removeEventListener('focus', schedule)
       document.removeEventListener('visibilitychange', schedule)
     }

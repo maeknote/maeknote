@@ -2658,7 +2658,7 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     IPC_CHANNELS.FS_STAT_BATCH,
     async (event, paths: string[]): Promise<Array<FileDiskStat | null>> => {
-      return workspaceStatBatch(watchService.getRootPath(event.sender.id), paths)
+      return workspaceStatBatch(windowWorkspaceContexts.get(event.sender.id), paths)
     }
   )
 

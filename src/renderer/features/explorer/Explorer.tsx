@@ -14,9 +14,6 @@ import { ExplorerContextMenu, type ContextMenuActionId } from './components/cont
 // File path import (not the editor barrel) keeps explorer free of an import cycle.
 import { FilePicker } from '../editor/components/FilePicker'
 import type { DatabaseViewType } from '@shared/types'
-import { useFileWatcher } from './hooks/useFileWatcher'
-import { useTreeSync } from './hooks/useTreeSync'
-import { useDatabaseRegistry } from './hooks/useDatabaseRegistry'
 import { useFileOperations } from './hooks/useFileOperations'
 import { useDatabaseOperations } from './hooks/useDatabaseOperations'
 import { useUnifiedSidebarScroll } from './hooks/useUnifiedSidebarScroll'
@@ -109,13 +106,6 @@ export function Explorer(): ReactElement {
     },
     [createDatabase, rootPath]
   )
-
-  // Start file watcher when workspace changes
-  useFileWatcher()
-  // Catch what the watcher misses and recover from watcher crashes
-  useTreeSync(showToast)
-  // Load database registry for the current workspace
-  useDatabaseRegistry()
 
   useEffect(() => {
     if (!rootPath) {

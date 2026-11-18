@@ -63,13 +63,15 @@
     "test:whiteout": "node --test scripts/diagnostics-redact.test.mjs scripts/document-admission.test.mjs scripts/image-resources.test.mjs scripts/xlsx-model.test.mjs scripts/xlsx-supervisor.test.mjs",
     "test:whiteout:ui": "node scripts/whiteout-investigation.mjs boundary-isolation images markdown-blocks-1m xlsx-interaction xlsx-broken app-crash",
     "test:whiteout:worker": "node scripts/xlsx-worker-smoke.mjs",
-    "test:guide-copy": "node scripts/guide-copy-smoke.mjs"
+    "test:guide-copy": "node scripts/guide-copy-smoke.mjs",
+    "test:sidebar-dnd:ui": "node scripts/sidebar-dnd-ui.mjs"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "better-sqlite3": "^12.6.2",
     "chokidar": "^5.0.0",
+    "dnd-core": "^14.0.1",
     "docx-preview": "0.4.1",
     "electron-store": "^11.0.2",
     "electron-updater": "^6.3.9",
@@ -77,6 +79,7 @@
     "markdown-it": "^14.1.0",
     "mermaid": "^12.3.0",
     "picomatch": "^4.0.7",
+    "react-dnd-html5-backend": "^14.1.0",
     "yaml": "^2.8.2",
     "zod": "^4.3.6"
   },

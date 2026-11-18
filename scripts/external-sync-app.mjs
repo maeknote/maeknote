@@ -73,6 +73,21 @@ app.whenReady().then(async()=>{try{
  await until(async()=>await run(first,'!!window.api && [...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Open Folder")'),'empty ui')
  await run(first,'[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Open Folder").click()')
  await until(async()=>await run(first,'document.querySelector(".tiptap")?.textContent.includes("Initial body")'),'restored note')
+ // Sidebar visibility must not own watcher or stat availability.
+ await run(first,'document.querySelector("[aria-label=\\"Close sidebar\\"]").click()')
+ await until(async()=>await run(first,'!!document.querySelector("[aria-label=\\"Open left sidebar\\"]")'),'sidebar hidden')
+ const hiddenStats=await run(first,'window.api.statBatch('+JSON.stringify([note,pdf])+')');assert.ok(hiddenStats.every(Boolean))
+ fs.writeFileSync(note,'# Hidden sidebar\n\nExternal update while hidden\n')
+ await until(async()=>await run(first,'document.querySelector(".tiptap")?.textContent.includes("External update while hidden")'),'hidden sidebar update')
+ await run(first,'document.querySelector("[aria-label=\\"Open left sidebar\\"]").click()')
+ await until(async()=>await run(first,'!!document.querySelector("[aria-label=\\"Close sidebar\\"]")'),'sidebar restored')
+ // The fallback must work even with the watcher explicitly stopped.
+ await run(first,'window.api.stopWatching({reason:"regression-fallback"})')
+ fs.writeFileSync(note,'# Fallback\n\nPeriodic recovery\n')
+ await until(async()=>await run(first,'document.querySelector(".tiptap")?.textContent.includes("Periodic recovery")'),'periodic fallback')
+ await run(first,'window.api.startWatching('+JSON.stringify(root)+')')
+ fs.writeFileSync(note,'# Original\n\nInitial body.\n')
+ await until(async()=>await run(first,'document.querySelector(".tiptap")?.textContent.includes("Initial body")'),'reset after fallback')
  const batch=await run(first,'window.api.statBatch('+JSON.stringify([note,pdf])+')');assert.equal(batch.length,2);assert.ok(batch.every(Boolean))
  // Pin this real worker session to the exact reduced-mode roots from the bug.
  const scope={openFilePaths:[note,pdf],databaseFolderPaths:[],expandedFolderPaths:[]}
@@ -115,7 +130,7 @@ app.whenReady().then(async()=>{try{
 await writeFile(join(base, 'main.cjs'), harness)
 const env = {
   ...process.env,
-  MAEK_EXTERNAL_MAIN: resolve('out/main/index.js'),
+  MAEK_EXTERNAL_MAIN: resolve(process.env.MAEK_EXTERNAL_MAIN ?? 'out/main/index.js'),
   MAEK_EXTERNAL_PDF: makePdf(4, 700)
 }
 delete env.ELECTRON_RUN_AS_NODE

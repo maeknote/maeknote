@@ -22,3 +22,5 @@ export type { AppliedBatch } from './utils/treeBatchEvents'
 // Types
 export type { FileNode as FileNodeType } from './types'
 export type { ScanResult } from '@shared/types'
+
+export { WorkspaceRuntime } from './WorkspaceRuntime'

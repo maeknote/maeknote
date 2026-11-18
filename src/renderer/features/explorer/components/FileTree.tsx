@@ -1,3 +1,4 @@
+import { getTreeDndManager } from '../utils/treeDndManager'
 import { pickNextFocus } from '../utils/nextFocus'
 import { getTreeIndex } from '../utils/treeIndex'
 import {
@@ -670,6 +671,7 @@ export function FileTree({ data, rootPath, onSelect, scroll }: FileTreeProps): R
                 <FolderHighlight container={scrollContainer} />
 
                 <Tree<TreeNode>
+                  dndManager={getTreeDndManager()}
                   ref={handleTreeRef}
                   data={treeData}
                   idAccessor="id"

@@ -1941,6 +1941,7 @@ export interface DiagnosticsRecordRequest {
     | 'view-boundary'
     | 'async-load-error'
     | 'document-opened'
+    | 'tree-dnd'
     | 'external-sync'
     | 'workspace-open'
   sessionId?: string | null
