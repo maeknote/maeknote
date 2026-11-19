@@ -43,6 +43,17 @@ submission IDs. Changed version/commit/ZIP/DMG means stop and investigate or
 start a new build/submission. If interrupted between successful stapling and
 state refresh, validate the DMG and use the `stapled` command in section 11.
 
+## Version policy
+
+Unless the user specifies a version, increment only the patch component of the
+current intended release line (for example, 2.0.7 to 2.0.8). Features do not
+implicitly authorize a minor or major bump. Use a minor/major version only when
+explicitly requested. The current intended release line is 2.0.x; 2.1.0 was
+published before this policy was clarified and does not change that line.
+A user-requested numbering correction may publish an unused lower version;
+record the correction and explicitly mark the intended release as latest.
+Never silently delete an already published release or enable updater downgrades.
+
 ## 1. Update version on dev
 
 First require a clean worktree and update dev:

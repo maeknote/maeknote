@@ -244,3 +244,9 @@ See [docs/design-docs/core-beliefs.md](./docs/design-docs/core-beliefs.md) for o
 - **Type Safety**: Focus on logic, architecture, and type safety
 - **Data in the App, Views by Skills**: The app owns editing data and its contract (file formats, indexes, page API); new views are built as skills, and native views do not grow
 - **Data in the App, Views by Skills**: The app owns editing data and its contract (file formats, indexes, page API); new views are built as skills, and native views do not grow
+
+## Release Versioning
+
+Unless the user explicitly requests otherwise, increment only the patch version.
+Use the intended release line recorded in `docs/RELEASE.md`; do not infer a minor
+or major bump from the size of a feature.
