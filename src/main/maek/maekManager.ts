@@ -1,5 +1,6 @@
-import { existsSync } from 'fs'
-import { mkdir, readFile } from 'fs/promises'
+import { existsSync, constants } from 'fs'
+import { parseTabSession } from '../../shared/tabSession'
+import { mkdir, readFile, copyFile } from 'fs/promises'
 import { basename, dirname } from 'path'
 import type {
   FavoritesData,
@@ -152,7 +153,27 @@ export async function writeMaekConfig(
 
 /** Save tab session to .maek/tabs.json */
 export async function saveTabSession(workspacePath: string, session: TabSession): Promise<void> {
-  await writeMetadataJson(workspaceMetadataPath(workspacePath, TABS_FILE), session)
+  const parsed = parseTabSession(session)
+  if (!parsed) throw new Error('Invalid tab session')
+  const target = workspaceMetadataPath(workspacePath, TABS_FILE)
+  if (existsSync(target)) {
+    const previous: unknown = JSON.parse(await readFile(target, 'utf-8'))
+    if (!parseTabSession(previous))
+      throw new Error('Refusing to overwrite an unsupported tab session')
+    if (
+      typeof previous === 'object' &&
+      previous &&
+      'version' in previous &&
+      previous.version !== 6
+    ) {
+      try {
+        await copyFile(target, `${target}.pre-v6.bak`, constants.COPYFILE_EXCL)
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+      }
+    }
+  }
+  await writeMetadataJson(target, parsed)
 }
 
 /** Load tab session from .maek/tabs.json */
@@ -163,17 +184,7 @@ export async function loadTabSession(workspacePath: string): Promise<TabSession 
   }
   try {
     const content = await readFile(tabsPath, 'utf-8')
-    const parsed = JSON.parse(content)
-    if (
-      typeof parsed !== 'object' ||
-      parsed === null ||
-      typeof parsed.version !== 'number' ||
-      ![1, 2, 3, 4, 5].includes(parsed.version) ||
-      !Array.isArray(parsed.tabs)
-    ) {
-      return null
-    }
-    return parsed as TabSession
+    return parseTabSession(JSON.parse(content))
   } catch {
     return null
   }

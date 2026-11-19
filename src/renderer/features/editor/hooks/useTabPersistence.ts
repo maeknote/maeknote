@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useWorkspaceStore } from '../../explorer'
-import { useTabStore } from '../stores/tabStore'
+import { createTabSessionId, useTabStore } from '../stores/tabStore'
 import {
   flushHeadingCollapseState,
   loadHeadingCollapseState,
@@ -11,7 +11,7 @@ import { createBlockedTabOpenPayload, createDatabaseTabOpenPayload } from '../ut
 import { MARKDOWN_LIMITS } from '@shared/documentAdmission'
 import { isTabSessionOwner, setTabSessionRole } from './tabSessionRole'
 import type { DatabaseMeta, PersistedTab } from '@shared/types'
-import type { TabOpenPayload } from '../types'
+import type { TabItem, TabOpenPayload } from '../types'
 import { useWorkspaceOpenStore } from '../../explorer/stores/workspaceOpenStore'
 
 /** Absolute paths of registered database folders in the current workspace. */
@@ -58,6 +58,7 @@ const DEBOUNCE_MS = 1_000
  * received via `onTabSessionRoleChanged`, which triggers an immediate save.
  */
 export function useTabPersistence(): void {
+  const lastNonEmptyRootRef = useRef<string | null>(null)
   const isRestoringRef = useRef(false)
   const restoreSeqRef = useRef(0)
 
@@ -73,8 +74,10 @@ export function useTabPersistence(): void {
       const snapshot = useTabStore.getState().getSessionSnapshot()
       // Don't overwrite a valid session with empty tabs (workspace switch triggers closeAllTabs
       // which would fire before the new workspace's restore; useTabBridge saves explicitly first)
-      if (snapshot.tabs.length === 0) return
-      window.api.saveTabSession(rootPath, { version: 5, ...snapshot })
+
+      if (snapshot.tabs.length) lastNonEmptyRootRef.current = rootPath
+      else if (lastNonEmptyRootRef.current !== rootPath) return
+      window.api.saveTabSession(rootPath, { version: 6, ...snapshot })
     }
 
     function debouncedSave(): void {
@@ -95,7 +98,9 @@ export function useTabPersistence(): void {
         splitSizes: s.splitSizes,
         activePaneId: s.activePaneId
       }),
-      () => {
+      (state) => {
+        if (!isRestoringRef.current && state.tabs.some((tab) => !tab.isPopup))
+          lastNonEmptyRootRef.current = useWorkspaceStore.getState().rootPath
         if (!isRestoringRef.current) debouncedSave()
       },
       {
@@ -232,20 +237,24 @@ export function useTabPersistence(): void {
         }
         if (isStaleRestore()) return
 
+        const documents: TabItem[] = []
         for (const settled of results) {
           if (isStaleRestore()) return
           if (settled.status === 'rejected') continue
           const { tab, payload } = settled.value
           if (!payload) continue
 
-          const persistedEphemeral =
-            'isEphemeral' in tab
-              ? tab.isEphemeral
-              : ((tab as { isPreview?: boolean }).isPreview ?? false)
-
-          useTabStore
-            .getState()
-            .openTab(tab.id, tab.name, tab.parentName, payload, persistedEphemeral)
+          documents.push({
+            ...payload,
+            id: tab.id,
+            name: tab.name,
+            parentName: tab.parentName,
+            sessionId: createTabSessionId(),
+            savedBodyContent: payload.bodyContent,
+            previewNonce: 0,
+            isEphemeral: tab.isEphemeral,
+            diskNormalizedBody: ''
+          })
 
           // Sessions saved before editor-state.json kept folds per tab:
           // migrate them once unless the note already has persisted folds.
@@ -260,20 +269,10 @@ export function useTabPersistence(): void {
         }
 
         if (isStaleRestore()) return
-        if (session.activeTabId) {
-          const exists = useTabStore.getState().tabs.some((t) => t.id === session.activeTabId)
-          if (exists) {
-            useTabStore.getState().setActiveTab(session.activeTabId)
-          }
+        if (documents.length) {
+          lastNonEmptyRootRef.current = rootPath
+          useTabStore.getState().restoreSession(session, documents)
         }
-
-        if (session.tabGroups && session.tabGroups.length > 0) {
-          useTabStore.getState().setTabGroups(session.tabGroups)
-        }
-
-        if (isStaleRestore()) return
-        useTabStore.getState().setEditorSplitState(session.editorSplit)
-        useTabStore.getState().restoreViewGroups(session.viewGroups, session.activeViewGroupId)
       } finally {
         if (restoreSeq === restoreSeqRef.current) {
           isRestoringRef.current = false

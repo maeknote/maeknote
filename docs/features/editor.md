@@ -816,3 +816,43 @@ scale, while cell editing and selection continue to target the same cells.
 Run `npm run test:preview-zoom:ui` for isolated Electron checks covering modifier
 wheel input, pinch events, pane isolation, anchoring, image controls, and CSV
 virtualization, editing, and column resizing.
+
+## Split view tabs
+
+The tab bar selects view compositions. A single view shows one document; a split
+view holds one document or an empty slot in each pane. Documents remain shared
+sessions: two views of the same file use the same content and save baseline.
+
+Use the file header's split menu to change the current layout, create a new split
+tab, open a file in a pane, open to the side, remove a pane's document, or open the
+current document as a single tab. Single tabs retain their filename-only style;
+split tabs show their layout icon and constituent filenames. Three- and four-pane
+tabs abbreviate additional occupied panes with a count.
+
+Closing a tab closes its composition. Documents referenced by another view or a
+popup remain open. Last-reference saves must all succeed before any composition
+in a close operation is removed. The tab context menu supports closing other
+views, all views, or a color group. Cmd/Ctrl+1–9 selects views, Cmd/Ctrl+W closes
+the current view, and Cmd/Ctrl+Shift+T reopens a recently closed composition.
+
+`viewGroups` owns layout, pane identity, focus and per-layout sizes. Existing
+`splitLayout`, `splitPanes`, `activePaneId`, `activeTabId` and `splitSizes` selectors
+are readonly projections installed by `reconcileViewState` in the same store
+transaction. They are not separately serialized. Document updates outside the
+editor use `applyDocumentUpdate` so popup ownership and view references reconcile
+through the same boundary.
+
+Session metadata uses v6. Main parses legacy v1–v5 sessions with the shared Zod
+contract, retains hidden documents as singles, and installs restored documents
+and views atomically after bounded reads. Before replacing legacy metadata it
+creates `.maek/tabs.json.pre-v6.bak` without overwriting an existing backup. Older
+apps cannot read v6; restoring that backup is required before downgrading.
+Unsupported or malformed metadata is preserved instead of overwritten.
+
+Scroll, preview scale, PDF position and Markdown selection use document-session
+and pane identity. Non-active Markdown editors unmount; undo history does not
+survive that unmount. Preview workers continue to use the existing retention
+budget.
+
+Verification: `npm run test:view-groups`, `npm run test:view-groups:ui`.
+The UI harness uses a separate temporary Electron profile and synthetic files.

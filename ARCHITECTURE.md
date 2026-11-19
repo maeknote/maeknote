@@ -71,7 +71,7 @@ last_modified: 2024-05-20
 | File | Purpose |
 |------|---------|
 | `config.json` | Workspace metadata (version, name, creation date). Managed by `maekManager.ts` |
-| `tabs.json` | Tab session persistence (open tabs, active tab). Saved/loaded by `maekManager.ts` |
+| `tabs.json` | v6 document metadata and ordered single/split view compositions. Shared validation/migration in `src/shared/tabSession.ts`; atomic writes and legacy backup in `maekManager.ts` |
 | `database.sqlite` | Per-workspace SQLite index for the database feature (rows, schema, view config). Managed by `databaseDb.ts` |
 | `recentFiles.json` | Per-workspace recency stats (open count, last-opened time) consumed by file/note pickers. Windows send open/remove/clear operations that main merges |
 | `editor-state.json` | Per-note editor UI state (collapsed headings), keyed by workspace-relative path and merged from patches |

@@ -63,6 +63,16 @@ export function NotePopupModal({
     sessionId ? (s.tabs.find((t) => t.sessionId === sessionId) ?? null) : null
   )
 
+  useEffect(() => {
+    if (sessionId && !popupTab) onClose()
+  }, [sessionId, popupTab, onClose])
+
+  useEffect(() => {
+    if (!sessionId) return
+    useTabStore.getState().retainPopupSession(sessionId)
+    return () => useTabStore.getState().releasePopupSession(sessionId)
+  }, [sessionId])
+
   /**
    * Let go of a popup-owned tab after saving it. If the save fails the draft
    * is not thrown away: the tab becomes a normal tab with its banner.
@@ -73,12 +83,12 @@ export function NotePopupModal({
       const tab = findTabBySession(owned)
       if (!tab) return
       if (isSaveSettled(outcome)) {
-        useTabStore.setState((state) => ({
+        useTabStore.getState().applyDocumentUpdate((state) => ({
           tabs: state.tabs.filter((t) => t.sessionId !== owned)
         }))
         return
       }
-      useTabStore.setState((state) => ({
+      useTabStore.getState().applyDocumentUpdate((state) => ({
         tabs: state.tabs.map((t) => (t.sessionId === owned ? { ...t, isPopup: false } : t))
       }))
       useTabStore.getState().setActiveTab(tab.id)
@@ -161,7 +171,7 @@ export function NotePopupModal({
       }
 
       // Add to store WITHOUT activating (keep database tab active).
-      useTabStore.setState((state) => ({ tabs: [...state.tabs, newTab] }))
+      useTabStore.getState().applyDocumentUpdate((state) => ({ tabs: [...state.tabs, newTab] }))
       ownedSessionRef.current = newSessionId
       setLoadError(null)
       setSessionId(newSessionId)
@@ -187,7 +197,7 @@ export function NotePopupModal({
     const owned = ownedSessionRef.current
     ownedSessionRef.current = null
     if (!owned) return
-    useTabStore.setState((state) => ({
+    useTabStore.getState().applyDocumentUpdate((state) => ({
       tabs: state.tabs.filter((t) => t.sessionId !== owned)
     }))
   }, [])

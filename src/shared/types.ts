@@ -1121,7 +1121,7 @@ export type RevealFileResult = { success: true } | { success: false; error: stri
 
 export interface TabSession {
   version: number
-  activeTabId: string | null
+  activeTabId?: string | null
   tabs: PersistedTab[]
   tabGroups?: PersistedTabGroup[]
   editorSplit?: PersistedEditorSplitState

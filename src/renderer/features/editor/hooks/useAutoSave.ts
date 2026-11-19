@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useTabStore } from '../stores/tabStore'
 import { getTabFileContent, isEditableMarkdownTab, isTabDirty } from '../utils/frontmatter'
 import { saveAllTabs, saveTabById, saveTabSession } from '../services/tabSaveService'
@@ -12,51 +12,30 @@ export const AUTOSAVE_DEBOUNCE_DELAY = 1500
  * conflicts pause autosave and saves of one tab never overlap.
  */
 export function useAutoSave(): void {
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const prevActiveTabIdRef = useRef<string | null>(null)
-
-  // 1. Debounced save of the active tab after a content change
+  // Each document session owns its debounce, including inactive split documents.
   useEffect(() => {
-    const unsubscribe = useTabStore.subscribe(
-      (state) => {
-        const activeTab = state.tabs.find((t) => t.id === state.activeTabId)
-        if (!activeTab || !isEditableMarkdownTab(activeTab)) return null
-        return getTabFileContent(activeTab)
-      },
-      () => {
-        if (debounceRef.current) clearTimeout(debounceRef.current)
-        debounceRef.current = setTimeout(() => {
-          const { tabs, activeTabId } = useTabStore.getState()
-          const tab = tabs.find((t) => t.id === activeTabId)
-          if (!tab || !isTabDirty(tab) || tab.saveState?.status === 'conflict') return
-          void saveTabSession(tab.sessionId, { showStatus: true })
-        }, AUTOSAVE_DEBOUNCE_DELAY)
+    const timers = new Map<string, ReturnType<typeof setTimeout>>()
+    const unsubscribe = useTabStore.subscribe((state, previous) => {
+      for (const tab of state.tabs) {
+        if (!isEditableMarkdownTab(tab) || !isTabDirty(tab) || tab.saveState?.status === 'conflict')
+          continue
+        const old = previous.tabs.find((item) => item.sessionId === tab.sessionId)
+        if (old && getTabFileContent(old) === getTabFileContent(tab)) continue
+        const timer = timers.get(tab.sessionId)
+        if (timer) clearTimeout(timer)
+        timers.set(
+          tab.sessionId,
+          setTimeout(() => {
+            timers.delete(tab.sessionId)
+            void saveTabSession(tab.sessionId, { showStatus: true })
+          }, AUTOSAVE_DEBOUNCE_DELAY)
+        )
       }
-    )
-
+    })
     return () => {
       unsubscribe()
-      if (debounceRef.current) clearTimeout(debounceRef.current)
+      for (const timer of timers.values()) clearTimeout(timer)
     }
-  }, [])
-
-  // 2. Tab switch — save the previous tab right away
-  useEffect(() => {
-    prevActiveTabIdRef.current = useTabStore.getState().activeTabId
-
-    const unsubscribe = useTabStore.subscribe(
-      (state) => state.activeTabId,
-      (activeTabId) => {
-        const prevId = prevActiveTabIdRef.current
-        prevActiveTabIdRef.current = activeTabId
-        if (prevId && prevId !== activeTabId) {
-          if (debounceRef.current) clearTimeout(debounceRef.current)
-          void saveTabById(prevId)
-        }
-      }
-    )
-
-    return unsubscribe
   }, [])
 
   // 3. Window blur — save the active tab

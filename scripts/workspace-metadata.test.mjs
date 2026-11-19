@@ -84,12 +84,19 @@ test('metadata files are replaced atomically and leave no temp files', async () 
     await mkdir(join(ws, '.maek'))
     await writeFile(join(ws, '.maek', 'tabs.json'), '{"version":4,"tabs":[]}')
     const writes = Array.from({ length: 10 }, (_, i) =>
-      manager.saveTabSession(ws, { version: 4, activeTabId: null, tabs: [{ id: `t${i}` }] })
+      manager.saveTabSession(ws, {
+        version: 4,
+        activeTabId: null,
+        tabs: [{ id: `t${i}`, name: `t${i}`, parentName: '', isEphemeral: false }]
+      })
     )
     await Promise.all(writes)
     const parsed = JSON.parse(await readFile(join(ws, '.maek', 'tabs.json'), 'utf8'))
     assert.equal(parsed.tabs.length, 1)
-    assert.deepEqual(await readdir(join(ws, '.maek')), ['tabs.json'])
+    assert.deepEqual((await readdir(join(ws, '.maek'))).sort(), [
+      'tabs.json',
+      'tabs.json.pre-v6.bak'
+    ])
   })
 })
 

@@ -1,11 +1,12 @@
-import { useCallback, type DragEvent, type MouseEvent, type ReactElement } from 'react'
-import { AlertTriangle, X } from 'lucide-react'
+import { useCallback, useMemo, type DragEvent, type MouseEvent, type ReactElement } from 'react'
+import { AlertTriangle, X, Columns2, Columns3, Rows2, Rows3, Grid2X2 } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { FileNameLabel, useToast } from '@renderer/shared/components'
 import { useTabStore } from '../stores/tabStore'
 import type { TabItem } from '../types'
 import { isTabDirty } from '../utils/frontmatter'
-import { closeTabAfterSave, describeUnsavedOutcome } from '../services/tabSaveService'
+import { activateView, closeView } from '../services/viewGroupService'
+import { describeUnsavedOutcome } from '../services/tabSaveService'
 
 interface TabProps {
   tab: TabItem
@@ -29,16 +30,32 @@ export function Tab({
   onDragEnd,
   onContextMenu
 }: TabProps): ReactElement {
-  const { setActiveTab, pinTab } = useTabStore()
+  const { pinTab } = useTabStore()
+  const view = useTabStore((state) => state.viewGroups.find((item) => item.id === tab.id))
+  const documents = useTabStore((state) => state.tabs)
+  const members = useMemo(
+    () =>
+      view?.panes.flatMap((pane) => documents.filter((item) => item.id === pane.activeTabId)) ?? [],
+    [view, documents]
+  )
+  const icons = {
+    'columns-2': Columns2,
+    'columns-3': Columns3,
+    'rows-2': Rows2,
+    'rows-3': Rows3,
+    'grid-2x2': Grid2X2
+  }
+  const Icon = view && view.layout !== 'single' ? icons[view.layout] : null
   const { showToast } = useToast()
-  const isDirty = isTabDirty(tab)
-  const saveProblem =
-    tab.saveState?.status === 'conflict' || tab.saveState?.status === 'error' ? tab.saveState : null
+  const isDirty = members.some(isTabDirty)
+  const saveProblem = members.find(
+    (member) => member.saveState?.status === 'conflict' || member.saveState?.status === 'error'
+  )?.saveState
   const isDeleted = tab.saveState?.conflict === 'deleted'
 
   const closeTab = useCallback(
     (id: string) => {
-      void closeTabAfterSave(id).then((closed) => {
+      void closeView(id).then((closed) => {
         if (closed) return
         const status = useTabStore.getState().tabs.find((t) => t.id === id)?.saveState?.status
         showToast(describeUnsavedOutcome(status === 'conflict' ? 'conflict' : 'error'), 'error')
@@ -50,8 +67,8 @@ export function Tab({
   const typeLabel = isDatabase ? 'Database' : undefined
 
   const handleClick = useCallback(() => {
-    setActiveTab(tab.id)
-  }, [setActiveTab, tab.id])
+    void activateView(tab.id)
+  }, [tab.id])
 
   const handleClose = useCallback(
     (e: MouseEvent) => {
@@ -75,9 +92,9 @@ export function Tab({
   // Double click to pin preview tab
   const handleDoubleClick = useCallback(() => {
     if (tab.isEphemeral) {
-      pinTab(tab.id)
+      members.forEach((member) => pinTab(member.id))
     }
-  }, [pinTab, tab.id, tab.isEphemeral])
+  }, [pinTab, members, tab.isEphemeral])
 
   // Straight tab: full bar height with a short divider on the right, inset from
   // the top and bottom. The divider is hidden next to the active tab, which is
@@ -85,8 +102,32 @@ export function Tab({
   return (
     <div
       data-tab-id={tab.id}
+      role="tab"
+      aria-selected={isActive}
+      aria-label={members.map((member) => member.name).join(', ')}
+      tabIndex={isActive ? 0 : -1}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          const views = useTabStore.getState().viewGroups
+          const index = views.findIndex((item) => item.id === tab.id)
+          const target =
+            views[(index + (event.key === 'ArrowRight' ? 1 : -1) + views.length) % views.length]
+          if (target)
+            void activateView(target.id).then(() =>
+              requestAnimationFrame(() =>
+                document.querySelector<HTMLElement>(`[data-tab-id="${target.id}"]`)?.focus()
+              )
+            )
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          handleClick()
+        }
+      }}
       className={cn(
-        'group relative flex h-full items-center gap-1 pl-2.5 pr-1 max-w-[200px]',
+        'group relative flex h-full items-center gap-1 pl-2.5 pr-1',
+        Icon ? 'max-w-[280px]' : 'max-w-[200px]',
         'cursor-default select-none shrink-0 text-xs transition-colors',
         !hideDivider &&
           'after:pointer-events-none after:absolute after:right-0 after:inset-y-[12px] after:w-[1.5px] after:bg-[var(--color-border-subtle)]',
@@ -100,7 +141,7 @@ export function Tab({
           ? 'Deleted'
           : saveProblem?.message
             ? `${tab.name} — ${saveProblem.message}`
-            : tab.name
+            : members.map((member) => member.name).join(' | ')
       }
       onClick={handleClick}
       onAuxClick={handleAuxClick}
@@ -118,6 +159,7 @@ export function Tab({
         />
       )}
 
+      {Icon && <Icon size={12} aria-hidden className="shrink-0 mr-0.5" />}
       {/* File name */}
       <FileNameLabel
         fileName={tab.name}
@@ -130,6 +172,19 @@ export function Tab({
         )}
       />
 
+      {Icon &&
+        (view?.panes.length === 2 ? (
+          <>
+            <span className="shrink-0 text-muted-text">│</span>
+            {members[1] ? (
+              <FileNameLabel fileName={members[1].name} className="min-w-0 whitespace-nowrap" />
+            ) : (
+              <span className="truncate text-muted-text">Empty pane</span>
+            )}
+          </>
+        ) : members.length > 1 ? (
+          <span className="shrink-0 text-xs">+{members.length - 1}</span>
+        ) : null)}
       {/* Parent folder name (disambiguation) */}
       {showParentName && (
         <span className="shrink-0 text-[10px] text-muted-text whitespace-nowrap">

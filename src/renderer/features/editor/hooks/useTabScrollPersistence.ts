@@ -1,3 +1,4 @@
+import { usePaneViewKey } from '../context/PaneViewContext'
 import { useEffect, useRef, type RefObject } from 'react'
 import { useTabStore } from '../stores/tabStore'
 
@@ -5,7 +6,15 @@ const SCROLL_SAVE_INTERVAL_MS = 150
 const RESTORE_WINDOW_MS = 1500
 const pdfPositions = new Map<string, { page: number; fraction: number; left: number }>()
 useTabStore.subscribe((state) => {
-  const sessions = new Set(state.tabs.map((tab) => tab.sessionId))
+  const sessions = new Set(
+    state.viewGroups.flatMap((view) =>
+      view.panes.flatMap((pane) =>
+        state.tabs
+          .filter((tab) => tab.id === pane.activeTabId)
+          .map((tab) => `${tab.sessionId}:${pane.id}`)
+      )
+    )
+  )
   for (const sessionId of pdfPositions.keys())
     if (!sessions.has(sessionId)) pdfPositions.delete(sessionId)
 })
@@ -23,6 +32,7 @@ export function useTabScrollPersistence(
   tabId: string,
   scrollRef: RefObject<HTMLElement | null>
 ): void {
+  const viewKey = usePaneViewKey(tabId)
   const restoredRef = useRef(false)
 
   useEffect(() => {
@@ -31,17 +41,17 @@ export function useTabScrollPersistence(
     if (!el) return
 
     restoredRef.current = false
-    const target = useTabStore.getState().scrollPositionsByTabId[tabId] ?? 0
+    const target = useTabStore.getState().scrollPositionsByTabId[viewKey] ?? 0
 
     const sessionId = useTabStore.getState().tabs.find((tab) => tab.id === tabId)?.sessionId
-    const pageTarget = sessionId ? pdfPositions.get(sessionId) : undefined
+    const pageTarget = sessionId ? pdfPositions.get(viewKey) : undefined
     const pages = Array.from(el.querySelectorAll<HTMLElement>('[data-pdf-page]'))
     let pendingScrollTop: number | null = null
     let saveTimer: ReturnType<typeof setTimeout> | null = null
 
     const flush = (): void => {
       if (pendingScrollTop === null) return
-      useTabStore.getState().updateScrollPosition(tabId, pendingScrollTop)
+      useTabStore.getState().updateScrollPosition(viewKey, pendingScrollTop)
       pendingScrollTop = null
     }
 
@@ -59,7 +69,7 @@ export function useTabScrollPersistence(
         const page = pages[low]
         if (page) {
           const rect = page.getBoundingClientRect()
-          pdfPositions.set(sessionId, {
+          pdfPositions.set(viewKey, {
             page: Number(page.dataset.pdfPage),
             fraction: rect.height > 0 ? (top - rect.top) / rect.height : 0,
             left: el.scrollLeft
@@ -142,5 +152,5 @@ export function useTabScrollPersistence(
       // cleanup overwrite a genuinely-saved position with 0 before content mounts.
       flush()
     }
-  }, [tabId, scrollRef])
+  }, [tabId, viewKey, scrollRef])
 }

@@ -1,3 +1,4 @@
+import { paneSelections, usePaneViewKey } from '../context/PaneViewContext'
 import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react'
 import { useEffect, useCallback, useRef, useState, useMemo, type ReactElement } from 'react'
 import { getEditorExtensions } from '../extensions'
@@ -88,6 +89,7 @@ function EditorPaneContent({
   header,
   footer
 }: EditorPaneProps): ReactElement {
+  const viewKey = usePaneViewKey(tabId)
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingScrollTopRef = useRef<number | null>(null)
@@ -407,12 +409,24 @@ function EditorPaneContent({
     },
     onCreate: ({ editor }) => {
       editorRef.current = editor
+      const selection = paneSelections.get(viewKey)
+      if (selection) {
+        const end = editor.state.doc.content.size
+        editor.commands.setTextSelection({
+          from: Math.min(selection.from, end),
+          to: Math.min(selection.to, end)
+        })
+      }
       // Capture Tiptap's normalized round-trip of the initial content as the dirty baseline.
       // Without this, lossless round-trip differences (bullet markers, heading style, etc.)
       // would mark the tab dirty before the user typed anything, blocking external file
       // sync auto-reload.
       const normalized = readMarkdown(editor)
       useTabStore.getState().rebaseSaved(tabId, normalized)
+    },
+    onSelectionUpdate: ({ editor }) => {
+      const { from, to } = editor.state.selection
+      paneSelections.set(viewKey, { from, to })
     },
     onDestroy: () => {
       editorRef.current = null
@@ -630,7 +644,7 @@ function EditorPaneContent({
 
     const flushPendingScrollPosition = (): void => {
       if (pendingScrollTopRef.current === null) return
-      useTabStore.getState().updateScrollPosition(tabId, pendingScrollTopRef.current)
+      useTabStore.getState().updateScrollPosition(viewKey, pendingScrollTopRef.current)
       pendingScrollTopRef.current = null
     }
 
@@ -653,17 +667,17 @@ function EditorPaneContent({
       }
       flushPendingScrollPosition()
     }
-  }, [tabId])
+  }, [tabId, viewKey])
 
   // Restore scroll position on mount
   useEffect(() => {
-    const savedScrollTop = useTabStore.getState().scrollPositionsByTabId[tabId]
+    const savedScrollTop = useTabStore.getState().scrollPositionsByTabId[viewKey]
     if (editor && savedScrollTop != null && scrollRef.current) {
       requestAnimationFrame(() => {
         scrollRef.current?.scrollTo(0, savedScrollTop)
       })
     }
-  }, [editor, tabId])
+  }, [editor, tabId, viewKey])
 
   // Update content when initialContent changes (e.g., external file sync reload)
   useEffect(() => {

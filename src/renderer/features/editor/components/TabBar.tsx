@@ -1,3 +1,4 @@
+import { closeViews } from '../services/viewGroupService'
 import { manuallyReloadTab } from '../services/externalFileSync'
 import { useLayout } from '@renderer/context'
 import {
@@ -29,13 +30,7 @@ import {
   useToast
 } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
-import {
-  useTabs,
-  useActiveTabId,
-  useDuplicateNames,
-  useTabGroups,
-  useTabStore
-} from '../stores/tabStore'
+import { useTabs, useDuplicateNames, useTabGroups, useTabStore } from '../stores/tabStore'
 import { useAutoSaveStore } from '../hooks/useAutoSave'
 import { Tab } from './Tab'
 import { NewNoteMenu } from './NewNoteMenu'
@@ -91,8 +86,18 @@ type TabBarItem =
 
 export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactElement {
   const allTabs = useTabs()
-  const tabs = useMemo(() => allTabs.filter((t) => !t.isPopup), [allTabs])
-  const activeTabId = useActiveTabId()
+  const views = useTabStore((state) => state.viewGroups)
+  const tabs = useMemo(
+    () =>
+      views.flatMap((view) => {
+        const document = view.panes.flatMap((pane) =>
+          allTabs.filter((tab) => tab.id === pane.activeTabId)
+        )[0]
+        return document ? [{ ...document, id: view.id }] : []
+      }),
+    [allTabs, views]
+  )
+  const activeTabId = useTabStore((state) => state.activeViewGroupId)
   const duplicateNames = useDuplicateNames()
   const tabGroups = useTabGroups()
   const { createDatabase } = useDatabaseOperations()
@@ -725,14 +730,55 @@ function TabGroupMenu({
     onClose()
   }
 
+  const documentId =
+    useTabStore
+      .getState()
+      .viewGroups.find((view) => view.id === tabId)
+      ?.panes.find((pane) => pane.activeTabId)?.activeTabId ?? tabId
   const targetGroups = groups.filter((group) => group.id !== currentGroup?.id)
 
   return (
     <FloatingMenu isOpen position={{ x, y }} onClose={onClose} minWidth={200}>
       <MenuItem
+        label="Close Tab"
+        onClick={() => {
+          void closeViews([tabId])
+          onClose()
+        }}
+      />
+      <MenuItem
+        label="Close Other Tabs"
+        onClick={() => {
+          void closeViews(
+            useTabStore
+              .getState()
+              .viewGroups.filter((view) => view.id !== tabId)
+              .map((view) => view.id)
+          )
+          onClose()
+        }}
+      />
+      <MenuItem
+        label="Close All Tabs"
+        onClick={() => {
+          void closeViews(useTabStore.getState().viewGroups.map((view) => view.id))
+          onClose()
+        }}
+      />
+      {currentGroup && (
+        <MenuItem
+          label="Close Group"
+          onClick={() => {
+            void closeViews(currentGroup.tabIds)
+            onClose()
+          }}
+        />
+      )}
+      <MenuSeparator />
+      <MenuItem
         label="Show in File Tree"
         onClick={() => {
-          const error = revealInTree(tabId)
+          const error = revealInTree(documentId)
           if (error) showToast(error, 'info')
           else if (isLeftCollapsed) toggleLeft()
           onClose()
@@ -744,11 +790,12 @@ function TabGroupMenu({
           !useTabStore
             .getState()
             .tabs.some(
-              (tab) => tab.id === tabId && ['editor', 'preview', 'blocked'].includes(tab.viewKind)
+              (tab) =>
+                tab.id === documentId && ['editor', 'preview', 'blocked'].includes(tab.viewKind)
             )
         }
         onClick={() => {
-          void manuallyReloadTab(tabId).catch((error) =>
+          void manuallyReloadTab(documentId).catch((error) =>
             showToast(error instanceof Error ? error.message : 'Reload failed', 'error')
           )
           onClose()
@@ -757,7 +804,7 @@ function TabGroupMenu({
       <MenuItem
         label="Reveal in Finder"
         onClick={() => {
-          void window.api.revealFile(tabId).then((result) => {
+          void window.api.revealFile(documentId).then((result) => {
             if (!result.success) showToast(result.error, 'error')
           })
           onClose()

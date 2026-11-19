@@ -8,3 +8,4 @@ export {
   isTabDirty
 } from '../../../src/renderer/features/editor/utils/frontmatter'
 export { csvStub } from './spreadsheetStub'
+export * from '../../../src/renderer/features/editor/services/viewGroupService'

@@ -95,7 +95,7 @@ async function performSync(filePath: string, source: 'watcher' | 'check'): Promi
         frontmatter: { ...current.frontmatter, raw: current.frontmatter.savedRaw }
       })
   ) {
-    useTabStore.setState((state) => ({
+    useTabStore.getState().applyDocumentUpdate((state) => ({
       tabs: state.tabs.map((t) =>
         t.sessionId === current.sessionId && t.viewKind === 'editor'
           ? { ...t, diskBaseline: result.baseline }

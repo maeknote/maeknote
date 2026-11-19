@@ -1,3 +1,4 @@
+import { paneSelections, PaneViewContext } from './context/PaneViewContext'
 import { describeMarkdownAdmissionFailure } from '@shared/documentAdmission'
 import {
   useCallback,
@@ -75,6 +76,28 @@ export function Editor(): ReactElement {
   const activePaneId = useActivePaneId()
   const [pickerInitialQuery, setPickerInitialQuery] = useState('')
   const [showFilePicker, setShowFilePicker] = useState(false)
+
+  useEffect(
+    () =>
+      useTabStore.subscribe((state) => {
+        const keys = new Set(
+          state.viewGroups.flatMap((view) =>
+            view.panes.flatMap((pane) =>
+              state.tabs
+                .filter((tab) => tab.id === pane.activeTabId)
+                .map((tab) => `${tab.sessionId}:${pane.id}`)
+            )
+          )
+        )
+        for (const entry of state.recentlyClosedViews)
+          for (const pane of entry.view.panes) {
+            const document = entry.documents.find((tab) => tab.id === pane.activeTabId)
+            if (document) keys.add(`${document.sessionId}:${pane.id}`)
+          }
+        for (const key of paneSelections.keys()) if (!keys.has(key)) paneSelections.delete(key)
+      }),
+    []
+  )
 
   // Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘], ⌘1-9)
   useGlobalShortcuts({
@@ -212,7 +235,18 @@ export function Editor(): ReactElement {
 
       {/* File picker modal (for EmptyState) */}
       {showFilePicker && (
-        <FilePicker initialQuery={pickerInitialQuery} onClose={() => setShowFilePicker(false)} />
+        <FilePicker
+          targetPane={
+            useTabStore.getState().activeTabId === null
+              ? {
+                  viewId: useTabStore.getState().activeViewGroupId,
+                  paneId: useTabStore.getState().activePaneId
+                }
+              : undefined
+          }
+          initialQuery={pickerInitialQuery}
+          onClose={() => setShowFilePicker(false)}
+        />
       )}
     </div>
   )
@@ -264,7 +298,10 @@ export function SplitPaneLayout({
           onUpdate={onUpdate}
           onSave={onSave}
           onRename={onRename}
-          onOpenExisting={onOpenExisting}
+          onOpenExisting={() => {
+            useTabStore.getState().setActivePane(pane.id)
+            onOpenExisting()
+          }}
         />
       )}
     </div>
@@ -380,7 +417,17 @@ interface EditorPaneHostProps {
   onResources?: (report: PreviewResourceReport) => void
 }
 
-function EditorPaneHost({
+function EditorPaneHost(props: EditorPaneHostProps): ReactElement {
+  return (
+    <PaneViewContext.Provider
+      value={props.tab ? `${props.tab.sessionId}:${props.paneId}` : props.paneId}
+    >
+      <EditorPaneHostContent {...props} />
+    </PaneViewContext.Provider>
+  )
+}
+
+function EditorPaneHostContent({
   paneId,
   tab,
   isActivePane,

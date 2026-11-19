@@ -2,7 +2,8 @@ import { useEffect, useCallback } from 'react'
 import { useLayout } from '@renderer/context'
 import { useTabStore } from '../stores/tabStore'
 import { createNewNote } from '../utils/createNewNote'
-import { closeTabAfterSave, describeUnsavedOutcome } from '../services/tabSaveService'
+import { activateView, closeView, reopenView } from '../services/viewGroupService'
+import { describeUnsavedOutcome } from '../services/tabSaveService'
 import { useToast } from '@renderer/shared/components'
 
 interface GlobalShortcutCallbacks {
@@ -31,9 +32,9 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
         case 'w':
           e.preventDefault()
           {
-            const { activeTabId } = useTabStore.getState()
-            if (activeTabId) {
-              void closeTabAfterSave(activeTabId).then((closed) => {
+            const { activeTabId, activeViewGroupId } = useTabStore.getState()
+            if (activeViewGroupId) {
+              void closeView(activeViewGroupId).then((closed) => {
                 if (closed) return
                 const status = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
                   ?.saveState?.status
@@ -49,7 +50,7 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
         case 't':
           if (!e.shiftKey) return
           e.preventDefault()
-          useTabStore.getState().reopenLastClosedTab()
+          void reopenView()
           break
         case '[':
           e.preventDefault()
@@ -60,9 +61,9 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
           if (e.key >= '1' && e.key <= '9') {
             e.preventDefault()
             const index = parseInt(e.key) - 1
-            const { tabs, setActiveTab } = useTabStore.getState()
-            if (index < tabs.length) {
-              setActiveTab(tabs[index].id)
+            const { viewGroups } = useTabStore.getState()
+            if (index < viewGroups.length) {
+              void activateView(viewGroups[index].id)
             }
           }
       }

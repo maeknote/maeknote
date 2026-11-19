@@ -33,6 +33,7 @@ import {
 import type { FileNode } from '../../../../shared/types'
 
 interface FilePickerProps {
+  targetPane?: { viewId: string; paneId: string }
   initialQuery?: string
   onClose: () => void
 }
@@ -43,7 +44,18 @@ const OVERSCAN = 4
 const LIST_ID = 'file-picker-results'
 const optionId = (index: number): string => `${LIST_ID}-option-${index}`
 
-export function FilePicker({ onClose, initialQuery = '' }: FilePickerProps): ReactElement {
+export function FilePicker({
+  onClose,
+  initialQuery = '',
+  targetPane
+}: FilePickerProps): ReactElement {
+  const openRequestRef = useRef(0)
+  useEffect(
+    () => () => {
+      openRequestRef.current += 1
+    },
+    []
+  )
   const { isLeftCollapsed, toggleLeft } = useLayout()
   const { showToast } = useToast()
   const [query, setQuery] = useState(initialQuery)
@@ -137,6 +149,7 @@ export function FilePicker({ onClose, initialQuery = '' }: FilePickerProps): Rea
 
   const handleSelect = useCallback(
     async (file: FileNode) => {
+      const request = ++openRequestRef.current
       const parentName = file.parent ? (file.parent.split('/').pop() ?? '') : ''
 
       if (file.isDatabase) {
@@ -163,13 +176,54 @@ export function FilePicker({ onClose, initialQuery = '' }: FilePickerProps): Rea
         return
       }
 
+      const originViewId = useTabStore.getState().activeViewGroupId
+      const workspace = useWorkspaceStore.getState().rootPath
       const tabPayload = await resolveTabOpenPayload(file.id)
+      if (request !== openRequestRef.current || workspace !== useWorkspaceStore.getState().rootPath)
+        return
+      if (
+        targetPane &&
+        !useTabStore
+          .getState()
+          .viewGroups.some(
+            (view) =>
+              view.id === targetPane.viewId &&
+              view.panes.some((pane) => pane.id === targetPane.paneId)
+          )
+      )
+        return
       if (!tabPayload) return
 
-      useTabStore.getState().openTab(file.id, file.name, parentName, tabPayload, false)
+      const store = useTabStore.getState()
+      if (targetPane)
+        store.openPayloadInPane(
+          targetPane.viewId,
+          targetPane.paneId,
+          file.id,
+          file.name,
+          parentName,
+          tabPayload
+        )
+      else
+        store.openTab(
+          file.id,
+          file.name,
+          parentName,
+          tabPayload,
+          false,
+          store.activeViewGroupId === originViewId
+        )
       onClose()
     },
-    [onClose, setFileOpenIntent, setSelectedFile, isLeftCollapsed, toggleLeft, showToast]
+    [
+      targetPane,
+      onClose,
+      setFileOpenIntent,
+      setSelectedFile,
+      isLeftCollapsed,
+      toggleLeft,
+      showToast
+    ]
   )
 
   // Keyboard navigation

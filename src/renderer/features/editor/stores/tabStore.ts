@@ -13,7 +13,7 @@ import type {
 } from '../types'
 import type {
   FileBaseline,
-  PersistedEditorSplitState,
+  TabSession,
   PersistedViewGroup,
   PersistedTab,
   PersistedTabGroup
@@ -26,7 +26,9 @@ import {
   validateFrontmatterYaml
 } from '../utils/frontmatter'
 import { useRecentFilesStore } from '../../search/stores/recentFilesStore'
-import { hasPendingEdits } from '../services/editBuffers'
+import { reconcileViewState } from '../utils/viewState'
+import { changeViewLayout } from '../utils/viewGroups'
+import { flushEditBuffers, hasPendingEdits } from '../services/editBuffers'
 
 interface ClosedTabSnapshot {
   tab: TabItem
@@ -37,24 +39,40 @@ interface CloseTabOptions {
   preserveInHistory?: boolean
 }
 
-interface TabState {
+export interface TabState {
   tabs: TabItem[]
+  popupSessionRefs: Record<string, number>
+  retainPopupSession: (sessionId: string) => void
+  releasePopupSession: (sessionId: string) => void
+  applyDocumentUpdate: (update: (state: TabState) => Partial<Pick<TabState, 'tabs'>>) => void
   tabGroups: TabGroup[]
-  splitLayout: EditorSplitLayout
-  splitPanes: EditorSplitPane[]
-  activePaneId: string
-  activeTabId: string | null
+  readonly splitLayout: EditorSplitLayout
+  readonly splitPanes: EditorSplitPane[]
+  readonly activePaneId: string
+  readonly activeTabId: string | null
   scrollPositionsByTabId: Record<string, number>
   previewScalesByTabId: Record<string, number>
   recentlyClosedTabs: ClosedTabSnapshot[]
+  recentlyClosedViews: { view: PersistedViewGroup; documents: TabItem[]; index: number }[]
 
   viewGroups: PersistedViewGroup[]
   activeViewGroupId: string
-  splitSizes: Record<string, number[]>
-  saveViewGroup: () => void
+  readonly splitSizes: Record<string, number[]>
+  createSplitView: (layout: EditorSplitLayout) => void
+  openPayloadInPane: (
+    viewId: string,
+    paneId: string,
+    id: string,
+    name: string,
+    parentName: string,
+    payload: TabOpenPayload
+  ) => void
+  openAsSingle: (documentId: string) => void
+  removeFromSplit: (paneId: string) => void
+  openInPane: (paneId: string, documentId: string) => void
   activateViewGroup: (id: string) => void
   closeViewGroup: (id: string) => void
-  restoreViewGroups: (groups: PersistedViewGroup[] | undefined, activeId?: string) => void
+  restoreSession: (session: TabSession, documents: TabItem[]) => void
   updateSplitSizes: (key: string, sizes: number[]) => void
 
   // Actions
@@ -63,7 +81,8 @@ interface TabState {
     name: string,
     parentName: string,
     payload: TabOpenPayload,
-    isEphemeral: boolean
+    isEphemeral: boolean,
+    activate?: boolean
   ) => void
   closeTab: (id: string, options?: CloseTabOptions) => void
   closeTabs: (ids: string[], options?: CloseTabOptions) => void
@@ -119,15 +138,12 @@ interface TabState {
   setTabGroups: (groups: PersistedTabGroup[]) => void
   setSplitLayout: (layout: EditorSplitLayout) => void
   setActivePane: (paneId: string) => void
-  setEditorSplitState: (splitState: PersistedEditorSplitState | undefined) => void
   closeAllTabs: (options?: CloseTabOptions) => void
-  reopenLastClosedTab: () => boolean
+  reopenLastClosedTab: (documents?: TabItem[]) => boolean
   getTabsUnderPath: (pathPrefix: string) => TabItem[]
   getSessionSnapshot: () => {
-    activeTabId: string | null
     tabs: PersistedTab[]
     tabGroups: PersistedTabGroup[]
-    editorSplit: PersistedEditorSplitState
     viewGroups: PersistedViewGroup[]
     activeViewGroupId: string
   }
@@ -140,25 +156,6 @@ export function createTabSessionId(): string {
 }
 const TAB_GROUP_COLORS = ['#C04E3E', '#6B7280', '#2563EB', '#059669', '#D97706', '#7C3AED']
 const MAIN_PANE_ID = 'pane-main'
-
-function paneCountForLayout(layout: EditorSplitLayout): number {
-  switch (layout) {
-    case 'columns-2':
-    case 'rows-2':
-      return 2
-    case 'columns-3':
-    case 'rows-3':
-      return 3
-    case 'grid-2x2':
-      return 4
-    case 'single':
-      return 1
-  }
-}
-
-function createPaneId(index: number): string {
-  return index === 0 ? MAIN_PANE_ID : `pane-${index + 1}`
-}
 
 function buildRecentlyClosedTabs(
   current: ClosedTabSnapshot[],
@@ -195,23 +192,6 @@ type TabBarItemSnapshot =
 
 function clampIndex(index: number, min: number, max: number): number {
   return Math.max(min, Math.min(index, max))
-}
-
-function getVisibleTabIds(tabs: TabItem[]): string[] {
-  return tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id)
-}
-
-function reorderVisibleTabs(tabs: TabItem[], visibleIds: string[]): TabItem[] {
-  const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
-  const nextVisibleTabs = visibleIds
-    .map((tabId) => tabById.get(tabId))
-    .filter((tab): tab is TabItem => Boolean(tab))
-
-  let visibleIndex = 0
-  return tabs.map((tab) => {
-    if (tab.isPopup) return tab
-    return nextVisibleTabs[visibleIndex++] ?? tab
-  })
 }
 
 function buildTabBarItemsFromIds(
@@ -274,48 +254,6 @@ function orderGroupsByVisiblePosition(groups: TabGroup[], visibleIds: string[]):
   )
 }
 
-function createPanesForLayout(
-  layout: EditorSplitLayout,
-  tabs: TabItem[],
-  activeTabId: string | null
-): { panes: EditorSplitPane[]; activePaneId: string; activeTabId: string | null } {
-  const visibleTabIds = tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id)
-  const count = paneCountForLayout(layout)
-
-  if (count === 1) {
-    return {
-      panes: [{ id: MAIN_PANE_ID, tabIds: visibleTabIds, activeTabId }],
-      activePaneId: MAIN_PANE_ID,
-      activeTabId
-    }
-  }
-
-  const panes = Array.from({ length: count }, (_, index) => ({
-    id: createPaneId(index),
-    tabIds: [] as string[],
-    activeTabId: null as string | null
-  }))
-
-  visibleTabIds.forEach((tabId, index) => {
-    panes[index % count].tabIds.push(tabId)
-  })
-
-  for (const pane of panes) {
-    pane.activeTabId = pane.tabIds[0] ?? null
-  }
-
-  let activePaneId = panes[0].id
-  if (activeTabId) {
-    const activePane = panes.find((pane) => pane.tabIds.includes(activeTabId))
-    if (activePane) {
-      activePane.activeTabId = activeTabId
-      activePaneId = activePane.id
-    }
-  }
-
-  return { panes, activePaneId, activeTabId }
-}
-
 function removeTabIdsFromPanes(panes: EditorSplitPane[], tabIds: Set<string>): EditorSplitPane[] {
   return panes.map((pane) => {
     const nextTabIds = pane.tabIds.filter((tabId) => !tabIds.has(tabId))
@@ -335,48 +273,6 @@ function getValidActivePaneId(panes: EditorSplitPane[], activePaneId: string): s
   return panes.some((pane) => pane.id === activePaneId) ? activePaneId : MAIN_PANE_ID
 }
 
-function showTabInPane(panes: EditorSplitPane[], paneId: string, tabId: string): EditorSplitPane[] {
-  return panes.map((pane) => {
-    if (pane.id !== paneId) {
-      return pane
-    }
-
-    const tabIds = pane.tabIds.includes(tabId) ? pane.tabIds : [...pane.tabIds, tabId]
-    return {
-      ...pane,
-      tabIds,
-      activeTabId: tabId
-    }
-  })
-}
-
-function removeTabIdFromAllPanes(panes: EditorSplitPane[], tabId: string): EditorSplitPane[] {
-  return panes.map((pane) => {
-    const tabIds = pane.tabIds.filter((id) => id !== tabId)
-    return {
-      ...pane,
-      tabIds,
-      activeTabId: pane.activeTabId === tabId ? (tabIds[0] ?? null) : pane.activeTabId
-    }
-  })
-}
-
-function validSplitSizes(value: unknown): Record<string, number[]> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  return Object.fromEntries(
-    Object.entries(value).filter(
-      ([key, sizes]) =>
-        key.length < 100 &&
-        Array.isArray(sizes) &&
-        sizes.length >= 2 &&
-        sizes.length <= 4 &&
-        sizes.every(
-          (size) => typeof size === 'number' && Number.isFinite(size) && size > 0 && size < 100
-        )
-    )
-  )
-}
-
 function remapViewGroup(
   group: PersistedViewGroup,
   oldPath: string,
@@ -394,1105 +290,1249 @@ function remapViewGroup(
 }
 
 export const useTabStore = create<TabState>()(
-  subscribeWithSelector((set, get) => ({
-    tabs: [],
-    viewGroups: [],
-    activeViewGroupId: 'view-main',
-    splitSizes: {},
-    saveViewGroup: () => {
+  subscribeWithSelector((rawSet, get) => {
+    const set = (update: Partial<TabState> | ((state: TabState) => Partial<TabState>)): void => {
+      rawSet((state) =>
+        reconcileViewState(state, typeof update === 'function' ? update(state) : update)
+      )
+    }
+    let viewChangeSequence = 0
+    const deferPendingViewChange = (action: () => void): boolean => {
+      const request = ++viewChangeSequence
       const state = get()
-      const saved = {
-        id: state.activeViewGroupId,
-        title: `View ${state.viewGroups.length + 1}`,
-        layout: state.splitLayout,
-        panes: state.splitPanes,
-        activePaneId: state.activePaneId,
-        sizes: state.splitSizes
-      }
-      const held = new Set(state.splitPanes.flatMap((pane) => pane.tabIds))
-      set({
-        tabs: state.tabs.map((tab) =>
-          held.has(tab.id) && tab.isEphemeral ? { ...tab, isEphemeral: false } : tab
-        )
-      })
-      const existing = state.viewGroups.find((group) => group.id === saved.id)
-      set({
-        viewGroups: existing
-          ? state.viewGroups.map((group) =>
-              group.id === saved.id ? { ...saved, title: group.title } : group
-            )
-          : [...state.viewGroups, saved]
-      })
-    },
-    activateViewGroup: (id) => {
-      get().saveViewGroup()
-      const group = get().viewGroups.find((candidate) => candidate.id === id)
-      if (!group) return
-      get().setEditorSplitState(group)
-      set({ activeViewGroupId: id, splitSizes: validSplitSizes(group.sizes) })
-    },
-    closeViewGroup: (id) => {
-      const state = get()
-      if (state.activeViewGroupId === id) {
-        const next = state.viewGroups.find((group) => group.id !== id)
-        if (next) state.activateViewGroup(next.id)
-        else {
-          get().setSplitLayout('single')
-          set({ activeViewGroupId: `view-${crypto.randomUUID()}` })
-        }
-      }
-      set((current) => ({ viewGroups: current.viewGroups.filter((group) => group.id !== id) }))
-    },
-    restoreViewGroups: (groups, activeId) => {
-      const state = get()
-      const valid = new Set(state.tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id))
-      const layouts = new Set(['single', 'columns-2', 'columns-3', 'rows-2', 'rows-3', 'grid-2x2'])
-      const groupIds = new Set<string>()
-      const cleaned = (Array.isArray(groups) ? groups : [])
-        .filter(
-          (group) =>
-            group &&
-            typeof group.id === 'string' &&
-            typeof group.title === 'string' &&
-            layouts.has(group.layout) &&
-            Array.isArray(group.panes)
-        )
-        .filter((group) => {
-          if (groupIds.has(group.id)) return false
-          groupIds.add(group.id)
-          return true
+      const sessions = state.tabs.filter(
+        (tab) =>
+          state.splitPanes.some((pane) => pane.activeTabId === tab.id) &&
+          hasPendingEdits(tab.sessionId)
+      )
+      if (!sessions.length) return false
+      const origin = state.activeViewGroupId
+      void Promise.all(sessions.map((tab) => flushEditBuffers(tab.sessionId)))
+        .then(() => {
+          if (request === viewChangeSequence && get().activeViewGroupId === origin) action()
         })
-        .slice(0, 50)
-        .map((group) => ({
-          ...group,
-          panes: group.panes
-            .filter((pane) => pane && typeof pane.id === 'string' && Array.isArray(pane.tabIds))
-            .map((pane) => {
-              const tabIds = [...new Set(pane.tabIds.filter((id) => valid.has(id)))]
-              return {
-                ...pane,
-                tabIds,
-                activeTabId:
-                  pane.activeTabId && tabIds.includes(pane.activeTabId)
-                    ? pane.activeTabId
-                    : (tabIds[0] ?? null)
-              }
-            })
-        }))
-      set({
-        viewGroups: cleaned,
-        activeViewGroupId: cleaned.some((group) => group.id === activeId)
-          ? activeId!
-          : (cleaned[0]?.id ?? 'view-main')
-      })
-      const active = cleaned.find((group) => group.id === get().activeViewGroupId)
-      if (active) {
-        get().setEditorSplitState(active)
-        set({ splitSizes: validSplitSizes(active.sizes) })
-      }
-    },
-    updateSplitSizes: (key, sizes) => {
-      if (!sizes.length || sizes.some((size) => !Number.isFinite(size) || size <= 0)) return
-      set((state) => {
-        const current = state.splitSizes[key]
-        if (
-          current?.length === sizes.length &&
-          current.every((value, index) => Math.abs(value - sizes[index]) < 0.01)
-        )
-          return state
-        return { splitSizes: { ...state.splitSizes, [key]: sizes } }
-      })
-    },
-    tabGroups: [],
-    splitLayout: 'single',
-    splitPanes: [{ id: MAIN_PANE_ID, tabIds: [], activeTabId: null }],
-    activePaneId: MAIN_PANE_ID,
-    activeTabId: null,
-    scrollPositionsByTabId: {},
-    previewScalesByTabId: {},
-    recentlyClosedTabs: [],
-
-    openTab: (id, name, parentName, payload, isEphemeral) => {
-      const state = get()
-
-      useRecentFilesStore.getState().recordOpen(id)
-
-      // Already open -> show it in the currently focused pane.
-      const existingIndex = state.tabs.findIndex((t) => pathKey(t.id) === pathKey(id))
-      if (existingIndex !== -1) id = state.tabs[existingIndex].id
-      if (existingIndex !== -1) {
-        const activePaneId = getValidActivePaneId(state.splitPanes, state.activePaneId)
-        const splitPanes = showTabInPane(state.splitPanes, activePaneId, id)
-        if (!isEphemeral && state.tabs[existingIndex].isEphemeral) {
-          // Pin the existing ephemeral tab
-          set({
-            tabs: state.tabs.map((t) => (t.id === id ? { ...t, isEphemeral: false } : t)),
-            activeTabId: id,
-            activePaneId,
-            splitPanes
-          })
-        } else {
-          set({ activeTabId: id, activePaneId, splitPanes })
-        }
-        return
-      }
-
-      const newTab: TabItem = {
-        ...payload,
-        id,
-        sessionId: createTabSessionId(),
-        name,
-        parentName,
-        savedBodyContent: payload.bodyContent,
-        previewNonce: 0,
-        isEphemeral,
-        diskNormalizedBody: ''
-      }
-
-      // If opening as ephemeral and an ephemeral tab already exists → replace it in-place
-      if (isEphemeral) {
-        const ephemeralIndex = state.tabs.findIndex((t) => t.isEphemeral)
-        if (ephemeralIndex !== -1) {
-          const newTabs = [...state.tabs]
-          const replacedTabId = newTabs[ephemeralIndex].id
-          newTabs[ephemeralIndex] = newTab
-
-          const nextScrollPositions = { ...state.scrollPositionsByTabId }
-          const nextPreviewScales = { ...state.previewScalesByTabId }
-          if (replacedTabId !== id) {
-            void closeCsv(replacedTabId)
-            delete nextScrollPositions[replacedTabId]
-            delete nextPreviewScales[replacedTabId]
+        .catch(() => {
+          /* The input retains its validation error and pending value. */
+        })
+      return true
+    }
+    return {
+      tabs: [],
+      popupSessionRefs: {},
+      applyDocumentUpdate: (update) => set(update),
+      retainPopupSession: (id) =>
+        set((state) => ({
+          popupSessionRefs: {
+            ...state.popupSessionRefs,
+            [id]: (state.popupSessionRefs[id] ?? 0) + 1
           }
+        })),
+      releasePopupSession: (id) => {
+        const state = get()
+        const refs = {
+          ...state.popupSessionRefs,
+          [id]: Math.max(0, (state.popupSessionRefs[id] ?? 0) - 1)
+        }
+        const referenced = new Set(
+          state.viewGroups.flatMap((view) => view.panes.flatMap((pane) => pane.tabIds))
+        )
+        set({
+          popupSessionRefs: refs,
+          tabs: state.tabs.filter(
+            (tab) =>
+              tab.sessionId !== id ||
+              refs[id] > 0 ||
+              referenced.has(tab.id) ||
+              isTabDirty(tab) ||
+              hasPendingEdits(id)
+          )
+        })
+      },
+      viewGroups: [],
+      activeViewGroupId: 'view-main',
+      splitSizes: {},
+      createSplitView: (layout) => {
+        if (deferPendingViewChange(() => get().createSplitView(layout))) return
+        const state = get()
+        if (!state.activeTabId) return
+        const id = `view-${crypto.randomUUID()}`
+        const paneId = `pane-${crypto.randomUUID()}`
+        set({
+          viewGroups: [
+            ...state.viewGroups,
+            {
+              id,
+              title: '',
+              layout: 'single',
+              panes: [{ id: paneId, tabIds: [state.activeTabId], activeTabId: state.activeTabId }],
+              activePaneId: paneId,
+              sizes: {}
+            }
+          ],
+          activeViewGroupId: id
+        })
+        get().setSplitLayout(layout)
+      },
+      openPayloadInPane: (viewId, paneId, id, name, parentName, payload) => {
+        if (
+          deferPendingViewChange(() =>
+            get().openPayloadInPane(viewId, paneId, id, name, parentName, payload)
+          )
+        )
+          return
+        const state = get()
+        const target = state.viewGroups.find((view) => view.id === viewId)
+        if (!target?.panes.some((pane) => pane.id === paneId)) return
+        const existing = state.tabs.find((tab) => pathKey(tab.id) === pathKey(id))
+        const documentId = existing?.id ?? id
+        const already = target.panes.find((pane) => pane.activeTabId === documentId)
+        const tab: TabItem = existing ?? {
+          ...payload,
+          id,
+          name,
+          parentName,
+          sessionId: createTabSessionId(),
+          savedBodyContent: payload.bodyContent,
+          previewNonce: 0,
+          isEphemeral: false,
+          diskNormalizedBody: ''
+        }
+        set({
+          tabs: existing ? state.tabs : [...state.tabs, tab],
+          viewGroups: state.viewGroups.map((view) =>
+            view.id !== viewId
+              ? view
+              : {
+                  ...view,
+                  activePaneId: already?.id ?? paneId,
+                  panes: already
+                    ? view.panes
+                    : view.panes.map((pane) =>
+                        pane.id === paneId
+                          ? { ...pane, tabIds: [documentId], activeTabId: documentId }
+                          : pane
+                      )
+                }
+          )
+        })
+      },
+      openAsSingle: (documentId) => {
+        if (deferPendingViewChange(() => get().openAsSingle(documentId))) return
+        const state = get()
+        const single = state.viewGroups.find(
+          (view) => view.layout === 'single' && view.panes[0].activeTabId === documentId
+        )
+        if (single) {
+          state.activateViewGroup(single.id)
+          return
+        }
+        if (!state.tabs.some((tab) => tab.id === documentId)) return
+        const id = `view-${crypto.randomUUID()}`
+        const paneId = `pane-${crypto.randomUUID()}`
+        const views = [...state.viewGroups]
+        views.splice(views.findIndex((view) => view.id === state.activeViewGroupId) + 1, 0, {
+          id,
+          title: '',
+          layout: 'single',
+          panes: [{ id: paneId, tabIds: [documentId], activeTabId: documentId }],
+          activePaneId: paneId,
+          sizes: {}
+        })
+        set({ viewGroups: views, activeViewGroupId: id })
+      },
+      removeFromSplit: (paneId) => {
+        if (deferPendingViewChange(() => get().removeFromSplit(paneId))) return
+        const state = get()
+        const panes = state.splitPanes.map((pane) =>
+          pane.id === paneId ? { ...pane, tabIds: [], activeTabId: null } : pane
+        )
+        const occupied = panes.filter((pane) => pane.activeTabId)
+        if (!occupied.length) return
+        set({
+          splitPanes: occupied.length === 1 ? occupied : panes,
+          splitLayout: occupied.length === 1 ? 'single' : state.splitLayout,
+          activePaneId: occupied[0].id
+        })
+      },
+      openInPane: (paneId, documentId) => {
+        if (deferPendingViewChange(() => get().openInPane(paneId, documentId))) return
+        const state = get()
+        const existing = state.splitPanes.find((pane) => pane.activeTabId === documentId)
+        if (existing) {
+          get().setActivePane(existing.id)
+          return
+        }
+        if (!state.tabs.some((tab) => tab.id === documentId)) return
+        set({
+          splitPanes: state.splitPanes.map((pane) =>
+            pane.id === paneId ? { ...pane, tabIds: [documentId], activeTabId: documentId } : pane
+          ),
+          activePaneId: paneId,
+          activeTabId: documentId
+        })
+      },
+      activateViewGroup: (id) => {
+        if (deferPendingViewChange(() => get().activateViewGroup(id))) return
+        if (!get().viewGroups.some((group) => group.id === id)) return
+        set({
+          activeViewGroupId: id,
+          tabGroups: get().tabGroups.map((group) =>
+            group.tabIds.includes(id) && group.collapsed ? { ...group, collapsed: false } : group
+          )
+        })
+      },
+      closeViewGroup: (id) => {
+        const state = get()
+        const index = state.viewGroups.findIndex((group) => group.id === id)
+        const remaining = state.viewGroups.filter((group) => group.id !== id)
+        const referenced = new Set(
+          remaining.flatMap((group) => group.panes.flatMap((pane) => pane.tabIds))
+        )
+        const closing = new Set(
+          state.viewGroups.find((group) => group.id === id)?.panes.flatMap((pane) => pane.tabIds) ??
+            []
+        )
+        const view = state.viewGroups[index]
+        set({
+          recentlyClosedViews: view
+            ? [
+                ...state.recentlyClosedViews,
+                { view, documents: state.tabs.filter((tab) => closing.has(tab.id)), index }
+              ].slice(-20)
+            : state.recentlyClosedViews,
+          tabs: state.tabs.filter(
+            (tab) =>
+              tab.isPopup ||
+              (state.popupSessionRefs[tab.sessionId] ?? 0) > 0 ||
+              !closing.has(tab.id) ||
+              referenced.has(tab.id)
+          ),
+          viewGroups: remaining,
+          activeViewGroupId:
+            state.activeViewGroupId === id
+              ? (remaining[Math.min(index, remaining.length - 1)]?.id ?? '')
+              : state.activeViewGroupId
+        })
+      },
+      restoreSession: (session, documents) => {
+        set({
+          tabs: documents,
+          viewGroups: session.viewGroups ?? [],
+          activeViewGroupId: session.activeViewGroupId ?? '',
+          tabGroups: session.tabGroups ?? []
+        })
+      },
+      updateSplitSizes: (key, sizes) => {
+        if (!sizes.length || sizes.some((size) => !Number.isFinite(size) || size <= 0)) return
+        set((state) => {
+          const current = state.splitSizes[key]
+          if (
+            current?.length === sizes.length &&
+            current.every((value, index) => Math.abs(value - sizes[index]) < 0.01)
+          )
+            return state
+          return { splitSizes: { ...state.splitSizes, [key]: sizes } }
+        })
+      },
+      tabGroups: [],
+      splitLayout: 'single',
+      splitPanes: [{ id: MAIN_PANE_ID, tabIds: [], activeTabId: null }],
+      activePaneId: MAIN_PANE_ID,
+      activeTabId: null,
+      scrollPositionsByTabId: {},
+      previewScalesByTabId: {},
+      recentlyClosedTabs: [],
+      recentlyClosedViews: [],
 
-          set({
-            tabs: newTabs,
-            activeTabId: id,
-            activePaneId: getValidActivePaneId(state.splitPanes, state.activePaneId),
-            splitPanes: showTabInPane(
-              removeTabIdFromAllPanes(state.splitPanes, replacedTabId),
-              getValidActivePaneId(state.splitPanes, state.activePaneId),
-              id
-            ),
-            scrollPositionsByTabId: nextScrollPositions,
-            previewScalesByTabId: nextPreviewScales
+      openTab: (id, name, parentName, payload, isEphemeral, activate = true) => {
+        if (
+          deferPendingViewChange(() =>
+            get().openTab(id, name, parentName, payload, isEphemeral, activate)
+          )
+        )
+          return
+        const state = get()
+
+        useRecentFilesStore.getState().recordOpen(id)
+
+        // Already open -> show it in the currently focused pane.
+        const existingIndex = state.tabs.findIndex((t) => pathKey(t.id) === pathKey(id))
+        if (existingIndex !== -1) id = state.tabs[existingIndex].id
+        if (existingIndex !== -1) {
+          if (state.tabs[existingIndex].isPopup)
+            set({
+              tabs: state.tabs.map((tab) => (tab.id === id ? { ...tab, isPopup: false } : tab))
+            })
+          if (
+            activate &&
+            !get().viewGroups.some((view) => view.panes.some((pane) => pane.activeTabId === id))
+          )
+            get().openAsSingle(id)
+          if (!isEphemeral) get().pinTab(id)
+          if (activate) get().setActiveTab(id)
+          return
+        }
+
+        const newTab: TabItem = {
+          ...payload,
+          id,
+          sessionId: createTabSessionId(),
+          name,
+          parentName,
+          savedBodyContent: payload.bodyContent,
+          previewNonce: 0,
+          isEphemeral,
+          diskNormalizedBody: ''
+        }
+
+        const ephemeral = isEphemeral
+          ? state.tabs.find((tab) => tab.isEphemeral && !tab.isPopup)
+          : undefined
+        if (ephemeral) {
+          const references = state.viewGroups.filter((view) =>
+            view.panes.some((pane) => pane.activeTabId === ephemeral.id)
+          )
+          if (
+            references.length === 1 &&
+            references[0].layout === 'single' &&
+            !isTabDirty(ephemeral) &&
+            !hasPendingEdits(ephemeral.sessionId) &&
+            !hasCsvSession(ephemeral.id)
+          ) {
+            const replacement = references[0]
+            set({
+              tabs: state.tabs.map((tab) => (tab.id === ephemeral.id ? newTab : tab)),
+              viewGroups: state.viewGroups.map((view) =>
+                view.id === replacement.id
+                  ? {
+                      ...view,
+                      panes: view.panes.map((pane) => ({ ...pane, tabIds: [id], activeTabId: id }))
+                    }
+                  : view
+              ),
+              activeViewGroupId: activate ? replacement.id : state.activeViewGroupId
+            })
+            return
+          }
+          get().pinTab(ephemeral.id)
+        }
+        set({ tabs: [...get().tabs, newTab], ...(activate ? { activeTabId: id } : {}) })
+      },
+
+      closeTab: (id, options) => {
+        if (hasCsvSession(id)) {
+          void closeCsv(id).then((ok) => {
+            if (ok) get().closeTab(id, options)
           })
           return
         }
-      }
+        const state = get()
+        const index = state.tabs.findIndex((t) => t.id === id)
+        if (index === -1) return
 
-      // Otherwise, add new tab at the end
-      set({
-        tabs: [...state.tabs, newTab],
-        activeTabId: id,
-        activePaneId: getValidActivePaneId(state.splitPanes, state.activePaneId),
-        splitPanes: showTabInPane(
-          state.splitPanes,
-          getValidActivePaneId(state.splitPanes, state.activePaneId),
-          id
-        )
-      })
-    },
+        const preserveInHistory = options?.preserveInHistory ?? true
+        const closedTab = state.tabs[index]
+        const newTabs = state.tabs.filter((t) => t.id !== id)
+        const nextScrollPositions = { ...state.scrollPositionsByTabId }
+        const nextPreviewScales = { ...state.previewScalesByTabId }
+        const scrollTop = state.scrollPositionsByTabId[id] ?? 0
+        delete nextScrollPositions[id]
+        delete nextPreviewScales[id]
 
-    closeTab: (id, options) => {
-      if (hasCsvSession(id)) {
-        void closeCsv(id).then((ok) => {
-          if (ok) get().closeTab(id, options)
-        })
-        return
-      }
-      const state = get()
-      const index = state.tabs.findIndex((t) => t.id === id)
-      if (index === -1) return
+        // Determine next active tab
+        let nextActiveId: string | null = null
+        if (state.activeTabId === id && newTabs.length > 0) {
+          // Prefer right neighbor, then left
+          const nextIndex = Math.min(index, newTabs.length - 1)
+          nextActiveId = newTabs[nextIndex].id
+        } else if (state.activeTabId !== id) {
+          nextActiveId = state.activeTabId
+        }
 
-      const preserveInHistory = options?.preserveInHistory ?? true
-      const closedTab = state.tabs[index]
-      const newTabs = state.tabs.filter((t) => t.id !== id)
-      const nextScrollPositions = { ...state.scrollPositionsByTabId }
-      const nextPreviewScales = { ...state.previewScalesByTabId }
-      const scrollTop = state.scrollPositionsByTabId[id] ?? 0
-      delete nextScrollPositions[id]
-      delete nextPreviewScales[id]
+        const nextSplitPanes = removeTabIdsFromPanes(state.splitPanes, new Set([id]))
+        const activePaneId = getValidActivePaneId(nextSplitPanes, state.activePaneId)
+        nextActiveId =
+          nextSplitPanes.find((pane) => pane.id === activePaneId)?.activeTabId ?? nextActiveId
 
-      // Determine next active tab
-      let nextActiveId: string | null = null
-      if (state.activeTabId === id && newTabs.length > 0) {
-        // Prefer right neighbor, then left
-        const nextIndex = Math.min(index, newTabs.length - 1)
-        nextActiveId = newTabs[nextIndex].id
-      } else if (state.activeTabId !== id) {
-        nextActiveId = state.activeTabId
-      }
-
-      const nextSplitPanes = removeTabIdsFromPanes(state.splitPanes, new Set([id]))
-      const activePaneId = getValidActivePaneId(nextSplitPanes, state.activePaneId)
-      nextActiveId =
-        nextSplitPanes.find((pane) => pane.id === activePaneId)?.activeTabId ?? nextActiveId
-
-      set({
-        tabs: newTabs,
-        viewGroups: state.viewGroups.map((group) => ({
-          ...group,
-          panes: removeTabIdsFromPanes(
-            group.panes,
-            new Set(
-              state.tabs
-                .filter((tab) => !newTabs.some((next) => next.id === tab.id))
-                .map((tab) => tab.id)
+        set({
+          tabs: newTabs,
+          viewGroups: state.viewGroups.map((group) => ({
+            ...group,
+            panes: removeTabIdsFromPanes(
+              group.panes,
+              new Set(
+                state.tabs
+                  .filter((tab) => !newTabs.some((next) => next.id === tab.id))
+                  .map((tab) => tab.id)
+              )
             )
-          )
-        })),
-        activeTabId: nextActiveId,
-        activePaneId,
-        splitPanes: nextSplitPanes,
-        scrollPositionsByTabId: nextScrollPositions,
-        previewScalesByTabId: nextPreviewScales,
-        tabGroups: removeTabIdsFromGroups(state.tabGroups, new Set([id])),
-        recentlyClosedTabs: preserveInHistory
-          ? buildRecentlyClosedTabs(state.recentlyClosedTabs, [{ tab: closedTab, scrollTop }])
-          : state.recentlyClosedTabs
-      })
-    },
+          })),
+          activeTabId: nextActiveId,
+          activePaneId,
+          splitPanes: nextSplitPanes,
+          scrollPositionsByTabId: nextScrollPositions,
+          previewScalesByTabId: nextPreviewScales,
+          tabGroups: removeTabIdsFromGroups(state.tabGroups, new Set([id])),
+          recentlyClosedTabs: preserveInHistory
+            ? buildRecentlyClosedTabs(state.recentlyClosedTabs, [{ tab: closedTab, scrollTop }])
+            : state.recentlyClosedTabs
+        })
+      },
 
-    closeTabs: (ids, options) => {
-      if (ids.some(hasCsvSession)) {
-        void (async () => {
-          for (const id of ids) if (!(await closeCsv(id))) return
-          get().closeTabs(ids, options)
-        })()
-        return
-      }
-      const state = get()
-      const idSet = new Set(ids)
-      const newTabs = state.tabs.filter((t) => !idSet.has(t.id))
-      const nextScrollPositions = { ...state.scrollPositionsByTabId }
-      const nextPreviewScales = { ...state.previewScalesByTabId }
-      const preserveInHistory = options?.preserveInHistory ?? false
-      const closedTabs = state.tabs
-        .filter((t) => idSet.has(t.id))
-        .map((tab) => ({
+      closeTabs: (ids, options) => {
+        if (ids.some(hasCsvSession)) {
+          void (async () => {
+            for (const id of ids) if (!(await closeCsv(id))) return
+            get().closeTabs(ids, options)
+          })()
+          return
+        }
+        const state = get()
+        const idSet = new Set(ids)
+        const newTabs = state.tabs.filter((t) => !idSet.has(t.id))
+        const nextScrollPositions = { ...state.scrollPositionsByTabId }
+        const nextPreviewScales = { ...state.previewScalesByTabId }
+        const preserveInHistory = options?.preserveInHistory ?? false
+        const closedTabs = state.tabs
+          .filter((t) => idSet.has(t.id))
+          .map((tab) => ({
+            tab,
+            scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0
+          }))
+
+        for (const id of ids) {
+          delete nextScrollPositions[id]
+          delete nextPreviewScales[id]
+        }
+
+        let nextActiveId: string | null = null
+        if (state.activeTabId && idSet.has(state.activeTabId)) {
+          // Active tab was closed — pick nearest surviving neighbor
+          const oldIndex = state.tabs.findIndex((t) => t.id === state.activeTabId)
+          if (newTabs.length > 0) {
+            const nextIndex = Math.min(oldIndex, newTabs.length - 1)
+            nextActiveId = newTabs[nextIndex].id
+          }
+        } else {
+          nextActiveId = state.activeTabId
+        }
+
+        const nextSplitPanes = removeTabIdsFromPanes(state.splitPanes, idSet)
+        const activePaneId = getValidActivePaneId(nextSplitPanes, state.activePaneId)
+        nextActiveId =
+          nextSplitPanes.find((pane) => pane.id === activePaneId)?.activeTabId ?? nextActiveId
+
+        set({
+          tabs: newTabs,
+          viewGroups: state.viewGroups.map((group) => ({
+            ...group,
+            panes: removeTabIdsFromPanes(
+              group.panes,
+              new Set(
+                state.tabs
+                  .filter((tab) => !newTabs.some((next) => next.id === tab.id))
+                  .map((tab) => tab.id)
+              )
+            )
+          })),
+          activeTabId: nextActiveId,
+          activePaneId,
+          splitPanes: nextSplitPanes,
+          scrollPositionsByTabId: nextScrollPositions,
+          previewScalesByTabId: nextPreviewScales,
+          tabGroups: removeTabIdsFromGroups(state.tabGroups, idSet),
+          recentlyClosedTabs: preserveInHistory
+            ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
+            : state.recentlyClosedTabs
+        })
+      },
+
+      setActiveTab: (id) => {
+        if (deferPendingViewChange(() => get().setActiveTab(id))) return
+        const state = get()
+        const contains = (group: PersistedViewGroup): boolean =>
+          group.panes.some((pane) => pane.activeTabId === id)
+        const target =
+          state.viewGroups.find(
+            (group) => group.id === state.activeViewGroupId && contains(group)
+          ) ??
+          state.viewGroups.find((group) => group.layout === 'single' && contains(group)) ??
+          state.viewGroups.find(contains)
+        if (target)
+          set({
+            activeViewGroupId: target.id,
+            viewGroups: state.viewGroups.map((group) =>
+              group.id === target.id
+                ? {
+                    ...group,
+                    activePaneId: group.panes.find((pane) => pane.activeTabId === id)!.id
+                  }
+                : group
+            )
+          })
+      },
+
+      pinTab: (id) => {
+        const state = get()
+        set({
+          tabs: state.tabs.map((t) => (t.id === id ? { ...t, isEphemeral: false } : t))
+        })
+      },
+
+      updateBodyContent: (id, content) => {
+        const state = get()
+        const tab = state.tabs.find((t) => t.id === id)
+        if (!tab || (!isEditableMarkdownTab(tab) && tab.previewFormat !== 'csv')) return
+        if (isEditableMarkdownTab(tab) && assessEditableContent(tab, content)) {
+          get().setTabSaveState(tab.sessionId, {
+            ...(tab.saveState?.status === 'conflict' ? tab.saveState : { status: 'error' }),
+            code: 'admission',
+            message: 'This change exceeds the editing limit. Your existing note is unchanged.'
+          })
+          return
+        }
+
+        // Auto-pin: editing content converts preview to normal tab
+        set({
+          tabs: state.tabs.map((t) =>
+            t.id === id && (isEditableMarkdownTab(t) || t.previewFormat === 'csv')
+              ? {
+                  ...t,
+                  bodyContent: content,
+                  isEphemeral: false,
+                  saveState:
+                    t.saveState?.code === 'admission'
+                      ? t.saveState.status === 'conflict'
+                        ? { ...t.saveState, code: undefined }
+                        : undefined
+                      : t.saveState
+                }
+              : t
+          )
+        })
+      },
+
+      updateFrontmatterRaw: (id, raw) => {
+        const state = get()
+        const tab = state.tabs.find((t) => t.id === id)
+        if (!tab || !isEditableMarkdownTab(tab)) return
+        if (assessEditableContent(tab, tab.bodyContent, raw)) {
+          get().setTabSaveState(tab.sessionId, {
+            ...(tab.saveState?.status === 'conflict' ? tab.saveState : { status: 'error' }),
+            code: 'admission',
+            message:
+              'This property change exceeds the editing limit. Your existing note is unchanged.'
+          })
+          return
+        }
+
+        set({
+          tabs: state.tabs.map((t) =>
+            t.id === id
+              ? {
+                  ...t,
+                  saveState:
+                    t.saveState?.code === 'admission'
+                      ? t.saveState.status === 'conflict'
+                        ? { ...t.saveState, code: undefined }
+                        : undefined
+                      : t.saveState,
+                  frontmatter: {
+                    ...t.frontmatter,
+                    raw,
+                    validationError: validateFrontmatterYaml(raw)
+                  },
+                  isEphemeral: false
+                }
+              : t
+          )
+        })
+      },
+
+      toggleFrontmatterExpanded: (id) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === id && isEditableMarkdownTab(t)
+              ? {
+                  ...t,
+                  frontmatter: {
+                    ...t.frontmatter,
+                    expanded: !t.frontmatter.expanded
+                  }
+                }
+              : t
+          )
+        }))
+      },
+
+      setFrontmatterViewMode: (id, mode) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === id && isEditableMarkdownTab(t)
+              ? {
+                  ...t,
+                  frontmatter: {
+                    ...t.frontmatter,
+                    viewMode: mode
+                  }
+                }
+              : t
+          )
+        }))
+      },
+
+      markSaved: (id) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === id && isEditableMarkdownTab(t)
+              ? {
+                  ...t,
+                  savedBodyContent: t.bodyContent,
+                  diskNormalizedBody: t.bodyContent,
+                  frontmatter: {
+                    ...t.frontmatter,
+                    savedRaw: t.frontmatter.raw
+                  }
+                }
+              : t
+          )
+        }))
+      },
+
+      applySaveResult: (sessionId, written) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.sessionId === sessionId && isEditableMarkdownTab(t)
+              ? {
+                  ...t,
+                  savedBodyContent: written.bodyContent,
+                  diskNormalizedBody: written.bodyContent,
+                  diskFileContent: written.fileContent,
+                  diskBaseline: written.baseline,
+                  frontmatter: { ...t.frontmatter, savedRaw: written.frontmatterRaw }
+                }
+              : t
+          )
+        }))
+      },
+
+      setTabSaveState: (sessionId, saveState) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) => (t.sessionId === sessionId ? { ...t, saveState } : t))
+        }))
+      },
+
+      reloadContent: (id, payload) => {
+        set((state) => ({
+          tabs: state.tabs.map((t): TabItem => {
+            if (t.id !== id || (t.viewKind !== 'editor' && t.viewKind !== 'blocked')) return t
+            if (payload.viewKind !== 'editor' && (isTabDirty(t) || hasPendingEdits(t.sessionId))) {
+              return {
+                ...t,
+                saveState: {
+                  status: 'conflict',
+                  conflict: 'changed',
+                  message:
+                    'The file on disk cannot be edited here. Your draft is preserved; save a copy or open the disk version in another app.'
+                }
+              }
+            }
+            const next = {
+              savedBodyContent: payload.bodyContent,
+              saveState: undefined,
+              // Invalidated; EditorPane's setContent effect will repopulate via rebaseSaved.
+              diskNormalizedBody: '',
+              frontmatter: {
+                ...payload.frontmatter,
+                expanded: t.frontmatter.expanded,
+                viewMode: t.frontmatter.viewMode
+              }
+            }
+            if (payload.viewKind === 'blocked') return { ...t, ...payload, ...next }
+            return { ...t, blockedReason: undefined, ...payload, ...next }
+          })
+        }))
+      },
+
+      rebaseSaved: (id, normalizedBody) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) => {
+            if (t.id !== id || !isEditableMarkdownTab(t)) return t
+            // An editor remounting over unsaved edits (tab switch after a failed
+            // save, reopened tab) must not turn those edits into the baseline.
+            if (t.bodyContent !== t.savedBodyContent) {
+              return { ...t, bodyContent: normalizedBody }
+            }
+            return {
+              ...t,
+              bodyContent: normalizedBody,
+              savedBodyContent: normalizedBody,
+              diskNormalizedBody: normalizedBody
+            }
+          })
+        }))
+      },
+
+      setDiskFileContent: (id, raw) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === id && (isEditableMarkdownTab(t) || t.previewFormat === 'csv')
+              ? { ...t, diskFileContent: raw }
+              : t
+          )
+        }))
+      },
+
+      renameTab: (oldId, newId, newName) => {
+        const state = get()
+        const nextScrollPositions = { ...state.scrollPositionsByTabId }
+        const nextPreviewScales = { ...state.previewScalesByTabId }
+        if (Object.prototype.hasOwnProperty.call(nextScrollPositions, oldId)) {
+          nextScrollPositions[newId] = nextScrollPositions[oldId]
+          delete nextScrollPositions[oldId]
+        }
+        if (Object.prototype.hasOwnProperty.call(nextPreviewScales, oldId)) {
+          nextPreviewScales[newId] = nextPreviewScales[oldId]
+          delete nextPreviewScales[oldId]
+        }
+        useHeadingCollapseStore.getState().movePath(oldId, newId)
+
+        set({
+          tabs: state.tabs.map((t) => (t.id === oldId ? { ...t, id: newId, name: newName } : t)),
+          activeTabId: state.activeTabId === oldId ? newId : state.activeTabId,
+          viewGroups: state.viewGroups.map((group) => remapViewGroup(group, oldId, newId)),
+          splitPanes: state.splitPanes.map((pane) => ({
+            ...pane,
+            tabIds: pane.tabIds.map((tabId) => (tabId === oldId ? newId : tabId)),
+            activeTabId: pane.activeTabId === oldId ? newId : pane.activeTabId
+          })),
+          tabGroups: state.tabGroups.map((group) => ({
+            ...group,
+            tabIds: group.tabIds.map((tabId) => (tabId === oldId ? newId : tabId))
+          })),
+          scrollPositionsByTabId: nextScrollPositions,
+          previewScalesByTabId: nextPreviewScales
+        })
+      },
+
+      rebasePaths: (oldPrefix, newPrefix) => {
+        rebaseCsv(oldPrefix, newPrefix)
+        const state = get()
+        const newTabs = state.tabs.map((t) => {
+          // Match exact path or children (oldPrefix + '/')
+          if (isPathAtOrUnder(t.id, oldPrefix)) {
+            const newId = rebasePath(t.id, oldPrefix, newPrefix)
+            const lastSlash = newId.lastIndexOf('/')
+            const newName = lastSlash === -1 ? newId : newId.slice(lastSlash + 1)
+            const parentPath = lastSlash === -1 ? '' : newId.slice(0, lastSlash)
+            const parentSlash = parentPath.lastIndexOf('/')
+            const newParentName =
+              parentSlash === -1 ? parentPath : parentPath.slice(parentSlash + 1)
+            return {
+              ...t,
+              id: newId,
+              name: newName,
+              parentName: newParentName
+            }
+          }
+          return t
+        })
+
+        let newActiveTabId = state.activeTabId
+        if (newActiveTabId && isPathAtOrUnder(newActiveTabId, oldPrefix)) {
+          newActiveTabId = rebasePath(newActiveTabId, oldPrefix, newPrefix)
+        }
+
+        const nextScrollPositions: Record<string, number> = {}
+        for (const [tabId, scrollTop] of Object.entries(state.scrollPositionsByTabId)) {
+          if (isPathAtOrUnder(tabId, oldPrefix)) {
+            const newId = rebasePath(tabId, oldPrefix, newPrefix)
+            nextScrollPositions[newId] = scrollTop
+          } else {
+            nextScrollPositions[tabId] = scrollTop
+          }
+        }
+
+        const nextPreviewScales: Record<string, number> = {}
+        for (const [tabId, scale] of Object.entries(state.previewScalesByTabId)) {
+          if (isPathAtOrUnder(tabId, oldPrefix)) {
+            const newId = rebasePath(tabId, oldPrefix, newPrefix)
+            nextPreviewScales[newId] = scale
+          } else {
+            nextPreviewScales[tabId] = scale
+          }
+        }
+
+        // Folds belong to notes, open or not: move every one under the prefix.
+        useHeadingCollapseStore.getState().movePath(oldPrefix, newPrefix)
+
+        set({
+          tabs: newTabs,
+          viewGroups: state.viewGroups.map((group) => remapViewGroup(group, oldPrefix, newPrefix)),
+          activeTabId: newActiveTabId,
+          splitPanes: state.splitPanes.map((pane) => ({
+            ...pane,
+            tabIds: pane.tabIds.map((tabId) =>
+              isPathAtOrUnder(tabId, oldPrefix) ? rebasePath(tabId, oldPrefix, newPrefix) : tabId
+            ),
+            activeTabId:
+              pane.activeTabId && isPathAtOrUnder(pane.activeTabId, oldPrefix)
+                ? rebasePath(pane.activeTabId, oldPrefix, newPrefix)
+                : pane.activeTabId
+          })),
+          tabGroups: state.tabGroups.map((group) => ({
+            ...group,
+            tabIds: group.tabIds.map((tabId) =>
+              isPathAtOrUnder(tabId, oldPrefix) ? rebasePath(tabId, oldPrefix, newPrefix) : tabId
+            )
+          })),
+          scrollPositionsByTabId: nextScrollPositions,
+          previewScalesByTabId: nextPreviewScales
+        })
+      },
+
+      updateScrollPosition: (id, scrollTop) => {
+        set((state) => {
+          const prev = state.scrollPositionsByTabId[id]
+          if (prev !== undefined && Math.abs(prev - scrollTop) < 1) {
+            return state
+          }
+
+          return {
+            scrollPositionsByTabId: {
+              ...state.scrollPositionsByTabId,
+              [id]: scrollTop
+            }
+          }
+        })
+      },
+
+      updatePreviewScale: (id, scale) => {
+        set((state) => {
+          const prev = state.previewScalesByTabId[id]
+          if (prev !== undefined && Math.abs(prev - scale) < 0.001) {
+            return state
+          }
+
+          return {
+            previewScalesByTabId: {
+              ...state.previewScalesByTabId,
+              [id]: scale
+            }
+          }
+        })
+      },
+
+      invalidatePreview: (id) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === id && t.viewKind === 'preview' ? { ...t, previewNonce: t.previewNonce + 1 } : t
+          )
+        }))
+      },
+
+      setPreviewFormat: (id, previewFormat) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === id && t.viewKind === 'preview'
+              ? { ...t, previewFormat, previewNonce: t.previewNonce + 1 }
+              : t
+          )
+        }))
+      },
+
+      reorderTabs: (fromIndex, toIndex) => {
+        const state = get()
+        if (
+          fromIndex < 0 ||
+          fromIndex >= state.viewGroups.length ||
+          toIndex < 0 ||
+          toIndex >= state.viewGroups.length ||
+          fromIndex === toIndex
+        ) {
+          return
+        }
+
+        const newTabs = [...state.viewGroups]
+        const [moved] = newTabs.splice(fromIndex, 1)
+        newTabs.splice(toIndex, 0, moved)
+        set({ viewGroups: newTabs })
+      },
+
+      createTabGroup: (tabIds) => {
+        const state = get()
+        const validIds = Array.from(
+          new Set(tabIds.filter((tabId) => state.viewGroups.some((tab) => tab.id === tabId)))
+        )
+        if (validIds.length < 1) return null
+
+        const groupId = `group-${Date.now().toString(36)}`
+        const color = TAB_GROUP_COLORS[state.tabGroups.length % TAB_GROUP_COLORS.length]
+        const title = `Group ${state.tabGroups.length + 1}`
+        const tabIdSet = new Set(validIds)
+
+        set({
+          tabGroups: [
+            ...removeTabIdsFromGroups(state.tabGroups, tabIdSet),
+            { id: groupId, title, color, tabIds: validIds, collapsed: false }
+          ]
+        })
+
+        return groupId
+      },
+
+      moveTabToGroup: (tabId, groupId) => {
+        const state = get()
+        if (!state.viewGroups.some((tab) => tab.id === tabId)) return
+
+        const withoutTab = removeTabIdsFromGroups(state.tabGroups, new Set([tabId]))
+        if (!groupId) {
+          set({ tabGroups: withoutTab })
+          return
+        }
+
+        set({
+          tabGroups: withoutTab.map((group) =>
+            group.id === groupId ? { ...group, tabIds: [...group.tabIds, tabId] } : group
+          )
+        })
+      },
+
+      moveTabToBarPosition: (tabId, position) => {
+        const state = get()
+        const tab = state.viewGroups.find((candidate) => candidate.id === tabId)
+        if (!tab || false) return
+
+        const visibleIds = state.viewGroups.map((view) => view.id)
+        const currentItems = buildTabBarItemsFromIds(visibleIds, state.tabGroups)
+        const sourceItemIndex = currentItems.findIndex((item) => item.tabIds.includes(tabId))
+        if (sourceItemIndex === -1) return
+
+        const sourceItem = currentItems[sourceItemIndex]
+        const withoutGroups = removeTabIdsFromGroups(state.tabGroups, new Set([tabId]))
+        const withoutVisibleIds = visibleIds.filter((id) => id !== tabId)
+        const itemsWithoutTab = buildTabBarItemsFromIds(withoutVisibleIds, withoutGroups)
+        const adjustedPosition =
+          sourceItem.type === 'tab' && position > sourceItemIndex ? position - 1 : position
+        const insertIndex = clampIndex(adjustedPosition, 0, itemsWithoutTab.length)
+        const nextItems = [...itemsWithoutTab]
+        nextItems.splice(insertIndex, 0, { type: 'tab', id: tabId, tabIds: [tabId] })
+
+        const nextVisibleIds = flattenTabBarItems(nextItems)
+        set({
+          viewGroups: nextVisibleIds.flatMap((id) =>
+            state.viewGroups.filter((view) => view.id === id)
+          ),
+          tabGroups: orderGroupsByVisiblePosition(withoutGroups, nextVisibleIds)
+        })
+      },
+
+      moveTabToGroupAtIndex: (tabId, groupId, index) => {
+        const state = get()
+        const tab = state.viewGroups.find((candidate) => candidate.id === tabId)
+        if (!tab || false) return
+        if (!state.tabGroups.some((group) => group.id === groupId)) return
+
+        const nextGroups = state.tabGroups.map((group) => {
+          const withoutTab = group.tabIds.filter((id) => id !== tabId)
+          if (group.id !== groupId) {
+            return { ...group, tabIds: withoutTab }
+          }
+
+          const insertIndex = clampIndex(index, 0, withoutTab.length)
+          const nextTabIds = [...withoutTab]
+          nextTabIds.splice(insertIndex, 0, tabId)
+          return { ...group, tabIds: nextTabIds, collapsed: false }
+        })
+
+        const prunedGroups = pruneTabGroups(
+          nextGroups,
+          new Set(state.viewGroups.map((candidate) => candidate.id))
+        )
+        const visibleIds = state.viewGroups.map((view) => view.id)
+        const nextVisibleIds = flattenVisibleIdsByGroups(
+          visibleIds.filter((id) => id !== tabId),
+          prunedGroups,
+          visibleIds
+        )
+
+        set({
+          viewGroups: nextVisibleIds.flatMap((id) =>
+            state.viewGroups.filter((view) => view.id === id)
+          ),
+          tabGroups: orderGroupsByVisiblePosition(prunedGroups, nextVisibleIds)
+        })
+      },
+
+      moveGroupToBarPosition: (groupId, position) => {
+        const state = get()
+        const group = state.tabGroups.find((candidate) => candidate.id === groupId)
+        if (!group) return
+
+        const visibleIds = state.viewGroups.map((view) => view.id)
+        const currentItems = buildTabBarItemsFromIds(visibleIds, state.tabGroups)
+        const sourceIndex = currentItems.findIndex(
+          (item) => item.type === 'group' && item.id === groupId
+        )
+        if (sourceIndex === -1) return
+
+        const groupItem: TabBarItemSnapshot = {
+          type: 'group',
+          id: group.id,
+          tabIds: group.tabIds.filter((tabId) => visibleIds.includes(tabId))
+        }
+        if (groupItem.tabIds.length === 0) return
+
+        const itemsWithoutGroup = currentItems.filter(
+          (item) => !(item.type === 'group' && item.id === groupId)
+        )
+        const adjustedPosition = position > sourceIndex ? position - 1 : position
+        const insertIndex = clampIndex(adjustedPosition, 0, itemsWithoutGroup.length)
+        const nextItems = [...itemsWithoutGroup]
+        nextItems.splice(insertIndex, 0, groupItem)
+        const nextVisibleIds = flattenTabBarItems(nextItems)
+
+        set({
+          viewGroups: nextVisibleIds.flatMap((id) =>
+            state.viewGroups.filter((view) => view.id === id)
+          ),
+          tabGroups: orderGroupsByVisiblePosition(state.tabGroups, nextVisibleIds)
+        })
+      },
+
+      updateTabGroup: (groupId, updates) => {
+        set((state) => ({
+          tabGroups: state.tabGroups.map((group) =>
+            group.id === groupId
+              ? {
+                  ...group,
+                  ...updates,
+                  title: updates.title?.trim() || group.title
+                }
+              : group
+          )
+        }))
+      },
+
+      toggleTabGroupCollapsed: (groupId) => {
+        set((state) => ({
+          tabGroups: state.tabGroups.map((group) =>
+            group.id === groupId ? { ...group, collapsed: !group.collapsed } : group
+          )
+        }))
+      },
+
+      ungroupTabs: (groupId) => {
+        set((state) => ({
+          tabGroups: state.tabGroups.filter((group) => group.id !== groupId)
+        }))
+      },
+
+      setTabGroups: (groups) => {
+        const validTabIds = new Set(get().viewGroups.map((tab) => tab.id))
+        set({
+          tabGroups: pruneTabGroups(
+            groups.map((group) => ({ ...group })),
+            validTabIds
+          )
+        })
+      },
+
+      setSplitLayout: (layout) => {
+        if (deferPendingViewChange(() => get().setSplitLayout(layout))) return
+        const state = get()
+        const current = state.viewGroups.find((view) => view.id === state.activeViewGroupId)
+        const documentId = current?.panes.find((pane) => pane.activeTabId)?.activeTabId
+        if (!current || !documentId) return
+        const source =
+          current.layout === 'single'
+            ? {
+                id: current.id,
+                kind: 'single' as const,
+                pane: { id: current.panes[0].id, documentId }
+              }
+            : {
+                id: current.id,
+                kind: 'split' as const,
+                layout: current.layout,
+                activePaneId: current.activePaneId,
+                panes: current.panes.map((pane) => ({ id: pane.id, documentId: pane.activeTabId }))
+              }
+        const result = changeViewLayout(source, layout, () => `pane-${crypto.randomUUID()}`).view
+        const panes = result.kind === 'single' ? [result.pane] : result.panes
+        set({
+          viewGroups: state.viewGroups.map((view) =>
+            view.id !== current.id
+              ? view
+              : {
+                  ...view,
+                  layout,
+                  panes: panes.map((pane) => ({
+                    id: pane.id,
+                    tabIds: pane.documentId ? [pane.documentId] : [],
+                    activeTabId: pane.documentId
+                  })),
+                  activePaneId: result.kind === 'single' ? result.pane.id : result.activePaneId
+                }
+          )
+        })
+      },
+
+      setActivePane: (paneId) => {
+        if (deferPendingViewChange(() => get().setActivePane(paneId))) return
+        const state = get()
+        const pane = state.splitPanes.find((candidate) => candidate.id === paneId)
+        if (!pane) return
+        set({
+          activePaneId: paneId,
+          activeTabId: pane.activeTabId
+        })
+      },
+
+      closeAllTabs: (options) => {
+        const csvIds = get()
+          .tabs.filter((tab) => hasCsvSession(tab.id))
+          .map((tab) => tab.id)
+        if (csvIds.length) {
+          void (async () => {
+            for (const id of csvIds) if (!(await closeCsv(id))) return
+            get().closeAllTabs(options)
+          })()
+          return
+        }
+        const state = get()
+        const preserveInHistory = options?.preserveInHistory ?? false
+        const closedTabs = state.tabs.map((tab) => ({
           tab,
           scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0
         }))
 
-      for (const id of ids) {
-        delete nextScrollPositions[id]
-        delete nextPreviewScales[id]
-      }
-
-      let nextActiveId: string | null = null
-      if (state.activeTabId && idSet.has(state.activeTabId)) {
-        // Active tab was closed — pick nearest surviving neighbor
-        const oldIndex = state.tabs.findIndex((t) => t.id === state.activeTabId)
-        if (newTabs.length > 0) {
-          const nextIndex = Math.min(oldIndex, newTabs.length - 1)
-          nextActiveId = newTabs[nextIndex].id
-        }
-      } else {
-        nextActiveId = state.activeTabId
-      }
-
-      const nextSplitPanes = removeTabIdsFromPanes(state.splitPanes, idSet)
-      const activePaneId = getValidActivePaneId(nextSplitPanes, state.activePaneId)
-      nextActiveId =
-        nextSplitPanes.find((pane) => pane.id === activePaneId)?.activeTabId ?? nextActiveId
-
-      set({
-        tabs: newTabs,
-        viewGroups: state.viewGroups.map((group) => ({
-          ...group,
-          panes: removeTabIdsFromPanes(
-            group.panes,
-            new Set(
-              state.tabs
-                .filter((tab) => !newTabs.some((next) => next.id === tab.id))
-                .map((tab) => tab.id)
-            )
-          )
-        })),
-        activeTabId: nextActiveId,
-        activePaneId,
-        splitPanes: nextSplitPanes,
-        scrollPositionsByTabId: nextScrollPositions,
-        previewScalesByTabId: nextPreviewScales,
-        tabGroups: removeTabIdsFromGroups(state.tabGroups, idSet),
-        recentlyClosedTabs: preserveInHistory
-          ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
-          : state.recentlyClosedTabs
-      })
-    },
-
-    setActiveTab: (id) => {
-      const state = get()
-      const activePaneId = getValidActivePaneId(state.splitPanes, state.activePaneId)
-
-      set({
-        activeTabId: id,
-        activePaneId,
-        splitPanes: showTabInPane(state.splitPanes, activePaneId, id)
-      })
-    },
-
-    pinTab: (id) => {
-      const state = get()
-      set({
-        tabs: state.tabs.map((t) => (t.id === id ? { ...t, isEphemeral: false } : t))
-      })
-    },
-
-    updateBodyContent: (id, content) => {
-      const state = get()
-      const tab = state.tabs.find((t) => t.id === id)
-      if (!tab || (!isEditableMarkdownTab(tab) && tab.previewFormat !== 'csv')) return
-      if (isEditableMarkdownTab(tab) && assessEditableContent(tab, content)) {
-        get().setTabSaveState(tab.sessionId, {
-          ...(tab.saveState?.status === 'conflict' ? tab.saveState : { status: 'error' }),
-          code: 'admission',
-          message: 'This change exceeds the editing limit. Your existing note is unchanged.'
-        })
-        return
-      }
-
-      // Auto-pin: editing content converts preview to normal tab
-      set({
-        tabs: state.tabs.map((t) =>
-          t.id === id && (isEditableMarkdownTab(t) || t.previewFormat === 'csv')
-            ? {
-                ...t,
-                bodyContent: content,
-                isEphemeral: false,
-                saveState:
-                  t.saveState?.code === 'admission'
-                    ? t.saveState.status === 'conflict'
-                      ? { ...t.saveState, code: undefined }
-                      : undefined
-                    : t.saveState
-              }
-            : t
-        )
-      })
-    },
-
-    updateFrontmatterRaw: (id, raw) => {
-      const state = get()
-      const tab = state.tabs.find((t) => t.id === id)
-      if (!tab || !isEditableMarkdownTab(tab)) return
-      if (assessEditableContent(tab, tab.bodyContent, raw)) {
-        get().setTabSaveState(tab.sessionId, {
-          ...(tab.saveState?.status === 'conflict' ? tab.saveState : { status: 'error' }),
-          code: 'admission',
-          message:
-            'This property change exceeds the editing limit. Your existing note is unchanged.'
-        })
-        return
-      }
-
-      set({
-        tabs: state.tabs.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                saveState:
-                  t.saveState?.code === 'admission'
-                    ? t.saveState.status === 'conflict'
-                      ? { ...t.saveState, code: undefined }
-                      : undefined
-                    : t.saveState,
-                frontmatter: {
-                  ...t.frontmatter,
-                  raw,
-                  validationError: validateFrontmatterYaml(raw)
-                },
-                isEphemeral: false
-              }
-            : t
-        )
-      })
-    },
-
-    toggleFrontmatterExpanded: (id) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && isEditableMarkdownTab(t)
-            ? {
-                ...t,
-                frontmatter: {
-                  ...t.frontmatter,
-                  expanded: !t.frontmatter.expanded
-                }
-              }
-            : t
-        )
-      }))
-    },
-
-    setFrontmatterViewMode: (id, mode) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && isEditableMarkdownTab(t)
-            ? {
-                ...t,
-                frontmatter: {
-                  ...t.frontmatter,
-                  viewMode: mode
-                }
-              }
-            : t
-        )
-      }))
-    },
-
-    markSaved: (id) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && isEditableMarkdownTab(t)
-            ? {
-                ...t,
-                savedBodyContent: t.bodyContent,
-                diskNormalizedBody: t.bodyContent,
-                frontmatter: {
-                  ...t.frontmatter,
-                  savedRaw: t.frontmatter.raw
-                }
-              }
-            : t
-        )
-      }))
-    },
-
-    applySaveResult: (sessionId, written) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.sessionId === sessionId && isEditableMarkdownTab(t)
-            ? {
-                ...t,
-                savedBodyContent: written.bodyContent,
-                diskNormalizedBody: written.bodyContent,
-                diskFileContent: written.fileContent,
-                diskBaseline: written.baseline,
-                frontmatter: { ...t.frontmatter, savedRaw: written.frontmatterRaw }
-              }
-            : t
-        )
-      }))
-    },
-
-    setTabSaveState: (sessionId, saveState) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) => (t.sessionId === sessionId ? { ...t, saveState } : t))
-      }))
-    },
-
-    reloadContent: (id, payload) => {
-      set((state) => ({
-        tabs: state.tabs.map((t): TabItem => {
-          if (t.id !== id || (t.viewKind !== 'editor' && t.viewKind !== 'blocked')) return t
-          if (payload.viewKind !== 'editor' && (isTabDirty(t) || hasPendingEdits(t.sessionId))) {
-            return {
-              ...t,
-              saveState: {
-                status: 'conflict',
-                conflict: 'changed',
-                message:
-                  'The file on disk cannot be edited here. Your draft is preserved; save a copy or open the disk version in another app.'
-              }
-            }
-          }
-          const next = {
-            savedBodyContent: payload.bodyContent,
-            saveState: undefined,
-            // Invalidated; EditorPane's setContent effect will repopulate via rebaseSaved.
-            diskNormalizedBody: '',
-            frontmatter: {
-              ...payload.frontmatter,
-              expanded: t.frontmatter.expanded,
-              viewMode: t.frontmatter.viewMode
-            }
-          }
-          if (payload.viewKind === 'blocked') return { ...t, ...payload, ...next }
-          return { ...t, blockedReason: undefined, ...payload, ...next }
-        })
-      }))
-    },
-
-    rebaseSaved: (id, normalizedBody) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) => {
-          if (t.id !== id || !isEditableMarkdownTab(t)) return t
-          // An editor remounting over unsaved edits (tab switch after a failed
-          // save, reopened tab) must not turn those edits into the baseline.
-          if (t.bodyContent !== t.savedBodyContent) {
-            return { ...t, bodyContent: normalizedBody }
-          }
-          return {
-            ...t,
-            bodyContent: normalizedBody,
-            savedBodyContent: normalizedBody,
-            diskNormalizedBody: normalizedBody
-          }
-        })
-      }))
-    },
-
-    setDiskFileContent: (id, raw) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && (isEditableMarkdownTab(t) || t.previewFormat === 'csv')
-            ? { ...t, diskFileContent: raw }
-            : t
-        )
-      }))
-    },
-
-    renameTab: (oldId, newId, newName) => {
-      const state = get()
-      const nextScrollPositions = { ...state.scrollPositionsByTabId }
-      const nextPreviewScales = { ...state.previewScalesByTabId }
-      if (Object.prototype.hasOwnProperty.call(nextScrollPositions, oldId)) {
-        nextScrollPositions[newId] = nextScrollPositions[oldId]
-        delete nextScrollPositions[oldId]
-      }
-      if (Object.prototype.hasOwnProperty.call(nextPreviewScales, oldId)) {
-        nextPreviewScales[newId] = nextPreviewScales[oldId]
-        delete nextPreviewScales[oldId]
-      }
-      useHeadingCollapseStore.getState().movePath(oldId, newId)
-
-      set({
-        tabs: state.tabs.map((t) => (t.id === oldId ? { ...t, id: newId, name: newName } : t)),
-        activeTabId: state.activeTabId === oldId ? newId : state.activeTabId,
-        viewGroups: state.viewGroups.map((group) => remapViewGroup(group, oldId, newId)),
-        splitPanes: state.splitPanes.map((pane) => ({
-          ...pane,
-          tabIds: pane.tabIds.map((tabId) => (tabId === oldId ? newId : tabId)),
-          activeTabId: pane.activeTabId === oldId ? newId : pane.activeTabId
-        })),
-        tabGroups: state.tabGroups.map((group) => ({
-          ...group,
-          tabIds: group.tabIds.map((tabId) => (tabId === oldId ? newId : tabId))
-        })),
-        scrollPositionsByTabId: nextScrollPositions,
-        previewScalesByTabId: nextPreviewScales
-      })
-    },
-
-    rebasePaths: (oldPrefix, newPrefix) => {
-      rebaseCsv(oldPrefix, newPrefix)
-      const state = get()
-      const newTabs = state.tabs.map((t) => {
-        // Match exact path or children (oldPrefix + '/')
-        if (isPathAtOrUnder(t.id, oldPrefix)) {
-          const newId = rebasePath(t.id, oldPrefix, newPrefix)
-          const lastSlash = newId.lastIndexOf('/')
-          const newName = lastSlash === -1 ? newId : newId.slice(lastSlash + 1)
-          const parentPath = lastSlash === -1 ? '' : newId.slice(0, lastSlash)
-          const parentSlash = parentPath.lastIndexOf('/')
-          const newParentName = parentSlash === -1 ? parentPath : parentPath.slice(parentSlash + 1)
-          return {
-            ...t,
-            id: newId,
-            name: newName,
-            parentName: newParentName
-          }
-        }
-        return t
-      })
-
-      let newActiveTabId = state.activeTabId
-      if (newActiveTabId && isPathAtOrUnder(newActiveTabId, oldPrefix)) {
-        newActiveTabId = rebasePath(newActiveTabId, oldPrefix, newPrefix)
-      }
-
-      const nextScrollPositions: Record<string, number> = {}
-      for (const [tabId, scrollTop] of Object.entries(state.scrollPositionsByTabId)) {
-        if (isPathAtOrUnder(tabId, oldPrefix)) {
-          const newId = rebasePath(tabId, oldPrefix, newPrefix)
-          nextScrollPositions[newId] = scrollTop
-        } else {
-          nextScrollPositions[tabId] = scrollTop
-        }
-      }
-
-      const nextPreviewScales: Record<string, number> = {}
-      for (const [tabId, scale] of Object.entries(state.previewScalesByTabId)) {
-        if (isPathAtOrUnder(tabId, oldPrefix)) {
-          const newId = rebasePath(tabId, oldPrefix, newPrefix)
-          nextPreviewScales[newId] = scale
-        } else {
-          nextPreviewScales[tabId] = scale
-        }
-      }
-
-      // Folds belong to notes, open or not: move every one under the prefix.
-      useHeadingCollapseStore.getState().movePath(oldPrefix, newPrefix)
-
-      set({
-        tabs: newTabs,
-        viewGroups: state.viewGroups.map((group) => remapViewGroup(group, oldPrefix, newPrefix)),
-        activeTabId: newActiveTabId,
-        splitPanes: state.splitPanes.map((pane) => ({
-          ...pane,
-          tabIds: pane.tabIds.map((tabId) =>
-            isPathAtOrUnder(tabId, oldPrefix) ? rebasePath(tabId, oldPrefix, newPrefix) : tabId
-          ),
-          activeTabId:
-            pane.activeTabId && isPathAtOrUnder(pane.activeTabId, oldPrefix)
-              ? rebasePath(pane.activeTabId, oldPrefix, newPrefix)
-              : pane.activeTabId
-        })),
-        tabGroups: state.tabGroups.map((group) => ({
-          ...group,
-          tabIds: group.tabIds.map((tabId) =>
-            isPathAtOrUnder(tabId, oldPrefix) ? rebasePath(tabId, oldPrefix, newPrefix) : tabId
-          )
-        })),
-        scrollPositionsByTabId: nextScrollPositions,
-        previewScalesByTabId: nextPreviewScales
-      })
-    },
-
-    updateScrollPosition: (id, scrollTop) => {
-      set((state) => {
-        const prev = state.scrollPositionsByTabId[id]
-        if (prev !== undefined && Math.abs(prev - scrollTop) < 1) {
-          return state
-        }
-
-        return {
-          scrollPositionsByTabId: {
-            ...state.scrollPositionsByTabId,
-            [id]: scrollTop
-          }
-        }
-      })
-    },
-
-    updatePreviewScale: (id, scale) => {
-      set((state) => {
-        const prev = state.previewScalesByTabId[id]
-        if (prev !== undefined && Math.abs(prev - scale) < 0.001) {
-          return state
-        }
-
-        return {
-          previewScalesByTabId: {
-            ...state.previewScalesByTabId,
-            [id]: scale
-          }
-        }
-      })
-    },
-
-    invalidatePreview: (id) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'preview' ? { ...t, previewNonce: t.previewNonce + 1 } : t
-        )
-      }))
-    },
-
-    setPreviewFormat: (id, previewFormat) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === id && t.viewKind === 'preview'
-            ? { ...t, previewFormat, previewNonce: t.previewNonce + 1 }
-            : t
-        )
-      }))
-    },
-
-    reorderTabs: (fromIndex, toIndex) => {
-      const state = get()
-      if (
-        fromIndex < 0 ||
-        fromIndex >= state.tabs.length ||
-        toIndex < 0 ||
-        toIndex >= state.tabs.length ||
-        fromIndex === toIndex
-      ) {
-        return
-      }
-
-      const newTabs = [...state.tabs]
-      const [moved] = newTabs.splice(fromIndex, 1)
-      newTabs.splice(toIndex, 0, moved)
-      set({ tabs: newTabs })
-    },
-
-    createTabGroup: (tabIds) => {
-      const state = get()
-      const validIds = Array.from(
-        new Set(tabIds.filter((tabId) => state.tabs.some((tab) => tab.id === tabId)))
-      )
-      if (validIds.length < 1) return null
-
-      const groupId = `group-${Date.now().toString(36)}`
-      const color = TAB_GROUP_COLORS[state.tabGroups.length % TAB_GROUP_COLORS.length]
-      const title = `Group ${state.tabGroups.length + 1}`
-      const tabIdSet = new Set(validIds)
-
-      set({
-        tabGroups: [
-          ...removeTabIdsFromGroups(state.tabGroups, tabIdSet),
-          { id: groupId, title, color, tabIds: validIds, collapsed: false }
-        ]
-      })
-
-      return groupId
-    },
-
-    moveTabToGroup: (tabId, groupId) => {
-      const state = get()
-      if (!state.tabs.some((tab) => tab.id === tabId)) return
-
-      const withoutTab = removeTabIdsFromGroups(state.tabGroups, new Set([tabId]))
-      if (!groupId) {
-        set({ tabGroups: withoutTab })
-        return
-      }
-
-      set({
-        tabGroups: withoutTab.map((group) =>
-          group.id === groupId ? { ...group, tabIds: [...group.tabIds, tabId] } : group
-        )
-      })
-    },
-
-    moveTabToBarPosition: (tabId, position) => {
-      const state = get()
-      const tab = state.tabs.find((candidate) => candidate.id === tabId)
-      if (!tab || tab.isPopup) return
-
-      const visibleIds = getVisibleTabIds(state.tabs)
-      const currentItems = buildTabBarItemsFromIds(visibleIds, state.tabGroups)
-      const sourceItemIndex = currentItems.findIndex((item) => item.tabIds.includes(tabId))
-      if (sourceItemIndex === -1) return
-
-      const sourceItem = currentItems[sourceItemIndex]
-      const withoutGroups = removeTabIdsFromGroups(state.tabGroups, new Set([tabId]))
-      const withoutVisibleIds = visibleIds.filter((id) => id !== tabId)
-      const itemsWithoutTab = buildTabBarItemsFromIds(withoutVisibleIds, withoutGroups)
-      const adjustedPosition =
-        sourceItem.type === 'tab' && position > sourceItemIndex ? position - 1 : position
-      const insertIndex = clampIndex(adjustedPosition, 0, itemsWithoutTab.length)
-      const nextItems = [...itemsWithoutTab]
-      nextItems.splice(insertIndex, 0, { type: 'tab', id: tabId, tabIds: [tabId] })
-
-      const nextVisibleIds = flattenTabBarItems(nextItems)
-      set({
-        tabs: reorderVisibleTabs(state.tabs, nextVisibleIds),
-        tabGroups: orderGroupsByVisiblePosition(withoutGroups, nextVisibleIds)
-      })
-    },
-
-    moveTabToGroupAtIndex: (tabId, groupId, index) => {
-      const state = get()
-      const tab = state.tabs.find((candidate) => candidate.id === tabId)
-      if (!tab || tab.isPopup) return
-      if (!state.tabGroups.some((group) => group.id === groupId)) return
-
-      const nextGroups = state.tabGroups.map((group) => {
-        const withoutTab = group.tabIds.filter((id) => id !== tabId)
-        if (group.id !== groupId) {
-          return { ...group, tabIds: withoutTab }
-        }
-
-        const insertIndex = clampIndex(index, 0, withoutTab.length)
-        const nextTabIds = [...withoutTab]
-        nextTabIds.splice(insertIndex, 0, tabId)
-        return { ...group, tabIds: nextTabIds, collapsed: false }
-      })
-
-      const prunedGroups = pruneTabGroups(
-        nextGroups,
-        new Set(
-          state.tabs.filter((candidate) => !candidate.isPopup).map((candidate) => candidate.id)
-        )
-      )
-      const visibleIds = getVisibleTabIds(state.tabs)
-      const nextVisibleIds = flattenVisibleIdsByGroups(
-        visibleIds.filter((id) => id !== tabId),
-        prunedGroups,
-        visibleIds
-      )
-
-      set({
-        tabs: reorderVisibleTabs(state.tabs, nextVisibleIds),
-        tabGroups: orderGroupsByVisiblePosition(prunedGroups, nextVisibleIds)
-      })
-    },
-
-    moveGroupToBarPosition: (groupId, position) => {
-      const state = get()
-      const group = state.tabGroups.find((candidate) => candidate.id === groupId)
-      if (!group) return
-
-      const visibleIds = getVisibleTabIds(state.tabs)
-      const currentItems = buildTabBarItemsFromIds(visibleIds, state.tabGroups)
-      const sourceIndex = currentItems.findIndex(
-        (item) => item.type === 'group' && item.id === groupId
-      )
-      if (sourceIndex === -1) return
-
-      const groupItem: TabBarItemSnapshot = {
-        type: 'group',
-        id: group.id,
-        tabIds: group.tabIds.filter((tabId) => visibleIds.includes(tabId))
-      }
-      if (groupItem.tabIds.length === 0) return
-
-      const itemsWithoutGroup = currentItems.filter(
-        (item) => !(item.type === 'group' && item.id === groupId)
-      )
-      const adjustedPosition = position > sourceIndex ? position - 1 : position
-      const insertIndex = clampIndex(adjustedPosition, 0, itemsWithoutGroup.length)
-      const nextItems = [...itemsWithoutGroup]
-      nextItems.splice(insertIndex, 0, groupItem)
-      const nextVisibleIds = flattenTabBarItems(nextItems)
-
-      set({
-        tabs: reorderVisibleTabs(state.tabs, nextVisibleIds),
-        tabGroups: orderGroupsByVisiblePosition(state.tabGroups, nextVisibleIds)
-      })
-    },
-
-    updateTabGroup: (groupId, updates) => {
-      set((state) => ({
-        tabGroups: state.tabGroups.map((group) =>
-          group.id === groupId
-            ? {
-                ...group,
-                ...updates,
-                title: updates.title?.trim() || group.title
-              }
-            : group
-        )
-      }))
-    },
-
-    toggleTabGroupCollapsed: (groupId) => {
-      set((state) => ({
-        tabGroups: state.tabGroups.map((group) =>
-          group.id === groupId ? { ...group, collapsed: !group.collapsed } : group
-        )
-      }))
-    },
-
-    ungroupTabs: (groupId) => {
-      set((state) => ({
-        tabGroups: state.tabGroups.filter((group) => group.id !== groupId)
-      }))
-    },
-
-    setTabGroups: (groups) => {
-      const validTabIds = new Set(get().tabs.map((tab) => tab.id))
-      set({
-        tabGroups: pruneTabGroups(
-          groups.map((group) => ({ ...group })),
-          validTabIds
-        )
-      })
-    },
-
-    setSplitLayout: (layout) => {
-      const state = get()
-      const next = createPanesForLayout(layout, state.tabs, state.activeTabId)
-      set({
-        splitLayout: layout,
-        splitPanes: next.panes,
-        activePaneId: next.activePaneId,
-        activeTabId: next.activeTabId
-      })
-    },
-
-    setActivePane: (paneId) => {
-      const state = get()
-      const pane = state.splitPanes.find((candidate) => candidate.id === paneId)
-      if (!pane) return
-      set({
-        activePaneId: paneId,
-        activeTabId: pane.activeTabId
-      })
-    },
-
-    setEditorSplitState: (splitState) => {
-      const state = get()
-      if (!splitState) {
-        const next = createPanesForLayout('single', state.tabs, state.activeTabId)
         set({
+          tabs: [],
+          popupSessionRefs: {},
+          recentlyClosedViews: preserveInHistory ? state.recentlyClosedViews : [],
+          viewGroups: [],
+          activeViewGroupId: 'view-main',
+          splitSizes: {},
+          tabGroups: [],
           splitLayout: 'single',
-          splitPanes: next.panes,
-          activePaneId: next.activePaneId,
-          activeTabId: next.activeTabId
+          splitPanes: [{ id: MAIN_PANE_ID, tabIds: [], activeTabId: null }],
+          activePaneId: MAIN_PANE_ID,
+          activeTabId: null,
+          scrollPositionsByTabId: {},
+          previewScalesByTabId: {},
+          recentlyClosedTabs: preserveInHistory
+            ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
+            : []
         })
-        return
-      }
+      },
 
-      const validTabIds = new Set(state.tabs.filter((tab) => !tab.isPopup).map((tab) => tab.id))
-      const paneCount = paneCountForLayout(splitState.layout) ?? 1
-      const usedPaneIds = new Set<string>()
-      const panes: EditorSplitPane[] = splitState.panes.slice(0, paneCount).map((pane, index) => {
-        const tabIds = pane.tabIds.filter((tabId) => validTabIds.has(tabId))
-        let id =
-          typeof pane.id === 'string' && pane.id && !usedPaneIds.has(pane.id)
-            ? pane.id
-            : createPaneId(index)
-        while (usedPaneIds.has(id)) id += '-restored'
-        usedPaneIds.add(id)
-        return {
-          id,
-          tabIds,
-          activeTabId:
-            pane.activeTabId && tabIds.includes(pane.activeTabId)
-              ? pane.activeTabId
-              : (tabIds[0] ?? null)
+      reopenLastClosedTab: (documents) => {
+        const current = get()
+        const last = current.recentlyClosedViews.at(-1)
+        if (last) {
+          const views = [...current.viewGroups]
+          const restoredDocuments = documents ?? last.documents
+          const view = {
+            ...last.view,
+            panes: last.view.panes.map((pane) => {
+              const snapshot = last.documents.find((tab) => tab.id === pane.activeTabId)
+              const currentDocument = current.tabs.find(
+                (tab) => tab.sessionId === snapshot?.sessionId
+              )
+              const id = currentDocument?.id ?? pane.activeTabId
+              return { ...pane, tabIds: id ? [id] : [], activeTabId: id }
+            })
+          }
+          views.splice(last.index, 0, view)
+          set({
+            tabs: [
+              ...current.tabs,
+              ...restoredDocuments.filter(
+                (tab) =>
+                  !current.tabs.some(
+                    (open) =>
+                      open.sessionId === tab.sessionId || pathKey(open.id) === pathKey(tab.id)
+                  )
+              )
+            ],
+            viewGroups: views,
+            activeViewGroupId: last.view.id,
+            recentlyClosedViews: current.recentlyClosedViews.slice(0, -1)
+          })
+          return true
         }
-      })
 
-      while (panes.length < paneCount) {
-        panes.push({ id: createPaneId(panes.length), tabIds: [], activeTabId: null })
-      }
+        const state = get()
+        const snapshot = state.recentlyClosedTabs[state.recentlyClosedTabs.length - 1]
+        if (!snapshot) return false
 
-      const usedTabIds = new Set(panes.flatMap((pane) => pane.tabIds))
-      const unusedTabIds =
-        'id' in splitState ? [] : [...validTabIds].filter((tabId) => !usedTabIds.has(tabId))
-      for (const [index, tabId] of unusedTabIds.entries()) {
-        panes[index % panes.length].tabIds.push(tabId)
-      }
-      for (const pane of panes) {
-        if (!pane.activeTabId) pane.activeTabId = pane.tabIds[0] ?? null
-      }
+        const { tab, scrollTop } = snapshot
+        const payload: TabOpenPayload = { ...tab, frontmatter: { ...tab.frontmatter } }
 
-      const activePaneExists = panes.some((pane) => pane.id === splitState.activePaneId)
-      const activePaneId = activePaneExists ? splitState.activePaneId : panes[0].id
-      const activeTabId = panes.find((pane) => pane.id === activePaneId)?.activeTabId ?? null
-
-      set({
-        splitLayout: splitState.layout,
-        splitSizes: validSplitSizes(splitState.sizes),
-        splitPanes: panes,
-        activePaneId,
-        activeTabId
-      })
-    },
-
-    closeAllTabs: (options) => {
-      const csvIds = get()
-        .tabs.filter((tab) => hasCsvSession(tab.id))
-        .map((tab) => tab.id)
-      if (csvIds.length) {
-        void (async () => {
-          for (const id of csvIds) if (!(await closeCsv(id))) return
-          get().closeAllTabs(options)
-        })()
-        return
-      }
-      const state = get()
-      const preserveInHistory = options?.preserveInHistory ?? false
-      const closedTabs = state.tabs.map((tab) => ({
-        tab,
-        scrollTop: state.scrollPositionsByTabId[tab.id] ?? 0
-      }))
-
-      set({
-        tabs: [],
-        viewGroups: [],
-        activeViewGroupId: 'view-main',
-        splitSizes: {},
-        tabGroups: [],
-        splitLayout: 'single',
-        splitPanes: [{ id: MAIN_PANE_ID, tabIds: [], activeTabId: null }],
-        activePaneId: MAIN_PANE_ID,
-        activeTabId: null,
-        scrollPositionsByTabId: {},
-        previewScalesByTabId: {},
-        recentlyClosedTabs: preserveInHistory
-          ? buildRecentlyClosedTabs(state.recentlyClosedTabs, closedTabs)
-          : state.recentlyClosedTabs
-      })
-    },
-
-    reopenLastClosedTab: () => {
-      const state = get()
-      const snapshot = state.recentlyClosedTabs[state.recentlyClosedTabs.length - 1]
-      if (!snapshot) return false
-
-      const { tab, scrollTop } = snapshot
-      const payload: TabOpenPayload = { ...tab, frontmatter: { ...tab.frontmatter } }
-
-      const wasOpen = get().tabs.some((candidate) => candidate.id === tab.id)
-      get().openTab(tab.id, tab.name, tab.parentName, payload, false)
-      if (!wasOpen && isEditableMarkdownTab(tab)) {
-        // A tab closed with unsaved edits comes back with those edits still
-        // unsaved, so autosave picks them up instead of treating them as disk.
-        set((current) => ({
-          tabs: current.tabs.map((candidate) =>
-            candidate.id === tab.id
-              ? {
-                  ...candidate,
-                  savedBodyContent: tab.savedBodyContent,
-                  diskNormalizedBody: tab.diskNormalizedBody,
-                  frontmatter: { ...candidate.frontmatter, savedRaw: tab.frontmatter.savedRaw }
-                }
-              : candidate
-          )
-        }))
-      }
-      if (scrollTop > 0) {
-        get().updateScrollPosition(tab.id, scrollTop)
-      }
-
-      set({
-        recentlyClosedTabs: state.recentlyClosedTabs.slice(0, -1)
-      })
-
-      return true
-    },
-
-    getTabsUnderPath: (pathPrefix) => {
-      const state = get()
-      return state.tabs.filter((t) => isPathAtOrUnder(t.id, pathPrefix))
-    },
-
-    getSessionSnapshot: () => {
-      const state = get()
-      const current = {
-        id: state.activeViewGroupId,
-        title:
-          state.viewGroups.find((group) => group.id === state.activeViewGroupId)?.title ??
-          `View ${state.viewGroups.length + 1}`,
-        layout: state.splitLayout,
-        panes: state.splitPanes,
-        activePaneId: state.activePaneId,
-        sizes: state.splitSizes
-      }
-      return {
-        activeTabId: state.activeTabId,
-        viewGroups: [...state.viewGroups.filter((group) => group.id !== current.id), current],
-        activeViewGroupId: state.activeViewGroupId,
-        tabGroups: pruneTabGroups(
-          state.tabGroups,
-          new Set(state.tabs.filter((t) => !t.isPopup).map((t) => t.id))
-        ),
-        editorSplit: {
-          layout: state.splitLayout,
-          activePaneId: state.activePaneId,
-          panes: state.splitPanes,
-          sizes: state.splitSizes
-        },
-        tabs: state.tabs
-          .filter((t) => !t.isPopup)
-          // Folds live in .maek/editor-state.json, not in the tab session.
-          .map((t) => ({
-            id: t.id,
-            name: t.name,
-            parentName: t.parentName,
-            isEphemeral: t.isEphemeral,
-            viewKind: t.viewKind
+        const wasOpen = get().tabs.some((candidate) => candidate.id === tab.id)
+        get().openTab(tab.id, tab.name, tab.parentName, payload, false)
+        if (!wasOpen && isEditableMarkdownTab(tab)) {
+          // A tab closed with unsaved edits comes back with those edits still
+          // unsaved, so autosave picks them up instead of treating them as disk.
+          set((current) => ({
+            tabs: current.tabs.map((candidate) =>
+              candidate.id === tab.id
+                ? {
+                    ...candidate,
+                    savedBodyContent: tab.savedBodyContent,
+                    diskNormalizedBody: tab.diskNormalizedBody,
+                    frontmatter: { ...candidate.frontmatter, savedRaw: tab.frontmatter.savedRaw }
+                  }
+                : candidate
+            )
           }))
+        }
+        if (scrollTop > 0) {
+          get().updateScrollPosition(tab.id, scrollTop)
+        }
+
+        set({
+          recentlyClosedTabs: state.recentlyClosedTabs.slice(0, -1)
+        })
+
+        return true
+      },
+
+      getTabsUnderPath: (pathPrefix) => {
+        const state = get()
+        return state.tabs.filter((t) => isPathAtOrUnder(t.id, pathPrefix))
+      },
+
+      getSessionSnapshot: () => {
+        const state = get()
+        return {
+          viewGroups: state.viewGroups,
+          activeViewGroupId: state.activeViewGroupId,
+          tabGroups: pruneTabGroups(
+            state.tabGroups,
+            new Set(state.viewGroups.map((view) => view.id))
+          ),
+          tabs: state.tabs
+            .filter(
+              (t) =>
+                !t.isPopup &&
+                state.viewGroups.some((view) =>
+                  view.panes.some((pane) => pane.activeTabId === t.id)
+                )
+            )
+            // Folds live in .maek/editor-state.json, not in the tab session.
+            .map((t) => ({
+              id: t.id,
+              name: t.name,
+              parentName: t.parentName,
+              isEphemeral: t.isEphemeral,
+              viewKind: t.viewKind
+            }))
+        }
       }
     }
-  }))
+  })
 )
 
 // Selector hooks for optimized re-renders
