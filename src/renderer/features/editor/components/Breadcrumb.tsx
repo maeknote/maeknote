@@ -1,4 +1,5 @@
 import { Fragment, useMemo, type ReactElement } from 'react'
+import { useLayout } from '@renderer/context'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
 import type { TabItem } from '../types'
 
@@ -13,11 +14,13 @@ interface FolderCrumb {
 
 /**
  * Parent folders of the tab's file, rendered inline before the file name in the
- * file header. Clicking a folder reveals it in the explorer.
+ * file header. Clicking a folder reveals it in the explorer, opening the
+ * sidebar first when it is collapsed.
  */
 export function Breadcrumb({ tab }: BreadcrumbProps): ReactElement | null {
   const rootPath = useWorkspaceStore((s) => s.rootPath)
   const setFocusNodeId = useWorkspaceStore((s) => s.setFocusNodeId)
+  const { isLeftCollapsed, toggleLeft } = useLayout()
 
   const folders = useMemo((): FolderCrumb[] => {
     if (!rootPath || !tab.id.startsWith(rootPath + '/')) return []
@@ -39,7 +42,10 @@ export function Breadcrumb({ tab }: BreadcrumbProps): ReactElement | null {
         <Fragment key={folder.path}>
           <button
             type="button"
-            onClick={() => setFocusNodeId(folder.path)}
+            onClick={() => {
+              if (isLeftCollapsed) toggleLeft()
+              setFocusNodeId(folder.path)
+            }}
             className="file-header-crumb"
             data-hover-hint={`Show ${folder.label} in file tree`}
           >
