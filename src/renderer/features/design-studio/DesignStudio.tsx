@@ -28,7 +28,7 @@ function ButtonGallery(): ReactElement {
     'ghost',
     'link'
   ]
-  const sizes: NonNullable<ButtonProps['size']>[] = ['default', 'sm', 'lg', 'icon']
+  const sizes: NonNullable<ButtonProps['size']>[] = ['default', 'sm', 'compact', 'lg', 'icon']
   return (
     <div className="studio-examples">
       {variants.map((variant) => (
@@ -46,7 +46,17 @@ function ButtonGallery(): ReactElement {
           {size === 'icon' ? <Plus /> : size}
         </Button>
       ))}
-      <Button disabled>Disabled</Button>
+      {variants.map((variant) => (
+        <Button key={`disabled-${variant}`} size="compact" variant={variant} disabled>
+          {variant} disabled
+        </Button>
+      ))}
+      <Button size="sm" disabled aria-busy="true">
+        Saving…
+      </Button>
+      <Button size="compact" variant="ghost">
+        Tab to check focus
+      </Button>
       <Button asChild>
         <a href="#tokens">Anchor button</a>
       </Button>

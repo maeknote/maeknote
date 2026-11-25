@@ -47,8 +47,7 @@ interface FilterEditorProps {
   onDone?: () => void
 }
 
-const INPUT_CLASS =
-  'w-full rounded-md border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-2 py-1.5 text-xs text-neutral-ink placeholder:text-muted-text focus:border-[var(--color-input-border-focus)] focus:outline-none'
+const INPUT_CLASS = 'database-input w-full'
 
 export function FilterEditor({
   column,
@@ -115,20 +114,20 @@ export function FilterEditor({
             <button
               type="button"
               onClick={onDone}
-              className="flex h-5 w-5 items-center justify-center rounded text-muted-text hover:bg-maek-red/15 hover:text-maek-red"
-              aria-label="Apply filter and close"
+              className="icon-button"
+              aria-label="Done editing filter"
             >
-              <Check className="h-3 w-3" />
+              <Check className="h-4 w-4" />
             </button>
           )}
           {onRemove && (
             <button
               type="button"
               onClick={onRemove}
-              className="flex h-5 w-5 items-center justify-center rounded text-muted-text hover:bg-red-500/15 hover:text-red-500"
+              className="icon-button"
               aria-label="Remove filter"
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-4 w-4" />
             </button>
           )}
         </div>

@@ -43,7 +43,7 @@ export function CopyButton({
     return (
       <button
         type="button"
-        className="focus-ring-red flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-text transition-colors hover:bg-[var(--color-overlay-bg)] hover:text-neutral-ink"
+        className="icon-button focus-ring-red"
         aria-label={copied ? 'Copied' : ariaLabel}
         data-tooltip={copied ? 'Copied' : ariaLabel}
         onClick={() => void handleClick()}
@@ -58,7 +58,7 @@ export function CopyButton({
       variant={quiet ? 'ghost' : 'outline'}
       size="sm"
       className={cn(
-        'h-8 shrink-0',
+        'shrink-0',
         quiet
           ? 'text-muted-text hover:bg-[var(--color-overlay-bg)] hover:text-neutral-ink'
           : 'border-[var(--color-border-subtle)] bg-transparent hover:bg-[var(--color-overlay-bg)]'
@@ -231,7 +231,7 @@ export function SkillCard({
         </button>
         <button
           type="button"
-          className="focus-ring-red flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-text transition-colors hover:bg-[var(--color-overlay-bg)] hover:text-neutral-ink"
+          className="icon-button focus-ring-red"
           aria-label="View source"
           onClick={onViewSource}
         >
@@ -286,7 +286,7 @@ export function SkillCard({
                       <div className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                         <button
                           type="button"
-                          className="focus-ring-red flex h-6 w-6 items-center justify-center rounded-full text-muted-text transition-colors hover:bg-[var(--color-overlay-bg)] hover:text-neutral-ink"
+                          className="icon-button focus-ring-red"
                           aria-label={`Show ${agent.label} copy in Finder`}
                           onClick={() => onReveal(state.folder as AgentSkillTargetId)}
                         >
@@ -295,7 +295,7 @@ export function SkillCard({
                         {removable && (
                           <button
                             type="button"
-                            className="focus-ring-red flex h-6 w-6 items-center justify-center rounded-full text-muted-text transition-colors hover:bg-[var(--color-overlay-bg)] hover:text-neutral-ink"
+                            className="icon-button focus-ring-red"
                             aria-label={`Remove from ${agent.label}`}
                             onClick={() => onRemove(agent.id, state.folder as AgentSkillTargetId)}
                           >
@@ -317,7 +317,7 @@ export function SkillCard({
               </p>
               <Button
                 size="sm"
-                className="h-8 shrink-0"
+                className="shrink-0"
                 disabled={busy || selected.length === 0}
                 onClick={onInstall}
               >

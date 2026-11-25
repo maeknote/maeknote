@@ -57,12 +57,12 @@ export function MathBlockView({
       >
         <button
           type="button"
-          className="math-block-toggle"
+          className="math-block-toggle preview-frame-icon-button"
           onClick={isEditing ? handleExitEditMode : handleEnterEditMode}
           aria-label={isEditing ? 'Done editing math block' : 'Edit math block'}
           data-tooltip={isEditing ? 'Done' : 'Edit'}
         >
-          {isEditing ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
+          {isEditing ? <Check className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
         </button>
 
         {isEditing && (

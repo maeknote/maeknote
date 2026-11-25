@@ -33,6 +33,7 @@ const dir = await mkdtemp(join(tmpdir(), 'maek-kanban-blink-'))
 const variant = process.argv[2] ?? 'success'
 const mode = process.argv[3] ?? 'keyboard'
 const renderer = `
+import {ToastProvider} from '${root}/src/renderer/shared/components';
 import React,{useState,useLayoutEffect} from 'react';import {createRoot} from 'react-dom/client';
 import {KanbanBoard} from '${root}/src/renderer/features/database/kanban/KanbanBoard';
 import {useDatabaseView} from '${root}/src/renderer/features/database/hooks/useDatabaseView';
@@ -44,7 +45,7 @@ const initial=[{id:'card',databaseId:'db',fileName:'Card.md',yamlData:{Status:'O
 const meta={id:'db',folderPath:'Records',schema:[group],updatedAt:1};
 let disk=initial,changed,pending;window.calls=0;window.syncs=0;
 useWorkspaceStore.setState({rootPath:'/fixture',databases:[meta]});
-window.api={onDatabaseRowsChanged:fn=>{changed=fn;return ()=>{}},databaseSync:async()=>{window.syncs++;return {success:true,rows:disk}},databaseGetAll:async()=>({success:true,databases:[meta]}),databaseApplyKanbanDrop:request=>{window.calls++;log('ipc-start');return new Promise((resolve,reject)=>{pending={request,resolve,reject}})}};
+window.api={databaseGetRows:async()=>({success:true,rows:disk}),onDatabaseRowsChanged:fn=>{changed=fn;return ()=>{}},databaseSync:async()=>{window.syncs++;return {success:true,rows:disk}},databaseGetAll:async()=>({success:true,databases:[meta]}),databaseApplyKanbanDrop:request=>{window.calls++;log('ipc-start');return new Promise((resolve,reject)=>{pending={request,resolve,reject}})}};
 window.settle=kind=>{if(!pending)throw Error('Missing pending save');if(kind==='throw'){pending.reject(Error('Injected save error'));return}if(kind==='failure'){pending.resolve({success:false,error:'Injected save failure'});return}disk=pending.request.orderedRowIds.map((id,i)=>{const row=disk.find(r=>r.id===id);if(pending.request.rowMove?.rowId!==id)return {...row,sortOrder:i};const yamlData={...row.yamlData};if(pending.request.rowMove.newValue===null)delete yamlData.Status;else yamlData.Status=pending.request.rowMove.newValue;return {...row,sortOrder:i,yamlData}});pending.resolve({success:true,rows:disk,database:meta})};
 window.external=()=>{changed({workspacePath:'/fixture',databaseId:'db'})};
 function snap(event){const card=document.querySelector('[data-rfd-draggable-id="card"]');log(event,{lane:card?.closest('[data-rfd-droppable-id]')?.getAttribute('data-rfd-droppable-id')??'clone-or-none',count:document.querySelectorAll('[data-rfd-draggable-id="card"]').length})}
@@ -52,7 +53,7 @@ new MutationObserver(()=>snap('dom')).observe(document.body,{subtree:true,childL
 function App(){const view=useDatabaseView('/fixture/Records');const {rows}=view;const handlers=useKanbanBoard({workspacePath:'/fixture',databaseId:'db',groupColumn:group,rows,laneOptions:group.options,applyAuthoritativeRows:view.applyAuthoritativeRows,suspendWatcher:view.suspendWatcher,resumeWatcher:view.resumeWatcher,reload:view.reload});
 useLayoutEffect(()=>log('rows-committed',{status:rows[0]?.yamlData.Status}),[rows]);
 return <div style={{display:'flex',height:600}}><KanbanBoard laneOptions={group.options} lanesByKey={new Map([...group.options,'__uncategorized__'].map(key=>[key,rows.filter(r=>(r.yamlData.Status??'__uncategorized__')===key).sort((a,b)=>a.sortOrder-b.sortOrder)]))} previewColumns={[]} laneColors={{}} onDragStart={handlers.onDragStart} onDragEnd={result=>{log('onDragEnd',{source:result.source,destination:result.destination});handlers.onDragEnd(result);snap('onDragEnd-return');requestAnimationFrame(()=>snap('first-frame'))}} onAddCard={()=>{}} onAddLane={()=>{}} onOpenAsPage={()=>{}} onOpenInPopup={()=>{}} onLaneColorChange={()=>{}} onMoveLane={()=>{}} onDeleteLane={()=>{}}/></div>}
-function Shell(){const [visible,setVisible]=useState(true);window.visibility=setVisible;return visible?<App/>:null}createRoot(document.getElementById('root')).render(<Shell/>);
+function Shell(){const [visible,setVisible]=useState(true);window.visibility=setVisible;return visible?<App/>:null}createRoot(document.getElementById('root')).render(<ToastProvider><Shell/></ToastProvider>);
 window.startFrames=()=>{let n=0;function frame(){snap('frame');if(++n<70)requestAnimationFrame(frame)}requestAnimationFrame(frame)};
 `
 await build({

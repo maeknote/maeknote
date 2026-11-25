@@ -1,3 +1,4 @@
+import { Button } from '@renderer/shared/components'
 // DatabaseKanbanView — orchestrator for the kanban view.
 //
 // Owns only the concerns above the DnD layer:
@@ -659,11 +660,14 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {error && (
-        <div role="alert" className="px-4 text-sm text-maek-red">
-          {error} <button onClick={() => void reload()}>Retry</button>
+        <div role="alert" className="px-4 text-sm text-[var(--color-destructive)]">
+          {error}{' '}
+          <Button size="compact" variant="ghost" onClick={() => void reload()}>
+            Retry
+          </Button>
         </div>
       )}
-      <div className="flex items-center gap-3 px-4 py-1.5 text-xs text-muted-text shrink-0">
+      <div className="flex items-center gap-3 px-4 py-1.5 text-xs text-muted-text shrink-0 overflow-x-auto whitespace-nowrap">
         <span>
           {filteredRows.length} {filteredRows.length === 1 ? 'card' : 'cards'}
           {filteredRows.length !== rows.length && (
@@ -675,9 +679,10 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
         {selectColumns.length > 1 && (
           <div className="ml-auto">
             <button
+              type="button"
               ref={groupByButtonRef}
               onClick={() => (showGroupSelector ? closeGroupByMenu() : openGroupByMenu())}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-overlay transition-colors text-xs text-muted-text"
+              className="database-toolbar-button"
             >
               <span className="opacity-60">Group by:</span>
               <span className="text-neutral-ink font-medium">{groupColumn.name}</span>
@@ -695,8 +700,8 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
                 const isActiveGroup = col.id === groupColumn.id
                 return (
                   <button
-                    key={col.id}
                     type="button"
+                    key={col.id}
                     onClick={() => void handleChangeGroupColumn(col.id)}
                     onMouseEnter={(e) => scheduleOpenFlyout(col.id, e.currentTarget)}
                     onMouseLeave={scheduleCloseFlyout}
@@ -755,11 +760,11 @@ export function DatabaseKanbanView({ databaseFolderPath }: DatabaseKanbanViewPro
         onClearAll={clearAllViewState}
         trailing={
           <button
-            ref={propertiesButtonRef}
             type="button"
+            ref={propertiesButtonRef}
             onClick={() => (propertiesOpen ? setPropertiesOpen(false) : openPropertiesMenu())}
             className={cn(
-              'flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-overlay transition-colors',
+              'database-toolbar-button',
               effectiveCardFieldIds.length > 0 && 'text-neutral-ink'
             )}
           >

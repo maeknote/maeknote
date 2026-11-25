@@ -68,8 +68,10 @@ export function DateColumnSelector({
         onClick={() => (open ? closeMenu() : openMenu())}
         disabled={!interactive}
         className={cn(
-          'flex items-center gap-1 px-2 py-0.5 rounded-md text-xs text-muted-text transition-colors',
-          interactive ? 'hover:bg-surface-overlay cursor-pointer' : 'cursor-default opacity-90'
+          'database-toolbar-button',
+          interactive
+            ? 'focus-bg hover:bg-surface-overlay cursor-pointer'
+            : 'cursor-default opacity-90'
         )}
       >
         <span className="opacity-60">{label}:</span>
@@ -94,7 +96,7 @@ export function DateColumnSelector({
                 'w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs transition-colors',
                 col.id === current.id
                   ? 'text-neutral-ink font-medium bg-surface-overlay'
-                  : 'text-muted-text hover:text-neutral-ink hover:bg-surface-overlay'
+                  : 'text-muted-text hover:text-neutral-ink focus-bg hover:bg-surface-overlay'
               )}
             >
               <span className="flex-1 truncate">{col.name}</span>

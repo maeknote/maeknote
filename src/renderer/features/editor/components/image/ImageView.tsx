@@ -234,7 +234,7 @@ export function ImageView(props: NodeViewProps) {
           />
           <button
             type="button"
-            className="maek-note-image-delete"
+            className="maek-note-image-delete preview-frame-icon-button focus-bg"
             contentEditable={false}
             onClick={handleDelete}
             aria-label="Delete image"

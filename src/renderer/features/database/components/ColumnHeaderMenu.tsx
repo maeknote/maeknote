@@ -190,7 +190,7 @@ export function ColumnHeaderMenu({
                 onClose()
               }
             }}
-            className="w-full rounded-md border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-2 py-1.5 text-sm text-neutral-ink placeholder:text-muted-text focus:border-[var(--color-input-border-focus)] focus:outline-none"
+            className="database-input w-full"
             placeholder="Column name"
           />
         </div>
@@ -415,13 +415,13 @@ function OptionsEditor({ columnId, options, onChange }: OptionsEditorProps): Rea
           }}
           placeholder="Add option…"
           spellCheck={false}
-          className="flex-1 min-w-0 rounded-md border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-2 py-1.5 text-xs text-neutral-ink placeholder:text-muted-text focus:border-[var(--color-input-border-focus)] focus:outline-none"
+          className="database-input flex-1"
         />
         <button
           type="button"
           onClick={addOption}
           disabled={draft.trim() === ''}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-text hover:bg-surface-overlay hover:text-neutral-ink disabled:opacity-30"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-text focus-bg hover:bg-surface-overlay hover:text-neutral-ink disabled:opacity-30"
           aria-label="Add option"
         >
           <Plus className="h-3.5 w-3.5" />

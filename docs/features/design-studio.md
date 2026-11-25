@@ -39,3 +39,7 @@ There is no runtime example generator, deletion tool or prop editor.
 storage parsing. `node scripts/workspace-experience-ui.mjs` exercises the studio
 and preview lifecycle in an isolated Electron window, including clipboard and
 quota failures. Physical touch/trackpad input remains a manual check.
+
+## Button states
+
+The existing Button gallery includes all semantic variants, default/sm/compact/lg/icon sizes, disabled variants, a busy example and a keyboard-focus specimen. Use the studio theme switch and actual hover/Tab interactions to check the live shared components.

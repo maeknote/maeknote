@@ -1,3 +1,4 @@
+import { Button } from '@renderer/shared/components'
 import type { DatabaseSyncProgressEvent } from '@shared/types'
 // DatabaseTableView - General-purpose table view for a database folder.
 //
@@ -569,7 +570,9 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
       >
         <p>Could not index notes.</p>
         <p>{error}</p>
-        <button onClick={() => void reload()}>Try again</button>
+        <Button size="compact" variant="ghost" onClick={() => void reload()}>
+          Try again
+        </Button>
       </div>
     )
   if (syncProgress && isLoading && rows.length === 0)
@@ -825,7 +828,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
            * the sticky handle area visually empty and lets horizontal lines start
            * cleanly at the first data column.
            */}
-          <thead className="sticky top-0 z-[2] bg-surface shadow-[0_4px_6px_-4px_rgba(0,0,0,0.1)] dark:shadow-[0_4px_6px_-4px_rgba(0,0,0,0.4)]">
+          <thead className="sticky top-0 z-[2] bg-surface border-b border-border-default">
             <tr>
               {/* Leading sticky handle cell — intentionally borderless */}
               <th className="sticky left-0 z-[3] w-8 bg-surface" aria-hidden="true" />
@@ -980,7 +983,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                 {dropTargetIdx === rowIdx && dragRowId !== row.id && (
                   <td
                     colSpan={columns.length + 3}
-                    className="absolute left-8 right-0 top-0 h-0.5 bg-blue-500 z-[5] pointer-events-none"
+                    className="absolute left-8 right-0 top-0 h-0.5 bg-maek-red z-[5] pointer-events-none"
                     aria-hidden="true"
                   />
                 )}
@@ -1070,7 +1073,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
               <tr aria-hidden="true">
                 <td
                   colSpan={columns.length + 3}
-                  className="h-0.5 bg-blue-500 pointer-events-none"
+                  className="h-0.5 bg-maek-red pointer-events-none"
                 />
               </tr>
             )}
@@ -1081,7 +1084,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
             // the "+ New row" button stay reachable at any scroll position.
             // Background must be opaque so scrolled rows don't bleed through —
             // the /30 tint sits on the tr over this opaque base.
-            <tfoot className="sticky bottom-0 z-[2] bg-surface shadow-[0_-4px_6px_-4px_rgba(0,0,0,0.1)] dark:shadow-[0_-4px_6px_-4px_rgba(0,0,0,0.4)]">
+            <tfoot className="sticky bottom-0 z-[2] bg-surface border-t border-border-default">
               {/*
                * Statistics row — always rendered when columns exist (even with zero
                * rows) so that the "+ New row" affordance in the leading handle cell
@@ -1092,11 +1095,11 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
               <tr className="bg-surface-overlay/30">
                 {/* Leading handle cell — hosts the persistent "+ New row" button. */}
                 <td className="sticky left-0 z-[3] w-8 bg-surface align-middle">
-                  <div className="group relative mx-auto flex h-6 w-6 items-center justify-center">
+                  <div className="group relative mx-auto flex h-7 w-7 items-center justify-center">
                     <button
                       type="button"
                       onClick={() => void handleAddRow()}
-                      className="flex h-6 w-6 items-center justify-center rounded-md text-muted-text hover:bg-surface-overlay hover:text-neutral-ink transition-colors"
+                      className="icon-button"
                       aria-label="New row"
                     >
                       <Plus className="h-3.5 w-3.5" />

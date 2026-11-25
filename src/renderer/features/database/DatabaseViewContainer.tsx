@@ -1,3 +1,4 @@
+import { Button } from '@renderer/shared/components'
 /**
  * DatabaseViewContainer - Routes to the active view (Table, Kanban, Timeline, Calendar)
  * and provides a view switcher in the header.
@@ -187,14 +188,16 @@ export function DatabaseViewContainer({
             <>
               <p>Could not index notes.</p>
               <p>{ensureError}</p>
-              <button
+              <Button
+                size="compact"
+                variant="ghost"
                 onClick={() => {
                   setEnsureError(null)
                   setAttempt((n) => n + 1)
                 }}
               >
                 Try again
-              </button>
+              </Button>
             </>
           ) : showFinding ? (
             <>

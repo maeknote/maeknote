@@ -7,6 +7,7 @@
 import { useRef, useState, type ReactElement } from 'react'
 import { Plus } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
+import { Button } from '@renderer/shared/components'
 
 interface AddOptionRowProps {
   onAdd: (newOption: string) => Promise<boolean>
@@ -58,10 +59,10 @@ export function AddOptionRow({ onAdd, existing }: AddOptionRowProps): ReactEleme
         }}
         placeholder="Add option…"
         spellCheck={false}
-        className="flex-1 min-w-0 rounded-md border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-2 py-1 text-xs text-neutral-ink placeholder:text-muted-text focus:border-[var(--color-input-border-focus)] focus:outline-none"
+        className="database-input flex-1"
       />
       {error && (
-        <span role="alert" className="text-xs text-maek-red">
+        <span role="alert" className="text-xs text-[var(--color-destructive)]">
           {error}
         </span>
       )}
@@ -69,7 +70,7 @@ export function AddOptionRow({ onAdd, existing }: AddOptionRowProps): ReactEleme
         type="button"
         onClick={submit}
         disabled={busy || draft.trim() === ''}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-text hover:bg-surface-overlay hover:text-neutral-ink disabled:opacity-30"
+        className="icon-button disabled:opacity-50"
         aria-label="Add option"
       >
         <Plus className="h-3.5 w-3.5" />
@@ -99,7 +100,7 @@ export function SelectOptionList({
       <button
         type="button"
         onClick={() => onPick('')}
-        className="w-full rounded-md px-2 py-1 text-left text-sm text-muted-text hover:bg-surface-overlay"
+        className="w-full rounded-md px-2 py-1 text-left text-sm text-muted-text focus-bg hover:bg-surface-overlay"
       >
         — Clear
       </button>
@@ -113,7 +114,7 @@ export function SelectOptionList({
           type="button"
           onClick={() => onPick(opt)}
           className={cn(
-            'w-full truncate rounded-md px-2 py-1 text-left text-sm hover:bg-surface-overlay',
+            'w-full truncate rounded-md px-2 py-1 text-left text-sm focus-bg hover:bg-surface-overlay',
             current === opt ? 'bg-surface-overlay/70 text-maek-red' : 'text-neutral-ink'
           )}
         >
@@ -152,20 +153,12 @@ interface EditorActionRowProps {
 export function EditorActionRow({ onCancel, onCommit }: EditorActionRowProps): ReactElement {
   return (
     <div className="mt-2 flex justify-end gap-1 border-t border-[var(--glass-border)] pt-2">
-      <button
-        type="button"
-        className="rounded-md px-2 py-1 text-xs text-muted-text hover:bg-surface-overlay hover:text-neutral-ink"
-        onClick={onCancel}
-      >
+      <Button size="compact" type="button" variant="ghost" onClick={onCancel}>
         Cancel
-      </button>
-      <button
-        type="button"
-        className="rounded-md bg-maek-red/10 px-2 py-1 text-xs font-medium text-maek-red hover:bg-maek-red/20"
-        onClick={onCommit}
-      >
-        Done
-      </button>
+      </Button>
+      <Button size="compact" type="button" onClick={onCommit}>
+        Save
+      </Button>
     </div>
   )
 }
@@ -190,7 +183,7 @@ export function MultiSelectOptionList({
       {options.map((opt) => (
         <label
           key={opt}
-          className="flex max-w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-neutral-ink hover:bg-surface-overlay"
+          className="flex max-w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-neutral-ink focus-bg hover:bg-surface-overlay"
         >
           <input
             type="checkbox"

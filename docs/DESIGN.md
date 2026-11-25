@@ -323,9 +323,9 @@ returns to the opener (Radix only restores to a `Dialog.Trigger`).
 
 ## 8. Focus States
 
-- **No focus ring** — all interactive elements use `outline: none` on focus
+- Controls use a theme-aware background change on keyboard focus; the global outline reset remains in place.
 - Do not use Tailwind `ring-*` or `focus-visible:ring-*` utilities
-- Use subtle background for keyboard navigation: `bg-black/[0.06]`
+- Use `.focus-bg` / `--color-hover` for keyboard navigation so both themes remain visible.
 - Use maek-red outline for tree items: `outline: 2px solid var(--color-maek-red)`
 - Dialog buttons, settings cards/swatches and settings navigation use the existing `.focus-ring-red` class (key color outline on `:focus-visible` only)
 
@@ -351,7 +351,7 @@ double-card around the document.
 |---------|------|
 | Header (file header / standalone `.preview-frame-toolbar`) | 32px tall, flush (no second toolbar row) |
 | Action button (`.preview-frame-icon-button`) | 28×28px, 16px icon, flat — no border/radius/background/shadow or press scale |
-| Action button states | hover = icon color change only; `:focus-visible` outline; `[aria-pressed]`/`[data-active]` = inked color; `:disabled` = 0.5 opacity |
+| Action button states | hover = icon color change only; `:focus-visible` = theme-aware background and ink; `[aria-pressed]`/`[data-active]` = inked color; `:disabled` = 0.5 opacity |
 | Document sheet (`.preview-surface`) | white page with no border, radius or shadow; keeps page aspect ratio and inter-page gap for PDF/PPTX/DOCX |
 | Page gutter (`.preview-gutter`) | `--color-preview-gutter` (warm concrete) behind paged previews (PDF/PPTX/DOCX) so pages stand out without a border; grid formats (XLSX/CSV) stay on the plain background |
 
@@ -367,6 +367,61 @@ Layout rules:
   horizontally instead of wrapping to a second line.
 
 ---
+
+## 11. Inline Images
+
+Images inside notes sit flush with the document: no decorative border, radius,
+or shadow. Selected and resizing images use a thin key-color outline. Resize
+grips stay neutral until hovered or dragged and appear only on image hover,
+selection, or control focus. Keep their hit areas larger than the visible grips.
+
+The delete action uses the shared 28px `preview-frame-icon-button` with a
+theme-aware paper background for contrast over image content. It appears on
+image hover, selection, or keyboard focus, with destructive color on hover/focus.
+Loading and unavailable-image states use a flat soft surface, subtle left rule,
+muted status text, and monospaced paths. All colors follow theme tokens.
+
+## 12. Actions and Database Controls
+
+Use the existing `Button` variants with semantic theme tokens. Primary actions
+use the key color, cancel/back/close use `ghost`, and destructive is reserved for
+data deletion or errors. Removing a filter or sort is a neutral action. `outline`
+is available when an action needs a separate boundary. All variants have a visible
+keyboard-focus state and share disabled opacity. Native buttons default to
+`type="button"`; form submissions explicitly opt into `submit`.
+
+| Context | Spec |
+|---------|------|
+| Dialog confirmations, onboarding navigation, permission banners | `size="sm"`: 36px, 14px text, 6px radius |
+| Draft Save/Cancel, compact actions and empty-state setup | `size="compact"`: 28px, 12px text, 6px radius |
+| Database toolbar triggers | `.database-toolbar-button`: 28px, 12px text |
+| Chrome icon actions | `.icon-button`: 28×28px, 16px icon, 6px radius |
+| Note overlays (math, code, image) | `.preview-frame-icon-button`: flat 28×28px, 16px icon |
+| Popover inputs | `.database-input`: 28px, semantic input tokens; textareas can grow |
+
+The existing 40px default and 44px `lg` remain available for deliberately spacious
+standalone actions and the Design Studio size specimens. Dialog actions explicitly
+use 36px. Settings cards no longer override confirmation buttons to 32px.
+Dialog and onboarding buttons retain `.focus-ring-red` as the documented outline
+exception. Hidden title, code, math and day-add actions reveal on keyboard focus.
+Icon-only actions use English `aria-label`s and the shared GlobalTooltip.
+
+Use **Save** for committing drafts, **Cancel** for discarding them, and **Done**
+for closing an editor whose changes are already applied live (math and filters).
+Preserve pending locks, failed-save drafts, Escape and outside-click behavior.
+
+Document images and math previews are flat; code source keeps its soft token
+background with a flat header. Source text uses `--font-mono`; KaTeX fonts and
+Mermaid's measurement font remain renderer-owned. Menus and dialogs retain one
+shared glass surface without extra shadow overrides.
+
+Database data units keep their own geometry: kanban cards have 8px corners,
+calendar/timeline bars use 6px segment corners, and user-selected lane/tag colors
+remain meaningful. Use neutral structure borders and no decorative hover shadows;
+drag feedback may use `shadow-floating`. Calendar day headers reserve 36px for
+the 28px add control and share this offset with the event overlay. Timeline titles
+switch from white over the bar to neutral ink outside it, including short events.
+Toolbar actions scroll horizontally in narrow panes instead of shrinking.
 
 ## Related Documents
 

@@ -55,7 +55,6 @@ function describeFiles(request: CustomPagePermissionRequest): string {
 
 const BANNER_CLASS =
   'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] px-[18px] py-2 text-xs text-[var(--color-neutral-ink)]'
-const BANNER_BUTTON_CLASS = 'h-7 px-3 text-xs'
 
 // "Connect to Maek" tip: shown when a free page never loaded `_api/page.js`.
 const CONNECT_TIP_CHECK_DELAYS_MS = [1000, 4000]
@@ -391,14 +390,10 @@ export function HtmlPreviewPane({
             </span>
           )}
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              className={BANNER_BUTTON_CLASS}
-              onClick={() => void handleDecide(false)}
-            >
+            <Button variant="outline" size="sm" onClick={() => void handleDecide(false)}>
               Deny
             </Button>
-            <Button className={BANNER_BUTTON_CLASS} onClick={() => void handleDecide(true)}>
+            <Button size="sm" onClick={() => void handleDecide(true)}>
               Allow
             </Button>
           </div>
@@ -409,7 +404,7 @@ export function HtmlPreviewPane({
           <span className="min-w-0 flex-1">
             This page saved a new version of itself. Reload to see it.
           </span>
-          <Button variant="outline" className={BANNER_BUTTON_CLASS} onClick={handleReload}>
+          <Button variant="outline" size="sm" onClick={handleReload}>
             Reload
           </Button>
         </div>

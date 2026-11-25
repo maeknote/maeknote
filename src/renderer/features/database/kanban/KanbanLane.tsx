@@ -70,7 +70,7 @@ export function KanbanLane({
     <div
       className={cn(
         'flex flex-col rounded-xl min-w-[272px] w-[272px] max-w-[272px] max-h-full shrink-0',
-        color.bg || 'bg-[var(--color-surface-secondary,rgba(0,0,0,0.03))]'
+        color.bg || 'bg-surface-overlay'
       )}
     >
       <div className="group/header relative flex flex-col items-center shrink-0">
@@ -162,7 +162,7 @@ export function KanbanLane({
         <button
           type="button"
           onClick={() => onAddCard(laneKey)}
-          className="flex items-center gap-1.5 w-full px-3 py-1.5 rounded-lg text-xs text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+          className="database-toolbar-button w-full justify-start"
         >
           <Plus className="w-3.5 h-3.5" />
           New

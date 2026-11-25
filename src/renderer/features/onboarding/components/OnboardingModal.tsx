@@ -180,18 +180,24 @@ export function OnboardingModal(): ReactElement | null {
           {/* Navigation buttons */}
           <div className="flex items-center gap-2">
             {!isFirstStep ? (
-              <Button type="button" variant="ghost" size="sm" onClick={prevStep}>
+              <Button
+                className="focus-ring-red"
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={prevStep}
+              >
                 <ArrowLeft className="h-4 w-4" />
                 Back
               </Button>
             ) : null}
 
             {isLastStep ? (
-              <Button type="button" size="sm" onClick={handleComplete}>
+              <Button className="focus-ring-red" type="button" size="sm" onClick={handleComplete}>
                 Get Started
               </Button>
             ) : (
-              <Button type="button" size="sm" onClick={nextStep}>
+              <Button className="focus-ring-red" type="button" size="sm" onClick={nextStep}>
                 Next
                 <ArrowRight className="h-4 w-4" />
               </Button>

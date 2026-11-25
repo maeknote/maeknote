@@ -149,11 +149,11 @@ export function ViewSwitcher({
                 'group flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors',
                 isActive
                   ? 'bg-surface-overlay text-neutral-ink'
-                  : 'text-muted-text hover:bg-surface-overlay/50 hover:text-neutral-ink'
+                  : 'text-muted-text focus-bg hover:bg-surface-overlay/50 hover:text-neutral-ink'
               )}
             >
               {editingViewId === view.id ? (
-                <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex h-7 min-w-0 items-center gap-1.5">
                   {viewIcon(view.type)}
                   <input
                     ref={inputRef}
@@ -169,7 +169,7 @@ export function ViewSwitcher({
                 <button
                   type="button"
                   onClick={() => onViewChange(view.id)}
-                  className="flex min-w-0 items-center gap-1.5"
+                  className="focus-bg flex h-7 min-w-0 items-center gap-1.5"
                 >
                   {viewIcon(view.type)}
                   <span className="max-w-32 truncate">{view.name}</span>
@@ -181,7 +181,7 @@ export function ViewSwitcher({
                   aria-label={`View actions for ${view.name}`}
                   onClick={(event) => openViewMenu(event, view.id)}
                   className={cn(
-                    'rounded p-0.5 text-muted-text opacity-0 transition-opacity hover:bg-surface hover:text-neutral-ink group-hover:opacity-100',
+                    'icon-button opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100',
                     isActive && 'opacity-100'
                   )}
                 >
@@ -196,7 +196,7 @@ export function ViewSwitcher({
           type="button"
           aria-label="Add view"
           onClick={() => (addMenuPosition ? setAddMenuPosition(null) : openAddMenu())}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-text transition-colors hover:bg-surface-overlay/50 hover:text-neutral-ink"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-text transition-colors focus-bg hover:bg-surface-overlay/50 hover:text-neutral-ink"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>

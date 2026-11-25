@@ -68,7 +68,7 @@ export function FirstWorkspaceSetupModal({
                 size="sm"
                 onClick={onChooseLocation}
                 disabled={isPickingLocation || isCreatingWorkspace}
-                className="shrink-0 bg-transparent"
+                className="shrink-0"
               >
                 {isPickingLocation ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Choose location
@@ -110,7 +110,13 @@ export function FirstWorkspaceSetupModal({
         </div>
 
         <div className="flex items-center justify-end border-t border-[var(--glass-border)] px-6 py-4">
-          <Button type="button" onClick={onCreate} disabled={isCreatingWorkspace}>
+          <Button
+            className="focus-ring-red"
+            type="button"
+            size="sm"
+            onClick={onCreate}
+            disabled={isCreatingWorkspace}
+          >
             {isCreatingWorkspace ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Create workspace
           </Button>

@@ -39,8 +39,7 @@ interface KanbanCardFieldEditorProps {
   onAddOption?: (newOption: string) => Promise<boolean>
 }
 
-const INPUT_CLASS =
-  'w-full rounded-md border border-[var(--color-input-border-focus)] bg-[var(--color-input-bg)] px-2 py-1.5 text-sm text-neutral-ink outline-none placeholder:text-muted-text'
+const INPUT_CLASS = 'database-input w-full'
 
 export function KanbanCardFieldEditor({
   column,
@@ -94,7 +93,7 @@ export function KanbanCardFieldEditor({
       className="p-2"
     >
       {error && (
-        <p role="alert" className="text-xs text-maek-red">
+        <p role="alert" className="text-xs text-[var(--color-destructive)]">
           {error}
         </p>
       )}

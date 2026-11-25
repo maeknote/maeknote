@@ -54,6 +54,7 @@ export function ExcludedFilesSection(): ReactElement {
           <li key={value} className="flex items-center justify-between gap-2">
             <code className="truncate">{value}</code>
             <Button
+              size="sm"
               variant="ghost"
               disabled={saving}
               aria-label={`Remove ${value}`}
@@ -83,7 +84,7 @@ export function ExcludedFilesSection(): ReactElement {
             setError('')
           }}
         />
-        <Button type="submit" disabled={saving || !pattern.trim()}>
+        <Button size="sm" type="submit" disabled={saving || !pattern.trim()}>
           Add
         </Button>
       </form>
@@ -105,6 +106,7 @@ export function ExcludedFilesSection(): ReactElement {
                   {folder}
                 </code>
                 <Button
+                  size="sm"
                   variant="ghost"
                   disabled={saving}
                   aria-label={`Always load ${folder}`}

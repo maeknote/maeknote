@@ -856,3 +856,7 @@ budget.
 
 Verification: `npm run test:view-groups`, `npm run test:view-groups:ui`.
 The UI harness uses a separate temporary Electron profile and synthetic files.
+
+## Block appearance and actions
+
+Math previews, images and Mermaid diagrams sit flat on the document. Code sources use the shared monospaced font and soft theme background. Math edit/done and code copy/source actions use flat 28px controls and reveal on keyboard focus. Inline math also opens with Enter or Space when focused. Checklists and table selections follow the chosen key color; parse errors use the destructive token.

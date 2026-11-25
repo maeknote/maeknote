@@ -53,6 +53,15 @@ export function MathInlineView({
       <span
         className="math-inline-shell"
         contentEditable={false}
+        role={isEditing ? undefined : 'button'}
+        tabIndex={isEditing ? undefined : 0}
+        aria-label={isEditing ? undefined : 'Edit inline math'}
+        onKeyDown={(event) => {
+          if (!isEditing && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault()
+            handleEnterEditMode()
+          }
+        }}
         onDoubleClick={isEditing ? undefined : handleEnterEditMode}
       >
         {isEditing ? (
@@ -68,12 +77,12 @@ export function MathInlineView({
             />
             <button
               type="button"
-              className="math-inline-done"
+              className="math-inline-done preview-frame-icon-button"
               onClick={handleExitEditMode}
               aria-label="Done editing inline math"
               data-tooltip="Done"
             >
-              <Check className="w-3 h-3" />
+              <Check className="w-4 h-4" />
             </button>
           </span>
         ) : preview.error ? (

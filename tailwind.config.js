@@ -43,7 +43,10 @@ export default {
         surface: 'var(--color-paper-white)',
         'surface-overlay': 'var(--color-overlay-bg)',
         'surface-overlay-strong': 'var(--color-overlay-bg-strong)',
-        'border-default': 'var(--color-structure-line)',
+        'border-default': ({ opacityValue }) =>
+          opacityValue === undefined
+            ? 'var(--color-structure-line)'
+            : `color-mix(in srgb, var(--color-structure-line) calc(${opacityValue} * 100%), transparent)`,
         'border-subtle': 'var(--color-border-subtle)',
         'input-bg': 'var(--color-input-bg)',
         'input-border': 'var(--color-input-border)'

@@ -203,12 +203,12 @@ export function ViewFilterSortToolbar({
           className={cn(
             'flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-neutral-ink',
             'bg-surface-overlay',
-            snapshot.isDragging && 'shadow-md ring-1 ring-black/5'
+            snapshot.isDragging && 'shadow-floating'
           )}
         >
           <span
             {...provided.dragHandleProps}
-            className="flex h-4 w-4 shrink-0 cursor-grab items-center justify-center text-muted-text hover:text-neutral-ink active:cursor-grabbing"
+            className="icon-button cursor-grab active:cursor-grabbing"
             aria-label={`Reorder sort ${column.name}`}
           >
             <GripVertical className="h-3 w-3" />
@@ -218,12 +218,12 @@ export function ViewFilterSortToolbar({
             type="button"
             onClick={() => toggleSortDirection(column.id, 'asc')}
             className={cn(
-              'flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] transition-colors',
+              'database-toolbar-button',
               ascActive
                 ? 'bg-maek-red/15 text-maek-red'
                 : 'text-muted-text hover:bg-surface hover:text-neutral-ink'
             )}
-            title={ascActive ? 'Clear ascending sort' : 'Sort ascending'}
+            aria-label={ascActive ? 'Clear ascending sort' : 'Sort ascending'}
             aria-pressed={ascActive}
           >
             <ArrowUp className="h-3 w-3" />
@@ -232,12 +232,12 @@ export function ViewFilterSortToolbar({
             type="button"
             onClick={() => toggleSortDirection(column.id, 'desc')}
             className={cn(
-              'flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] transition-colors',
+              'database-toolbar-button',
               descActive
                 ? 'bg-maek-red/15 text-maek-red'
                 : 'text-muted-text hover:bg-surface hover:text-neutral-ink'
             )}
-            title={descActive ? 'Clear descending sort' : 'Sort descending'}
+            aria-label={descActive ? 'Clear descending sort' : 'Sort descending'}
             aria-pressed={descActive}
           >
             <ArrowDown className="h-3 w-3" />
@@ -245,7 +245,7 @@ export function ViewFilterSortToolbar({
           <button
             type="button"
             onClick={() => onSetSort(column.id, null)}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-text hover:bg-red-500/20 hover:text-red-500"
+            className="icon-button"
             aria-label={`Remove sort on ${column.name}`}
           >
             <X className="h-3 w-3" />
@@ -301,11 +301,7 @@ export function ViewFilterSortToolbar({
               />
             )
           })}
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="rounded-md px-2 py-0.5 text-[10px] font-medium text-muted-text hover:bg-surface-overlay hover:text-neutral-ink transition-colors"
-          >
+          <button type="button" onClick={onClearAll} className="database-toolbar-button">
             Clear all
           </button>
         </div>
@@ -316,10 +312,7 @@ export function ViewFilterSortToolbar({
           ref={filterButtonRef}
           type="button"
           onClick={() => (filterPickerOpen ? closeFilterPicker() : openFilterPicker())}
-          className={cn(
-            'flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-overlay transition-colors',
-            hasFilter && 'text-neutral-ink'
-          )}
+          className={cn('database-toolbar-button', hasFilter && 'text-neutral-ink')}
         >
           <FilterIcon className="w-3 h-3" />
           <span>Filter</span>
@@ -331,10 +324,7 @@ export function ViewFilterSortToolbar({
           ref={sortButtonRef}
           type="button"
           onClick={() => (sortPickerOpen ? setSortPickerOpen(false) : openSortPicker())}
-          className={cn(
-            'flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-overlay transition-colors',
-            hasSort && 'text-neutral-ink'
-          )}
+          className={cn('database-toolbar-button', hasSort && 'text-neutral-ink')}
         >
           <ArrowUpDown className="w-3 h-3" />
           <span>Sort</span>
@@ -449,7 +439,7 @@ export function ViewFilterSortToolbar({
                   <button
                     type="button"
                     onClick={() => onReorderSort([])}
-                    className="text-[10px] text-muted-text hover:text-red-500"
+                    className="database-toolbar-button"
                   >
                     Clear
                   </button>
@@ -491,7 +481,7 @@ export function ViewFilterSortToolbar({
                     )}
                   </Droppable>
                 </DragDropContext>
-                <div className="my-1.5 border-t border-default" />
+                <div className="my-1.5 border-t border-border-default" />
               </>
             )}
 
@@ -515,7 +505,7 @@ export function ViewFilterSortToolbar({
                     <button
                       type="button"
                       onClick={() => onSetSort(col.id, 'asc')}
-                      className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-muted-text hover:bg-surface-overlay hover:text-neutral-ink transition-colors"
+                      className="database-toolbar-button"
                       aria-label={`Sort ${col.name} ascending`}
                     >
                       <ArrowUp className="w-3 h-3" />
@@ -524,7 +514,7 @@ export function ViewFilterSortToolbar({
                     <button
                       type="button"
                       onClick={() => onSetSort(col.id, 'desc')}
-                      className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-muted-text hover:bg-surface-overlay hover:text-neutral-ink transition-colors"
+                      className="database-toolbar-button"
                       aria-label={`Sort ${col.name} descending`}
                     >
                       <ArrowDown className="w-3 h-3" />

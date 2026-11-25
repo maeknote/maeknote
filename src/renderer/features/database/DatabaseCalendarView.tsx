@@ -1,3 +1,4 @@
+import { Button } from '@renderer/shared/components'
 /**
  * DatabaseCalendarView - Monthly calendar grid view for databases with a
  * date or date-range column.
@@ -63,7 +64,7 @@ const ROW_DRAG_MIME = 'application/x-maek-row-id'
 const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const BAR_HEIGHT = 20
 const BAR_GAP = 2
-const DAY_HEADER_HEIGHT = 26
+const DAY_HEADER_HEIGHT = 36
 const MIN_WEEK_HEIGHT = 100
 
 interface DatabaseCalendarViewProps {
@@ -451,13 +452,13 @@ export function DatabaseCalendarView({
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header: month nav on the left, date-column selector + row count on the right. */}
-      <div className="flex items-center justify-between px-4 py-2 shrink-0">
+      <div className="flex items-center justify-between gap-3 px-4 py-2 shrink-0 overflow-x-auto whitespace-nowrap">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={goToPreviousMonth}
             aria-label="Previous month"
-            className="w-7 h-7 flex items-center justify-center rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+            className="icon-button"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -468,14 +469,11 @@ export function DatabaseCalendarView({
             type="button"
             onClick={goToNextMonth}
             aria-label="Next month"
-            className="w-7 h-7 flex items-center justify-center rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
+            className="icon-button"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
-          <button
-            onClick={goToToday}
-            className="ml-2 px-2 py-1 text-xs font-medium text-muted-text hover:text-neutral-ink hover:bg-surface-overlay rounded-md transition-colors"
-          >
+          <button type="button" onClick={goToToday} className="database-toolbar-button ml-2">
             Today
           </button>
         </div>
@@ -496,8 +494,11 @@ export function DatabaseCalendarView({
       </div>
 
       {error && (
-        <p role="alert" className="px-4 text-sm text-maek-red">
-          {error} <button onClick={() => void reload()}>Retry</button>
+        <p role="alert" className="px-4 text-sm text-[var(--color-destructive)]">
+          {error}{' '}
+          <Button size="compact" variant="ghost" onClick={() => void reload()}>
+            Retry
+          </Button>
         </p>
       )}
       <ViewFilterSortToolbar
@@ -558,7 +559,7 @@ export function DatabaseCalendarView({
                         isHoverTarget && 'border-maek-red bg-maek-red/5'
                       )}
                     >
-                      <div className="flex items-center justify-between px-1 pt-1">
+                      <div className="flex items-center justify-between px-1 h-9">
                         <span
                           className={cn(
                             'text-xs font-medium w-5 h-5 flex items-center justify-center rounded-full',
@@ -570,9 +571,10 @@ export function DatabaseCalendarView({
                           {format(day, 'd')}
                         </span>
                         <button
+                          type="button"
                           onClick={() => void handleDayClick(day)}
-                          className="w-4 h-4 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink opacity-0 group-hover:opacity-100 transition-opacity"
-                          title="Add row"
+                          className="icon-button opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+                          aria-label="Add row"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -615,7 +617,7 @@ export function DatabaseCalendarView({
                           }
                         }}
                         className={cn(
-                          'absolute text-left text-[11px] leading-tight px-2 truncate flex items-center cursor-grab active:cursor-grabbing transition-colors shadow-sm select-none',
+                          'absolute text-left text-[11px] leading-tight px-2 truncate flex items-center cursor-grab active:cursor-grabbing transition-colors focus-ring-red select-none',
                           'bg-maek-red text-white hover:bg-maek-red/90',
                           seg.isStart ? 'rounded-l-md' : 'rounded-l-none',
                           seg.isEnd ? 'rounded-r-md' : 'rounded-r-none',
@@ -644,7 +646,7 @@ export function DatabaseCalendarView({
 
         {/* Unscheduled rows */}
         {unscheduled.length > 0 && (
-          <div className="mt-3 pt-3 border-t border-default">
+          <div className="mt-3 pt-3 border-t border-border-default">
             <p className="text-xs font-medium text-muted-text mb-1.5">
               Unscheduled ({unscheduled.length})
             </p>

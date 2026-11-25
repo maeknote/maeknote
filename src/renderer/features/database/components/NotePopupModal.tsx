@@ -338,7 +338,7 @@ export function NotePopupModal({
         {!popupTab && <div className="absolute top-0.5 right-3 z-10">{closeButton}</div>}
 
         {loadError && (
-          <div className="h-full flex items-center justify-center text-sm text-red-500">
+          <div className="h-full flex items-center justify-center text-sm text-[var(--color-destructive)]">
             {loadError}
           </div>
         )}

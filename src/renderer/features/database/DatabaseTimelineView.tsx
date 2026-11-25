@@ -1,3 +1,4 @@
+import { Button } from '@renderer/shared/components'
 import { parseTimelineRowDate } from './utils/timelineDates'
 /**
  * DatabaseTimelineView - Horizontal Gantt-style timeline view.
@@ -733,7 +734,7 @@ export function DatabaseTimelineView({
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Toolbar: date-column selector + scheduled count on the left, zoom on the right */}
-      <div className="flex items-center justify-between px-4 py-1.5 shrink-0">
+      <div className="flex items-center justify-between gap-3 px-4 py-1.5 shrink-0 overflow-x-auto whitespace-nowrap">
         <div className="flex items-center gap-2">
           <DateColumnSelector
             columns={dateColumnCandidates}
@@ -747,34 +748,36 @@ export function DatabaseTimelineView({
           <button
             type="button"
             onClick={() => void handleAddRow()}
-            className="flex items-center gap-1 px-2 h-6 rounded text-xs text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-            title="New row"
+            className="database-toolbar-button"
+            aria-label="New row"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New</span>
           </button>
-          <span className="mx-1 h-4 w-px bg-default/60" aria-hidden />
+          <span className="mx-1 h-4 w-px bg-structure-line" aria-hidden />
           <button
             type="button"
             onClick={scrollToToday}
-            className="px-2 h-6 rounded text-xs font-medium text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-            title="Scroll to today"
+            className="database-toolbar-button"
+            aria-label="Scroll to today"
           >
             Today
           </button>
-          <span className="mx-1 h-4 w-px bg-default/60" aria-hidden />
+          <span className="mx-1 h-4 w-px bg-structure-line" aria-hidden />
           <button
+            type="button"
             onClick={() => cycleZoom('out')}
-            className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-            title="Zoom out"
+            className="icon-button"
+            aria-label="Zoom out"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
           <span className="text-xs text-muted-text w-12 text-center">{zoomConfig.label}</span>
           <button
+            type="button"
             onClick={() => cycleZoom('in')}
-            className="w-6 h-6 flex items-center justify-center rounded text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-            title="Zoom in"
+            className="icon-button"
+            aria-label="Zoom in"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -792,8 +795,11 @@ export function DatabaseTimelineView({
       />
 
       {error && (
-        <p role="alert" className="px-4 text-sm text-maek-red">
-          {error} <button onClick={() => void reload()}>Retry</button>
+        <p role="alert" className="px-4 text-sm text-[var(--color-destructive)]">
+          {error}{' '}
+          <Button size="compact" variant="ghost" onClick={() => void reload()}>
+            Retry
+          </Button>
         </p>
       )}
       {/* Scrollable timeline (full-width, no sidebar) */}
@@ -807,7 +813,7 @@ export function DatabaseTimelineView({
         <div style={{ width: totalWidth, position: 'relative' }}>
           {/* Time header */}
           <div
-            className="sticky top-0 z-10 bg-surface border-b border-default"
+            className="sticky top-0 z-10 bg-surface border-b border-border-default"
             style={{ height: HEADER_HEIGHT }}
           >
             {/* Month labels row */}
@@ -815,7 +821,7 @@ export function DatabaseTimelineView({
               {monthLabels.map((m) => (
                 <div
                   key={`${m.month}-${m.startIdx}`}
-                  className="text-[10px] font-medium text-muted-text flex items-center px-1 border-r border-default/30"
+                  className="text-[10px] font-medium text-muted-text flex items-center px-1 border-r border-border-default/30"
                   style={{ width: m.span * zoomConfig.dayWidth }}
                 >
                   {m.month}
@@ -834,7 +840,7 @@ export function DatabaseTimelineView({
                   <div
                     key={i}
                     className={cn(
-                      'text-[9px] flex items-center justify-center border-r border-default/20',
+                      'text-[9px] flex items-center justify-center border-r border-border-default/20',
                       today && 'bg-maek-red/10 font-bold text-maek-red',
                       !today && isWeekend && 'bg-black/[0.05] dark:bg-white/[0.05]',
                       !today && 'text-muted-text',
@@ -925,18 +931,20 @@ export function DatabaseTimelineView({
                       }
                     }}
                     className={cn(
-                      'absolute inset-0 rounded-md bg-maek-red hover:bg-maek-red/90 transition-colors flex items-center px-2 select-none shadow-sm',
+                      'absolute inset-0 rounded-md bg-maek-red hover:bg-maek-red/90 transition-colors flex items-center px-2 select-none focus-ring-red',
                       isDragging ? 'cursor-grabbing' : 'cursor-grab'
                     )}
                     title={title}
                   >
-                    {/* Title is allowed to overflow the bar to the right so
-                        short-duration rows still show their identity. The
-                        text-shadow keeps the white label legible once it
-                        spills onto the timeline background. */}
+                    {/* Text follows the bar fill, then switches to neutral ink
+                        where short schedules leave the label on the document. */}
                     <span
-                      className="text-[11px] text-white font-medium whitespace-nowrap pointer-events-none"
-                      style={{ textShadow: '0 0 2px rgba(0,0,0,0.55), 0 1px 1px rgba(0,0,0,0.35)' }}
+                      className="text-[11px] font-medium whitespace-nowrap pointer-events-none"
+                      style={{
+                        backgroundImage: `linear-gradient(to right, white ${Math.max(0, width - 8)}px, var(--color-neutral-ink) ${Math.max(0, width - 8)}px)`,
+                        backgroundClip: 'text',
+                        color: 'transparent'
+                      }}
                     >
                       {title}
                       {isDragging && drag?.preview && (
@@ -975,7 +983,7 @@ export function DatabaseTimelineView({
             {/* Today line */}
             {todayOffset >= 0 && todayOffset <= totalDays && (
               <div
-                className="absolute top-0 bottom-0 w-px bg-red-500 z-5 pointer-events-none"
+                className="absolute top-0 bottom-0 w-px bg-maek-red z-5 pointer-events-none"
                 style={{
                   left: todayOffset * zoomConfig.dayWidth + zoomConfig.dayWidth / 2,
                   height: scheduled.length * (ROW_HEIGHT + ROW_GAP) || HEADER_HEIGHT
@@ -995,7 +1003,7 @@ export function DatabaseTimelineView({
 
       {/* Unscheduled rows */}
       {unscheduled.length > 0 && (
-        <div className="shrink-0 border-t border-default px-4 py-2 max-h-[120px] overflow-y-auto">
+        <div className="shrink-0 border-t border-border-default px-4 py-2 max-h-[120px] overflow-y-auto">
           <p className="text-xs font-medium text-muted-text mb-1">
             Unscheduled ({unscheduled.length})
           </p>

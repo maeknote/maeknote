@@ -240,3 +240,7 @@ with a 44.09 MB JSON payload. Larger cases overlapped fixture I/O, so these are
 not isolated performance comparisons. The user accepted the completed tests and
 stopped additional large local runs. See the execution plan for the full record
 and unmeasured renderer/paging gates.
+
+## Shared control styling
+
+The four views share 28px toolbar controls and compact Save/Cancel actions. Save commits a draft; filter Done closes a live editor. Failed saves keep drafts open and pending fields stay disabled. Title actions reveal on focus as well as hover. Popover inputs share semantic input tokens and one glass surface. Kanban retains lane colors and 8px cards without hover shadows; calendar day headers reserve 36px for add actions; timeline titles remain readable beyond short bars. Narrow calendar, kanban and timeline toolbars scroll horizontally. `npm run test:design-controls:ui` checks real renderer focus, rejected drafts, calendar drops, timeline move/resize, and busy confirmation behavior against an isolated in-memory IPC boundary.

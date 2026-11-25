@@ -344,7 +344,7 @@ export function FolderCustomizeSubmenu({
                   size="sm"
                   onClick={() => void handleReset()}
                   disabled={isSaving || !appearance}
-                  className="h-8 text-muted-text"
+                  className="text-muted-text"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Reset
@@ -352,11 +352,10 @@ export function FolderCustomizeSubmenu({
                 <div className="flex items-center gap-1.5">
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     onClick={closePanel}
                     disabled={isSaving}
-                    className="h-8 bg-transparent"
                   >
                     Cancel
                   </Button>
@@ -365,7 +364,6 @@ export function FolderCustomizeSubmenu({
                     size="sm"
                     onClick={() => void handleSave()}
                     disabled={isSaving}
-                    className="h-8"
                   >
                     Save
                   </Button>

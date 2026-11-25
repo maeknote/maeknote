@@ -63,11 +63,7 @@ export function ViewStateChipBar({
           />
         )
       })}
-      <button
-        type="button"
-        onClick={onClearAll}
-        className="ml-1 rounded-md px-2 py-1 text-[10px] font-medium text-muted-text hover:bg-surface-overlay hover:text-neutral-ink transition-colors"
-      >
+      <button type="button" onClick={onClearAll} className="ml-1 database-toolbar-button">
         Clear all
       </button>
     </div>
@@ -95,7 +91,7 @@ export function SortChip({
       <button
         type="button"
         onClick={onRemove}
-        className="flex h-4 w-4 items-center justify-center rounded-full text-muted-text hover:bg-red-500/20 hover:text-red-500"
+        className="icon-button"
         aria-label={`Remove sort on ${column.name}`}
       >
         <X className="h-2.5 w-2.5" />
@@ -128,7 +124,7 @@ export function FilterChip({
       <button
         type="button"
         onClick={onRemove}
-        className="flex h-4 w-4 items-center justify-center rounded-full text-muted-text hover:bg-red-500/20 hover:text-red-500"
+        className="icon-button"
         aria-label={`Remove filter on ${column.name}`}
       >
         <X className="h-2.5 w-2.5" />

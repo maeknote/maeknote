@@ -155,23 +155,23 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
         </button>
         {isMermaid && (
           <button
-            className="code-block-copy-btn code-block-source-toggle"
+            className="preview-frame-icon-button code-block-copy-btn code-block-source-toggle"
             onClick={() => setCodeVisible((visible) => !visible)}
             type="button"
             aria-label={codeVisible ? 'Hide source' : 'Show source'}
             data-tooltip={codeVisible ? 'Hide source' : 'Show source'}
           >
-            <Code2 className="w-3 h-3" />
+            <Code2 className="w-4 h-4" />
           </button>
         )}
         <button
-          className="code-block-copy-btn"
+          className="preview-frame-icon-button code-block-copy-btn"
           onClick={handleCopy}
           type="button"
           aria-label={copied ? 'Copied' : 'Copy'}
           data-tooltip={copied ? 'Copied' : 'Copy'}
         >
-          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
         </button>
       </div>
 

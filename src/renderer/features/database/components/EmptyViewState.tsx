@@ -5,6 +5,7 @@
 // always sees the same affordance when the view can't be rendered yet.
 
 import type { ReactElement } from 'react'
+import { Button } from '@renderer/shared/components'
 
 interface EmptyViewStateProps {
   icon: ReactElement
@@ -27,12 +28,9 @@ export function EmptyViewState({
         <div className="w-10 h-10 opacity-40 flex items-center justify-center">{icon}</div>
         <p className="text-sm font-medium">{title}</p>
         <p className="text-xs opacity-60">{description}</p>
-        <button
-          onClick={() => void onAction()}
-          className="mt-1 px-3 py-1.5 text-xs font-medium rounded-md bg-maek-red text-white hover:bg-maek-red/90 transition-colors"
-        >
+        <Button size="compact" onClick={() => void onAction()} className="mt-1">
           {actionLabel}
-        </button>
+        </Button>
       </div>
     </div>
   )

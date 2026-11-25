@@ -1,3 +1,4 @@
+import { TitleCellToolbar } from '../components/TitleCellToolbar'
 // KanbanCard — single draggable card. Pure presentation + hover actions +
 // inline property editing.
 //
@@ -16,7 +17,7 @@ import {
   type MouseEvent,
   type ReactElement
 } from 'react'
-import { Check, ExternalLink, GripHorizontal, Maximize2, Minus } from 'lucide-react'
+import { Check, GripHorizontal, Minus } from 'lucide-react'
 import type { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
 import { cn } from '@renderer/lib/utils'
@@ -242,10 +243,10 @@ export function KanbanCard({
       onContextMenu={onContextMenu}
       onBlur={handleCardBlur}
       className={cn(
-        'group/card relative rounded-lg border border-[var(--glass-border)] bg-surface p-3',
-        'hover:border-[var(--color-input-border-focus)] hover:shadow-sm',
+        'group/card relative rounded-lg border border-border-default bg-surface p-3',
+        'hover:border-[var(--color-input-border-focus)]',
         'min-w-0 select-none',
-        snapshot.isDragging && 'shadow-lg ring-1 ring-[var(--color-input-border-focus)]'
+        snapshot.isDragging && 'shadow-floating border-[var(--color-input-border-focus)]'
       )}
     >
       {/* Top-center drag handle. The card body is no longer the drag source —
@@ -259,40 +260,16 @@ export function KanbanCard({
           'absolute top-0.5 left-1/2 -translate-x-1/2 flex h-4 w-7 items-center justify-center',
           'rounded-md text-muted-text/70 hover:bg-surface-overlay hover:text-neutral-ink',
           'cursor-grab active:cursor-grabbing transition-opacity',
-          'opacity-0 group-hover/card:opacity-100',
+          'opacity-0 focus-visible:opacity-100 group-focus-within/card:opacity-100 group-hover/card:opacity-100',
           snapshot.isDragging && 'opacity-100'
         )}
       >
         <GripHorizontal className="h-3 w-3" />
       </div>
-      <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto transition-opacity">
-        <div className="group/btn relative">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              onOpenAsPage(row)
-            }}
-            className="title-cell-action-btn"
-            aria-label="Open in new tab"
-          >
-            <ExternalLink className="h-3 w-3" />
-          </button>
-        </div>
-        <div className="group/btn relative">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              onOpenInPopup(row)
-            }}
-            className="title-cell-action-btn"
-            aria-label="Open in center peek"
-          >
-            <Maximize2 className="h-3 w-3" />
-          </button>
-        </div>
-      </div>
+      <TitleCellToolbar
+        onOpenAsPage={() => onOpenAsPage(row)}
+        onOpenInPopup={() => onOpenInPopup(row)}
+      />
 
       {editingTitle ? (
         <input
@@ -303,7 +280,7 @@ export function KanbanCard({
           onBlur={commitTitle}
           onKeyDown={onTitleKeyDown}
           onClick={(e) => e.stopPropagation()}
-          className="w-full pr-12 rounded-sm border border-[var(--color-input-border-focus)] bg-[var(--color-input-bg)] px-1.5 py-0.5 text-sm font-medium text-neutral-ink outline-none"
+          className="w-full pr-14 rounded-sm border border-[var(--color-input-border-focus)] bg-[var(--color-input-bg)] px-1.5 py-0.5 text-sm font-medium text-neutral-ink outline-none"
           spellCheck={false}
         />
       ) : (
@@ -314,7 +291,7 @@ export function KanbanCard({
             if (onRenameRow) startTitleEdit()
           }}
           className={cn(
-            'block w-full pr-12 text-left text-sm font-medium text-neutral-ink truncate rounded-sm',
+            'block w-full pr-14 text-left text-sm font-medium text-neutral-ink truncate rounded-sm',
             onRenameRow && 'hover:bg-surface-overlay/60 transition-colors'
           )}
         >
@@ -347,7 +324,7 @@ export function KanbanCard({
                     )}
                     aria-pressed={checked}
                   >
-                    <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-default bg-surface-overlay text-neutral-ink">
+                    <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-border-default bg-surface-overlay text-neutral-ink">
                       {checked ? <Check className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
                     </span>
                     <span className="truncate">{col.name}</span>
@@ -441,7 +418,7 @@ export function KanbanCard({
                   className="inline-flex max-w-full items-center gap-1 rounded-sm px-1 py-0.5 text-xs text-muted-text text-left hover:bg-surface-overlay/60 transition-colors"
                   aria-pressed={false}
                 >
-                  <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-default bg-surface-overlay text-neutral-ink">
+                  <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-border-default bg-surface-overlay text-neutral-ink">
                     <Minus className="h-3 w-3" />
                   </span>
                   <span className="truncate italic text-muted-text/80">

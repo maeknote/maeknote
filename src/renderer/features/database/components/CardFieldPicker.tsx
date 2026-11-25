@@ -45,7 +45,7 @@ export function CardFieldPicker({
 
         {/* Title row — always shown, fixed. */}
         <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-text">
-          <span className="flex h-3.5 w-3.5 items-center justify-center rounded border border-default bg-surface-overlay text-neutral-ink">
+          <span className="flex h-3.5 w-3.5 items-center justify-center rounded border border-border-default bg-surface-overlay text-neutral-ink">
             <Check className="h-3 w-3" />
           </span>
           <span className="flex-1 truncate text-neutral-ink">Title</span>
@@ -64,7 +64,7 @@ export function CardFieldPicker({
                 onClick={() => onToggle(col.id, !on)}
                 className={cn(
                   'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors',
-                  'text-neutral-ink hover:bg-surface-overlay'
+                  'text-neutral-ink focus-bg hover:bg-surface-overlay'
                 )}
                 role="menuitemcheckbox"
                 aria-checked={on}
@@ -72,7 +72,9 @@ export function CardFieldPicker({
                 <span
                   className={cn(
                     'flex h-3.5 w-3.5 items-center justify-center rounded border',
-                    on ? 'bg-maek-red border-maek-red text-white' : 'border-default bg-surface'
+                    on
+                      ? 'bg-maek-red border-maek-red text-white'
+                      : 'border-border-default bg-surface'
                   )}
                 >
                   {on && <Check className="h-3 w-3" />}

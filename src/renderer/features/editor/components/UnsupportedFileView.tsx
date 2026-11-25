@@ -25,7 +25,7 @@ export function UnsupportedFileView({
         <FileWarning className="w-8 h-8 text-muted-text opacity-70" />
         <p className="text-sm text-neutral-ink">{message}</p>
         {filePath && (
-          <Button variant="outline" onClick={() => void open()}>
+          <Button size="sm" variant="outline" onClick={() => void open()}>
             Open in Another App
           </Button>
         )}

@@ -30,8 +30,7 @@ interface CellProps {
   onAddOption?: (newOption: string) => Promise<boolean>
 }
 
-const INPUT_CLASS =
-  'w-full h-full px-2 text-sm text-neutral-ink bg-[var(--color-input-bg)] border border-[var(--color-input-border-focus)] outline-none rounded-sm placeholder:text-muted-text'
+const INPUT_CLASS = 'database-input w-full'
 const READ_CLASS = 'w-full h-full px-3 py-1.5 text-sm text-neutral-ink truncate'
 const READ_CLASS_WRAP =
   'w-full h-full px-3 py-1.5 text-sm text-neutral-ink whitespace-pre-wrap break-words'
@@ -172,7 +171,7 @@ export function Cell({ column, value, onCommit: persist, onAddOption }: CellProp
     <div>
       <fieldset disabled={pending}>{editor}</fieldset>
       {saveError && (
-        <p role="alert" className="text-xs text-maek-red">
+        <p role="alert" className="text-xs text-[var(--color-destructive)]">
           {saveError}
         </p>
       )}
@@ -230,7 +229,7 @@ function TextEditor({ value, onCommit, close }: EditorProps): ReactElement {
         rows={1}
         className={cn(
           INPUT_CLASS,
-          'min-h-9 py-1.5 resize-none whitespace-pre-wrap break-words leading-5 overflow-hidden'
+          'min-h-7 py-1 resize-none whitespace-pre-wrap break-words leading-5 overflow-hidden'
         )}
         value={draft}
         onChange={(e) => {
@@ -325,8 +324,7 @@ function DateRangeEditor({ value, onCommit, close }: EditorProps): ReactElement 
     close()
   }
 
-  const rangeInputClass =
-    'flex-1 h-full px-1.5 text-xs text-neutral-ink bg-[var(--color-input-bg)] border border-[var(--color-input-border-focus)] outline-none rounded-sm'
+  const rangeInputClass = 'database-input flex-1'
 
   return (
     <CellEditorPanel onCommit={commit} onCancel={close} minWidth={300}>
@@ -471,7 +469,7 @@ function CellEditorPanel({
   return (
     <div
       ref={panelRef}
-      className="glass-surface absolute left-0 top-0 z-20 max-w-[360px] p-2 shadow-lg"
+      className="glass-surface absolute left-0 top-0 z-20 max-w-[360px] p-2"
       style={{ minWidth }}
     >
       {children}
