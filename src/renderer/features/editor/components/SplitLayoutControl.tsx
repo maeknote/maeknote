@@ -1,6 +1,6 @@
 import { FilePicker } from './FilePicker'
 import { useCallback, useRef, useState, type ReactElement } from 'react'
-import { PanelTop } from 'lucide-react'
+import { LayoutPanelLeft } from 'lucide-react'
 import { FloatingMenu, MenuItem, MenuSeparator } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
 import { MAX_SPLIT_PANES, presetPaneCount } from '@shared/layoutTree'
@@ -46,7 +46,7 @@ export function SplitLayoutControl({ paneId }: { paneId?: string }): ReactElemen
         aria-label="Pane actions"
         onClick={handleToggle}
       >
-        <PanelTop size={14} />
+        <LayoutPanelLeft size={14} />
       </button>
       <FloatingMenu
         isOpen={position !== null}

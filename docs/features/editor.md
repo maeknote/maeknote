@@ -841,7 +841,7 @@ and other panes unchanged; replaced files remain available in tabs. Selecting a
 file already visible in the split focuses its existing pane without duplication.
 Empty-pane actions fill and center within their pane in every split layout.
 
-The pane actions button (`PanelTop` icon) in a pane's file header acts on that
+The pane actions button (`LayoutPanelLeft` icon) in a pane's file header acts on that
 pane only. **Change Note…** (splits only) opens the note picker for it. **Open to
 Side** adds an empty pane to its right and opens the note picker for it. **Take
 Out of Split** moves the pane into its own single tab; the grip menu and the tab
