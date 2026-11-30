@@ -208,6 +208,43 @@ export function removePane(tree: PersistedLayoutNode, paneId: string): Persisted
   })
 }
 
+/**
+ * Split one pane into a preset shape in place: the pane keeps the first slot and
+ * the new IDs fill the rest. Only that pane's share is divided; other panes keep
+ * their sizes. Returns the tree unchanged when the result would exceed the cap.
+ */
+export function splitPaneInto(
+  tree: PersistedLayoutNode,
+  paneId: string,
+  preset: Exclude<LayoutPreset, 'single'>,
+  newIds: string[]
+): PersistedLayoutNode {
+  const order = paneOrder(tree)
+  const added = presetPaneCount(preset) - 1
+  if (!order.includes(paneId) || newIds.length !== added) return tree
+  if (newIds.some((id) => order.includes(id)) || new Set(newIds).size !== added) return tree
+  if (order.length + added > MAX_SPLIT_PANES) return tree
+  const base = uniqueSplitId(tree, `split-${newIds[0]}`)
+  const local = presetTree(preset, [paneId, ...newIds])
+  // presetTree names splits after its first pane; rename them so IDs stay unique.
+  const rename = (node: PersistedLayoutNode, index: { value: number }): PersistedLayoutNode =>
+    node.type === 'pane'
+      ? node
+      : {
+          ...node,
+          id: index.value++ === 0 ? base : `${base}-${index.value - 1}`,
+          children: node.children.map((child) => rename(child, index))
+        }
+  const subtree = rename(local, { value: 0 })
+  return normalizeTree(
+    replaceNode(
+      tree,
+      (node) => node.type === 'pane' && node.paneId === paneId,
+      () => subtree
+    )
+  )
+}
+
 /** Remove then insert. The pane ID is unchanged, so its preview runtime survives. */
 export function movePane(
   tree: PersistedLayoutNode,

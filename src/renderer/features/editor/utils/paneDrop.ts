@@ -48,9 +48,10 @@ export type PaneDropFile = { id: string; isDir: boolean; isDatabase?: boolean }
 export type PaneDropPointer = { zone: PaneDropZone; copy: boolean; newPaneId: string }
 
 const CENTER: PaneDropPointer = { zone: 'center', copy: false, newPaneId: '' }
-/** Edge bands are a quarter of the pane, kept between these sizes. */
-const BAND_MIN = 32
-const BAND_MAX = 160
+/** Edge bands are 35% of the pane, kept between these sizes; the middle 30% stays center. */
+const BAND_SHARE = 0.35
+const BAND_MIN = 40
+const BAND_MAX = 320
 /** An edge already chosen holds until the pointer is this far past its band. */
 const BAND_HOLD = 8
 
@@ -60,7 +61,8 @@ export function paneDropZone(
   point: { x: number; y: number },
   previous: PaneDropZone | null
 ): PaneDropZone {
-  const band = (length: number): number => Math.min(BAND_MAX, Math.max(BAND_MIN, length * 0.25))
+  const band = (length: number): number =>
+    Math.min(BAND_MAX, Math.max(BAND_MIN, length * BAND_SHARE))
   const bands: Record<LayoutEdge, number> = {
     left: band(size.width),
     right: band(size.width),

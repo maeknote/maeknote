@@ -19,7 +19,16 @@ import type {
   PersistedTab,
   PersistedTabGroup
 } from '@shared/types'
-import { matchPreset, paneOrder, presetTree, setSizes } from '@shared/layoutTree'
+import {
+  insertPane,
+  matchPreset,
+  MAX_SPLIT_PANES,
+  paneOrder,
+  presetPaneCount,
+  presetTree,
+  setSizes,
+  splitPaneInto
+} from '@shared/layoutTree'
 import { useHeadingCollapseStore } from './headingCollapseStore'
 import {
   assessEditableContent,
@@ -75,7 +84,12 @@ export interface TabState {
   /** Turn a split into single tabs, in pane order; the active note keeps the view ID. */
   separateView: (viewId: string) => void
   /** Move one pane's note out to a single tab right of the split. */
-  separatePane: (paneId: string) => void
+  /** Splits one pane of the active view into a preset shape; new slots start empty. */
+  splitPaneInto: (paneId: string, preset: Exclude<EditorSplitLayout, 'single'>) => void
+  /** Adds an empty pane right of this one and returns its ID, or null at the pane cap. */
+  openPaneToSide: (paneId: string) => string | null
+  /** Moves a pane's document into its own single tab; defaults to the active view. */
+  separatePane: (paneId: string, viewId?: string) => void
   createSplitView: (layout: EditorSplitLayout) => void
   openPayloadInPane: (
     viewId: string,
@@ -86,7 +100,6 @@ export interface TabState {
     payload: TabOpenPayload
   ) => void
   openAsSingle: (documentId: string) => void
-  removeFromSplit: (paneId: string) => void
   openInPane: (paneId: string, documentId: string) => void
   activateViewGroup: (id: string) => void
   closeViewGroup: (id: string) => void
@@ -452,10 +465,69 @@ export const useTabStore = create<TabState>()(
           activeViewGroupId: viewId
         })
       },
-      separatePane: (paneId) => {
-        if (deferPendingViewChange(() => get().separatePane(paneId))) return
+      splitPaneInto: (paneId, preset) => {
+        if (deferPendingViewChange(() => get().splitPaneInto(paneId, preset))) return
         const state = get()
         const view = state.viewGroups.find((item) => item.id === state.activeViewGroupId)
+        if (!view || !view.panes.some((pane) => pane.id === paneId)) return
+        const newIds = Array.from(
+          { length: presetPaneCount(preset) - 1 },
+          () => `pane-${crypto.randomUUID()}`
+        )
+        const tree = splitPaneInto(view.tree, paneId, preset, newIds)
+        if (tree === view.tree) return
+        set({
+          viewGroups: state.viewGroups.map((item) =>
+            item.id === view.id
+              ? {
+                  ...item,
+                  tree,
+                  panes: [
+                    ...item.panes,
+                    ...newIds.map((id) => ({ id, tabIds: [], activeTabId: null }))
+                  ],
+                  activePaneId: paneId
+                }
+              : item
+          )
+        })
+      },
+      openPaneToSide: (paneId) => {
+        const state = get()
+        const view = state.viewGroups.find((item) => item.id === state.activeViewGroupId)
+        if (!view || !view.panes.some((pane) => pane.id === paneId)) return null
+        if (view.panes.length >= MAX_SPLIT_PANES) return null
+        // The ID is fixed up front so the caller can target the pane even when
+        // pending edits delay the layout change.
+        const id = `pane-${crypto.randomUUID()}`
+        const apply = (): void => {
+          const current = get()
+          const target = current.viewGroups.find((item) => item.id === view.id)
+          if (!target || target.panes.length >= MAX_SPLIT_PANES) return
+          const tree = insertPane(target.tree, paneId, 'right', id)
+          if (tree === target.tree) return
+          set({
+            viewGroups: current.viewGroups.map((item) =>
+              item.id === target.id
+                ? {
+                    ...item,
+                    tree,
+                    panes: [...item.panes, { id, tabIds: [], activeTabId: null }],
+                    activePaneId: paneId
+                  }
+                : item
+            )
+          })
+        }
+        if (!deferPendingViewChange(apply)) apply()
+        return id
+      },
+      separatePane: (paneId, viewId) => {
+        if (deferPendingViewChange(() => get().separatePane(paneId, viewId))) return
+        const state = get()
+        const view = state.viewGroups.find(
+          (item) => item.id === (viewId ?? state.activeViewGroupId)
+        )
         const pane = view?.panes.find((item) => item.id === paneId)
         if (!view || !pane || view.panes.length < 2) return
         const documentId = pane.activeTabId
@@ -583,19 +655,6 @@ export const useTabStore = create<TabState>()(
           tree: { type: 'pane', paneId }
         })
         set({ viewGroups: views, activeViewGroupId: id })
-      },
-      removeFromSplit: (paneId) => {
-        if (deferPendingViewChange(() => get().removeFromSplit(paneId))) return
-        const state = get()
-        const panes = state.splitPanes.map((pane) =>
-          pane.id === paneId ? { ...pane, tabIds: [], activeTabId: null } : pane
-        )
-        const occupied = panes.filter((pane) => pane.activeTabId)
-        if (!occupied.length) return
-        set({
-          splitPanes: occupied.length === 1 ? occupied : panes,
-          activePaneId: occupied[0].id
-        })
       },
       openInPane: (paneId, documentId) => {
         if (deferPendingViewChange(() => get().openInPane(paneId, documentId))) return

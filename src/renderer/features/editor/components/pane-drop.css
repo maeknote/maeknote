@@ -20,7 +20,7 @@
 }
 
 /* Where the note lands: the whole pane in the middle, one half on an edge.
-   The inset change is the only motion in the hint. */
+   The border eases out from the whole pane to the half, slow enough to follow. */
 .pane-drop-preview {
   position: absolute;
   margin: 2px;
@@ -33,7 +33,13 @@
     color-mix(in srgb, var(--color-maek-red) 3%, transparent) 50%,
     color-mix(in srgb, var(--color-maek-red) 0.5%, transparent)
   );
-  transition: inset 140ms cubic-bezier(0.2, 0, 0, 1);
+  transition: inset 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: pane-drop-in 240ms ease-out;
+}
+@keyframes pane-drop-in {
+  from {
+    opacity: 0;
+  }
 }
 /* Edge fill deepens from the new seam toward the outer edge. */
 .pane-drop-target[data-edge] .pane-drop-preview {
@@ -62,6 +68,24 @@
   position: absolute;
   background: color-mix(in srgb, var(--color-maek-red) 70%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-maek-red) 14%, transparent);
+  animation: pane-drop-seam 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* The seam grows from its middle as the half settles. */
+@keyframes pane-drop-seam {
+  from {
+    opacity: 0;
+    scale: 1 0;
+  }
+}
+.pane-drop-seam[data-edge='top'],
+.pane-drop-seam[data-edge='bottom'] {
+  animation-name: pane-drop-seam-row;
+}
+@keyframes pane-drop-seam-row {
+  from {
+    opacity: 0;
+    scale: 0 1;
+  }
 }
 .pane-drop-seam[data-edge='left'],
 .pane-drop-seam[data-edge='right'] {
@@ -78,15 +102,20 @@
   height: 2px;
 }
 
+/* Follows the pointer in place of the drag ghost: the dragged item and its drop. */
 .pane-drop-card {
-  position: absolute;
-  transform: translate(-50%, -50%);
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 10px 14px;
+  max-width: 260px;
+  padding: 7px 11px;
+  font-size: 12px;
   color: var(--color-neutral-ink);
 }
 .pane-drop-card > span,
@@ -108,14 +137,6 @@
   outline: 1px dashed color-mix(in srgb, var(--color-maek-red) 30%, transparent);
   outline-offset: -3px;
 }
-.pane-drop-moving {
-  position: absolute;
-  top: 34px;
-  left: 8px;
-  color: var(--color-muted-text);
-  background: var(--color-paper-white);
-  padding: 2px 5px;
-}
 
 .pane-drop-success {
   margin: 2px;
@@ -123,7 +144,7 @@
   background: color-mix(in srgb, var(--color-maek-red) 8%, transparent);
   outline: 1px solid color-mix(in srgb, var(--color-maek-red) 45%, transparent);
   outline-offset: -1px;
-  animation: pane-drop-fade 180ms ease-out forwards;
+  animation: pane-drop-fade 360ms ease-out forwards;
 }
 @keyframes pane-drop-fade {
   to {
@@ -157,6 +178,10 @@
   .pane-drop-preview,
   [data-pane-drag-source] {
     transition: none;
+  }
+  .pane-drop-preview,
+  .pane-drop-seam {
+    animation: none;
   }
   .pane-drop-success {
     display: none;

@@ -90,7 +90,7 @@ export function PaneGrip({
         )}
         <MenuSeparator />
         <MenuItem
-          label="Separate Pane"
+          label="Take Out of Split"
           onClick={() => {
             setPosition(null)
             useTabStore.getState().separatePane(paneId)

@@ -77,13 +77,17 @@ test('pane zones: four bands, corners to the relatively closest edge, clamps and
   assert.equal(paneDropZone(size, { x: 200, y: 5 }, null), 'top')
   assert.equal(paneDropZone(size, { x: 200, y: 399 }, null), 'bottom')
   assert.equal(paneDropZone(size, { x: 20, y: 5 }, null), 'top')
-  // Small panes keep a 32px band; huge ones stop at 160px.
-  assert.equal(paneDropZone({ width: 100, height: 100 }, { x: 30, y: 50 }, null), 'left')
-  assert.equal(paneDropZone({ width: 2000, height: 800 }, { x: 170, y: 400 }, null), 'center')
-  // Band is 100px; the edge holds up to 108px once chosen.
-  assert.equal(paneDropZone(size, { x: 105, y: 200 }, null), 'center')
-  assert.equal(paneDropZone(size, { x: 105, y: 200 }, 'left'), 'left')
-  assert.equal(paneDropZone(size, { x: 110, y: 200 }, 'left'), 'center')
+  // Small panes keep a 40px band; huge ones stop at 320px.
+  assert.equal(paneDropZone({ width: 100, height: 100 }, { x: 38, y: 50 }, null), 'left')
+  assert.equal(paneDropZone({ width: 2000, height: 800 }, { x: 310, y: 400 }, null), 'left')
+  assert.equal(paneDropZone({ width: 2000, height: 800 }, { x: 330, y: 400 }, null), 'center')
+  // Band is 140px (35%); the edge holds up to 148px once chosen.
+  assert.equal(paneDropZone(size, { x: 135, y: 200 }, null), 'left')
+  assert.equal(paneDropZone(size, { x: 145, y: 200 }, null), 'center')
+  assert.equal(paneDropZone(size, { x: 145, y: 200 }, 'left'), 'left')
+  assert.equal(paneDropZone(size, { x: 150, y: 200 }, 'left'), 'center')
+  // The middle 30% of the pane is always center.
+  assert.equal(paneDropZone(size, { x: 141, y: 141 }, null), 'center')
 })
 
 const singleView = (id, paneId, doc) => ({

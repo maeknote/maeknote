@@ -14,10 +14,27 @@ export const usePaneDragStore = create<{
   leavingViewId: string | null
 }>(() => ({ session: null, applying: false, leavingViewId: null }))
 
+/** Explorer drags keep their own preview; group and split tab drags only reorder the bar. */
+export function ownsDragCard(source: PaneDragSource): boolean {
+  return source.kind === 'pane' || (source.kind === 'view' && !!source.single)
+}
+let emptyImage: HTMLElement | null = null
+function emptyDragImage(): HTMLElement {
+  if (!emptyImage?.isConnected) {
+    emptyImage = document.createElement('div')
+    emptyImage.setAttribute('aria-hidden', 'true')
+    emptyImage.style.cssText = 'position:fixed;top:-10px;left:-10px;width:1px;height:1px;opacity:0'
+    document.body.append(emptyImage)
+  }
+  return emptyImage
+}
+
 export function beginPaneDrag(data: DataTransfer, source: PaneDragSource): string | null {
   if (usePaneDragStore.getState().applying) return null
   const token = crypto.randomUUID()
   data.setData(PANE_DRAG_TYPE, token)
+  // Pane and tab drags show the drop layer's cursor card instead of the native ghost.
+  if (ownsDragCard(source)) data.setDragImage(emptyDragImage(), 0, 0)
   data.effectAllowed =
     source.kind === 'files' || (source.kind === 'view' && source.single) ? 'copyMove' : 'move'
   // One ID per drag, so the hover preview and the applied split name the same new pane.

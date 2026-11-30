@@ -15,7 +15,8 @@ const {
   setSizes,
   treeShape,
   reconcileTree,
-  isValidTree
+  isValidTree,
+  splitPaneInto
 } = tree
 const leaf = (paneId) => ({ type: 'pane', paneId })
 const split = (direction, children, sizes, id = `s-${direction}-${children.length}`) => ({
@@ -174,4 +175,25 @@ test('session v7 round-trips trees; v6 converts sizes; broken trees fall back to
     viewGroups: [{ ...session.viewGroups[0], tree: split('row', [leaf('p1'), leaf('ghost')]) }]
   })
   assert.equal(treeShape(broken.viewGroups[0].tree), 'row(p1,p2,p3)')
+})
+
+test('splitPaneInto divides one pane in place and respects the cap', () => {
+  const row = split('row', [leaf('a'), leaf('b')], [60, 40], 'root')
+  const columns = splitPaneInto(row, 'b', 'columns-2', ['n1'])
+  assert.equal(treeShape(columns), 'row(a,b,n1)', 'Same direction flattens')
+  assert.deepEqual(
+    columns.sizes.map((size) => Math.round(size)),
+    [60, 20, 20]
+  )
+  const rows = splitPaneInto(row, 'b', 'rows-2', ['n1'])
+  assert.equal(treeShape(rows), 'row(a,column(b,n1))')
+  assert.deepEqual(rows.sizes, [60, 40], 'Other panes keep their share')
+  const grid = splitPaneInto(leaf('a'), 'a', 'grid-2x2', ['n1', 'n2', 'n3'])
+  assert.equal(treeShape(grid), 'column(row(a,n1),row(n2,n3))')
+  assert.ok(isValidTree(grid, ['a', 'n1', 'n2', 'n3']))
+  assert.equal(splitPaneInto(row, 'a', 'grid-2x2', ['n1', 'n2', 'n3']), row, 'Five panes refused')
+  assert.equal(splitPaneInto(row, 'a', 'columns-2', ['b']), row, 'Duplicate ID refused')
+  assert.equal(splitPaneInto(row, 'x', 'columns-2', ['n1']), row, 'Unknown pane refused')
+  const nested = splitPaneInto(rows, 'a', 'rows-2', ['n2'])
+  assert.ok(isValidTree(nested, ['a', 'n2', 'b', 'n1']), 'Split IDs stay unique')
 })

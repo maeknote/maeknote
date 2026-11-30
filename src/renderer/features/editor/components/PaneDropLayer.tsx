@@ -1,14 +1,17 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
   type ReactElement,
   type DragEvent
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
   endPaneDrag,
   isPaneDrag,
+  ownsDragCard,
   PANE_DRAG_TYPE,
   usePaneDragStore
 } from '@renderer/shared/stores/paneDragStore'
@@ -35,8 +38,8 @@ const EDGE_WORD: Record<PaneDropEdge, string> = {
   top: 'up',
   bottom: 'down'
 }
-/** Below this, the card sits in the middle of the pane instead of the preview half. */
-const CARD_AREA = { width: 220, height: 120 }
+/** The cursor card sits below-right of the pointer, flipping before the window edge. */
+const CARD_OFFSET = { x: 14, y: 18 }
 
 /** The half of the target a new pane would take, as an inset of the target box. */
 function edgeInset(edge: PaneDropEdge | null): CSSProperties {
@@ -52,6 +55,21 @@ function edgeInset(edge: PaneDropEdge | null): CSSProperties {
     default:
       return { inset: 0 }
   }
+}
+
+function placeCard(card: HTMLElement | null, point: { x: number; y: number }): void {
+  if (!card) return
+  const width = card.offsetWidth
+  const height = card.offsetHeight
+  const x =
+    point.x + CARD_OFFSET.x + width > window.innerWidth - 8
+      ? point.x - CARD_OFFSET.x - width
+      : point.x + CARD_OFFSET.x
+  const y =
+    point.y + CARD_OFFSET.y + height > window.innerHeight - 8
+      ? point.y - CARD_OFFSET.y - height
+      : point.y + CARD_OFFSET.y
+  card.style.transform = `translate(${Math.max(8, x)}px, ${Math.max(8, y)}px)`
 }
 
 function label(drop: PaneDropIntent): string {
@@ -114,6 +132,9 @@ export function PaneDropLayer(): ReactElement {
     workspace: typeof workspace
   } | null>(null)
   const focusOrigin = useRef<HTMLElement | null>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const lastPoint = useRef<{ x: number; y: number } | null>(null)
+  const [pointerInside, setPointerInside] = useState(false)
 
   // The tab bar dims the single tab that this drop would take out of the bar.
   const leavingViewId =
@@ -152,6 +173,30 @@ export function PaneDropLayer(): ReactElement {
     )
       endPaneDrag(session.token, true)
   }, [session, view, views, workspace, tabs, source, single, workspaceFiles])
+
+  // The card follows the pointer anywhere in the window; moved directly, without renders.
+  useEffect(() => {
+    if (!session) {
+      setPointerInside(false)
+      return
+    }
+    const place = (event: globalThis.DragEvent): void => {
+      lastPoint.current = { x: event.clientX, y: event.clientY }
+      setPointerInside(true)
+      placeCard(cardRef.current, lastPoint.current)
+    }
+    const leave = (event: globalThis.DragEvent): void => {
+      if (!event.relatedTarget) setPointerInside(false)
+    }
+    window.addEventListener('dragover', place, true)
+    window.addEventListener('dragenter', place, true)
+    document.addEventListener('dragleave', leave, true)
+    return () => {
+      window.removeEventListener('dragover', place, true)
+      window.removeEventListener('dragenter', place, true)
+      document.removeEventListener('dragleave', leave, true)
+    }
+  }, [session])
 
   useEffect(() => {
     if (!session) return
@@ -311,7 +356,7 @@ export function PaneDropLayer(): ReactElement {
       setTimeout(() => {
         setCompleted(false)
         setSuccess(null)
-      }, 220)
+      }, 400)
     }
     usePaneDragStore.setState({ applying: false })
     endPaneDrag()
@@ -355,20 +400,13 @@ export function PaneDropLayer(): ReactElement {
           : 'Opening…'
       : label(intent)
     : ''
-  // The card sits in the preview half when that half has room for it.
-  const half =
-    target && edge
-      ? {
-          width: edge === 'left' || edge === 'right' ? target.width / 2 : target.width,
-          height: edge === 'top' || edge === 'bottom' ? target.height / 2 : target.height
-        }
-      : null
-  const cardAtHalf =
-    !!half && half.width >= CARD_AREA.width && half.height >= CARD_AREA.height && !!edge
-  const cardStyle: CSSProperties = {
-    left: cardAtHalf && edge === 'left' ? '25%' : cardAtHalf && edge === 'right' ? '75%' : '50%',
-    top: cardAtHalf && edge === 'top' ? '25%' : cardAtHalf && edge === 'bottom' ? '75%' : '50%'
-  }
+  // Over a pane the card names the drop; elsewhere it stands in for the dragged item.
+  const ownCard = !!source && ownsDragCard(source)
+  const showCard = !!session && pointerInside && (ownCard || !!intent)
+  // Place a newly shown or resized card before paint, at the last known pointer.
+  useLayoutEffect(() => {
+    if (showCard && lastPoint.current) placeCard(cardRef.current, lastPoint.current)
+  }, [showCard, action, sourceName])
   return (
     <div ref={ref} className="pane-drop-root" data-pane-drop-active={!!session || undefined}>
       {success && <div className="pane-drop-success" style={success} />}
@@ -399,11 +437,7 @@ export function PaneDropLayer(): ReactElement {
               />
             )
           })}
-          {originSlot && (
-            <div className="pane-drop-source" style={originSlot}>
-              <span className="pane-drop-moving">Moving</span>
-            </div>
-          )}
+          {originSlot && <div className="pane-drop-source" style={originSlot} />}
           {target && intent && (
             <div
               className="pane-drop-target"
@@ -412,15 +446,19 @@ export function PaneDropLayer(): ReactElement {
               style={target}
             >
               <div className="pane-drop-preview" style={edgeInset(edge)} />
-              {edge && !neutral && <div className="pane-drop-seam" data-edge={edge} />}
-              <div className="pane-drop-card glass-surface" style={cardStyle}>
-                <span title={sourceName}>{sourceName}</span>
-                <strong data-muted={neutral || undefined}>{action}</strong>
-              </div>
+              {edge && !neutral && <div key={edge} className="pane-drop-seam" data-edge={edge} />}
             </div>
           )}
         </>
       )}
+      {showCard &&
+        createPortal(
+          <div ref={cardRef} className="pane-drop-card glass-surface" aria-hidden="true">
+            <span>{sourceName}</span>
+            {intent && <strong data-muted={neutral || undefined}>{action}</strong>}
+          </div>,
+          document.body
+        )}
       <span className="sr-only" role="status" aria-live="polite">
         {intent ? `${sourceName ?? ''}. ${action}` : completed ? 'Pane updated' : ''}
       </span>

@@ -154,7 +154,7 @@ export async function applyPaneDrop(args: {
           throw new Error(
             intent.kind === 'split'
               ? 'Could not split this pane. Try Open to Side in the split menu.'
-              : 'Could not open this note. Try Change note in the pane header.'
+              : 'Could not open this note. Try Change Note in the pane actions menu.'
           )
         if (!valid()) return { status: 'cancelled' }
         document = loaded
@@ -187,7 +187,7 @@ export async function applyPaneDrop(args: {
           ? error.message
           : args.preview.kind === 'split'
             ? 'Could not split this pane. Try Open to Side in the split menu.'
-            : 'Could not change this pane. Try Change note in the pane header.'
+            : 'Could not change this pane. Try Change Note in the pane actions menu.'
     }
   } finally {
     stopViews()

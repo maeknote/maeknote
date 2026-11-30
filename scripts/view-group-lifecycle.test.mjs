@@ -374,3 +374,53 @@ test('Separate All splits in reading order; Separate Pane moves one note out', (
   assert.equal(state.splitPanes.length, 1, 'One pane left becomes single')
   assert.equal(state.viewGroups.length, before, 'Existing single of n1 is reused')
 })
+
+test('split actions act on one pane: Split into keeps other panes, Open to Side adds beside it', () => {
+  useTabStore.getState().closeAllTabs({ preserveInHistory: false })
+  for (const id of ['p1.md', 'p2.md']) open(id)
+  const first = useTabStore.getState().viewGroups[0].id
+  useTabStore.getState().activateViewGroup(first)
+  useTabStore.getState().setSplitLayout('columns-2')
+  let state = useTabStore.getState()
+  const [left, right] = state.splitPanes.map((pane) => pane.id)
+  state.openInPane(right, 'p2.md')
+  state.updateSplitSizes(state.splitTree.id, [70, 30])
+
+  // Two Columns on the right pane divides only its 30%: three columns, notes kept.
+  useTabStore.getState().splitPaneInto(right, 'columns-2')
+  state = useTabStore.getState()
+  assert.equal(state.splitTree.direction, 'row')
+  assert.deepEqual(
+    state.splitTree.sizes.map((size) => Math.round(size)),
+    [70, 15, 15]
+  )
+  assert.deepEqual(
+    state.splitPanes.map((pane) => pane.activeTabId),
+    ['p1.md', 'p2.md', null],
+    'Existing notes stay; the new slot is empty'
+  )
+  assert.equal(state.activePaneId, right)
+
+  // Two Rows on the left pane would make four; the grid would make six and is refused.
+  useTabStore.getState().splitPaneInto(left, 'grid-2x2')
+  assert.equal(useTabStore.getState().splitPanes.length, 3, 'Over the cap does nothing')
+  useTabStore.getState().splitPaneInto(left, 'rows-2')
+  state = useTabStore.getState()
+  assert.equal(state.splitPanes.length, 4)
+  assert.equal(state.splitTree.children[0].direction, 'column', 'Left pane is now stacked')
+  assert.equal(useTabStore.getState().openPaneToSide(left), null, 'No room at four panes')
+
+  // Open to Side on a single view puts an empty pane right of it.
+  open('p3.md')
+  const added = useTabStore.getState().openPaneToSide(useTabStore.getState().activePaneId)
+  state = useTabStore.getState()
+  assert.ok(added)
+  assert.deepEqual(
+    state.splitPanes.map((pane) => pane.id),
+    [state.splitTree.children[0].paneId, added]
+  )
+  assert.deepEqual(
+    state.splitPanes.map((pane) => pane.activeTabId),
+    ['p3.md', null]
+  )
+})

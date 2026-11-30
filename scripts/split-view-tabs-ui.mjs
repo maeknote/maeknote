@@ -109,6 +109,10 @@ assert.equal(await run(()=>document.querySelector('[data-tab-id="'+window.fixtur
 await run(()=>document.querySelector('[data-tab-id="'+window.fixture.first+'"]').click());await pause();
 assert.equal(await run(()=>window.fixture.store.getState().splitLayout),'columns-2');
 assert.deepEqual(await run(()=>window.fixture.store.getState().splitPanes.map(p=>p.activeTabId)),['Brief.md','Research.pdf']);
+// Change Note lives in each pane's actions menu.
+const paneActions=async(index)=>{await win.webContents.executeJavaScript('window.__paneIndex='+index);await run(()=>[...document.querySelectorAll('button')].filter(e=>e.getAttribute('aria-label')==='Pane actions')[window.__paneIndex].click());await pause()};
+const hasChangeNote=()=>run(()=>[...document.querySelectorAll('button')].some(e=>e.textContent==='Change Note…'));
+const changeNote=async(index)=>{await paneActions(index);await run(()=>[...document.querySelectorAll('button')].find(e=>e.textContent==='Change Note…').click());await pause()};
 // Focus the isolated window so Chromium emits native focus events.
 win.show();win.focus();win.webContents.focus();await pause();
 // File tabs always navigate, even after focusing a destination pane.
@@ -116,22 +120,22 @@ await run(()=>document.querySelectorAll('[data-preview-slot] input[aria-label="F
 await run(()=>document.querySelector('[data-tab-id="'+window.fixture.replacement+'"]').click());await pause();
 assert.equal(await run(()=>window.fixture.store.getState().activeViewGroupId),await run(()=>window.fixture.replacement));
 assert.equal(await run(()=>window.fixture.store.getState().splitLayout),'single');
-assert.equal(await run(()=>document.querySelectorAll('[aria-label="Change note in this pane"]').length),0);
+await paneActions(0);assert.equal(await hasChangeNote(),false,'Single view has no Change Note');await run(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await pause();
 await run(()=>document.querySelector('[data-tab-id="'+window.fixture.first+'"]').click());await pause();
 assert.deepEqual(await run(()=>window.fixture.store.getState().splitPanes.map(p=>p.activeTabId)),['Brief.md','Research.pdf']);
 // The pane's explicit action opens a picker and replaces only that pane.
-assert.equal(await run(()=>document.querySelectorAll('[aria-label="Change note in this pane"]').length),2);
-await run(()=>document.querySelectorAll('[aria-label="Change note in this pane"]')[1].click());await pause();
+assert.equal(await run(()=>document.querySelectorAll('[aria-label="Pane actions"]').length),2);
+await changeNote(1);
 assert.ok(await run(()=>!!document.querySelector('[aria-label="Search files"]')));
 await run(()=>[...document.querySelectorAll('[role=option]')].find(e=>e.textContent.includes('Replacement')).click());await pause();
 assert.equal(await run(()=>window.fixture.store.getState().activeViewGroupId),await run(()=>window.fixture.first));
 assert.deepEqual(await run(()=>window.fixture.store.getState().splitPanes.map(p=>p.activeTabId)),['Brief.md','Replacement.md']);
 // A cancelled picker leaves the composition intact.
-await run(()=>document.querySelector('[aria-label="Change note in this pane"]').click());await pause();
+await changeNote(0);
 await run(()=>document.querySelector('[aria-label="Close"]').click());await pause();
 assert.deepEqual(await run(()=>window.fixture.store.getState().splitPanes.map(p=>p.activeTabId)),['Brief.md','Replacement.md']);
 // Database folders use the same explicit destination instead of navigating away.
-await run(()=>document.querySelector('[aria-label="Change note in this pane"]').click());await pause();
+await changeNote(0);
 await run(()=>[...document.querySelectorAll('[role=option]')].find(e=>e.textContent.includes('Records')).click());await pause();
 assert.equal(await run(()=>window.fixture.store.getState().activeViewGroupId),await run(()=>window.fixture.first));
 assert.deepEqual(await run(()=>window.fixture.store.getState().splitPanes.map(p=>p.activeTabId)),['/fixture/Records','Replacement.md']);

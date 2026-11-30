@@ -32,6 +32,7 @@ import {
   useToast
 } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
+import { paneOrder } from '@shared/layoutTree'
 import { useTabs, useDuplicateNames, useTabGroups, useTabStore } from '../stores/tabStore'
 import { useAutoSaveStore } from '../hooks/useAutoSave'
 import { Tab } from './Tab'
@@ -742,8 +743,16 @@ function TabGroupMenu({
       .viewGroups.find((view) => view.id === tabId)
       ?.panes.find((pane) => pane.activeTabId)?.activeTabId ?? tabId
   const targetGroups = groups.filter((group) => group.id !== currentGroup?.id)
-  const isSplit =
-    (useTabStore.getState().viewGroups.find((view) => view.id === tabId)?.panes.length ?? 0) > 1
+  const menuView = useTabStore.getState().viewGroups.find((view) => view.id === tabId)
+  const isSplit = (menuView?.panes.length ?? 0) > 1
+  // Panes in reading order that can leave the split; the last occupied pane stays.
+  const occupiedPanes = menuView
+    ? paneOrder(menuView.tree).flatMap((id) => {
+        const pane = menuView.panes.find((item) => item.id === id)
+        const tab = useTabStore.getState().tabs.find((item) => item.id === pane?.activeTabId)
+        return pane && tab ? [{ paneId: pane.id, name: tab.name }] : []
+      })
+    : []
 
   return (
     <FloatingMenu isOpen position={{ x, y }} onClose={onClose} minWidth={200}>
@@ -782,6 +791,19 @@ function TabGroupMenu({
           }}
         />
       )}
+      {isSplit &&
+        occupiedPanes.length > 1 &&
+        occupiedPanes.map((pane) => (
+          <MenuItem
+            key={pane.paneId}
+            label={`Take Out ${pane.name}`}
+            title="Move this pane into its own tab"
+            onClick={() => {
+              useTabStore.getState().separatePane(pane.paneId, tabId)
+              onClose()
+            }}
+          />
+        ))}
       {currentGroup && (
         <MenuItem
           label="Close Group"

@@ -452,9 +452,9 @@ matches the sidebar visually:
   The group header has no right divider.
   The group name uses the group color.
 - The `+` (new note) button sits right after the last tab, inside the scrolling
-  tab area. The split layout button lives in each pane's file header, next to
+  tab area. The pane actions button lives in each pane's file header, next to
   the copy button (`SplitLayoutControl`).
-- `+`, the split layout button, and the panel toggles use `icon-button` /
+- `+`, the pane actions button, and the panel toggles use `icon-button` /
   `sidebar-toggle-button`.
 - In the single-pane layout the active pane has no outline, so the document
   meets the tab bar without a line. Split layouts keep the outline.
@@ -706,7 +706,8 @@ The store (`tabStore`: `activateViewGroup`, `closeViewGroup`, `separateView`,
 `separatePane`) arranges each view as a layout tree (`src/shared/layoutTree.ts`)
 of up to four panes: any mix of side-by-side and stacked splits. Each view
 remembers its panes, active pane and the sizes stored on every split node. Up to 50 views may be
-saved. The tab bar shows these views; the split menu edits the current view.
+saved. Each split group takes its sizes from `defaultLayout` only; panels pass no
+numeric `defaultSize`, which react-resizable-panels v4 reads as pixels. The tab bar shows these views; the split menu edits the current view.
 
 Documents and save sessions remain shared: the same file may appear in several
 views without a second document buffer. Closing a view keeps its files open;
@@ -721,6 +722,15 @@ and iframe identity. Inactive previews are hidden and inert; HTML gets
 `isActive=false`, which pauses recurring function intervals while preserving
 save timeouts and requests. Closing a tab disposes its view and HTML mount.
 Markdown editors retain the existing single-active-editor behavior.
+
+Because previews sit in this layer, outside the library's panels, the library's
+drag-time `pointer-events: none` does not reach HTML page iframes. An iframe runs
+in its own process and would take the mouse once a separator drag crosses it, so
+the drag stopped short of the page. A global rule (`global.css`) turns off iframe
+pointer events while `[data-separator='active']` (split separators) or
+`[data-resize-dragging]` (the sidebar resizer) is present. Hovering a separator
+does not block the page. `npm run test:split-resize:ui` drags both ways over HTML
+pages in a real build with CDP mouse input.
 
 Retention (`components/preview/retainedPreviewBudget.ts`) keeps at most eight
 runtimes, 128 MiB of unique source bytes, and 256 MiB of source plus render
@@ -824,19 +834,26 @@ view holds one document or an empty slot in each pane. Documents remain shared
 sessions: two views of the same file use the same content and save baseline.
 
 Tabs always switch the entire view, regardless of pane focus. In a split, use
-**Change note** in a pane's file header to choose its replacement directly.
+**Change Note…** in a pane's actions menu (file header) to choose its replacement
+directly, or drop a file or single tab in the middle of the pane.
 Empty panes offer **Open Existing Note**. These actions keep the current layout
 and other panes unchanged; replaced files remain available in tabs. Selecting a
 file already visible in the split focuses its existing pane without duplication.
 Empty-pane actions fill and center within their pane in every split layout.
 
-Use the file header's split menu to apply a preset, create a new split tab, open
-a file in a pane, open to the side, remove a pane's document, separate the pane
-into its own single tab, or open the current document as a single tab. The six
-presets (single, two/three columns, two/three rows, 2×2) are shortcuts that
-rebuild the tree evenly from the current pane order; a preset is marked selected
-only while the tree has that shape. Single tabs retain their filename-only style;
-split tabs show their preset icon (or a generic layout icon for a shape built by
+The pane actions button (`PanelTop` icon) in a pane's file header acts on that
+pane only. **Change Note…** (splits only) opens the note picker for it. **Open to
+Side** adds an empty pane to its right and opens the note picker for it. **Take
+Out of Split** moves the pane into its own single tab; the grip menu and the tab
+bar's **Take Out <file>** do the same. **Split into** divides the pane in place
+into a preset shape (two or three columns or rows, 2×2): the note keeps the
+first slot, the new slots start empty, and only this pane's share is divided, so
+other panes keep their sizes. A split in the same direction flattens, so two
+columns in a pane of a row become one more column. Options that would exceed
+four panes are disabled. The six presets as whole-view layouts (`setSplitLayout`, which rebuilds
+the tree evenly from the pane order) remain only as a store action.
+
+Single tabs retain their filename-only style; split tabs show their preset icon (or a generic layout icon for a shape built by
 hand) and constituent filenames in reading order. Three- and four-pane tabs
 abbreviate additional occupied panes with a count. **Separate All** in a split
 tab's context menu turns it into single tabs in reading order; the active note
@@ -885,8 +902,8 @@ already visible in that view focuses its existing pane. Displaced documents
 remain available through other views or a preserved single tab; no file moves
 on disk.
 
-Each pane has a middle and four edge bands (a quarter of the pane, 32–160px; an
-edge holds for 8px past its band). Dropping a single tab or an Explorer file on
+Each pane has a middle and four edge bands (35% of the pane, 40–320px, so the
+middle 30% stays center; an edge holds for 8px past its band). Dropping a single tab or an Explorer file on
 an edge splits that pane in that direction and puts the note in the new pane
 (`Split left/right/up/down`); a split holds at most four panes. Dropping a
 single tab moves it out of the tab bar (Option, or Ctrl on Windows, keeps it);
@@ -897,13 +914,21 @@ pane a single tab replaces the note; on a single view the middle is refused with
 The grip beside a pane title moves it into an empty slot or swaps two occupied
 panes in the middle, and on an edge moves the pane there (`Move left/…`, allowed
 even at four panes). Clicking the grip opens the same move/swap actions as a
-keyboard-accessible menu, plus **Separate Pane**; `Change note` remains available
-for choosing a replacement. Pane IDs and document sessions move together.
+keyboard-accessible menu, plus **Take Out of Split**; `Change Note…` remains available
+for choosing a replacement. A split tab's context menu in the tab bar lists
+**Take Out <file>** for each occupied pane, which moves that pane into its own
+single tab without opening the split first (**Separate All** splits every pane). Pane IDs and document sessions move together.
 
 During an internal drag, a temporary receiver above retained previews also
 covers HTML iframes. Hover only previews the action: the preview region (whole
 pane, or the half an edge drop would create) with a key-color fill and outline,
-the new divider line, and a two-line card with the note name and the action. `Focus existing pane` highlights the actual destination. External OS
+the new divider line, and a card that follows the pointer with the note name and
+the action (`Split right`, `Move up`, …). Nothing else is drawn over the panes;
+the dragged pane only gets a dashed outline. Pane grip and single-tab drags hide
+the native drag ghost so the card stands in for the dragged item anywhere in the
+window; Explorer drags keep their own preview and show the card over panes. The
+outline eases from the whole pane to the half over 320ms and the divider grows
+from its middle. `Focus existing pane` highlights the actual destination. External OS
 files and document-body drags keep their existing behavior; tab and tab-group
 drags remain owned by the tab bar.
 
