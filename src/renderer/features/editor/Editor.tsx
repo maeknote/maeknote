@@ -1,3 +1,4 @@
+import { PaneDropLayer } from './components/PaneDropLayer'
 import { paneSelections, PaneViewContext } from './context/PaneViewContext'
 import { describeMarkdownAdmissionFailure } from '@shared/documentAdmission'
 import {
@@ -58,20 +59,21 @@ import { useExternalFileSync } from './hooks/useExternalFileSync'
 import { useOrphanTabs } from './hooks/useOrphanTabs'
 import {
   useActivePaneId,
-  useSplitLayout,
+  useSplitTree,
   useSplitPanes,
   useTabStore,
   useTabs
 } from './stores/tabStore'
 import { isEditableMarkdownTab } from './utils/frontmatter'
 import { cn } from '@renderer/lib/utils'
-import type { EditorSplitLayout, EditorSplitPane, TabItem } from './types'
+import type { EditorSplitPane, TabItem } from './types'
+import type { PersistedLayoutNode } from '@shared/types'
 import { createNewNote } from './utils/createNewNote'
 
 export function Editor(): ReactElement {
   const { isLeftCollapsed, toggleLeft } = useLayout()
   const tabs = useTabs()
-  const splitLayout = useSplitLayout()
+  const splitTree = useSplitTree()
   const splitPanes = useSplitPanes()
   const activePaneId = useActivePaneId()
   const [pickerInitialQuery, setPickerInitialQuery] = useState('')
@@ -212,7 +214,7 @@ export function Editor(): ReactElement {
       >
         {visibleTabs.length > 0 ? (
           <SplitPaneLayout
-            layout={splitLayout}
+            tree={splitTree}
             panes={paneTabs}
             activePaneId={activePaneId}
             onUpdate={handleUpdate}
@@ -231,6 +233,7 @@ export function Editor(): ReactElement {
           onRename={handleRename}
           onOpenExisting={() => setShowFilePicker(true)}
         />
+        <PaneDropLayer />
       </div>
 
       {/* File picker modal (for EmptyState) */}
@@ -253,7 +256,7 @@ export function Editor(): ReactElement {
 }
 
 interface SplitPaneLayoutProps {
-  layout: EditorSplitLayout
+  tree: PersistedLayoutNode
   panes: Array<{ pane: EditorSplitPane; tab: TabItem | null }>
   activePaneId: string
   onUpdate: (tabId: string, content: string) => void
@@ -263,7 +266,7 @@ interface SplitPaneLayoutProps {
 }
 
 export function SplitPaneLayout({
-  layout,
+  tree,
   panes,
   activePaneId,
   onUpdate,
@@ -271,15 +274,8 @@ export function SplitPaneLayout({
   onRename,
   onOpenExisting
 }: SplitPaneLayoutProps): ReactElement {
-  const sizes = useTabStore((state) => state.splitSizes)
   const activeGroup = useTabStore((state) => state.activeViewGroupId)
-  const groupProps = (key: string) => ({
-    defaultLayout: sizes[key]
-      ? Object.fromEntries(sizes[key].map((size, index) => [`${key}-${index}`, size]))
-      : undefined,
-    onLayoutChanged: (value: Record<string, number>) =>
-      useTabStore.getState().updateSplitSizes(key, Object.values(value))
-  })
+  const single = tree.type === 'pane'
   const renderPane = ({
     pane,
     tab
@@ -294,7 +290,7 @@ export function SplitPaneLayout({
           paneId={pane.id}
           tab={tab}
           // A single pane needs no active outline; it would draw a line under the tab bar.
-          isActivePane={layout !== 'single' && pane.id === activePaneId}
+          isActivePane={!single && pane.id === activePaneId}
           onUpdate={onUpdate}
           onSave={onSave}
           onRename={onRename}
@@ -306,75 +302,53 @@ export function SplitPaneLayout({
       )}
     </div>
   )
-
-  if (layout === 'single') {
-    return (
-      <div className="min-h-0 flex-1 overflow-hidden">{panes[0] ? renderPane(panes[0]) : null}</div>
-    )
-  }
-
-  if (layout === 'grid-2x2') {
+  const nodeKey = (node: PersistedLayoutNode): string =>
+    node.type === 'pane' ? node.paneId : node.id
+  // One group per split node, one panel per child; nesting follows the tree.
+  const renderNode = (node: PersistedLayoutNode, root: boolean): ReactElement | null => {
+    if (node.type === 'pane') {
+      const entry = panes.find((item) => item.pane.id === node.paneId)
+      return entry ? renderPane(entry) : null
+    }
+    const childKeys = node.children.map(nodeKey)
     return (
       <ResizablePanelGroup
-        key={`${activeGroup}:${layout}`}
-        {...groupProps(layout)}
-        orientation="vertical"
-        className="min-h-0 flex-1 overflow-hidden"
+        // The panel library cannot reorder or add panels in place: a new child list remounts.
+        key={`${root ? `${activeGroup}:` : ''}${node.id}:${childKeys.join(',')}`}
+        defaultLayout={Object.fromEntries(childKeys.map((key, index) => [key, node.sizes[index]]))}
+        onLayoutChanged={(value: Record<string, number>) =>
+          useTabStore.getState().updateSplitSizes(
+            node.id,
+            childKeys.map((key) => value[key])
+          )
+        }
+        orientation={node.direction === 'row' ? 'horizontal' : 'vertical'}
+        className={root ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0'}
       >
-        {[0, 2].map((startIndex, rowIndex) => (
+        {node.children.map((child, index) => (
           <ResizablePaneSlot
-            id={`${layout}-${rowIndex}`}
-            key={startIndex}
-            showHandle={rowIndex > 0}
-            defaultSize={50}
+            id={childKeys[index]}
+            key={childKeys[index]}
+            showHandle={index > 0}
+            defaultSize={node.sizes[index]}
           >
-            <ResizablePanelGroup
-              key={`${activeGroup}:${layout}:row-${rowIndex}`}
-              {...groupProps(`${layout}-row-${rowIndex}`)}
-              orientation="horizontal"
-              className="min-h-0"
-            >
-              {[startIndex, startIndex + 1].map((paneIndex, columnIndex) => (
-                <ResizablePaneSlot
-                  id={`${layout}-row-${rowIndex}-${columnIndex}`}
-                  key={panes[paneIndex]?.pane.id ?? paneIndex}
-                  showHandle={columnIndex > 0}
-                  defaultSize={50}
-                >
-                  {panes[paneIndex] ? renderPane(panes[paneIndex]) : null}
-                </ResizablePaneSlot>
-              ))}
-            </ResizablePanelGroup>
+            {renderNode(child, false)}
           </ResizablePaneSlot>
         ))}
       </ResizablePanelGroup>
     )
   }
 
-  const orientation =
-    layout === 'rows-2' || layout === 'rows-3' ? ('vertical' as const) : ('horizontal' as const)
-  const paneCount = layout.endsWith('-3') ? 3 : 2
-  const defaultSize = 100 / paneCount
-
-  return (
-    <ResizablePanelGroup
-      key={`${activeGroup}:${layout}`}
-      {...groupProps(layout)}
-      orientation={orientation}
-      className="min-h-0 flex-1 overflow-hidden"
-    >
-      {panes.slice(0, paneCount).map((pane, index) => (
-        <ResizablePaneSlot
-          id={`${layout}-${index}`}
-          key={pane.pane.id}
-          showHandle={index > 0}
-          defaultSize={defaultSize}
-        >
-          {renderPane(pane)}
-        </ResizablePaneSlot>
-      ))}
-    </ResizablePanelGroup>
-  )
+  if (single) {
+    return (
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {panes[0]
+          ? renderPane(panes.find((item) => item.pane.id === tree.paneId) ?? panes[0])
+          : null}
+      </div>
+    )
+  }
+  return renderNode(tree, true) ?? <div className="min-h-0 flex-1" />
 }
 
 interface ResizablePaneSlotProps {
@@ -451,9 +425,11 @@ function EditorPaneHostContent({
     return (
       <div
         className={cn(
-          'flex h-full min-h-0 w-full min-w-0 overflow-hidden',
+          'flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden',
           isActivePane && 'outline outline-1 -outline-offset-1 outline-border-gray'
         )}
+        data-editor-pane={paneId}
+        tabIndex={-1}
         onPointerDownCapture={handleActivatePane}
         onFocusCapture={handleActivatePane}
         onMouseDown={handleActivatePane}
@@ -469,6 +445,8 @@ function EditorPaneHostContent({
         'flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-surface',
         isActivePane && 'outline outline-1 -outline-offset-1 outline-border-gray'
       )}
+      data-editor-pane={paneId}
+      tabIndex={-1}
       onPointerDownCapture={handleActivatePane}
       onFocusCapture={handleActivatePane}
       onMouseDown={handleActivatePane}
@@ -476,6 +454,7 @@ function EditorPaneHostContent({
       <FileHeaderSlotProvider actions={headerActions}>
         <TitleBar
           tab={tab}
+          paneId={paneId}
           onRename={(newName) => onRename(tab, newName)}
           actionsRef={setHeaderActions}
           backlinks={isNote ? backlinks : undefined}
@@ -546,7 +525,7 @@ interface EmptyStateProps {
 
 function EmptyState({ onCreateNote, onOpenExisting }: EmptyStateProps): ReactElement {
   return (
-    <div className="flex flex-col items-center justify-center h-full text-muted-text select-none gap-4">
+    <div className="flex h-full w-full flex-col items-center justify-center text-muted-text select-none gap-4">
       <FileText className="w-10 h-10 opacity-20" />
       <div className="flex flex-col items-center gap-1">
         <button
@@ -597,7 +576,7 @@ export function RetainedPreviewLayer({
   panes,
   tabs,
   ...handlers
-}: Omit<SplitPaneLayoutProps, 'layout' | 'activePaneId'> & { tabs: TabItem[] }): ReactElement {
+}: Omit<SplitPaneLayoutProps, 'tree' | 'activePaneId'> & { tabs: TabItem[] }): ReactElement {
   const focusedPaneId = useActivePaneId()
   const [placements, setPlacements] = useState<PreviewPlacement[]>([])
   // Resource reports live in a ref: most updates (a PDF scrolling to new

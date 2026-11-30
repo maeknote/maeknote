@@ -1,28 +1,17 @@
 import { FilePicker } from './FilePicker'
 import { closeTabAfterSave } from '../services/tabSaveService'
 import { useCallback, useRef, useState, type ReactElement } from 'react'
-import { Columns2, Columns3, Grid2X2, Rows2, Rows3, Square } from 'lucide-react'
+import { Columns2, FolderOpen } from 'lucide-react'
 import { FloatingMenu, MenuItem } from '@renderer/shared/components'
 import { cn } from '@renderer/lib/utils'
 import { useSplitLayout, useTabStore } from '../stores/tabStore'
-import type { EditorSplitLayout } from '../types'
-
-const SPLIT_LAYOUT_OPTIONS: Array<{
-  layout: EditorSplitLayout
-  label: string
-  icon: typeof Square
-}> = [
-  { layout: 'single', label: 'Single Pane', icon: Square },
-  { layout: 'columns-2', label: 'Two Columns', icon: Columns2 },
-  { layout: 'columns-3', label: 'Three Columns', icon: Columns3 },
-  { layout: 'rows-2', label: 'Two Rows', icon: Rows2 },
-  { layout: 'rows-3', label: 'Three Rows', icon: Rows3 },
-  { layout: 'grid-2x2', label: 'Two by Two Grid', icon: Grid2X2 }
-]
+import { SPLIT_LAYOUT_OPTIONS } from '../utils/splitLayoutOptions'
 
 /** Split layout button and its layout menu, shown in the file header. */
-export function SplitLayoutControl(): ReactElement {
+export function SplitLayoutControl({ paneId }: { paneId?: string }): ReactElement {
+  // Null when the tree is a shape built by hand: no preset is marked selected.
   const layout = useSplitLayout()
+  const isSplit = useTabStore((state) => state.splitPanes.length > 1)
   const [picker, setPicker] = useState<{ viewId: string; paneId: string } | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
@@ -34,9 +23,25 @@ export function SplitLayoutControl(): ReactElement {
   }, [])
 
   const handleClose = useCallback(() => setPosition(null), [])
+  const handleChangeNote = useCallback(() => {
+    const state = useTabStore.getState()
+    setPicker({ viewId: state.activeViewGroupId, paneId: paneId ?? state.activePaneId })
+    handleClose()
+  }, [paneId, handleClose])
 
   return (
     <>
+      {paneId && isSplit && (
+        <button
+          type="button"
+          className="file-header-meta-button focus-bg"
+          aria-label="Change note in this pane"
+          onClick={handleChangeNote}
+        >
+          <FolderOpen size={14} className="shrink-0" />
+          <span>Change note</span>
+        </button>
+      )}
       <button
         ref={buttonRef}
         type="button"
@@ -71,27 +76,28 @@ export function SplitLayoutControl(): ReactElement {
             handleClose()
           }}
         />
-        {layout !== 'single' && (
-          <MenuItem
-            label="Open in This Pane"
-            onClick={() => {
-              const state = useTabStore.getState()
-              setPicker({ viewId: state.activeViewGroupId, paneId: state.activePaneId })
-              handleClose()
-            }}
-          />
-        )}
-        {layout !== 'single' && (
+        {isSplit && <MenuItem label="Change Note in This Pane" onClick={handleChangeNote} />}
+        {isSplit && (
           <MenuItem
             label="Remove from Split"
             onClick={() => {
               const state = useTabStore.getState()
-              state.removeFromSplit(state.activePaneId)
+              state.removeFromSplit(paneId ?? state.activePaneId)
               handleClose()
             }}
           />
         )}
-        {layout !== 'single' && (
+        {isSplit && (
+          <MenuItem
+            label="Separate Pane"
+            onClick={() => {
+              const state = useTabStore.getState()
+              state.separatePane(paneId ?? state.activePaneId)
+              handleClose()
+            }}
+          />
+        )}
+        {isSplit && (
           <MenuItem
             label="Open as Single Tab"
             onClick={() => {

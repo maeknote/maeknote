@@ -1,4 +1,5 @@
 import type { EditorSplitLayout } from '../types'
+import { presetPaneCount } from '@shared/layoutTree'
 
 export interface ViewPane {
   id: string
@@ -10,7 +11,8 @@ export type ViewGroup =
   | {
       id: string
       kind: 'split'
-      layout: Exclude<EditorSplitLayout, 'single'>
+      /** Null when the tree is not a preset shape. */
+      layout: Exclude<EditorSplitLayout, 'single'> | null
       panes: ViewPane[]
       activePaneId: string
     }
@@ -46,10 +48,11 @@ export function changeViewLayout(
   if ((view.kind === 'single' ? 'single' : view.layout) === layout) {
     return { view, displaced: [] }
   }
+  // Panes arrive in reading order, so the first ones keep their place in the preset.
   const panes = viewPanes(view)
   const active =
     view.kind === 'single' ? view.pane : panes.find((pane) => pane.id === view.activePaneId)
-  const count = layout === 'single' ? 1 : layout === 'grid-2x2' ? 4 : layout.endsWith('-3') ? 3 : 2
+  const count = presetPaneCount(layout)
   const selected = panes.slice(0, count)
   if (active?.documentId && !selected.some((pane) => pane.id === active.id)) {
     selected[count - 1] = active

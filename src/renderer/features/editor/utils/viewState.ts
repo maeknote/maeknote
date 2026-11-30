@@ -1,5 +1,8 @@
 import type { PersistedViewGroup } from '@shared/types'
+import { matchPreset, paneOrder, reconcileTree } from '@shared/layoutTree'
 import type { TabState } from '../stores/tabStore'
+
+const EMPTY_TREE = { type: 'pane', paneId: 'pane-main' } as const
 
 /** Legacy pane selectors are projections, installed in the same transaction as their owning view. */
 export function reconcileViewState(state: TabState, update: Partial<TabState>): TabState {
@@ -18,27 +21,15 @@ export function reconcileViewState(state: TabState, update: Partial<TabState>): 
     update.activeViewGroupId === undefined &&
     update.activeTabId === undefined &&
     !update.splitPanes &&
-    !update.splitLayout &&
-    !update.activePaneId &&
-    !update.splitSizes
+    !update.activePaneId
   )
     return next
   let views = next.viewGroups
-  const changedProjection =
-    update.splitPanes !== undefined ||
-    update.splitLayout !== undefined ||
-    update.activePaneId !== undefined ||
-    update.splitSizes !== undefined
+  const changedProjection = update.splitPanes !== undefined || update.activePaneId !== undefined
   if (changedProjection && !update.viewGroups) {
     views = views.map((view) =>
       view.id === state.activeViewGroupId
-        ? {
-            ...view,
-            layout: next.splitLayout,
-            panes: next.splitPanes,
-            activePaneId: next.activePaneId,
-            sizes: next.splitSizes
-          }
+        ? { ...view, panes: next.splitPanes, activePaneId: next.activePaneId }
         : view
     )
   }
@@ -58,17 +49,32 @@ export function reconcileViewState(state: TabState, update: Partial<TabState>): 
       (pane) => pane.activeTabId && !documents.has(pane.activeTabId)
     )
     const occupied = panes.filter((pane) => pane.activeTabId)
-    if (lostDocument && occupied.length === 1)
-      return [{ ...view, layout: 'single' as const, panes: occupied, activePaneId: occupied[0].id }]
-    return [{ ...view, panes }]
+    const members = lostDocument && occupied.length === 1 ? occupied : panes
+    // The tree follows pane membership; panes are kept in reading order.
+    const tree = reconcileTree(
+      view.tree,
+      members.map((pane) => pane.id)
+    )
+    const order = paneOrder(tree)
+    const sorted = [...members].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+    return [
+      {
+        ...view,
+        panes: sorted,
+        tree,
+        activePaneId: sorted.some((pane) => pane.id === view.activePaneId)
+          ? view.activePaneId
+          : (occupied[0]?.id ?? sorted[0].id)
+      }
+    ]
   })
   const singles = new Map<string, string>()
   for (const view of views) {
-    const id = view.layout === 'single' ? view.panes[0]?.activeTabId : null
+    const id = view.panes.length === 1 ? view.panes[0]?.activeTabId : null
     if (id && (!singles.has(id) || view.id === next.activeViewGroupId)) singles.set(id, view.id)
   }
   views = views.filter(
-    (view) => view.layout !== 'single' || singles.get(view.panes[0]?.activeTabId ?? '') === view.id
+    (view) => view.panes.length !== 1 || singles.get(view.panes[0]?.activeTabId ?? '') === view.id
   )
   const referenced = new Set(views.flatMap((view) => view.panes.flatMap((pane) => pane.tabIds)))
   let openedViewId: string | undefined
@@ -80,10 +86,9 @@ export function reconcileViewState(state: TabState, update: Partial<TabState>): 
     const view: PersistedViewGroup = {
       id,
       title: '',
-      layout: 'single',
       panes: [{ id: paneId, tabIds: [tab.id], activeTabId: tab.id }],
       activePaneId: paneId,
-      sizes: {}
+      tree: { type: 'pane', paneId }
     }
     const at = views.findIndex((item) => item.id === next.activeViewGroupId)
     views.splice(at < 0 ? views.length : at + 1, 0, view)
@@ -95,7 +100,7 @@ export function reconcileViewState(state: TabState, update: Partial<TabState>): 
     active?.panes.find((pane) => pane.id === active.activePaneId) ?? active?.panes[0]
   const splitDocuments = new Set(
     views
-      .filter((view) => view.layout !== 'single')
+      .filter((view) => view.panes.length > 1)
       .flatMap((view) => view.panes.flatMap((pane) => pane.tabIds))
   )
   const paneKeys = new Set<string>()
@@ -129,10 +134,10 @@ export function reconcileViewState(state: TabState, update: Partial<TabState>): 
     tabs: next.tabs.map((tab) =>
       splitDocuments.has(tab.id) && tab.isEphemeral ? { ...tab, isEphemeral: false } : tab
     ),
-    splitLayout: active?.layout ?? 'single',
+    splitTree: active?.tree ?? EMPTY_TREE,
+    splitLayout: active ? matchPreset(active.tree) : 'single',
     splitPanes: active?.panes ?? [{ id: 'pane-main', tabIds: [], activeTabId: null }],
     activePaneId: activePane?.id ?? 'pane-main',
-    activeTabId: activePane?.activeTabId ?? null,
-    splitSizes: active?.sizes ?? {}
+    activeTabId: activePane?.activeTabId ?? null
   }
 }

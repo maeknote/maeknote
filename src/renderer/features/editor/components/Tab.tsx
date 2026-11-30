@@ -1,5 +1,15 @@
-import { useCallback, useMemo, type DragEvent, type MouseEvent, type ReactElement } from 'react'
-import { AlertTriangle, X, Columns2, Columns3, Rows2, Rows3, Grid2X2 } from 'lucide-react'
+import {
+  createElement,
+  useCallback,
+  useMemo,
+  type DragEvent,
+  type MouseEvent,
+  type ReactElement
+} from 'react'
+import { AlertTriangle, X } from 'lucide-react'
+import { matchPreset, paneOrder } from '@shared/layoutTree'
+import { usePaneDragStore } from '@renderer/shared/stores/paneDragStore'
+import { splitLayoutIcon } from '../utils/splitLayoutOptions'
 import { cn } from '@renderer/lib/utils'
 import { FileNameLabel, useToast } from '@renderer/shared/components'
 import { useTabStore } from '../stores/tabStore'
@@ -33,19 +43,28 @@ export function Tab({
   const { pinTab } = useTabStore()
   const view = useTabStore((state) => state.viewGroups.find((item) => item.id === tab.id))
   const documents = useTabStore((state) => state.tabs)
-  const members = useMemo(
+  // Labels follow reading order: left to right, then top to bottom.
+  const ordered = useMemo(
     () =>
-      view?.panes.flatMap((pane) => documents.filter((item) => item.id === pane.activeTabId)) ?? [],
-    [view, documents]
+      view ? paneOrder(view.tree).flatMap((id) => view.panes.filter((pane) => pane.id === id)) : [],
+    [view]
   )
-  const icons = {
-    'columns-2': Columns2,
-    'columns-3': Columns3,
-    'rows-2': Rows2,
-    'rows-3': Rows3,
-    'grid-2x2': Grid2X2
-  }
-  const Icon = view && view.layout !== 'single' ? icons[view.layout] : null
+  const members = useMemo(
+    () => ordered.flatMap((pane) => documents.filter((item) => item.id === pane.activeTabId)),
+    [ordered, documents]
+  )
+  const Icon =
+    view && view.panes.length > 1
+      ? createElement(splitLayoutIcon(matchPreset(view.tree)), {
+          size: 12,
+          'aria-hidden': true,
+          className: 'shrink-0 mr-0.5'
+        })
+      : null
+  const dragSource = usePaneDragStore((state) =>
+    state.session?.source.kind === 'view' ? state.session.source.single?.viewId : undefined
+  )
+  const leaving = usePaneDragStore((state) => state.leavingViewId === tab.id)
   const { showToast } = useToast()
   const isDirty = members.some(isTabDirty)
   const saveProblem = members.find(
@@ -147,6 +166,8 @@ export function Tab({
       onAuxClick={handleAuxClick}
       onContextMenu={(e) => onContextMenu?.(e, tab.id)}
       onDoubleClick={handleDoubleClick}
+      data-pane-drag-source={dragSource === tab.id || undefined}
+      data-pane-drag-leaving={leaving || undefined}
       draggable
       onDragStart={(e) => onDragStart(e, tab.id)}
       onDragEnd={onDragEnd}
@@ -159,7 +180,7 @@ export function Tab({
         />
       )}
 
-      {Icon && <Icon size={12} aria-hidden className="shrink-0 mr-0.5" />}
+      {Icon}
       {/* File name */}
       <FileNameLabel
         fileName={tab.name}
@@ -176,7 +197,7 @@ export function Tab({
         (view?.panes.length === 2 ? (
           <>
             <span className="shrink-0 text-muted-text">│</span>
-            {members[1] ? (
+            {ordered[1]?.activeTabId && members[1] ? (
               <FileNameLabel fileName={members[1].name} className="min-w-0 whitespace-nowrap" />
             ) : (
               <span className="truncate text-muted-text">Empty pane</span>

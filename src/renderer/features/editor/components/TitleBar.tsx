@@ -1,3 +1,4 @@
+import { PaneGrip } from './PaneGrip'
 import {
   useCallback,
   useEffect,
@@ -26,6 +27,8 @@ import { useFileRename } from './file-header/useFileRename'
 
 interface TitleBarProps {
   tab: TabItem
+  /** Present for a document in the split layout; popups have no pane target. */
+  paneId?: string
   onRename: (newFileName: string) => Promise<void>
   /** Receives the element that format views portal their actions into. */
   actionsRef?: (element: HTMLDivElement | null) => void
@@ -49,6 +52,7 @@ function getTypeLabel(tab: TabItem): string | undefined {
  */
 export function TitleBar({
   tab,
+  paneId,
   onRename,
   actionsRef,
   actions,
@@ -111,6 +115,7 @@ export function TitleBar({
   return (
     <div className="file-header" data-file-header>
       <div className="file-header-title" title={tab.id}>
+        {paneId && <PaneGrip paneId={paneId} documentId={tab.id} name={tab.name} />}
         <Breadcrumb tab={tab} />
         {/* The input width follows its content (invisible sizer) so the
             extension label sits right after the name. */}
@@ -213,7 +218,7 @@ export function TitleBar({
             {copied ? <Check size={14} /> : <Copy size={14} />}
           </button>
         )}
-        <SplitLayoutControl />
+        <SplitLayoutControl paneId={paneId} />
         {actions}
       </div>
     </div>

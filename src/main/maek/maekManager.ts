@@ -1,5 +1,5 @@
 import { existsSync, constants } from 'fs'
-import { parseTabSession } from '../../shared/tabSession'
+import { parseTabSession, TAB_SESSION_VERSION } from '../../shared/tabSession'
 import { mkdir, readFile, copyFile } from 'fs/promises'
 import { basename, dirname } from 'path'
 import type {
@@ -164,10 +164,11 @@ export async function saveTabSession(workspacePath: string, session: TabSession)
       typeof previous === 'object' &&
       previous &&
       'version' in previous &&
-      previous.version !== 6
+      previous.version !== TAB_SESSION_VERSION
     ) {
+      // Older app versions cannot read v7; the first v7 write keeps their copy.
       try {
-        await copyFile(target, `${target}.pre-v6.bak`, constants.COPYFILE_EXCL)
+        await copyFile(target, `${target}.pre-v${TAB_SESSION_VERSION}.bak`, constants.COPYFILE_EXCL)
       } catch (error) {
         if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
       }

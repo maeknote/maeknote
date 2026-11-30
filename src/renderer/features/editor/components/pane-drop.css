@@ -1,0 +1,164 @@
+.pane-drop-root {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  font-size: 12px;
+}
+.pane-drop-receiver {
+  position: absolute;
+  pointer-events: auto;
+}
+.pane-drop-target,
+.pane-drop-source,
+.pane-drop-success {
+  position: absolute;
+  box-sizing: border-box;
+}
+.pane-drop-target {
+  contain: strict;
+}
+
+/* Where the note lands: the whole pane in the middle, one half on an edge.
+   The inset change is the only motion in the hint. */
+.pane-drop-preview {
+  position: absolute;
+  margin: 2px;
+  border-radius: 4px;
+  outline: 1px solid color-mix(in srgb, var(--color-maek-red) 45%, transparent);
+  outline-offset: -1px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-maek-red) 6%, transparent),
+    color-mix(in srgb, var(--color-maek-red) 3%, transparent) 50%,
+    color-mix(in srgb, var(--color-maek-red) 0.5%, transparent)
+  );
+  transition: inset 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+/* Edge fill deepens from the new seam toward the outer edge. */
+.pane-drop-target[data-edge] .pane-drop-preview {
+  --pane-drop-near: color-mix(in srgb, var(--color-maek-red) 3%, transparent);
+  --pane-drop-far: color-mix(in srgb, var(--color-maek-red) 11%, transparent);
+}
+.pane-drop-target[data-edge='left'] .pane-drop-preview {
+  background: linear-gradient(to left, var(--pane-drop-near), var(--pane-drop-far));
+}
+.pane-drop-target[data-edge='right'] .pane-drop-preview {
+  background: linear-gradient(to right, var(--pane-drop-near), var(--pane-drop-far));
+}
+.pane-drop-target[data-edge='top'] .pane-drop-preview {
+  background: linear-gradient(to top, var(--pane-drop-near), var(--pane-drop-far));
+}
+.pane-drop-target[data-edge='bottom'] .pane-drop-preview {
+  background: linear-gradient(to bottom, var(--pane-drop-near), var(--pane-drop-far));
+}
+.pane-drop-target[data-neutral] .pane-drop-preview {
+  outline: 1px dashed var(--color-muted-text);
+  background: repeating-linear-gradient(135deg, var(--color-hover) 0 1px, transparent 1px 6px);
+}
+
+/* The future divider between the old and the new pane. */
+.pane-drop-seam {
+  position: absolute;
+  background: color-mix(in srgb, var(--color-maek-red) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-maek-red) 14%, transparent);
+}
+.pane-drop-seam[data-edge='left'],
+.pane-drop-seam[data-edge='right'] {
+  top: 2px;
+  bottom: 2px;
+  left: calc(50% - 1px);
+  width: 2px;
+}
+.pane-drop-seam[data-edge='top'],
+.pane-drop-seam[data-edge='bottom'] {
+  left: 2px;
+  right: 2px;
+  top: calc(50% - 1px);
+  height: 2px;
+}
+
+.pane-drop-card {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 10px 14px;
+  color: var(--color-neutral-ink);
+}
+.pane-drop-card > span,
+.pane-drop-card > strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pane-drop-card > strong {
+  font-weight: 600;
+}
+.pane-drop-card > strong[data-muted] {
+  font-weight: 500;
+  color: var(--color-muted-text);
+}
+
+.pane-drop-source {
+  padding: 2px;
+  outline: 1px dashed color-mix(in srgb, var(--color-maek-red) 30%, transparent);
+  outline-offset: -3px;
+}
+.pane-drop-moving {
+  position: absolute;
+  top: 34px;
+  left: 8px;
+  color: var(--color-muted-text);
+  background: var(--color-paper-white);
+  padding: 2px 5px;
+}
+
+.pane-drop-success {
+  margin: 2px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-maek-red) 8%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--color-maek-red) 45%, transparent);
+  outline-offset: -1px;
+  animation: pane-drop-fade 180ms ease-out forwards;
+}
+@keyframes pane-drop-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Tab bar: the dragged single tab, and the dim when the drop would take it out. */
+[data-pane-drag-source] {
+  outline: 1px dashed color-mix(in srgb, var(--color-maek-red) 60%, transparent);
+  outline-offset: -2px;
+  transition: opacity 100ms;
+}
+[data-pane-drag-leaving] {
+  opacity: 0.5;
+}
+
+.pane-grip {
+  flex-shrink: 0;
+  cursor: grab;
+  -webkit-user-drag: element;
+}
+.pane-grip:active {
+  cursor: grabbing;
+}
+.pane-grip > svg {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-drop-preview,
+  [data-pane-drag-source] {
+    transition: none;
+  }
+  .pane-drop-success {
+    display: none;
+  }
+}

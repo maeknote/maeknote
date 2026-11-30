@@ -47,11 +47,11 @@ test('independent singles and splits share documents and preserve layout on acti
   useTabStore.getState().setActivePane(useTabStore.getState().splitPanes[0].id)
   useTabStore.getState().createSplitView('rows-3')
   const third = useTabStore.getState().activeViewGroupId
-  useTabStore.getState().updateSplitSizes('rows-3', [20, 30, 50])
+  useTabStore.getState().updateSplitSizes(useTabStore.getState().splitTree.id, [20, 30, 50])
   useTabStore.getState().activateViewGroup(first)
   assert.equal(useTabStore.getState().splitLayout, 'columns-2')
   useTabStore.getState().activateViewGroup(third)
-  assert.deepEqual(useTabStore.getState().splitSizes['rows-3'], [20, 30, 50])
+  assert.deepEqual(useTabStore.getState().splitTree.sizes, [20, 30, 50])
   assert.equal(await closeView(first), true)
   assert.equal(useTabStore.getState().tabs.length, 2)
   assert.equal(useTabStore.getState().viewGroups.length, 2)
@@ -159,4 +159,218 @@ test('pane-targeted open does not create a stray single and groups use view IDs'
   assert.equal(useTabStore.getState().tabGroups[0].collapsed, false)
   useTabStore.getState().moveTabToBarPosition(ids[1], 0)
   assert.equal(useTabStore.getState().viewGroups[0].id, ids[1])
+})
+
+test('atomic pane relocation preserves dirty markdown, conflicts, popup refs and sizes', () => {
+  useTabStore.getState().closeAllTabs({ preserveInHistory: false })
+  open('draft.md')
+  useTabStore.getState().setSplitLayout('columns-3')
+  const viewId = useTabStore.getState().activeViewGroupId
+  open('other.md')
+  useTabStore.getState().activateViewGroup(viewId)
+  useTabStore.getState().openInPane(useTabStore.getState().splitPanes[1].id, 'other.md')
+  useTabStore.getState().updateSplitSizes(useTabStore.getState().splitTree.id, [20, 30, 50])
+  useTabStore.getState().updateBodyContent('draft.md', 'unsaved markdown')
+  const draft = useTabStore.getState().tabs.find((tab) => tab.id === 'draft.md')
+  useTabStore.getState().setTabSaveState(draft.sessionId, {
+    status: 'conflict',
+    conflict: 'modified',
+    message: 'Disk changed'
+  })
+  useTabStore.getState().retainPopupSession(draft.sessionId)
+  const before = useTabStore.getState()
+  const view = before.viewGroups.find((view) => view.id === viewId)
+  const [first, second, empty] = view.panes
+  const row = (...panes) => ({
+    ...view.tree,
+    children: panes.map((pane) => ({ type: 'pane', paneId: pane.id }))
+  })
+  assert.equal(
+    before.commitPaneDrop(view, {
+      panes: view.panes,
+      tree: row(second, first, empty),
+      activePaneId: first.id
+    }),
+    true
+  )
+  let after = useTabStore.getState()
+  assert.equal(
+    after.tabs.find((tab) => tab.id === draft.id),
+    before.tabs.find((tab) => tab.id === draft.id)
+  )
+  assert.equal(after.tabs.find((tab) => tab.id === draft.id).bodyContent, 'unsaved markdown')
+  assert.equal(after.tabs.find((tab) => tab.id === draft.id).saveState.status, 'conflict')
+  assert.equal(after.popupSessionRefs[draft.sessionId], 1)
+  assert.deepEqual(after.splitTree.sizes, [20, 30, 50])
+  assert.equal(after.activePaneId, first.id)
+  assert.deepEqual(
+    after.splitPanes.map((pane) => pane.id),
+    [second.id, first.id, empty.id],
+    'Panes follow tree order'
+  )
+  assert.equal(
+    after.commitPaneDrop(view, { panes: view.panes, tree: view.tree, activePaneId: first.id }),
+    false,
+    'Stale transaction rejected'
+  )
+  const current = after.viewGroups.find((view) => view.id === viewId)
+  assert.equal(
+    after.commitPaneDrop(current, {
+      panes: current.panes,
+      tree: row(second, empty, first),
+      activePaneId: first.id
+    }),
+    true
+  )
+  after = useTabStore.getState()
+  assert.equal(after.splitPanes.length, 3)
+  assert.equal(after.splitPanes[1].activeTabId, null)
+  assert.equal(after.splitPanes[2].id, first.id)
+  assert.equal(after.splitLayout, 'columns-3')
+})
+
+const shapeOf = (tree) =>
+  tree.type === 'pane' ? tree.paneId : `${tree.direction}(${tree.children.map(shapeOf).join(',')})`
+const docShape = (state) => {
+  const view = state.viewGroups.find((item) => item.id === state.activeViewGroupId)
+  const name = (tree) =>
+    tree.type === 'pane'
+      ? (view.panes.find((pane) => pane.id === tree.paneId).activeTabId ?? '∅')
+      : `${tree.direction}(${tree.children.map(name).join(',')})`
+  return name(view.tree)
+}
+
+test('a single tab moved into a split leaves the bar in one transaction; copy keeps it', () => {
+  useTabStore.getState().closeAllTabs({ preserveInHistory: false })
+  open('left.md')
+  useTabStore.getState().setSplitLayout('columns-2')
+  const splitId = useTabStore.getState().activeViewGroupId
+  open('right.md')
+  useTabStore.getState().activateViewGroup(splitId)
+  useTabStore.getState().openInPane(useTabStore.getState().splitPanes[1].id, 'right.md')
+  open('moved.md')
+  const movedView = useTabStore.getState().activeViewGroupId
+  const groupId = useTabStore.getState().createTabGroup([movedView])
+  useTabStore.getState().activateViewGroup(splitId)
+  let state = useTabStore.getState()
+  let view = state.viewGroups.find((item) => item.id === splitId)
+  const right = view.panes[1].id
+  const tree = {
+    type: 'split',
+    id: view.tree.id,
+    direction: 'row',
+    sizes: view.tree.sizes,
+    children: [
+      { type: 'pane', paneId: view.panes[0].id },
+      {
+        type: 'split',
+        id: 'split-new',
+        direction: 'column',
+        sizes: [50, 50],
+        children: [
+          { type: 'pane', paneId: right },
+          { type: 'pane', paneId: 'new' }
+        ]
+      }
+    ]
+  }
+  const document = state.tabs.find((tab) => tab.id === 'moved.md')
+  const saves = []
+  const stop = useTabStore.subscribe((next) => saves.push(next.viewGroups))
+  assert.equal(
+    state.commitPaneDrop(view, {
+      panes: [...view.panes, { id: 'new', tabIds: ['moved.md'], activeTabId: 'moved.md' }],
+      tree,
+      activePaneId: 'new',
+      document,
+      removeViewId: movedView
+    }),
+    true
+  )
+  stop()
+  assert.equal(saves.length, 1, 'One store update')
+  state = useTabStore.getState()
+  assert.equal(docShape(state), 'row(left.md,column(right.md,moved.md))')
+  assert.equal(
+    state.viewGroups.some((item) => item.id === movedView),
+    false
+  )
+  assert.equal(
+    state.tabGroups.some((group) => group.id === groupId),
+    false,
+    'Empty group removed'
+  )
+  assert.equal(state.recentlyClosedViews.length, 0, 'Moving is not closing')
+  assert.equal(
+    state.tabs.find((tab) => tab.id === 'moved.md'),
+    document,
+    'Same session, no reload'
+  )
+  assert.equal(state.activePaneId, 'new')
+
+  open('kept.md')
+  const keptView = useTabStore.getState().activeViewGroupId
+  useTabStore.getState().activateViewGroup(splitId)
+  state = useTabStore.getState()
+  view = state.viewGroups.find((item) => item.id === splitId)
+  assert.equal(
+    state.commitPaneDrop(view, {
+      panes: view.panes.map((pane) =>
+        pane.id === 'new' ? { ...pane, tabIds: ['kept.md'], activeTabId: 'kept.md' } : pane
+      ),
+      tree: view.tree,
+      activePaneId: 'new',
+      document: state.tabs.find((tab) => tab.id === 'kept.md')
+    }),
+    true
+  )
+  state = useTabStore.getState()
+  assert.equal(
+    state.viewGroups.some((item) => item.id === keptView),
+    true,
+    'Copy keeps the tab'
+  )
+  assert.equal(
+    state.viewGroups.some(
+      (item) => item.panes.length === 1 && item.panes[0].activeTabId === 'moved.md'
+    ),
+    true,
+    'Displaced note is kept as a single tab'
+  )
+})
+
+test('Separate All splits in reading order; Separate Pane moves one note out', () => {
+  useTabStore.getState().closeAllTabs({ preserveInHistory: false })
+  for (const id of ['n1.md', 'n2.md', 'n3.md']) open(id)
+  const [first] = useTabStore.getState().viewGroups.map((view) => view.id)
+  useTabStore.getState().activateViewGroup(first)
+  useTabStore.getState().setSplitLayout('columns-3')
+  const panes = useTabStore.getState().splitPanes
+  useTabStore.getState().openInPane(panes[1].id, 'n2.md')
+  useTabStore.getState().openInPane(panes[2].id, 'n3.md')
+  // Leave only the split by closing the singles of n2 and n3.
+  let state = useTabStore.getState()
+  for (const view of state.viewGroups.filter((item) => item.panes.length === 1))
+    state.closeViewGroup(view.id)
+  state = useTabStore.getState()
+  assert.equal(state.viewGroups.length, 1)
+  state.setActivePane(state.splitPanes[1].id)
+  useTabStore.getState().separateView(first)
+  state = useTabStore.getState()
+  assert.deepEqual(
+    state.viewGroups.map((view) => view.panes.map((pane) => pane.activeTabId)),
+    [['n1.md'], ['n2.md'], ['n3.md']]
+  )
+  assert.equal(state.activeViewGroupId, first, 'Active note keeps the view ID')
+  assert.equal(state.activeTabId, 'n2.md')
+
+  useTabStore.getState().setSplitLayout('columns-2')
+  const side = useTabStore.getState().splitPanes[1].id
+  useTabStore.getState().openInPane(side, 'n1.md')
+  const before = useTabStore.getState().viewGroups.length
+  useTabStore.getState().separatePane(side)
+  state = useTabStore.getState()
+  assert.equal(state.activeViewGroupId, first, 'Stays on the split view')
+  assert.equal(state.splitPanes.length, 1, 'One pane left becomes single')
+  assert.equal(state.viewGroups.length, before, 'Existing single of n1 is reused')
 })

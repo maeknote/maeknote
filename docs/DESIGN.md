@@ -10,20 +10,20 @@
 
 All design tokens and shared UI components are centralized in `src/renderer/shared/`:
 
-| Directory | Purpose |
-|-----------|---------|
+| Directory               | Purpose                                                |
+| ----------------------- | ------------------------------------------------------ |
 | `shared/design/tokens/` | TypeScript design tokens (colors, typography, effects) |
-| `shared/design/css/` | CSS variables, effects, global styles |
-| `shared/components/` | Shared UI components (Button, Header, Toast, etc.) |
+| `shared/design/css/`    | CSS variables, effects, global styles                  |
+| `shared/components/`    | Shared UI components (Button, Header, Toast, etc.)     |
 
 ### CSS File Structure
 
-| File | Purpose |
-|------|---------|
-| `css/index.css` | Entry point - imports all CSS and Tailwind directives |
-| `css/variables.css` | CSS custom properties (light + dark theme), base resets |
-| `css/effects.css` | Reusable effect classes (glass-surface, menu-item, etc.) |
-| `css/global.css` | Body, root, code elements, Electron window controls |
+| File                | Purpose                                                  |
+| ------------------- | -------------------------------------------------------- |
+| `css/index.css`     | Entry point - imports all CSS and Tailwind directives    |
+| `css/variables.css` | CSS custom properties (light + dark theme), base resets  |
+| `css/effects.css`   | Reusable effect classes (glass-surface, menu-item, etc.) |
+| `css/global.css`    | Body, root, code elements, Electron window controls      |
 
 The CSS entry point (`index.css`) is imported directly in `main.tsx`.
 
@@ -107,10 +107,10 @@ Or use CSS class directly:
 The window shell is flat. Chrome surfaces share one color and the document area
 uses another; nothing draws a border between them.
 
-| Area | Tailwind class | CSS Variable |
-|------|----------------|--------------|
+| Area                        | Tailwind class   | CSS Variable          |
+| --------------------------- | ---------------- | --------------------- |
 | Sidebar (Explorer), tab bar | `bg-warm-vellum` | `--color-warm-vellum` |
-| Document area (center) | `bg-surface` | `--color-paper-white` |
+| Document area (center)      | `bg-surface`     | `--color-paper-white` |
 
 ### Opacity Variants of the Accent
 
@@ -121,50 +121,50 @@ user's key color.
 
 ### Text Colors
 
-| Purpose | Color | CSS Variable |
-|---------|-------|--------------|
-| Primary | `#171717` | `--color-neutral-ink` |
-| Secondary | `#6B7280` | `--color-muted-text` |
+| Purpose     | Color     | CSS Variable            |
+| ----------- | --------- | ----------------------- |
+| Primary     | `#171717` | `--color-neutral-ink`   |
+| Secondary   | `#6B7280` | `--color-muted-text`    |
 | Placeholder | `#9ca3af` | `--color-text-tertiary` |
 
 ### Accent (Dynamic Key Color)
 
 Accent color is user-configurable in Settings > General > Key Color.
 
-| Color Name | Default | CSS Variable |
-|------------|---------|--------------|
-| Maek Red (default) | `#C04E3E` | `--color-maek-red` |
-| Blue | `#3E6BC0` | `--color-swiss-red` |
-| Green | `#3E8C5C` | `--color-swiss-red` |
-| Purple | `#6B3EC0` | `--color-swiss-red` |
-| Orange | `#C07A3E` | `--color-swiss-red` |
-| Pink | `#C03E7A` | `--color-swiss-red` |
+| Color Name         | Default   | CSS Variable        |
+| ------------------ | --------- | ------------------- |
+| Maek Red (default) | `#C04E3E` | `--color-maek-red`  |
+| Blue               | `#3E6BC0` | `--color-swiss-red` |
+| Green              | `#3E8C5C` | `--color-swiss-red` |
+| Purple             | `#6B3EC0` | `--color-swiss-red` |
+| Orange             | `#C07A3E` | `--color-swiss-red` |
+| Pink               | `#C03E7A` | `--color-swiss-red` |
 
 The `--color-swiss-red` CSS variable is dynamically updated at runtime via `applyKeyColor()` in the settings feature. Always use this variable for accent colors to support user customization.
 
 ### Destructive
 
-| Purpose | CSS Variable |
-|---------|--------------|
+| Purpose             | CSS Variable                      |
+| ------------------- | --------------------------------- |
 | Destructive actions | `--color-destructive` (`#dc2626`) |
 
 ### Semantic / Component Colors
 
 Additional CSS variables for specific UI contexts (defined in `variables.css`, with dark-mode overrides):
 
-| Purpose | CSS Variable |
-|---------|--------------|
-| Input background | `--color-input-bg` |
-| Input border | `--color-input-border` |
-| Input border (focus) | `--color-input-border-focus` |
-| Overlay background | `--color-overlay-bg` |
-| Tooltip background | `--color-tooltip-bg` |
-| Tooltip text | `--color-tooltip-text` |
-| Slider track | `--color-slider-track` |
-| Toggle background | `--color-toggle-bg` |
-| Toggle knob | `--color-toggle-knob` |
-| Checkbox border | `--color-checkbox-border` |
-| Destructive hover | `--color-destructive-hover-bg` |
+| Purpose              | CSS Variable                   |
+| -------------------- | ------------------------------ |
+| Input background     | `--color-input-bg`             |
+| Input border         | `--color-input-border`         |
+| Input border (focus) | `--color-input-border-focus`   |
+| Overlay background   | `--color-overlay-bg`           |
+| Tooltip background   | `--color-tooltip-bg`           |
+| Tooltip text         | `--color-tooltip-text`         |
+| Slider track         | `--color-slider-track`         |
+| Toggle background    | `--color-toggle-bg`            |
+| Toggle knob          | `--color-toggle-knob`          |
+| Checkbox border      | `--color-checkbox-border`      |
+| Destructive hover    | `--color-destructive-hover-bg` |
 
 ---
 
@@ -182,9 +182,9 @@ The sidebar resizes with `SidePanelResizer` (`shared/components`), a 12px
 invisible hit area on its right edge. Drag it, or focus it and press ←/→ to
 move 16px.
 
-| Default | Collapses when dragged below | Maximum |
-|---------|------------------------------|---------|
-| 300px | 150px | `min(70vw, window − 400)` |
+| Default | Collapses when dragged below | Maximum                   |
+| ------- | ---------------------------- | ------------------------- |
+| 300px   | 150px                        | `min(70vw, window − 400)` |
 
 - The document area keeps at least 400px. In a narrow window the rendered
   width shrinks, but the saved width does not change.
@@ -197,10 +197,10 @@ move 16px.
 
 Sidebar tree rows use a pill: `h-7 px-2 rounded-md text-sm`.
 
-| State | Classes |
-|-------|---------|
-| Active / selected | `bg-maek-red/10 text-maek-red` |
-| Inactive | `text-neutral-ink hover:bg-surface-overlay` |
+| State             | Classes                                     |
+| ----------------- | ------------------------------------------- |
+| Active / selected | `bg-maek-red/10 text-maek-red`              |
+| Inactive          | `text-neutral-ink hover:bg-surface-overlay` |
 
 The tab bar and sidebar header are 40px tall. The document header is 32px tall
 to align with the sidebar workspace button and has no bottom divider.
@@ -210,10 +210,10 @@ Editor tabs are straight, not pills: each tab fills the 40px bar height with a
 before it), and the bar has a 1.5px `border-subtle`
 line at the bottom.
 
-| State | Classes |
-|-------|---------|
-| Active | `bg-surface text-neutral-ink`, close button always visible; a flat white fill matching the document background, with no border or rounded corners |
-| Inactive | `text-muted-text hover:bg-surface-overlay hover:text-neutral-ink` |
+| State    | Classes                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Active   | `bg-surface text-neutral-ink`, close button always visible; a flat white fill matching the document background, with no border or rounded corners |
+| Inactive | `text-muted-text hover:bg-surface-overlay hover:text-neutral-ink`                                                                                 |
 
 Do not set
 `aria-selected` on tabs: a global rule in `variables.css` paints
@@ -235,10 +235,10 @@ tab bar show no file type icons.
 
 Defined in `css/effects.css`:
 
-| Class | Size | Use |
-|-------|------|-----|
-| `.icon-button` | 28×28 | Icon actions in rows, tab bar, footer |
-| `.sidebar-toggle-button` | 32×28 | Opening or closing a side panel |
+| Class                    | Size  | Use                                   |
+| ------------------------ | ----- | ------------------------------------- |
+| `.icon-button`           | 28×28 | Icon actions in rows, tab bar, footer |
+| `.sidebar-toggle-button` | 32×28 | Opening or closing a side panel       |
 
 Buttons inside an Electron drag region also need `-webkit-app-region: no-drag`
 (the `no-drag` class or an inline style).
@@ -250,10 +250,10 @@ portal on `<body>` using Floating UI, so panel overflow never clips it and it
 flips/shifts to stay 8px inside the window. Do not add CSS `::before`/`::after`
 tooltips or hover `<span>` hints.
 
-| Source | Shown when |
-|--------|-----------|
-| `data-tooltip="…"` on any element | Always (also disabled buttons) |
-| `data-hover-hint="…"` on a button | Button is enabled |
+| Source                                                  | Shown when                           |
+| ------------------------------------------------------- | ------------------------------------ |
+| `data-tooltip="…"` on any element                       | Always (also disabled buttons)       |
+| `data-hover-hint="…"` on a button                       | Button is enabled                    |
 | `aria-label` on an icon-only button (only SVG children) | Button is enabled and has no `title` |
 
 Icon-only controls must have an `aria-label` (use `data-hover-hint` when the
@@ -284,11 +284,11 @@ returns to the opener (Radix only restores to a `Dialog.Trigger`).
 
 ## 6. Typography
 
-| Purpose | Font | CSS Variable |
-|---------|------|--------------|
-| Interface (menus, sidebar, buttons) | Inter + Pretendard | `var(--font-sans)` |
-| Context & Data (tags, file paths, code) | JetBrains Mono | `var(--font-mono)` |
-| Editor body | Inter + Pretendard | `var(--font-sans)` |
+| Purpose                                 | Font               | CSS Variable       |
+| --------------------------------------- | ------------------ | ------------------ |
+| Interface (menus, sidebar, buttons)     | Inter + Pretendard | `var(--font-sans)` |
+| Context & Data (tags, file paths, code) | JetBrains Mono     | `var(--font-mono)` |
+| Editor body                             | Inter + Pretendard | `var(--font-sans)` |
 
 ---
 
@@ -296,28 +296,28 @@ returns to the opener (Radix only restores to a `Dialog.Trigger`).
 
 ### Border Radius Scale
 
-| Size | Value | Purpose |
-|------|-------|---------|
-| sm | `4px` | Small elements |
-| md | `6px` | Menu items |
-| lg | `8px` | Large items |
-| xl | `10px` | Toolbars |
-| 2xl | `14px` | Context menus, popovers |
+| Size | Value  | Purpose                 |
+| ---- | ------ | ----------------------- |
+| sm   | `4px`  | Small elements          |
+| md   | `6px`  | Menu items              |
+| lg   | `8px`  | Large items             |
+| xl   | `10px` | Toolbars                |
+| 2xl  | `14px` | Context menus, popovers |
 
 ### Shadows
 
-| Name | Purpose |
-|------|---------|
-| `--shadow-floating` | Floating elements |
-| `--shadow-panel` | Glass panels |
-| `--glass-shadow` | Liquid glass menus |
+| Name                | Purpose            |
+| ------------------- | ------------------ |
+| `--shadow-floating` | Floating elements  |
+| `--shadow-panel`    | Glass panels       |
+| `--glass-shadow`    | Liquid glass menus |
 
 ### Transitions
 
-| Name | Duration | Purpose |
-|------|----------|---------|
-| `--transition-fast` | 120ms | Hover, active states |
-| `--transition-normal` | 150ms | Menu visibility |
+| Name                  | Duration | Purpose              |
+| --------------------- | -------- | -------------------- |
+| `--transition-fast`   | 120ms    | Hover, active states |
+| `--transition-normal` | 150ms    | Menu visibility      |
 
 ---
 
@@ -347,13 +347,13 @@ flat shell via `DocumentViewer` and the file header slot. The shell is
 edge-to-edge: no card radius, decorative border, floating shadow, or nested
 double-card around the document.
 
-| Element | Spec |
-|---------|------|
-| Header (file header / standalone `.preview-frame-toolbar`) | 32px tall, flush (no second toolbar row) |
-| Action button (`.preview-frame-icon-button`) | 28×28px, 16px icon, flat — no border/radius/background/shadow or press scale |
-| Action button states | hover = icon color change only; `:focus-visible` = theme-aware background and ink; `[aria-pressed]`/`[data-active]` = inked color; `:disabled` = 0.5 opacity |
-| Document sheet (`.preview-surface`) | white page with no border, radius or shadow; keeps page aspect ratio and inter-page gap for PDF/PPTX/DOCX |
-| Page gutter (`.preview-gutter`) | `--color-preview-gutter` (warm concrete) behind paged previews (PDF/PPTX/DOCX) so pages stand out without a border; grid formats (XLSX/CSV) stay on the plain background |
+| Element                                                    | Spec                                                                                                                                                                     |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Header (file header / standalone `.preview-frame-toolbar`) | 32px tall, flush (no second toolbar row)                                                                                                                                 |
+| Action button (`.preview-frame-icon-button`)               | 28×28px, 16px icon, flat — no border/radius/background/shadow or press scale                                                                                             |
+| Action button states                                       | hover = icon color change only; `:focus-visible` = theme-aware background and ink; `[aria-pressed]`/`[data-active]` = inked color; `:disabled` = 0.5 opacity             |
+| Document sheet (`.preview-surface`)                        | white page with no border, radius or shadow; keeps page aspect ratio and inter-page gap for PDF/PPTX/DOCX                                                                |
+| Page gutter (`.preview-gutter`)                            | `--color-preview-gutter` (warm concrete) behind paged previews (PDF/PPTX/DOCX) so pages stand out without a border; grid formats (XLSX/CSV) stay on the plain background |
 
 Layout rules:
 
@@ -390,14 +390,14 @@ is available when an action needs a separate boundary. All variants have a visib
 keyboard-focus state and share disabled opacity. Native buttons default to
 `type="button"`; form submissions explicitly opt into `submit`.
 
-| Context | Spec |
-|---------|------|
-| Dialog confirmations, onboarding navigation, permission banners | `size="sm"`: 36px, 14px text, 6px radius |
-| Draft Save/Cancel, compact actions and empty-state setup | `size="compact"`: 28px, 12px text, 6px radius |
-| Database toolbar triggers | `.database-toolbar-button`: 28px, 12px text |
-| Chrome icon actions | `.icon-button`: 28×28px, 16px icon, 6px radius |
-| Note overlays (math, code, image) | `.preview-frame-icon-button`: flat 28×28px, 16px icon |
-| Popover inputs | `.database-input`: 28px, semantic input tokens; textareas can grow |
+| Context                                                         | Spec                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Dialog confirmations, onboarding navigation, permission banners | `size="sm"`: 36px, 14px text, 6px radius                           |
+| Draft Save/Cancel, compact actions and empty-state setup        | `size="compact"`: 28px, 12px text, 6px radius                      |
+| Database toolbar triggers                                       | `.database-toolbar-button`: 28px, 12px text                        |
+| Chrome icon actions                                             | `.icon-button`: 28×28px, 16px icon, 6px radius                     |
+| Note overlays (math, code, image)                               | `.preview-frame-icon-button`: flat 28×28px, 16px icon              |
+| Popover inputs                                                  | `.database-input`: 28px, semantic input tokens; textareas can grow |
 
 The existing 40px default and 44px `lg` remain available for deliberately spacious
 standalone actions and the Design Studio size specimens. Dialog actions explicitly
@@ -427,3 +427,20 @@ Toolbar actions scroll horizontally in narrow panes instead of shrinking.
 
 - [docs/FRONTEND.md](./FRONTEND.md) - Frontend architecture and conventions
 - [docs/features/](./features/) - Feature documentation
+
+### Pane drag feedback
+
+Pane composition drops use the user's key color. A middle drop fills the pane
+with a 135° gradient of 6%, 3% and 0.5%; an edge drop fills the half the new pane
+would take, from 3% at the new divider to 11% at the outer edge, and draws the
+divider as a 2px line at 70% with a 3px 14% glow. The preview outline is 1px
+solid at 45%; the source pane keeps a 1px dashed outline at 30%, and a single tab
+being dragged shows a dashed 60% outline, dimming to 0.5 opacity when the drop
+would take it out of the tab bar. Keep document contents fully opaque. The glass
+card shows two lines only: the note name and the action (or, in muted text, the
+reason a drop is refused). It sits in the preview half when that half is at least
+220×120px, otherwise in the middle of the pane. Refused drops use a neutral
+dashed outline and 6px hatch. The only motion is the preview region changing
+shape (140ms, `cubic-bezier(0.2, 0, 0, 1)`), the tab dim (100ms) and the 180ms
+completion fade; there is no pointer ghost, pulse or sweep, and reduced motion
+removes all of them.

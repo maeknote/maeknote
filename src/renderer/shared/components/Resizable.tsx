@@ -28,8 +28,9 @@ const ResizableHandle = ({
       'relative flex h-full w-4 -mx-2 items-center justify-center bg-transparent transition-colors cursor-col-resize z-10',
       'outline-none focus:outline-none active:outline-none',
 
-      // Vertical overrides
-      'data-[panel-group-direction=vertical]:h-4 data-[panel-group-direction=vertical]:-my-2 data-[panel-group-direction=vertical]:w-full',
+      // A vertical group's separator is a horizontal bar. v4 marks it only with
+      // aria-orientation; without this it keeps h-full and takes the group's height.
+      'aria-[orientation=horizontal]:h-4 aria-[orientation=horizontal]:-my-2 aria-[orientation=horizontal]:mx-0 aria-[orientation=horizontal]:w-full aria-[orientation=horizontal]:cursor-row-resize',
 
       className
     )}

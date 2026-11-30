@@ -77,7 +77,7 @@ export function useTabPersistence(): void {
 
       if (snapshot.tabs.length) lastNonEmptyRootRef.current = rootPath
       else if (lastNonEmptyRootRef.current !== rootPath) return
-      window.api.saveTabSession(rootPath, { version: 6, ...snapshot })
+      window.api.saveTabSession(rootPath, { version: 7, ...snapshot })
     }
 
     function debouncedSave(): void {
@@ -91,11 +91,10 @@ export function useTabPersistence(): void {
         tabs: s.tabs,
         activeTabId: s.activeTabId,
         tabGroups: s.tabGroups,
-        splitLayout: s.splitLayout,
         splitPanes: s.splitPanes,
         viewGroups: s.viewGroups,
         activeViewGroupId: s.activeViewGroupId,
-        splitSizes: s.splitSizes,
+        splitTree: s.splitTree,
         activePaneId: s.activePaneId
       }),
       (state) => {
@@ -108,12 +107,11 @@ export function useTabPersistence(): void {
           a.tabs === b.tabs &&
           a.activeTabId === b.activeTabId &&
           a.tabGroups === b.tabGroups &&
-          a.splitLayout === b.splitLayout &&
           a.splitPanes === b.splitPanes &&
           a.activePaneId === b.activePaneId &&
           a.viewGroups === b.viewGroups &&
           a.activeViewGroupId === b.activeViewGroupId &&
-          a.splitSizes === b.splitSizes
+          a.splitTree === b.splitTree
       }
     )
 

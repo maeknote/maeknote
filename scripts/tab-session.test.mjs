@@ -18,8 +18,9 @@ test('legacy migration preserves hidden documents and intentional empty slots', 
         ]
       }
     })
-    assert.equal(migrated.version, 6)
-    assert.equal(migrated.viewGroups[0].layout, 'columns-2')
+    assert.equal(migrated.version, 7)
+    assert.equal(migrated.viewGroups[0].tree.direction, 'row')
+    assert.equal(migrated.viewGroups[0].tree.children.length, 2)
     assert.equal(migrated.viewGroups[0].panes[1].activeTabId, null)
     assert.deepEqual(
       new Set(migrated.viewGroups.flatMap((view) => view.panes.flatMap((pane) => pane.tabIds))),
@@ -29,7 +30,7 @@ test('legacy migration preserves hidden documents and intentional empty slots', 
   }
 })
 test('unsupported and corrupt inputs are not silently replaced by empty sessions', () => {
-  assert.equal(parseTabSession({ version: 7, tabs }), null)
+  assert.equal(parseTabSession({ version: 8, tabs }), null)
   assert.equal(parseTabSession({ version: 6, tabs: 'broken' }), null)
   assert.deepEqual(parseTabSession({ version: 6, tabs: [] }).viewGroups, [])
 })

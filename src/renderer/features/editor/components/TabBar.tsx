@@ -1,3 +1,5 @@
+import { beginPaneDrag, endPaneDrag } from '@renderer/shared/stores/paneDragStore'
+import { tabDragSource } from '../services/paneDropService'
 import { closeViews } from '../services/viewGroupService'
 import { manuallyReloadTab } from '../services/externalFileSync'
 import { useLayout } from '@renderer/context'
@@ -203,11 +205,13 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     )
   }, [])
 
+  const paneDragToken = useRef<string | null>(null)
   const handleDragStart = useCallback((e: DragEvent, tabId: string) => {
     setDragItem({ type: 'tab', tabId })
     setDropIntent(null)
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', tabId)
+    paneDragToken.current = beginPaneDrag(e.dataTransfer, tabDragSource(tabId))
   }, [])
 
   const handleGroupDragStart = useCallback((e: DragEvent, groupId: string) => {
@@ -215,9 +219,11 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     setDropIntent(null)
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', groupId)
+    paneDragToken.current = beginPaneDrag(e.dataTransfer, { kind: 'view', name: 'Tab group' })
   }, [])
 
   const handleDragEnd = useCallback(() => {
+    endPaneDrag(paneDragToken.current)
     setDragItem(null)
     setDropIntent(null)
   }, [])
@@ -736,6 +742,8 @@ function TabGroupMenu({
       .viewGroups.find((view) => view.id === tabId)
       ?.panes.find((pane) => pane.activeTabId)?.activeTabId ?? tabId
   const targetGroups = groups.filter((group) => group.id !== currentGroup?.id)
+  const isSplit =
+    (useTabStore.getState().viewGroups.find((view) => view.id === tabId)?.panes.length ?? 0) > 1
 
   return (
     <FloatingMenu isOpen position={{ x, y }} onClose={onClose} minWidth={200}>
@@ -765,6 +773,15 @@ function TabGroupMenu({
           onClose()
         }}
       />
+      {isSplit && (
+        <MenuItem
+          label="Separate All"
+          onClick={() => {
+            useTabStore.getState().separateView(tabId)
+            onClose()
+          }}
+        />
+      )}
       {currentGroup && (
         <MenuItem
           label="Close Group"

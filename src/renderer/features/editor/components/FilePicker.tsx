@@ -18,6 +18,7 @@ import { useSearchableFiles, useWorkspaceStore } from '../../explorer/stores/wor
 import { useTabStore } from '../stores/tabStore'
 import { getDisplayName } from '../utils/displayName'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
+import { createDatabaseTabOpenPayload } from '../utils/readFileView'
 import {
   HighlightMatch,
   SEARCH_TUNING,
@@ -152,7 +153,7 @@ export function FilePicker({
       const request = ++openRequestRef.current
       const parentName = file.parent ? (file.parent.split('/').pop() ?? '') : ''
 
-      if (file.isDatabase) {
+      if (file.isDatabase && !targetPane) {
         setFileOpenIntent({
           fileId: file.id,
           fileName: file.name,
@@ -164,7 +165,7 @@ export function FilePicker({
         return
       }
 
-      if (file.isDir) {
+      if (file.isDir && !file.isDatabase) {
         const error = revealInTree(file.id)
         if (error) {
           showToast(error, 'info')
@@ -178,7 +179,9 @@ export function FilePicker({
 
       const originViewId = useTabStore.getState().activeViewGroupId
       const workspace = useWorkspaceStore.getState().rootPath
-      const tabPayload = await resolveTabOpenPayload(file.id)
+      const tabPayload = file.isDatabase
+        ? createDatabaseTabOpenPayload()
+        : await resolveTabOpenPayload(file.id)
       if (request !== openRequestRef.current || workspace !== useWorkspaceStore.getState().rootPath)
         return
       if (

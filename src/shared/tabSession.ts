@@ -1,18 +1,40 @@
 import { z } from 'zod'
-import type { TabSession, PersistedViewGroup } from './types'
+import type { TabSession, PersistedViewGroup, PersistedLayoutNode } from './types'
+import { isValidTree, MAX_SPLIT_PANES, presetPaneCount, presetTree, rowTree } from './layoutTree'
 
-export const TAB_SESSION_VERSION = 6
+export const TAB_SESSION_VERSION = 7
 const layout = z.enum(['single', 'columns-2', 'columns-3', 'rows-2', 'rows-3', 'grid-2x2'])
 const pane = z.object({
   id: z.string(),
   tabIds: z.array(z.string()),
   activeTabId: z.string().nullable()
 })
+const node: z.ZodType<PersistedLayoutNode> = z.lazy(() =>
+  z.union([
+    z.object({ type: z.literal('pane'), paneId: z.string() }),
+    z.object({
+      type: z.literal('split'),
+      id: z.string(),
+      direction: z.enum(['row', 'column']),
+      sizes: z.array(z.number()),
+      children: z.array(node)
+    })
+  ])
+)
 const split = z.object({
   layout,
   panes: z.array(pane),
   activePaneId: z.string(),
   sizes: z.record(z.string(), z.array(z.number())).optional()
+})
+const view = z.object({
+  id: z.string(),
+  title: z.string(),
+  layout: layout.optional(),
+  panes: z.array(pane),
+  activePaneId: z.string(),
+  sizes: z.record(z.string(), z.array(z.number())).optional(),
+  tree: node.optional()
 })
 const schema = z.object({
   version: z.union([
@@ -21,7 +43,8 @@ const schema = z.object({
     z.literal(3),
     z.literal(4),
     z.literal(5),
-    z.literal(6)
+    z.literal(6),
+    z.literal(7)
   ]),
   tabs: z.array(
     z.object({
@@ -46,7 +69,7 @@ const schema = z.object({
       })
     )
     .optional(),
-  viewGroups: z.array(split.extend({ id: z.string(), title: z.string() })).optional(),
+  viewGroups: z.array(view).optional(),
   activeViewGroupId: z.string().optional(),
   editorSplit: split.optional()
 })
@@ -86,14 +109,11 @@ export function parseTabSession(input: unknown): TabSession | null {
         : original
     const id = usedIds.has(candidate.id) ? unique('view') : candidate.id
     usedIds.add(id)
+    const tree = source.version >= 7 ? candidate.tree : undefined
     const count =
-      candidate.layout === 'single'
-        ? 1
-        : candidate.layout === 'grid-2x2'
-          ? 4
-          : candidate.layout.endsWith('-3')
-            ? 3
-            : 2
+      source.version >= 7
+        ? Math.min(MAX_SPLIT_PANES, Math.max(1, candidate.panes.length))
+        : presetPaneCount(candidate.layout ?? 'single')
     const seen = new Set<string>()
     const selected = [...candidate.panes].sort(
       (a, b) => Number(b.id === candidate.activePaneId) - Number(a.id === candidate.activePaneId)
@@ -110,8 +130,7 @@ export function parseTabSession(input: unknown): TabSession | null {
     const panes = Array.from({ length: count }, (_, index) => {
       const item = candidate.panes[index]
       const documentId = item ? (chosen.get(item.id) ?? null) : null
-      const paneId =
-        source.version === 6 && item && !usedIds.has(item.id) ? item.id : unique('pane')
+      const paneId = source.version >= 6 && item && !usedIds.has(item.id) ? item.id : unique('pane')
       usedIds.add(paneId)
       return { id: paneId, tabIds: documentId ? [documentId] : [], activeTabId: documentId }
     })
@@ -141,18 +160,24 @@ export function parseTabSession(input: unknown): TabSession | null {
         })
         .filter(([, values]) => values.length)
     )
+    const paneIds = panes.map((item) => item.id)
     groups.push({
       id,
       title: candidate.title,
-      layout: candidate.layout,
       panes,
       activePaneId: panes[Math.max(0, activeIndex)]?.id ?? panes[0].id,
-      sizes
+      // A stored tree that no longer matches its panes falls back to an even row.
+      tree:
+        tree && isValidTree(tree, paneIds)
+          ? tree
+          : tree
+            ? rowTree(paneIds)
+            : presetTree(candidate.layout ?? 'single', paneIds, sizes)
     })
   }
   const ensureSingle = (documentId: string): string => {
     const existing = groups.find(
-      (group) => group.layout === 'single' && group.panes[0].activeTabId === documentId
+      (group) => group.panes.length === 1 && group.panes[0].activeTabId === documentId
     )
     if (existing) return existing.id
     const id = unique('view')
@@ -160,10 +185,9 @@ export function parseTabSession(input: unknown): TabSession | null {
     groups.push({
       id,
       title: '',
-      layout: 'single',
       panes: [{ id: paneId, tabIds: [documentId], activeTabId: documentId }],
       activePaneId: paneId,
-      sizes: {}
+      tree: { type: 'pane', paneId }
     })
     return id
   }
@@ -184,7 +208,7 @@ export function parseTabSession(input: unknown): TabSession | null {
     )
   }))
   return {
-    version: 6,
+    version: TAB_SESSION_VERSION,
     tabs: source.tabs,
     viewGroups: groups,
     tabGroups,

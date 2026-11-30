@@ -95,7 +95,7 @@ test('metadata files are replaced atomically and leave no temp files', async () 
     assert.equal(parsed.tabs.length, 1)
     assert.deepEqual((await readdir(join(ws, '.maek'))).sort(), [
       'tabs.json',
-      'tabs.json.pre-v6.bak'
+      'tabs.json.pre-v7.bak'
     ])
   })
 })

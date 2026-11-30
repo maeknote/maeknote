@@ -1098,9 +1098,25 @@ export interface PersistedEditorSplitState {
   sizes?: Record<string, number[]>
 }
 
-export interface PersistedViewGroup extends PersistedEditorSplitState {
+export interface PersistedLayoutSplit {
+  type: 'split'
+  id: string
+  /** row = side by side, column = stacked. */
+  direction: 'row' | 'column'
+  /** Share of each child, totalling 100. */
+  sizes: number[]
+  children: PersistedLayoutNode[]
+}
+
+export type PersistedLayoutNode = { type: 'pane'; paneId: string } | PersistedLayoutSplit
+
+/** One tab: its panes (document references) and how they are arranged. */
+export interface PersistedViewGroup {
   id: string
   title: string
+  panes: PersistedEditorSplitPane[]
+  activePaneId: string
+  tree: PersistedLayoutNode
 }
 
 export interface OpenBrowserPageRequest {

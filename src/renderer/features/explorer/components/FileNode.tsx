@@ -1,3 +1,4 @@
+import { beginPaneDrag, endPaneDrag } from '@renderer/shared/stores/paneDragStore'
 import { useLayoutEffect, useCallback, useRef, type ReactElement } from 'react'
 import type { NodeRendererProps } from 'react-arborist'
 import { ChevronRight, Link2, Loader2 } from 'lucide-react'
@@ -67,6 +68,7 @@ export function FileNode({
 
   // Ref for the element (only dragHandle needed now, no dropRef)
   const elementRef = useRef<HTMLDivElement>(null)
+  const paneDragToken = useRef<string | null>(null)
   const combinedRef = useCallback(
     (element: HTMLDivElement | null) => {
       elementRef.current = element
@@ -257,6 +259,15 @@ export function FileNode({
         ref={combinedRef}
         style={computedStyle}
         data-file-node
+        onDragStartCapture={(event) => {
+          const nodes = node.isSelected ? node.tree.selectedNodes : [node]
+          paneDragToken.current = beginPaneDrag(event.dataTransfer, {
+            kind: 'files',
+            ids: nodes.map((item) => item.id),
+            name: data.name
+          })
+        }}
+        onDragEndCapture={() => endPaneDrag(paneDragToken.current)}
         className="flex items-center h-7 px-2"
       >
         {Array.from({ length: depthGuideCount }).map((_, i) => (
@@ -290,6 +301,15 @@ export function FileNode({
       ref={combinedRef}
       style={computedStyle}
       data-file-node
+      onDragStartCapture={(event) => {
+        const nodes = node.isSelected ? node.tree.selectedNodes : [node]
+        paneDragToken.current = beginPaneDrag(event.dataTransfer, {
+          kind: 'files',
+          ids: nodes.map((item) => item.id),
+          name: data.name
+        })
+      }}
+      onDragEndCapture={() => endPaneDrag(paneDragToken.current)}
       className={cn(
         // Base layout
         'flex items-center h-7 px-2 cursor-pointer select-none',

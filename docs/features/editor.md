@@ -702,17 +702,17 @@ planned editor capabilities without exposing a broken entry point.
 ## View groups and retained previews
 
 View groups store the current split composition separately from color tab groups.
-The store (`tabStore`: `saveViewGroup`, `activateViewGroup`, `closeViewGroup`)
-covers single, two/three columns, two/three rows and 2×2 layouts. Each view
-remembers pane tab lists, active pane/file and panel sizes. Up to 50 views may be
-saved. There is currently no view strip in the header: the split menu edits the
-current view, and saved views are only restored from the tab session.
+The store (`tabStore`: `activateViewGroup`, `closeViewGroup`, `separateView`,
+`separatePane`) arranges each view as a layout tree (`src/shared/layoutTree.ts`)
+of up to four panes: any mix of side-by-side and stacked splits. Each view
+remembers its panes, active pane and the sizes stored on every split node. Up to 50 views may be
+saved. The tab bar shows these views; the split menu edits the current view.
 
 Documents and save sessions remain shared: the same file may appear in several
 views without a second document buffer. Closing a view keeps its files open;
 closing a file removes its references from every view. Rename/move updates all
-view references. Session version 5 stores `viewGroups`, `activeViewGroupId` and
-split `sizes`; versions 1–4 still load their existing composition. Session
+view references. Session version 7 stores `viewGroups` with their `tree` and
+`activeViewGroupId`; versions 1–6 still load their existing composition. Session
 ownership across windows continues to control who writes `.maek/tabs.json`.
 
 The global preview layer lazily creates each visited file/pane runtime. Switching
@@ -819,15 +819,28 @@ virtualization, editing, and column resizing.
 
 ## Split view tabs
 
-The tab bar selects view compositions. A single view shows one document; a split
+The tab bar shows view compositions. A single view shows one document; a split
 view holds one document or an empty slot in each pane. Documents remain shared
 sessions: two views of the same file use the same content and save baseline.
 
-Use the file header's split menu to change the current layout, create a new split
-tab, open a file in a pane, open to the side, remove a pane's document, or open the
-current document as a single tab. Single tabs retain their filename-only style;
-split tabs show their layout icon and constituent filenames. Three- and four-pane
-tabs abbreviate additional occupied panes with a count.
+Tabs always switch the entire view, regardless of pane focus. In a split, use
+**Change note** in a pane's file header to choose its replacement directly.
+Empty panes offer **Open Existing Note**. These actions keep the current layout
+and other panes unchanged; replaced files remain available in tabs. Selecting a
+file already visible in the split focuses its existing pane without duplication.
+Empty-pane actions fill and center within their pane in every split layout.
+
+Use the file header's split menu to apply a preset, create a new split tab, open
+a file in a pane, open to the side, remove a pane's document, separate the pane
+into its own single tab, or open the current document as a single tab. The six
+presets (single, two/three columns, two/three rows, 2×2) are shortcuts that
+rebuild the tree evenly from the current pane order; a preset is marked selected
+only while the tree has that shape. Single tabs retain their filename-only style;
+split tabs show their preset icon (or a generic layout icon for a shape built by
+hand) and constituent filenames in reading order. Three- and four-pane tabs
+abbreviate additional occupied panes with a count. **Separate All** in a split
+tab's context menu turns it into single tabs in reading order; the active note
+keeps the tab.
 
 Closing a tab closes its composition. Documents referenced by another view or a
 popup remain open. Last-reference saves must all succeed before any composition
@@ -835,18 +848,21 @@ in a close operation is removed. The tab context menu supports closing other
 views, all views, or a color group. Cmd/Ctrl+1–9 selects views, Cmd/Ctrl+W closes
 the current view, and Cmd/Ctrl+Shift+T reopens a recently closed composition.
 
-`viewGroups` owns layout, pane identity, focus and per-layout sizes. Existing
-`splitLayout`, `splitPanes`, `activePaneId`, `activeTabId` and `splitSizes` selectors
+`viewGroups` owns the tree, pane identity, focus and per-node sizes. Existing
+`splitTree`, `splitLayout` (preset name or null), `splitPanes`, `activePaneId` and
+`activeTabId` selectors
 are readonly projections installed by `reconcileViewState` in the same store
 transaction. They are not separately serialized. Document updates outside the
 editor use `applyDocumentUpdate` so popup ownership and view references reconcile
 through the same boundary.
 
-Session metadata uses v6. Main parses legacy v1–v5 sessions with the shared Zod
-contract, retains hidden documents as singles, and installs restored documents
-and views atomically after bounded reads. Before replacing legacy metadata it
-creates `.maek/tabs.json.pre-v6.bak` without overwriting an existing backup. Older
-apps cannot read v6; restoring that backup is required before downgrading.
+Session metadata uses v7. Main parses legacy v1–v6 sessions with the shared Zod
+contract, converts their preset layout and sizes to a tree without loss, retains
+hidden documents as singles, and installs restored documents and views atomically
+after bounded reads. A stored tree that does not match its panes falls back to an
+even row. Before replacing older metadata it creates `.maek/tabs.json.pre-v7.bak`
+without overwriting an existing backup. Older apps cannot read v7; restoring that
+backup is required before downgrading.
 Unsupported or malformed metadata is preserved instead of overwritten.
 
 Scroll, preview scale, PDF position and Markdown selection use document-session
@@ -860,3 +876,45 @@ The UI harness uses a separate temporary Electron profile and synthetic files.
 ## Block appearance and actions
 
 Math previews, images and Mermaid diagrams sit flat on the document. Code sources use the shared monospaced font and soft theme background. Math edit/done and code copy/source actions use flat 28px controls and reveal on keyboard focus. Inline math also opens with Enter or Space when focused. Checklists and table selections follow the chosen key color; parse errors use the destructive token.
+
+## Pane drag and drop
+
+Top tabs always select a complete view. Drag a workspace file or registered
+database folder from Explorer onto a pane to open or replace its note. A note
+already visible in that view focuses its existing pane. Displaced documents
+remain available through other views or a preserved single tab; no file moves
+on disk.
+
+Each pane has a middle and four edge bands (a quarter of the pane, 32–160px; an
+edge holds for 8px past its band). Dropping a single tab or an Explorer file on
+an edge splits that pane in that direction and puts the note in the new pane
+(`Split left/right/up/down`); a split holds at most four panes. Dropping a
+single tab moves it out of the tab bar (Option, or Ctrl on Windows, keeps it);
+the document session is reused, not reloaded or closed. In the middle of a split
+pane a single tab replaces the note; on a single view the middle is refused with
+`Drop on an edge to split`. Split tabs and tab groups only reorder in the tab bar.
+
+The grip beside a pane title moves it into an empty slot or swaps two occupied
+panes in the middle, and on an edge moves the pane there (`Move left/…`, allowed
+even at four panes). Clicking the grip opens the same move/swap actions as a
+keyboard-accessible menu, plus **Separate Pane**; `Change note` remains available
+for choosing a replacement. Pane IDs and document sessions move together.
+
+During an internal drag, a temporary receiver above retained previews also
+covers HTML iframes. Hover only previews the action: the preview region (whole
+pane, or the half an edge drop would create) with a key-color fill and outline,
+the new divider line, and a two-line card with the note name and the action. `Focus existing pane` highlights the actual destination. External OS
+files and document-body drags keep their existing behavior; tab and tab-group
+drags remain owned by the tab bar.
+
+Drop reuses the preview resolver, flushes relevant edit buffers, revalidates the
+workspace and composition after reads, and commits once. Invalid drafts, failed
+reads and stale requests keep the composition intact. Escape, window blur,
+source removal and view/workspace changes release the temporary layer. Pending
+operations lock further drops, and failures use the existing error toast.
+
+Verification includes `npm run test:pane-drag:ui` (native Arborist/iframe bridge),
+`npm run test:view-groups:ui` (real Explorer rows, native grip/file drops,
+keyboard alternatives and service races), and
+`node scripts/workspace-experience-ui.mjs` (actual retained HTML runtime and
+physical size preservation across swaps).
