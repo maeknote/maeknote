@@ -190,6 +190,7 @@ features/<feature-name>/
 | `lib/` importing `features/` | Breaks unidirectional flow |
 | Direct feature internal imports (`features/editor/stores/...`) | Breaks when internal structure changes |
 | Nested `renderer/src/` folder | Path confusion, violates flat principle |
+| A pointer drag that can cross an HTML page without `data-resize-dragging` on its handle while active | Page iframes run out of process and take the mouse; `setPointerCapture` does not stop it. `global.css` turns off iframe pointer events while the attribute is present |
 
 ---
 
@@ -202,6 +203,7 @@ features/<feature-name>/
 - Test IPC communication patterns
 - Use React Testing Library for component tests
 - Mock Electron APIs in tests
+- Drive drags that cross HTML pages with CDP `Input.dispatchMouseEvent` (see `scripts/split-resize-ui.mjs`); `webContents.sendInputEvent` skips iframe routing and passes with the bug
 
 ---
 

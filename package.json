@@ -14,6 +14,7 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "test:view-groups:ui": "node scripts/split-view-tabs-ui.mjs",
     "test:pane-drag:ui": "node scripts/pane-drag-native-ui.mjs",
+    "test:split-resize:ui": "node scripts/split-resize-ui.mjs",
     "test:view-groups": "node --test scripts/layout-tree.test.mjs scripts/pane-drop.test.mjs scripts/view-groups.test.mjs scripts/tab-session.test.mjs scripts/view-group-lifecycle.test.mjs",
     "test:kanban-drop": "node scripts/kanban-drop-ui.mjs",
     "test:file-undo": "node --test scripts/file-undo-ops.test.mjs scripts/file-undo-store.test.mjs scripts/delete-snapshot.test.mjs",

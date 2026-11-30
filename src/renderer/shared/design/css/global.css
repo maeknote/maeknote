@@ -50,3 +50,12 @@ body > *:not(#root),
 [role='dialog'] {
   -webkit-app-region: no-drag;
 }
+
+/*
+ * Page frames run in their own process and take mouse input from a drag that
+ * crosses them, so the drag stops. Panel separators mark an active drag with
+ * data-separator='active'; other resizers mark it with data-resize-dragging.
+ */
+:root:has([data-separator='active'], [data-resize-dragging]) iframe {
+  pointer-events: none;
+}

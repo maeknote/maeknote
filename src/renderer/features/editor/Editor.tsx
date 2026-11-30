@@ -326,12 +326,7 @@ export function SplitPaneLayout({
         className={root ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0'}
       >
         {node.children.map((child, index) => (
-          <ResizablePaneSlot
-            id={childKeys[index]}
-            key={childKeys[index]}
-            showHandle={index > 0}
-            defaultSize={node.sizes[index]}
-          >
+          <ResizablePaneSlot id={childKeys[index]} key={childKeys[index]} showHandle={index > 0}>
             {renderNode(child, false)}
           </ResizablePaneSlot>
         ))}
@@ -354,25 +349,15 @@ export function SplitPaneLayout({
 interface ResizablePaneSlotProps {
   id: string
   showHandle: boolean
-  defaultSize: number
   children: ReactNode
 }
 
-function ResizablePaneSlot({
-  id,
-  showHandle,
-  defaultSize,
-  children
-}: ResizablePaneSlotProps): ReactElement {
+function ResizablePaneSlot({ id, showHandle, children }: ResizablePaneSlotProps): ReactElement {
   return (
     <>
       {showHandle && <ResizableHandle className="hover:bg-surface-overlay" />}
-      <ResizablePanel
-        id={id}
-        defaultSize={defaultSize}
-        minSize="120px"
-        className="h-full min-h-0 min-w-0"
-      >
+      {/* Sizes come from the group's defaultLayout; a numeric defaultSize here is read as pixels. */}
+      <ResizablePanel id={id} minSize="120px" className="h-full min-h-0 min-w-0">
         {children}
       </ResizablePanel>
     </>

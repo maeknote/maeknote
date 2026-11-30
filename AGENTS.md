@@ -67,6 +67,7 @@ npm run test:watch-service  # Shared watcher worker lifecycle per workspace root
 npm run test:watch-worker  # Watcher worker on real chokidar: delivery, scope, multi-window edge cases
 npm run test:workspace-scan  # Workspace scan results, protected paths through links, scan cost targets
 npm run test:workspace-open  # Tabs before the tree, scan progress, large-folder hint and its exclude pattern
+npm run test:split-resize:ui  # Split and sidebar resize over HTML pages, real build, CDP mouse input
 npm run test:resize-memory  # Tree update patch, heading sections, PDF render queue, preview budget
 npm run perf:all-notes  # All notes sync, restart, payload and memory benchmark
 npm run perf:resize  # Resize/preview-memory measurements in an isolated Electron profile

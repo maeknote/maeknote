@@ -1,4 +1,11 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactElement
+} from 'react'
 
 const KEYBOARD_STEP = 16
 
@@ -36,6 +43,8 @@ export function SidePanelResizer({
   const frameRef = useRef<number | null>(null)
   const lastAppliedRef = useRef<number | null>(null)
   const collapsedRef = useRef(false)
+  // Exposed as data-resize-dragging so page iframes stop taking the pointer (global.css).
+  const [dragging, setDragging] = useState(false)
 
   // Read the latest callbacks from the frame callback without re-subscribing.
   const callbacksRef = useRef({ getMaxWidth, onResize, onCollapse, minWidth })
@@ -78,6 +87,7 @@ export function SidePanelResizer({
   const finishDrag = (event: PointerEvent<HTMLDivElement>, applyLast: boolean): void => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
     event.currentTarget.releasePointerCapture(event.pointerId)
+    setDragging(false)
     cancelFrame()
     if (applyLast) applyPending()
     pendingXRef.current = null
@@ -99,6 +109,7 @@ export function SidePanelResizer({
       aria-label="Resize sidebar"
       aria-valuenow={width}
       tabIndex={0}
+      data-resize-dragging={dragging ? '' : undefined}
       className="no-drag absolute -right-1.5 top-0 z-10 h-full w-3 cursor-col-resize touch-none"
       onPointerDown={(event) => {
         if (event.button !== 0) return
@@ -109,11 +120,14 @@ export function SidePanelResizer({
         pendingXRef.current = null
         collapsedRef.current = false
         event.currentTarget.setPointerCapture(event.pointerId)
+        setDragging(true)
       }}
       onPointerMove={handlePointerMove}
       onPointerUp={(event) => finishDrag(event, true)}
       // A cancelled drag keeps the width already shown and drops the queued move.
       onPointerCancel={(event) => finishDrag(event, false)}
+      // Capture can end without pointerup (e.g. the element moves); never leave frames blocked.
+      onLostPointerCapture={() => setDragging(false)}
       onKeyDown={handleKeyDown}
     />
   )
