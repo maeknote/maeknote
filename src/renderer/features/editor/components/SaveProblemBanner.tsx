@@ -5,6 +5,7 @@ import type { TabItem } from '../types'
 import { isTabDirty } from '../utils/frontmatter'
 import { openWorkspaceTargetPath } from '../utils/openWorkspaceTarget'
 import {
+  confirmDiscardTabEdits,
   discardAndCloseTab,
   reloadTabFromDisk,
   saveTabCopy,
@@ -80,7 +81,7 @@ export function SaveProblemBanner({
     })
 
   const handleClose = (): void => {
-    if (isTabDirty(tab) && !window.confirm('Close without saving your edits?')) return
+    if (!confirmDiscardTabEdits(tab)) return
     if (onDiscardClose) onDiscardClose()
     else discardAndCloseTab(sessionId)
   }

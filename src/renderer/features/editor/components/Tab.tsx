@@ -74,10 +74,8 @@ export function Tab({
 
   const closeTab = useCallback(
     (id: string) => {
-      void closeView(id).then((closed) => {
-        if (closed) return
-        const status = useTabStore.getState().tabs.find((t) => t.id === id)?.saveState?.status
-        showToast(describeUnsavedOutcome(status === 'conflict' ? 'conflict' : 'error'), 'error')
+      void closeView(id).then((result) => {
+        if (result.status === 'failed') showToast(describeUnsavedOutcome(result.reason), 'error')
       })
     },
     [showToast]

@@ -446,6 +446,9 @@ matches the sidebar visually:
   Duplicate names still show the parent folder in small muted text.
 - A dirty tab shows a red dot that turns into the close button on hover.
 - Drag reordering shows a 2px `maek-red` drop indicator between items.
+  Leaving the tab bar clears the hint. Drop, Escape, and window blur clear the
+  tab bar's drag state through the shared pane drag session, including when a
+  pane drop removes the source tab before it can deliver `dragend`.
 - Expanded tab groups have a 1px underline in the group color under the group
   header and their tabs. The active tab in a group drops the underline and shows
   a 2px bar in the group color along its top edge instead (no side borders).
@@ -861,7 +864,10 @@ keeps the tab.
 
 Closing a tab closes its composition. Documents referenced by another view or a
 popup remain open. Last-reference saves must all succeed before any composition
-in a close operation is removed. The tab context menu supports closing other
+in a close operation is removed. Deleted files can close without saving: a clean
+note closes immediately, while local edits use the same discard confirmation as
+the save-problem banner's Close action. Cancel keeps the composition open without an error toast;
+confirmed drafts stay in recently closed history. The tab context menu supports closing other
 views, all views, or a color group. Cmd/Ctrl+1–9 selects views, Cmd/Ctrl+W closes
 the current view, and Cmd/Ctrl+Shift+T reopens a recently closed composition.
 

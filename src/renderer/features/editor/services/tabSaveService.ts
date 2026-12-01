@@ -268,6 +268,10 @@ export function describeUnsavedOutcome(outcome: SaveOutcome): string {
 
 // --- Closing ------------------------------------------------------------------
 
+export function confirmDiscardTabEdits(tab: TabItem): boolean {
+  return !isTabDirty(tab) || window.confirm('Close without saving your edits?')
+}
+
 /**
  * Close tabs after their edits are on disk. Deleted files can close without
  * saving, with confirmation for local edits. Other save failures keep tabs
@@ -281,7 +285,7 @@ export async function closeTabsAfterSave(tabIds: string[]): Promise<string[]> {
       const outcome = isEditableMarkdownTab(tab) ? await saveTabSession(tab.sessionId) : 'clean'
       const current = findTabBySession(tab.sessionId)
       if (outcome === 'conflict' && current?.saveState?.conflict === 'deleted') {
-        if (!isTabDirty(current) || window.confirm('Close without saving your edits?')) {
+        if (confirmDiscardTabEdits(current)) {
           discardEditBuffers(tab.sessionId)
           return { tab, outcome: 'clean' as const }
         }

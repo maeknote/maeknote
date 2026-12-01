@@ -1,4 +1,4 @@
-import { beginPaneDrag, endPaneDrag } from '@renderer/shared/stores/paneDragStore'
+import { beginPaneDrag, endPaneDrag, usePaneDragStore } from '@renderer/shared/stores/paneDragStore'
 import { tabDragSource } from '../services/paneDropService'
 import { closeViews } from '../services/viewGroupService'
 import { manuallyReloadTab } from '../services/externalFileSync'
@@ -106,8 +106,12 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
   const { createDatabase } = useDatabaseOperations()
 
   // Drag & Drop state
-  const [dragItem, setDragItem] = useState<DragItem | null>(null)
-  const [dropIntent, setDropIntent] = useState<TabDropIntent | null>(null)
+  const [barDrag, setBarDrag] = useState<{ token: string; item: DragItem } | null>(null)
+  const activeDragToken = usePaneDragStore((state) => state.session?.token ?? null)
+  // A pane drop can remove the source tab before its dragend reaches React.
+  const dragItem = barDrag?.token === activeDragToken ? barDrag.item : null
+  const [dropIntentState, setDropIntent] = useState<TabDropIntent | null>(null)
+  const dropIntent = dragItem ? dropIntentState : null
   const scrollRef = useRef<HTMLDivElement>(null)
 
   // New note menu & file picker state
@@ -206,28 +210,35 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
     )
   }, [])
 
-  const paneDragToken = useRef<string | null>(null)
   const handleDragStart = useCallback((e: DragEvent, tabId: string) => {
-    setDragItem({ type: 'tab', tabId })
-    setDropIntent(null)
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', tabId)
-    paneDragToken.current = beginPaneDrag(e.dataTransfer, tabDragSource(tabId))
+    const token = beginPaneDrag(e.dataTransfer, tabDragSource(tabId))
+    if (!token) {
+      e.preventDefault()
+      return
+    }
+    setBarDrag({ token, item: { type: 'tab', tabId } })
+    setDropIntent(null)
   }, [])
 
   const handleGroupDragStart = useCallback((e: DragEvent, groupId: string) => {
-    setDragItem({ type: 'group', groupId })
-    setDropIntent(null)
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', groupId)
-    paneDragToken.current = beginPaneDrag(e.dataTransfer, { kind: 'view', name: 'Tab group' })
+    const token = beginPaneDrag(e.dataTransfer, { kind: 'view', name: 'Tab group' })
+    if (!token) {
+      e.preventDefault()
+      return
+    }
+    setBarDrag({ token, item: { type: 'group', groupId } })
+    setDropIntent(null)
   }, [])
 
   const handleDragEnd = useCallback(() => {
-    endPaneDrag(paneDragToken.current)
-    setDragItem(null)
+    endPaneDrag(barDrag?.token ?? null)
+    setBarDrag(null)
     setDropIntent(null)
-  }, [])
+  }, [barDrag])
 
   const computeBarDropPosition = useCallback((clientX: number): number => {
     const container = scrollRef.current
@@ -320,10 +331,9 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
           ? dropIntent
           : { type: 'bar-insert' as const, position: computeBarDropPosition(e.clientX) }
       applyDropIntent(intent)
-      setDragItem(null)
-      setDropIntent(null)
+      handleDragEnd()
     },
-    [dragItem, dropIntent, computeBarDropPosition, applyDropIntent]
+    [dragItem, dropIntent, computeBarDropPosition, applyDropIntent, handleDragEnd]
   )
 
   const handleGroupDragOver = useCallback(
@@ -352,10 +362,9 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
           ? dropIntent
           : { type: 'group-insert', groupId: group.id, index: group.tabIds.length }
       )
-      setDragItem(null)
-      setDropIntent(null)
+      handleDragEnd()
     },
-    [dragItem, dropIntent, applyDropIntent]
+    [dragItem, dropIntent, applyDropIntent, handleDragEnd]
   )
 
   const handleStandaloneTabDragOver = useCallback(
@@ -377,10 +386,9 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
       e.preventDefault()
       e.stopPropagation()
       applyDropIntent(nextIntent)
-      setDragItem(null)
-      setDropIntent(null)
+      handleDragEnd()
     },
-    [dragItem, getTabDropIntent, applyDropIntent]
+    [dragItem, getTabDropIntent, applyDropIntent, handleDragEnd]
   )
 
   const handleGroupTabDragOver = useCallback(
@@ -402,10 +410,9 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
       e.preventDefault()
       e.stopPropagation()
       applyDropIntent(nextIntent)
-      setDragItem(null)
-      setDropIntent(null)
+      handleDragEnd()
     },
-    [dragItem, getGroupTabDropIntent, applyDropIntent]
+    [dragItem, getGroupTabDropIntent, applyDropIntent, handleDragEnd]
   )
 
   const handleCreateNote = useCallback(() => {
@@ -482,6 +489,10 @@ export function TabBar({ isLeftCollapsed, toggleLeft }: TabBarProps): ReactEleme
         className="flex items-stretch flex-1 h-full overflow-x-auto tab-scroll-hide min-w-0"
         onDragOver={handleContainerDragOver}
         onDrop={handleContainerDrop}
+        onDragLeave={(event) => {
+          const next = event.relatedTarget
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) setDropIntent(null)
+        }}
       >
         {/* Drop indicator before first tab */}
         {dragItem !== null && dropPosition === 0 && dragTopLevelIndex !== 0 && (

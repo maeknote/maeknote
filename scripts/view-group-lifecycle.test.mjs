@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolve } from 'node:path'
 import { loadTs } from './lib/loadTs.mjs'
-const { useTabStore, splitFrontmatter, closeView } = await loadTs(
+const { useTabStore, splitFrontmatter, closeView, registerEditBuffer } = await loadTs(
   'scripts/fixtures/save-pipeline/entry.ts',
   {
     alias: {
@@ -52,7 +52,7 @@ test('independent singles and splits share documents and preserve layout on acti
   assert.equal(useTabStore.getState().splitLayout, 'columns-2')
   useTabStore.getState().activateViewGroup(third)
   assert.deepEqual(useTabStore.getState().splitTree.sizes, [20, 30, 50])
-  assert.equal(await closeView(first), true)
+  assert.deepEqual(await closeView(first), { status: 'closed' })
   assert.equal(useTabStore.getState().tabs.length, 2)
   assert.equal(useTabStore.getState().viewGroups.length, 2)
   assert.equal(useTabStore.getState().reopenLastClosedTab(), true)
@@ -79,7 +79,7 @@ test('a failed last-reference save leaves the entire split open', async () => {
           : { success: true, baseline: { hash: 'written', mtimeMs: 1, size: 11 } }
     }
   }
-  assert.equal(await closeView(viewId), false)
+  assert.deepEqual(await closeView(viewId), { status: 'failed', reason: 'error' })
   assert.equal(
     useTabStore.getState().viewGroups.some((view) => view.id === viewId),
     true
@@ -91,13 +91,129 @@ test('a failed last-reference save leaves the entire split open', async () => {
   )
 })
 
+test('a deleted clean view closes without confirmation or recreating the file', async () => {
+  useTabStore.getState().closeAllTabs({ preserveInHistory: false })
+  open('deleted.md')
+  const state = useTabStore.getState()
+  const tab = state.tabs[0]
+  state.setTabSaveState(tab.sessionId, {
+    status: 'conflict',
+    conflict: 'deleted',
+    message: 'File deleted'
+  })
+  globalThis.window = {
+    confirm: () => assert.fail('A clean deleted tab needs no confirmation'),
+    api: { writeFile: () => assert.fail('Closing must not recreate a deleted file') }
+  }
+
+  assert.deepEqual(await closeView(state.activeViewGroupId), { status: 'closed' })
+  assert.equal(useTabStore.getState().viewGroups.length, 0)
+  assert.equal(useTabStore.getState().tabs.length, 0)
+})
+
+test('a deleted view flushes pending edits and closes only after discard confirmation', async () => {
+  useTabStore.getState().closeAllTabs({ preserveInHistory: false })
+  open('deleted.md')
+  const state = useTabStore.getState()
+  const tab = state.tabs[0]
+  state.setTabSaveState(tab.sessionId, {
+    status: 'conflict',
+    conflict: 'deleted',
+    message: 'File deleted'
+  })
+  let pending = true
+  let discarded = false
+  const unregister = registerEditBuffer(tab.sessionId, {
+    hasPending: () => pending,
+    flush: () => {
+      useTabStore.getState().updateBodyContent(tab.id, 'pending edit')
+      pending = false
+    },
+    discard: () => {
+      discarded = true
+    }
+  })
+  let confirmDiscard = false
+  const confirmations = []
+  globalThis.window = {
+    confirm: (message) => {
+      confirmations.push(message)
+      return confirmDiscard
+    },
+    api: { writeFile: () => assert.fail('Closing must not recreate a deleted file') }
+  }
+  try {
+    assert.deepEqual(await closeView(state.activeViewGroupId), { status: 'cancelled' })
+    assert.deepEqual(confirmations, ['Close without saving your edits?'])
+    assert.equal(useTabStore.getState().tabs[0].bodyContent, 'pending edit')
+    assert.equal(discarded, false)
+
+    confirmDiscard = true
+    assert.deepEqual(await closeView(state.activeViewGroupId), { status: 'closed' })
+    assert.equal(discarded, true)
+    assert.equal(useTabStore.getState().viewGroups.length, 0)
+    assert.equal(useTabStore.getState().tabs.length, 0)
+    assert.equal(useTabStore.getState().reopenLastClosedTab(), true)
+    assert.equal(useTabStore.getState().tabs[0].bodyContent, 'pending edit')
+  } finally {
+    unregister()
+  }
+})
+
+test('closing a split allows deleted drafts but still blocks other save conflicts', async () => {
+  for (const conflict of ['deleted', 'changed']) {
+    useTabStore.getState().closeAllTabs({ preserveInHistory: false })
+    open('conflict.md')
+    const viewId = useTabStore.getState().activeViewGroupId
+    useTabStore.getState().setSplitLayout('columns-2')
+    open('live.md')
+    const extraSingle = useTabStore.getState().activeViewGroupId
+    useTabStore.getState().activateViewGroup(viewId)
+    useTabStore.getState().openInPane(useTabStore.getState().splitPanes[1].id, 'live.md')
+    await closeView(extraSingle)
+    const state = useTabStore.getState()
+    const tab = state.tabs.find((item) => item.id === 'conflict.md')
+    state.updateBodyContent('conflict.md', 'kept in history')
+    state.updateBodyContent('live.md', 'saved on close')
+    state.setTabSaveState(tab.sessionId, { status: 'conflict', conflict, message: 'Conflict' })
+    const writes = []
+    let confirmations = 0
+    globalThis.window = {
+      confirm: () => {
+        confirmations++
+        return true
+      },
+      api: {
+        writeFile: async (path, content) => {
+          writes.push([path, content])
+          return { success: true, baseline: { hash: 'written', mtimeMs: 1, size: content.length } }
+        }
+      }
+    }
+
+    assert.deepEqual(
+      await closeView(viewId),
+      conflict === 'deleted' ? { status: 'closed' } : { status: 'failed', reason: 'conflict' }
+    )
+    assert.deepEqual(writes, [['live.md', 'saved on close']])
+    assert.equal(confirmations, conflict === 'deleted' ? 1 : 0)
+    assert.equal(useTabStore.getState().viewGroups.length, conflict === 'deleted' ? 0 : 1)
+    if (conflict === 'changed') {
+      assert.equal(
+        useTabStore.getState().tabs.find((item) => item.id === tab.id).bodyContent,
+        'kept in history'
+      )
+    }
+  }
+})
+
 test('closing a view preserves a session still owned by a popup', async () => {
   useTabStore.getState().closeAllTabs({ preserveInHistory: false })
   open('popup.md')
   const state = useTabStore.getState()
   const tab = state.tabs[0]
   state.retainPopupSession(tab.sessionId)
-  assert.equal(await closeView(state.activeViewGroupId), true)
+  assert.deepEqual(await closeView(state.activeViewGroupId), { status: 'closed' })
   assert.equal(useTabStore.getState().viewGroups.length, 0)
   assert.equal(useTabStore.getState().tabs[0].sessionId, tab.sessionId)
   useTabStore.getState().releasePopupSession(tab.sessionId)
@@ -121,7 +237,7 @@ test('a preview last reference closes without invoking the markdown writer', asy
     },
     false
   )
-  assert.equal(await closeView(useTabStore.getState().activeViewGroupId), true)
+  assert.deepEqual(await closeView(useTabStore.getState().activeViewGroupId), { status: 'closed' })
   assert.equal(useTabStore.getState().viewGroups.length, 0)
 })
 
@@ -229,8 +345,6 @@ test('atomic pane relocation preserves dirty markdown, conflicts, popup refs and
   assert.equal(after.splitLayout, 'columns-3')
 })
 
-const shapeOf = (tree) =>
-  tree.type === 'pane' ? tree.paneId : `${tree.direction}(${tree.children.map(shapeOf).join(',')})`
 const docShape = (state) => {
   const view = state.viewGroups.find((item) => item.id === state.activeViewGroupId)
   const name = (tree) =>

@@ -32,16 +32,11 @@ export function useGlobalShortcuts({ onOpenFilePicker }: GlobalShortcutCallbacks
         case 'w':
           e.preventDefault()
           {
-            const { activeTabId, activeViewGroupId } = useTabStore.getState()
+            const { activeViewGroupId } = useTabStore.getState()
             if (activeViewGroupId) {
-              void closeView(activeViewGroupId).then((closed) => {
-                if (closed) return
-                const status = useTabStore.getState().tabs.find((t) => t.id === activeTabId)
-                  ?.saveState?.status
-                showToast(
-                  describeUnsavedOutcome(status === 'conflict' ? 'conflict' : 'error'),
-                  'error'
-                )
+              void closeView(activeViewGroupId).then((result) => {
+                if (result.status === 'failed')
+                  showToast(describeUnsavedOutcome(result.reason), 'error')
               })
             }
           }

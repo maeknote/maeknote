@@ -17,17 +17,17 @@ import {Tree} from 'react-arborist'
 import {FileNode} from './src/renderer/features/explorer/components/FileNode'
 import {getTreeDndManager} from './src/renderer/features/explorer/utils/treeDndManager'
 import {PaneDropLayer} from './src/renderer/features/editor/components/PaneDropLayer'
-import {applyPaneDrop,paneDropFile,tabDragSource} from './src/renderer/features/editor/services/paneDropService'
+import {applyPaneDrop,paneDropFile} from './src/renderer/features/editor/services/paneDropService'
 import {resolvePaneDrop} from './src/renderer/features/editor/utils/paneDrop'
 import {registerEditBuffer} from './src/renderer/features/editor/services/editBuffers'
 import {usePaneDragStore,endPaneDrag,beginPaneDrag} from './src/renderer/shared/stores/paneDragStore'
-import {Tab} from './src/renderer/features/editor/components/Tab'
+import {TabBar} from './src/renderer/features/editor/components/TabBar'
 import {SplitPaneLayout} from './src/renderer/features/editor/Editor'
 import {useTabStore} from './src/renderer/features/editor/stores/tabStore'
 import {splitFrontmatter} from './src/renderer/features/editor/utils/frontmatter'
 import {LayoutProvider} from '@renderer/context'
 import {useWorkspaceStore} from '@renderer/features/explorer/stores/workspaceStore'
-import {ToastProvider} from '@renderer/shared/components'
+import {ToastContainer,ToastProvider} from '@renderer/shared/components'
 const database={id:'records',folderPath:'Records',schema:[],views:[],updatedAt:1}
 useWorkspaceStore.setState({rootPath:'/fixture',rawFiles:[{id:'Fresh.md',name:'Fresh.md',parent:null,isDir:false},{id:'Folder',name:'Folder',parent:null,isDir:true},{id:'Replacement.md',name:'Replacement.md',parent:null,isDir:false},{id:'/fixture/Records',name:'Records',parent:'/fixture',isDir:true},{id:'Extra.md',name:'Extra.md',parent:null,isDir:false}],databases:[database]})
 window.api = {getAppSettings:async()=>({success:true,settings:{}}),setAppSettings:async()=>({success:true}),getFileViewKind:async()=>({success:true,viewKind:'unsupported'}),onDatabaseSyncProgress:()=>()=>{},onDatabaseRowsChanged:()=>()=>{},databaseGetRows:async()=>({success:true,rows:[]}),databaseSync:async()=>({success:true,rows:[]}),databaseGetAll:async()=>({success:true,databases:[database]})}
@@ -39,9 +39,10 @@ open('Replacement.md'); const replacement=useTabStore.getState().activeViewGroup
 useTabStore.getState().activateViewGroup(first); useTabStore.getState().openInPane(useTabStore.getState().splitPanes[1].id,'Research.pdf')
 useTabStore.getState().setActivePane(useTabStore.getState().splitPanes[0].id)
 useTabStore.getState().createSplitView('columns-3'); const third=useTabStore.getState().activeViewGroupId
-window.fixture={first,single,third,replacement,store:useTabStore,applyPaneDrop,resolvePaneDrop,paneDropFile,registerEditBuffer,workspace:useWorkspaceStore,drag:usePaneDragStore,endPaneDrag,beginPaneDrag}
+window.fixture={first,single,third,replacement,store:useTabStore,splitFrontmatter,applyPaneDrop,resolvePaneDrop,paneDropFile,registerEditBuffer,workspace:useWorkspaceStore,drag:usePaneDragStore,endPaneDrag,beginPaneDrag}
 function App(){ const state=useTabStore(); return <LayoutProvider><ToastProvider>
-<div role="tablist" className="flex h-10">{state.viewGroups.map(view=>{const tab=view.panes.flatMap(p=>state.tabs.filter(t=>t.id===p.activeTabId))[0];return <Tab key={view.id} tab={{...tab,id:view.id}} isActive={state.activeViewGroupId===view.id} showParentName={false} onDragStart={(e,id)=>{e.dataTransfer.setData('text/plain',id);window.fixture.tabToken=beginPaneDrag(e.dataTransfer,tabDragSource(id))}} onDragEnd={()=>endPaneDrag(window.fixture.tabToken)}/>})}</div>
+<ToastContainer/>
+<TabBar isLeftCollapsed={false} toggleLeft={()=>{}}/>
 <div style={{position:"absolute",left:0,top:40}}><Tree dndManager={getTreeDndManager()} data={useWorkspaceStore.getState().rawFiles.map(file=>({...file,children:undefined}))} width={180} height={500} rowHeight={28} children={FileNode}/></div>
 <div id="editor-content-area" style={{position:"relative",marginLeft:180,height:500,display:'flex',flexDirection:'column'}}><SplitPaneLayout tree={state.splitTree} panes={state.splitPanes.map(pane=>({pane,tab:state.tabs.find(t=>t.id===pane.activeTabId)??null}))} activePaneId={state.activePaneId} onUpdate={()=>{}} onSave={()=>{}} onRename={async()=>{}} onOpenExisting={()=>{}}/><PaneDropLayer/></div>
 </ToastProvider></LayoutProvider> }
@@ -115,6 +116,45 @@ const hasChangeNote=()=>run(()=>[...document.querySelectorAll('button')].some(e=
 const changeNote=async(index)=>{await paneActions(index);await run(()=>[...document.querySelectorAll('button')].find(e=>e.textContent==='Change Note…').click());await pause()};
 // Focus the isolated window so Chromium emits native focus events.
 win.show();win.focus();win.webContents.focus();await pause();
+// Session cleanup must work even when the source never delivers a dragend.
+const insertionCount=()=>run(()=>document.querySelectorAll('.bg-maek-red.rounded-full.self-center').length);
+const hoverBar=()=>run(()=>{const target=document.querySelector('[data-tab-bar-item]'),r=target.getBoundingClientRect();target.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:window.fixture.barData,clientX:r.left+4,clientY:r.top+r.height/2}))});
+for(const cancel of ['escape','blur']){
+await run(()=>{window.fixture.barData=new DataTransfer();document.querySelector('[data-tab-id="'+window.fixture.replacement+'"]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:window.fixture.barData}))});await pause();
+await hoverBar();await pause();assert.equal(await insertionCount(),1,'Insertion hint is visible before cancel');
+if(cancel==='escape'){
+await run(()=>{const tab=document.querySelector('[data-tab-bar-item]');tab.dispatchEvent(new DragEvent('dragleave',{bubbles:true,relatedTarget:tab.querySelector('[role=tab]')}))});await pause();
+assert.equal(await insertionCount(),1,'Moving inside the tab bar preserves the hint');
+await run(()=>document.querySelector('[data-tab-bar-item]').dispatchEvent(new DragEvent('dragleave',{bubbles:true,relatedTarget:document.querySelector('#editor-content-area')})));await pause();
+assert.equal(await insertionCount(),0,'Leaving the tab bar clears the hint');
+await hoverBar();await pause();assert.equal(await insertionCount(),1,'Returning to the tab bar restores the hint');
+}
+if(cancel==='escape')await run(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));
+else await run(()=>window.dispatchEvent(new Event('blur')));
+await pause();assert.equal(await run(()=>window.fixture.drag.getState().session),null,'Cancel ends the shared drag session');
+assert.equal(await insertionCount(),0,'Cancel clears the tab bar hint without dragend');
+await hoverBar();await pause();assert.equal(await insertionCount(),0,'Cancelled source cannot revive the hint');
+}
+// A pane drop removes the source tab and can bypass both dragleave and dragend.
+await run(()=>{window.fixture.beforeDrop=window.fixture.store.getState();window.fixture.barData=new DataTransfer();document.querySelector('[data-tab-id="'+window.fixture.replacement+'"]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:window.fixture.barData}))});await pause();
+await hoverBar();await pause();assert.equal(await insertionCount(),1);
+await run(()=>{const target=document.querySelectorAll('.pane-drop-receiver')[1],r=target.getBoundingClientRect();target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:window.fixture.barData,clientX:r.left+r.width/2,clientY:r.bottom-8}))});await pause();await pause();
+assert.equal(await run(()=>window.fixture.store.getState().viewGroups.some(v=>v.id===window.fixture.replacement)),false,'Pane drop removes its source tab');
+assert.equal(await run(()=>window.fixture.drag.getState().session),null);
+assert.equal(await insertionCount(),0,'Source removal clears the insertion hint without dragend');
+await hoverBar();await pause();assert.equal(await insertionCount(),0,'Removed source cannot revive the hint');
+await run(()=>window.fixture.store.setState(window.fixture.beforeDrop));await pause();
+// The actual tab X uses the banner's policy for deleted files.
+for(const mode of ['clean','cancel','discard']){
+await win.webContents.executeJavaScript('window.fixture.closeMode='+JSON.stringify(mode));
+await run(()=>{const f=window.fixture,s=f.store;f.beforeClose=s.getState();f.originalConfirm=window.confirm;f.confirmations=[];window.confirm=message=>{f.confirmations.push(message);return f.closeMode==='discard'};s.getState().openTab('Deleted.md','Deleted.md','',{...f.splitFrontmatter('original'),viewKind:'editor',previewFormat:null},false);f.deletedView=s.getState().activeViewGroupId;const tab=s.getState().tabs.find(t=>t.id==='Deleted.md');if(f.closeMode!=='clean')s.getState().updateBodyContent(tab.id,'draft');s.getState().setTabSaveState(tab.sessionId,{status:'conflict',conflict:'deleted',message:'File deleted'});s.getState().activateViewGroup(f.beforeClose.activeViewGroupId)});await pause();
+assert.equal(await run(()=>document.querySelector('[data-tab-id="'+window.fixture.deletedView+'"] .line-through')!==null),true,'Deleted tab has a strikethrough');
+await run(()=>document.querySelector('[data-tab-id="'+window.fixture.deletedView+'"] [aria-label="Close tab"]').click());await pause();await pause();
+assert.equal(await run(()=>window.fixture.store.getState().viewGroups.some(v=>v.id===window.fixture.deletedView)),mode==='cancel','Deleted tab X respects '+mode);
+assert.deepEqual(await run(()=>window.fixture.confirmations),mode==='clean'?[]:['Close without saving your edits?']);
+assert.equal(await run(()=>document.querySelectorAll('[role="alert"][aria-live="assertive"]').length),0,'Closing or cancelling a deleted tab does not report a save failure');
+await run(()=>{window.confirm=window.fixture.originalConfirm;window.fixture.store.setState(window.fixture.beforeClose)});await pause();
+}
 // File tabs always navigate, even after focusing a destination pane.
 await run(()=>document.querySelectorAll('[data-preview-slot] input[aria-label="File name"]')[1].focus());await pause();
 await run(()=>document.querySelector('[data-tab-id="'+window.fixture.replacement+'"]').click());await pause();
@@ -196,6 +236,7 @@ await run(()=>{document.documentElement.dataset.theme='light';document.documentE
 await nativeDrag('[data-tab-id="'+(await run(()=>window.fixture.replacement))+'"]',1,{at:'bottom',label:'Split down',shot:'edge-light'});
 assert.equal(await shape(),'row(/fixture/Records,column(Fresh.md,Replacement.md))');
 assert.equal(await run(()=>window.fixture.store.getState().viewGroups.some(v=>v.id===window.fixture.replacement)),false,'Moved tab leaves the bar');
+assert.equal(await run(()=>document.querySelectorAll('.bg-maek-red.rounded-full.self-center').length),0,'Tab bar clears the insertion indicator after its source tab leaves');
 assert.equal(await run(()=>document.querySelector('[data-tab-id="'+window.fixture.first+'"] .lucide-layout-panel-left')!==null),true,'Custom shape icon');
 assert.equal(await run(()=>document.activeElement?.closest('[data-preview-slot]')?.dataset.previewSlot===window.fixture.store.getState().activePaneId),true,'New pane focused');
 await run(()=>{document.documentElement.dataset.theme='dark'});

@@ -2,10 +2,10 @@ import type { TabItem } from '../types'
 import { createDatabaseTabOpenPayload } from '../utils/readFileView'
 import { resolveTabOpenPayload } from '../utils/openFileTab'
 import { useTabStore } from '../stores/tabStore'
-import { flushEditBuffers } from './editBuffers'
+import { discardEditBuffers, flushEditBuffers } from './editBuffers'
 import { closeCsv, hasCsvSession } from '@renderer/features/spreadsheet'
 import { isEditableMarkdownTab, isTabDirty } from '../utils/frontmatter'
-import { saveTabSession } from './tabSaveService'
+import { confirmDiscardTabEdits, findTabBySession, saveTabSession } from './tabSaveService'
 
 let transition = 0
 export async function activateView(id: string): Promise<boolean> {
@@ -25,14 +25,19 @@ export async function activateView(id: string): Promise<boolean> {
   return true
 }
 
-export async function closeView(id: string): Promise<boolean> {
+export type CloseViewResult =
+  | { status: 'closed' }
+  | { status: 'cancelled' }
+  | { status: 'failed'; reason: 'conflict' | 'error' }
+
+export async function closeView(id: string): Promise<CloseViewResult> {
   return closeViews([id])
 }
 
-export async function closeViews(ids: string[]): Promise<boolean> {
+export async function closeViews(ids: string[]): Promise<CloseViewResult> {
   const state = useTabStore.getState()
   const closing = state.viewGroups.filter((view) => ids.includes(view.id))
-  if (!closing.length) return true
+  if (!closing.length) return { status: 'closed' }
   const documentIds = new Set(closing.flatMap((view) => view.panes.flatMap((pane) => pane.tabIds)))
   const documents = state.tabs.filter((tab) => documentIds.has(tab.id))
   try {
@@ -46,23 +51,35 @@ export async function closeViews(ids: string[]): Promise<boolean> {
       (tab) => !tab.isPopup && !(state.popupSessionRefs[tab.sessionId] > 0) && !others.has(tab.id)
     )
     const results = await Promise.all(
-      last.map((tab) =>
-        isEditableMarkdownTab(tab) ? saveTabSession(tab.sessionId) : Promise.resolve('clean')
-      )
+      last.map(async (tab) => ({
+        sessionId: tab.sessionId,
+        outcome: isEditableMarkdownTab(tab) ? await saveTabSession(tab.sessionId) : 'clean'
+      }))
     )
-    if (results.some((result) => !['clean', 'saved'].includes(result))) return false
+    const discardApprovals = new Map<string, TabItem>()
+    for (const { sessionId, outcome } of results) {
+      if (outcome === 'clean' || outcome === 'saved') continue
+      const current = findTabBySession(sessionId)
+      if (outcome !== 'conflict' || current?.saveState?.conflict !== 'deleted')
+        return { status: 'failed', reason: outcome === 'conflict' ? 'conflict' : 'error' }
+      if (!confirmDiscardTabEdits(current)) return { status: 'cancelled' }
+      discardApprovals.set(sessionId, current)
+    }
+    for (const tab of last)
+      if (hasCsvSession(tab.id) && !(await closeCsv(tab.id)))
+        return { status: 'failed', reason: 'error' }
     if (
       last.some((tab) => {
-        const current = useTabStore.getState().tabs.find((item) => item.sessionId === tab.sessionId)
-        return current && isTabDirty(current)
+        const current = findTabBySession(tab.sessionId)
+        return current && isTabDirty(current) && discardApprovals.get(tab.sessionId) !== current
       })
     )
-      return false
-    for (const tab of last) if (hasCsvSession(tab.id) && !(await closeCsv(tab.id))) return false
+      return { status: 'failed', reason: 'error' }
+    for (const sessionId of discardApprovals.keys()) discardEditBuffers(sessionId)
     for (const view of closing) useTabStore.getState().closeViewGroup(view.id)
-    return true
+    return { status: 'closed' }
   } catch {
-    return false
+    return { status: 'failed', reason: 'error' }
   }
 }
 
