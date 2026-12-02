@@ -533,23 +533,25 @@ export const useTabStore = create<TabState>()(
         const documentId = pane.activeTabId
         const remaining = view.panes.filter((item) => item.id !== paneId)
         if (!remaining.some((item) => item.activeTabId)) return
-        const exists =
-          !documentId ||
-          state.viewGroups.some(
-            (item) => item.panes.length === 1 && item.panes[0].activeTabId === documentId
-          )
-        const paneIdForSingle = `pane-${crypto.randomUUID()}`
-        const moved: PersistedViewGroup[] = exists
-          ? []
-          : [
-              {
-                id: `view-${crypto.randomUUID()}`,
-                title: '',
-                panes: [{ id: paneIdForSingle, tabIds: [documentId], activeTabId: documentId }],
-                activePaneId: paneIdForSingle,
-                tree: { type: 'pane', paneId: paneIdForSingle }
-              }
-            ]
+        const tabGroup = state.tabGroups.find((group) => group.tabIds.includes(view.id))
+        const existing = state.viewGroups.find(
+          (item) => item.panes.length === 1 && item.panes[0].activeTabId === documentId
+        )
+        let detached: PersistedViewGroup | undefined
+        if (existing && tabGroup && !tabGroup.tabIds.includes(existing.id)) {
+          // Each document can have only one single tab. Move that tab into this group.
+          detached = existing
+        } else if (documentId && !existing) {
+          const paneIdForSingle = `pane-${crypto.randomUUID()}`
+          detached = {
+            id: `view-${crypto.randomUUID()}`,
+            title: '',
+            panes: [{ id: paneIdForSingle, tabIds: [documentId], activeTabId: documentId }],
+            activePaneId: paneIdForSingle,
+            tree: { type: 'pane', paneId: paneIdForSingle }
+          }
+        }
+        const detachedId = detached?.id
         set({
           viewGroups: state.viewGroups.flatMap((item) =>
             item.id === view.id
@@ -563,10 +565,20 @@ export const useTabStore = create<TabState>()(
                           remaining[0].id)
                         : item.activePaneId
                   },
-                  ...moved
+                  ...(detached ? [detached] : [])
                 ]
-              : [item]
-          )
+              : item.id === detachedId
+                ? []
+                : [item]
+          ),
+          tabGroups:
+            tabGroup && detachedId
+              ? removeTabIdsFromGroups(state.tabGroups, new Set([detachedId])).map((group) =>
+                  group.id === tabGroup.id
+                    ? { ...group, tabIds: [...group.tabIds, detachedId] }
+                    : group
+                )
+              : state.tabGroups
         })
       },
       createSplitView: (layout) => {

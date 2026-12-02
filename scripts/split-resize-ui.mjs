@@ -39,7 +39,10 @@ await mkdir(join(workspace, '.maek'), { recursive: true })
 
 const notes = ['A', 'B', 'C', 'D']
 for (const name of notes)
-  await writeFile(join(workspace, `${name}.md`), `# Note ${name}\n\n${'Body text. '.repeat(80)}\n`)
+  await writeFile(
+    join(workspace, `${name}.md`),
+    `---\nstatus: active\n---\n\n# Note ${name}\n\n${'Body text. '.repeat(80)}\n`
+  )
 await writeFile(
   join(workspace, 'page.html'),
   `<!doctype html><meta charset="utf-8"><title>Page</title><body style="margin:0;background:#eef"><h1>HTML page</h1><p>${'Text '.repeat(200)}</p></body>`

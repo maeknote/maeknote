@@ -180,6 +180,70 @@ async function runScenarios(win) {
       !(await run(() => Boolean(document.querySelector('[data-resize-dragging]')))),
     moved.frames.join(',')
   )
+
+  // Exercise the actual separator limit with the Markdown and HTML toolbars.
+  const leftHeader = (action, expand) =>
+    run(
+      (label, openToolbar) => {
+        const bounds = document.querySelector('[data-preview-slot]').getBoundingClientRect()
+        const header = [...document.querySelectorAll('[data-file-header]')].find((candidate) => {
+          const rect = candidate.getBoundingClientRect()
+          return (
+            candidate.checkVisibility({ visibilityProperty: true }) &&
+            Math.abs(rect.left - bounds.left) < 1 &&
+            Math.abs(rect.width - bounds.width) < 1 &&
+            Math.abs(rect.top - bounds.top) < 1
+          )
+        })
+        if (!header) return null
+        const more = header.querySelector('[aria-label="File actions"]')
+        if (openToolbar) more?.click()
+        const withinHeader = (button) => {
+          if (!button?.checkVisibility()) return false
+          const rect = button.getBoundingClientRect()
+          return rect.width >= 24 && rect.left >= bounds.left && rect.right <= bounds.right
+        }
+        const toolbarButtons = [...header.querySelectorAll('.file-header-toolbar button')].filter(
+          (button) => button.checkVisibility()
+        )
+        return {
+          width: bounds.width,
+          height: header.getBoundingClientRect().height,
+          more: withinHeader(more),
+          paneActions: withinHeader(header.querySelector('[aria-label="Pane actions"]')),
+          action: withinHeader(header.querySelector(`[aria-label="${label}"]`)),
+          toolbarFits: toolbarButtons.every(withinHeader),
+          scrollWidth: header.scrollWidth
+        }
+      },
+      action,
+      expand
+    )
+  for (const [id, action] of [
+    ['v-note-note', 'Show 1 property'],
+    ['v-html-note', 'Reload HTML preview']
+  ]) {
+    await activate(id)
+    const start = await separator()
+    const left = await slotLeft()
+    await drag(start, left.x + 40 - start.x, 0, separator)
+    const collapsed = await leftHeader(action, false)
+    await leftHeader(action, true)
+    await sleep(100)
+    const expanded = await leftHeader(action, false)
+    check(
+      `${id}: file and pane action buttons fit at the separator limit`,
+      collapsed?.width === 120 &&
+        collapsed.height === 32 &&
+        collapsed.more &&
+        collapsed.paneActions &&
+        !collapsed.action &&
+        expanded?.action &&
+        expanded.toolbarFits &&
+        expanded.scrollWidth <= expanded.width,
+      JSON.stringify({ collapsed, expanded })
+    )
+  }
 }
 
 let started = false

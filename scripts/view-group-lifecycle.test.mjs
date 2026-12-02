@@ -489,6 +489,61 @@ test('Separate All splits in reading order; Separate Pane moves one note out', (
   assert.equal(state.viewGroups.length, before, 'Existing single of n1 is reused')
 })
 
+test('taking a pane out keeps its tab next to the split in the same tab group', () => {
+  useTabStore.getState().closeAllTabs({ preserveInHistory: false })
+  for (const id of ['left.md', 'right.md', 'neighbor.md']) open(id)
+  const [split, originalSingle, neighbor] = useTabStore.getState().viewGroups
+  const groupId = useTabStore.getState().createTabGroup([split.id, neighbor.id])
+  const sourceGroup = useTabStore.getState().tabGroups[0]
+  const otherGroup = { ...sourceGroup, id: 'other', title: 'Other', tabIds: [originalSingle.id] }
+  useTabStore.getState().setTabGroups([sourceGroup, otherGroup])
+  const prepareSplit = () => {
+    const state = useTabStore.getState()
+    state.activateViewGroup(split.id)
+    state.setSplitLayout('columns-2')
+    const side = useTabStore.getState().splitPanes[1].id
+    state.openInPane(side, 'right.md')
+    return side
+  }
+
+  const firstSide = prepareSplit()
+  useTabStore.getState().closeViewGroup(originalSingle.id)
+  useTabStore.getState().separatePane(firstSide, split.id)
+  let state = useTabStore.getState()
+  const detached = state.viewGroups.find((view) => view.panes[0].activeTabId === 'right.md')
+  assert.ok(detached)
+  assert.deepEqual(state.tabGroups.find((group) => group.id === groupId).tabIds, [
+    split.id,
+    detached.id,
+    neighbor.id
+  ])
+  assert.equal(state.activeViewGroupId, split.id)
+  assert.equal(state.splitPanes.length, 1)
+
+  useTabStore.getState().separatePane(prepareSplit())
+  state = useTabStore.getState()
+  assert.equal(state.viewGroups.length, 3, 'Reuses the single already in the same group')
+  assert.deepEqual(state.tabGroups.find((group) => group.id === groupId).tabIds, [
+    split.id,
+    detached.id,
+    neighbor.id
+  ])
+
+  state.setTabGroups([
+    { ...sourceGroup, tabIds: [split.id] },
+    { ...otherGroup, tabIds: [detached.id, neighbor.id] }
+  ])
+  useTabStore.getState().separatePane(prepareSplit())
+  state = useTabStore.getState()
+  assert.deepEqual(state.tabGroups.find((group) => group.id === groupId).tabIds, [
+    split.id,
+    detached.id
+  ])
+  assert.deepEqual(state.tabGroups.find((group) => group.id === otherGroup.id).tabIds, [
+    neighbor.id
+  ])
+})
+
 test('split actions act on one pane: Split into keeps other panes, Open to Side adds beside it', () => {
   useTabStore.getState().closeAllTabs({ preserveInHistory: false })
   for (const id of ['p1.md', 'p2.md']) open(id)
