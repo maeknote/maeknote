@@ -12,7 +12,7 @@ import {
   moveSlide,
   slideRanges
 } from './deck'
-import { slidesExtensions } from './extensions'
+import { isVideoEvent, slidesExtensions, videoControlEvents } from './extensions'
 import { deckMeta, renderDeck, type DeckMeta } from './preview'
 import { TEMPLATES, type TemplateName } from './templates'
 
@@ -82,6 +82,10 @@ function element<K extends keyof HTMLElementTagNameMap>(
 
 function fileName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
+}
+
+function pauseVideos(root: HTMLElement): void {
+  root.querySelectorAll('video').forEach((video) => video.pause())
 }
 
 export async function mount(root: HTMLElement, options: MountOptions): Promise<SlidesApp> {
@@ -191,7 +195,10 @@ export async function mount(root: HTMLElement, options: MountOptions): Promise<S
   const editor = new Editor({
     element: prose,
     extensions: [...slidesExtensions(options.placeholder), shortcuts],
-    content: parts.body
+    content: parts.body,
+    editorProps: {
+      handleDOMEvents: videoControlEvents
+    }
   })
 
   const body = (): string => {
@@ -242,7 +249,10 @@ export async function mount(root: HTMLElement, options: MountOptions): Promise<S
         card.append(element('div', 'ms-frame'), element('span', 'ms-number', String(index + 1)))
         cards.append(card)
       }
-      if (rendered[index] !== html) (card.firstElementChild as HTMLElement).innerHTML = html
+      if (rendered[index] !== html && card.firstElementChild instanceof HTMLElement) {
+        pauseVideos(card.firstElementChild)
+        card.firstElementChild.innerHTML = html
+      }
     })
     rendered = htmls
     highlight()
@@ -267,9 +277,19 @@ export async function mount(root: HTMLElement, options: MountOptions): Promise<S
     const width = cards.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
     if (width > 0) root.style.setProperty('--ms-scale', String(width / meta.width))
   }
-  new ResizeObserver(scaleCards).observe(cards)
+  let scaleFrame = 0
+  const cardResizeObserver = new ResizeObserver(() => {
+    if (scaleFrame) return
+    // Scaling a card also changes the height of its container.
+    scaleFrame = requestAnimationFrame(() => {
+      scaleFrame = 0
+      scaleCards()
+    })
+  })
+  cardResizeObserver.observe(cards)
 
   cards.addEventListener('click', (event) => {
+    if (isVideoEvent(event)) return
     const card = (event.target as HTMLElement).closest<HTMLElement>('.ms-card')
     if (card) goToSlide(editor, Number(card.dataset.index))
   })
@@ -364,7 +384,10 @@ export async function mount(root: HTMLElement, options: MountOptions): Promise<S
   // The deck may change in the app or another tool while the page is hidden.
   page?.onActivity((visible) => {
     if (visible) void reloadFromDisk().catch(() => undefined)
-    else void save()
+    else {
+      pauseVideos(root)
+      void save()
+    }
   })
 
   // ------------------------------------------------------------------ toolbar
@@ -399,16 +422,25 @@ export async function mount(root: HTMLElement, options: MountOptions): Promise<S
 
   // ------------------------------------------------------------------ present / print
   let showing = 0
+  let stageHtml = ''
   function show(index: number): void {
     const total = rendered.length
     showing = Math.max(0, Math.min(total - 1, index))
-    stage.innerHTML = rendered[showing] ?? ''
-    const scale = Math.min(window.innerWidth / meta.width, window.innerHeight / meta.height)
-    root.style.setProperty('--ms-stage-scale', String(scale))
+    const html = rendered[showing] ?? ''
+    if (stageHtml !== html) {
+      pauseVideos(stage)
+      stage.innerHTML = html
+      stageHtml = html
+    }
+    scaleStage()
     counter.textContent = `${showing + 1} / ${total}`
   }
+  function scaleStage(): void {
+    const scale = Math.min(window.innerWidth / meta.width, window.innerHeight / meta.height)
+    root.style.setProperty('--ms-stage-scale', String(scale))
+  }
   function onKey(event: KeyboardEvent): void {
-    if (overlay.hidden) return
+    if (overlay.hidden || (event.key !== 'Escape' && isVideoEvent(event))) return
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(event.key)) show(showing + 1)
     else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(event.key)) show(showing - 1)
     else if (event.key === 'Home') show(0)
@@ -419,26 +451,30 @@ export async function mount(root: HTMLElement, options: MountOptions): Promise<S
   }
   function close(): void {
     overlay.hidden = true
+    pauseVideos(stage)
+    stage.replaceChildren()
+    stageHtml = ''
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
     goToSlide(editor, showing)
   }
   function present(index = 0): void {
     renderPreview()
+    pauseVideos(root)
     overlay.hidden = false
     show(index)
     overlay.focus()
     overlay.requestFullscreen?.().catch(() => undefined)
   }
   overlay.tabIndex = -1
-  overlay.addEventListener('click', (event) =>
-    show(showing + (event.clientX > window.innerWidth / 2 ? 1 : -1))
-  )
+  overlay.addEventListener('click', (event) => {
+    if (!isVideoEvent(event)) show(showing + (event.clientX > window.innerWidth / 2 ? 1 : -1))
+  })
   document.addEventListener('keydown', onKey)
   document.addEventListener('fullscreenchange', () => {
-    if (!overlay.hidden) show(showing)
+    if (!overlay.hidden) scaleStage()
   })
   window.addEventListener('resize', () => {
-    if (!overlay.hidden) show(showing)
+    if (!overlay.hidden) scaleStage()
   })
 
   function print(): void {
@@ -461,6 +497,9 @@ export async function mount(root: HTMLElement, options: MountOptions): Promise<S
     present,
     destroy() {
       document.removeEventListener('keydown', onKey)
+      cardResizeObserver.disconnect()
+      cancelAnimationFrame(scaleFrame)
+      pauseVideos(root)
       editor.destroy()
       root.replaceChildren()
     }

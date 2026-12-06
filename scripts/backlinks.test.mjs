@@ -245,6 +245,15 @@ test('A renamed in place: its links still work and B lists the new name', async 
   })
 })
 
+test('moving a note preserves its relative video embed', async () => {
+  await workspace({ 'notes/A.md': '![Clip](./.maek-assets/c.mp4)\n' }, async (folder) => {
+    await mkdir(join(folder, 'notes/.maek-assets'), { recursive: true })
+    await writeFile(join(folder, 'notes/.maek-assets/c.mp4'), 'video')
+    await move(folder, 'notes/A.md', 'projects/A.md')
+    assert.equal(await read(folder, 'projects/A.md'), '![Clip](../notes/.maek-assets/c.mp4)\n')
+  })
+})
+
 test('A moved to another folder: its own relative links are rewritten', async () => {
   await workspace(AB, async (folder, db) => {
     const update = await move(folder, 'notes/A.md', 'projects/deep/A.md')

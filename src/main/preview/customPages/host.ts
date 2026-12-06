@@ -917,7 +917,7 @@ export class CustomPageHost {
 
     const info = await stat(absolutePath).catch(missing)
     if (!info.isFile()) throw badRequest('Not a regular file')
-    return serveAssetFile(absolutePath, request, {
+    return serveAssetFile(real, request, {
       mimeType: this.options.getMimeType(absolutePath) ?? 'application/octet-stream',
       headers: {
         ...this.options.assetHeaders(),

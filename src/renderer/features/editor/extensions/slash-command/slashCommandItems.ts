@@ -5,6 +5,7 @@ import {
   Heading2,
   Heading3,
   Image as ImageIcon,
+  Video,
   FileText,
   List,
   ListOrdered,
@@ -25,6 +26,7 @@ export interface SlashCommandRunProps {
 
 export interface SlashCommandItemOptions {
   onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
+  onSelectVideo?: (props: SlashCommandRunProps) => void | Promise<void>
   onLinkToNote?: (props: SlashCommandRunProps) => void | Promise<void>
 }
 
@@ -179,6 +181,16 @@ export function createSlashCommandItems(options: SlashCommandItemOptions): Slash
     badge: options.onSelectImage ? undefined : 'Coming soon',
     run: (props) => options.onSelectImage?.(props)
   })
+
+  if (options.onSelectVideo) {
+    items.push({
+      title: 'Video',
+      description: 'Import a video into this note',
+      searchTerms: ['video', 'movie', 'clip', 'mp4', 'media', 'asset'],
+      icon: Video,
+      run: (props) => options.onSelectVideo?.(props)
+    })
+  }
 
   return items
 }

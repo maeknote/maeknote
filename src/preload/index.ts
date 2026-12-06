@@ -42,6 +42,7 @@ import type {
   GetFileViewKindResult,
   PreviewFormat,
   ReadPreviewSourceResult,
+  OpenMediaStreamResult,
   OpenFileInDefaultAppResult,
   WriteFileOptions,
   WriteFileResult,
@@ -384,6 +385,15 @@ const api = {
    */
   getFileViewKind: (filePath: string): Promise<GetFileViewKindResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.FILE_GET_VIEW_KIND, { filePath }),
+
+  /**
+   * Opens a video for playback as a `maek-media:` URL that serves byte ranges.
+   * Close the returned token when the player goes away.
+   */
+  openMediaStream: (filePath: string): Promise<OpenMediaStreamResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEDIA_OPEN_STREAM, { filePath }),
+  closeMediaStream: (token: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEDIA_CLOSE_STREAM, token),
 
   /**
    * Reads the raw source bytes for a supported preview file.

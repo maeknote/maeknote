@@ -36,6 +36,7 @@ The runtime lives in `src/main/preview/customPages/` and has no Electron imports
 - Local workspace CSS and JavaScript
 - Local module scripts
 - Local images, SVG, fonts, media, JSON, CSV, PDF, and WASM assets
+- Local media in tags such as `<video src="./clip.mp4" controls>` stream by byte range, including open-ended seek requests
 - `fetch("./data.json")` and other same-workspace fetches
 - Web Workers loaded from workspace files
 - Same-workspace HTML navigation (relative links)

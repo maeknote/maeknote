@@ -1,53 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { Trash2 } from 'lucide-react'
-import { basename, dirname, resolvePath } from '@renderer/lib/pathUtils'
+import { basename } from '@renderer/lib/pathUtils'
 import { useImageResizeStore } from '../../stores/imageResizeStore'
-import { NOTE_IMAGE_LIMITS, noteImageResources, type ImageLease } from './imageResources'
-
-type ResolvedImageSource =
-  | { kind: 'none' }
-  | { kind: 'direct'; src: string }
-  | { kind: 'file'; filePath: string }
-
-function isDirectRenderableUrl(value: string): boolean {
-  return /^(data:|blob:|https?:)/i.test(value)
-}
-
-function toFilePathFromUrl(value: string): string | null {
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'file:') return null
-    return decodeURIComponent(url.pathname)
-  } catch {
-    return null
-  }
-}
-
-function resolveImageSource(src: string, notePath: string): ResolvedImageSource {
-  const trimmed = src.trim()
-  if (!trimmed) return { kind: 'none' }
-
-  if (isDirectRenderableUrl(trimmed)) {
-    return { kind: 'direct', src: trimmed }
-  }
-
-  if (/^file:\/\//i.test(trimmed)) {
-    const filePath = toFilePathFromUrl(trimmed)
-    return filePath ? { kind: 'file', filePath } : { kind: 'none' }
-  }
-
-  if (trimmed.startsWith('/')) {
-    return { kind: 'file', filePath: trimmed }
-  }
-
-  if (!notePath) return { kind: 'none' }
-
-  return {
-    kind: 'file',
-    filePath: resolvePath(dirname(notePath), trimmed)
-  }
-}
+import { useNoteMediaSource } from './useNoteMediaSource'
+import { VideoPlayer } from '../VideoPlayer'
 
 const DEFAULT_WIDTH_PERCENT = 50
 const MAX_WIDTH_PERCENT = 100
@@ -57,15 +14,11 @@ export function ImageView(props: NodeViewProps) {
   const { deleteNode, selected } = props
   const src = typeof props.node.attrs.src === 'string' ? props.node.attrs.src : ''
   const alt = typeof props.node.attrs.alt === 'string' ? props.node.attrs.alt : ''
-  const fallbackLabel = alt || basename(src) || 'Image'
-  const notePath =
-    typeof props.extension.options.notePath === 'string' ? props.extension.options.notePath : ''
-  const resolvedSource = useMemo(() => resolveImageSource(src, notePath), [notePath, src])
-  const [renderSrc, setRenderSrc] = useState('')
-  const [hasLoadError, setHasLoadError] = useState(false)
-  const [loadStatus, setLoadStatus] = useState('Loading image preview...')
-  const imageLeaseRef = useRef<ImageLease | null>(null)
-  const leaseUrlRef = useRef<string | null>(null)
+  const notePath = props.extension.options.notePath
+  const { isVideo, filePath, video, renderSrc, status, onImageLoad, onImageError } =
+    useNoteMediaSource(src, notePath)
+  const mediaLabel = isVideo ? 'Video' : 'Image'
+  const fallbackLabel = alt || basename(src) || mediaLabel
 
   // --- Resize state (session only) ---
   const resizeKey = notePath && src ? `${notePath}::${src}` : ''
@@ -79,11 +32,11 @@ export function ImageView(props: NodeViewProps) {
 
   // --- Delete handler ---
   const handleDelete = useCallback(() => {
-    if (resolvedSource.kind === 'file' && resolvedSource.filePath.includes('.maek-assets/')) {
-      window.api.deleteFile(resolvedSource.filePath) // fire-and-forget
+    if (filePath?.includes('/.maek-assets/')) {
+      window.api.deleteFile(filePath) // fire-and-forget
     }
     deleteNode()
-  }, [resolvedSource, deleteNode])
+  }, [filePath, deleteNode])
 
   // --- Resize handler ---
   const handleResizeStart = useCallback(
@@ -91,12 +44,13 @@ export function ImageView(props: NodeViewProps) {
       e.preventDefault()
       e.stopPropagation()
       const container = containerRef.current?.parentElement
-      const imgEl = containerRef.current?.querySelector('img')
-      if (!container || !imgEl) return
+      const media = containerRef.current?.querySelector('img, video')
+      if (!container || !media) return
 
       const containerWidth = container.getBoundingClientRect().width
-      const imgRect = imgEl.getBoundingClientRect()
-      const aspectRatio = imgRect.width / imgRect.height
+      const rect = media.getBoundingClientRect()
+      if (!containerWidth || !rect.height) return
+      const aspectRatio = rect.width / rect.height
       const startX = e.clientX
       const startY = e.clientY
       const startPercent = widthPercent
@@ -136,108 +90,47 @@ export function ImageView(props: NodeViewProps) {
     [widthPercent, resizeKey, setStoredSize]
   )
 
-  useEffect(() => {
-    setHasLoadError(false)
-    setRenderSrc('')
-    setLoadStatus('Loading image preview...')
-
-    if (resolvedSource.kind === 'none') {
-      setLoadStatus('Image source is unavailable.')
-      return
-    }
-
-    if (resolvedSource.kind === 'direct') {
-      setRenderSrc(resolvedSource.src)
-      return
-    }
-
-    let cancelled = false
-    let activeLease: ImageLease | null = null
-    const load = (): void => {
-      if (cancelled) return
-      const previous = activeLease
-      const lease = noteImageResources.acquire(resolvedSource.filePath, load)
-      activeLease = lease
-      imageLeaseRef.current = lease
-      leaseUrlRef.current = null
-      previous?.release()
-      setRenderSrc('')
-      setHasLoadError(false)
-      setLoadStatus('Loading image preview...')
-      void lease.ready.then(
-        (image) => {
-          if (cancelled || activeLease !== lease) return
-          leaseUrlRef.current = image.url
-          setRenderSrc(image.url)
-        },
-        (error: unknown) => {
-          if (cancelled || activeLease !== lease) return
-          setHasLoadError(true)
-          setLoadStatus(error instanceof Error ? error.message : 'Failed to load image preview')
-          lease.release()
-          if (imageLeaseRef.current === lease) imageLeaseRef.current = null
-        }
-      )
-    }
-    load()
-
-    return () => {
-      cancelled = true
-      activeLease?.release()
-      if (imageLeaseRef.current === activeLease) {
-        imageLeaseRef.current = null
-        leaseUrlRef.current = null
-      }
-    }
-  }, [resolvedSource])
-
-  const imageLoaded = renderSrc && !hasLoadError
   const nodeClassName = `maek-note-image-node${selected ? ' is-selected' : ''}${isResizing ? ' is-resizing' : ''}`
 
   return (
     <NodeViewWrapper as="figure" className={nodeClassName} data-drag-handle>
-      {imageLoaded ? (
+      {renderSrc ? (
         <div
           ref={containerRef}
           className="maek-note-image-container"
           style={{ width: `${widthPercent}%` }}
         >
-          <img
-            key={renderSrc}
-            src={renderSrc}
-            alt={alt || fallbackLabel}
-            className="maek-note-image-render"
-            draggable={false}
-            contentEditable={false}
-            loading="lazy"
-            onLoad={(event) => {
-              const image = event.currentTarget
-              const lease = imageLeaseRef.current
-              if (lease && image.src !== leaseUrlRef.current) return
-              const accepted = lease
-                ? lease.reportDimensions(image.naturalWidth, image.naturalHeight)
-                : image.naturalWidth * image.naturalHeight <= NOTE_IMAGE_LIMITS.imagePixels
-              if (!accepted) {
-                setHasLoadError(true)
-                setLoadStatus('Image dimensions exceed the preview memory limit.')
-                lease?.release()
-                imageLeaseRef.current = null
-              }
-            }}
-            onError={(event) => {
-              if (imageLeaseRef.current && event.currentTarget.src !== leaseUrlRef.current) return
-              setHasLoadError(true)
-              setLoadStatus('Failed to load image preview')
-              imageLeaseRef.current?.release()
-              imageLeaseRef.current = null
-            }}
-          />
+          {isVideo ? (
+            <VideoPlayer
+              key={renderSrc}
+              src={renderSrc}
+              aria-label={fallbackLabel}
+              className="maek-note-image-render"
+              contentEditable={false}
+              pauseOutsideViewport
+              startAt={video.resumeAt}
+              onLoadedMetadata={(event) => video.onPlayable(event.currentTarget)}
+              onError={(event) => video.onPlayerError(event.currentTarget)}
+            />
+          ) : (
+            <img
+              key={renderSrc}
+              src={renderSrc}
+              alt={fallbackLabel}
+              className="maek-note-image-render"
+              draggable={false}
+              contentEditable={false}
+              loading="lazy"
+              onLoad={(event) => onImageLoad(event.currentTarget)}
+              onError={(event) => onImageError(event.currentTarget)}
+            />
+          )}
           <button
             type="button"
             className="maek-note-image-delete preview-frame-icon-button focus-bg"
             contentEditable={false}
             onClick={handleDelete}
-            aria-label="Delete image"
+            aria-label={`Delete ${mediaLabel.toLowerCase()}`}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -260,7 +153,7 @@ export function ImageView(props: NodeViewProps) {
       ) : (
         <div className="maek-note-image-fallback" contentEditable={false}>
           <div className="maek-note-image-fallback-label">{fallbackLabel}</div>
-          <div className="maek-note-image-fallback-status">{loadStatus}</div>
+          <div className="maek-note-image-fallback-status">{status}</div>
           {src && <div className="maek-note-image-fallback-path">{src}</div>}
         </div>
       )}

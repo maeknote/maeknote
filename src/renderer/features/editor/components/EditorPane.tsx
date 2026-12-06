@@ -14,13 +14,14 @@ import { useTabStore } from '../stores/tabStore'
 import { useNotePickerStore } from '../stores/notePickerStore'
 import type { EditorPaneProps } from '../types'
 import type { Range } from '@tiptap/core'
+import { VIDEO_FILE_REQUIRED, type NoteMediaKind } from '@shared/noteMedia'
 import type { NoteImageImportSource } from '@shared/types'
 import { useToast } from '@renderer/shared/components'
 import {
   extractFileImportSources,
   getImportSourcesFromUriPayload,
   importAndInsertNoteImages,
-  pickImageImportSources,
+  pickMediaImportSources,
   readImageFilesAsImportSources
 } from '../services/noteImageImport'
 import { useHeadingCollapseSync } from '../hooks/useHeadingCollapseSync'
@@ -39,34 +40,26 @@ import type { FileNode } from '@shared/types'
 import '../styles/editor.css'
 import { UnsupportedFileView } from './UnsupportedFileView'
 
-interface DropImageSources {
-  nativePathSources: NoteImageImportSource[]
+interface MediaImportSources {
+  paths: NoteImageImportSource[]
   imageFiles: File[]
-  uriSources: NoteImageImportSource[]
+  hasRawVideo: boolean
 }
 
-function extractDropImageSources(
-  dataTransfer: DataTransfer,
-  deduplicator: (sources: NoteImageImportSource[]) => NoteImageImportSource[]
-): DropImageSources | null {
-  const allFiles = Array.from(dataTransfer.files)
-  const nativePathSources = extractFileImportSources(allFiles)
-  const uriSources = deduplicator([
+function extractMediaImportSources(dataTransfer: DataTransfer): MediaImportSources {
+  const { sources, imageFiles, hasRawVideo } = extractFileImportSources(
+    Array.from(dataTransfer.files)
+  )
+  const paths = [
+    ...sources,
     ...getImportSourcesFromUriPayload(dataTransfer.getData('text/uri-list')),
     ...getImportSourcesFromUriPayload(dataTransfer.getData('text/plain'))
-  ])
-  const imageFiles =
-    nativePathSources.length === 0
-      ? allFiles.filter(
-          (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
-        )
-      : []
+  ]
+  return { paths, imageFiles, hasRawVideo }
+}
 
-  if (nativePathSources.length === 0 && imageFiles.length === 0 && uriSources.length === 0) {
-    return null
-  }
-
-  return { nativePathSources, imageFiles, uriSources }
+function hasMediaImportSources({ paths, imageFiles, hasRawVideo }: MediaImportSources): boolean {
+  return paths.length > 0 || imageFiles.length > 0 || hasRawVideo
 }
 
 export function EditorPane(props: EditorPaneProps): ReactElement {
@@ -173,126 +166,73 @@ function EditorPaneContent({
     [formatImportErrors, showToast, tabId]
   )
 
-  const handleSelectImage = useCallback(
-    async ({ editor, range }: { editor: TiptapEditor; range: Range }) => {
+  const handleSelectMedia = useCallback(
+    async ({ editor, range }: { editor: TiptapEditor; range: Range }, kind: NoteMediaKind) => {
+      const fail = (error: unknown): void =>
+        showToast(error instanceof Error ? error.message : 'Failed to import media', 'error')
+      let sources: NoteImageImportSource[] | null
       try {
-        const sources = await pickImageImportSources(tabId)
-        if (!sources || sources.length === 0) {
-          editor.chain().focus().deleteRange(range).run()
-          return
-        }
-
-        await importSourcesAtTarget({
-          editor,
-          sources,
-          range
-        })
+        sources = await pickMediaImportSources(tabId, kind)
       } catch (error) {
-        editor.chain().focus().deleteRange(range).run()
-        showToast(error instanceof Error ? error.message : 'Failed to import image', 'error')
+        if (!editor.isDestroyed) editor.chain().focus().deleteRange(range).run()
+        fail(error)
+        return
       }
+      if (editor.isDestroyed) return
+      if (!sources?.length) {
+        editor.chain().focus().deleteRange(range).run()
+        return
+      }
+      // The import replaces the slash command text with its placeholder first.
+      await importSourcesAtTarget({ editor, sources, range }).catch(fail)
     },
     [importSourcesAtTarget, showToast, tabId]
+  )
+
+  const runMediaImport = useCallback(
+    (editor: TiptapEditor, input: MediaImportSources, insertPos?: number | null) => {
+      void (async () => {
+        try {
+          const { sources: imageSources, errors } = await readImageFilesAsImportSources(
+            input.imageFiles
+          )
+          const sources = dedupeImportSources([...input.paths, ...imageSources])
+          if (input.hasRawVideo) errors.push(VIDEO_FILE_REQUIRED)
+          const errorMessage = formatImportErrors(errors)
+          if (errorMessage) showToast(errorMessage, sources.length ? 'info' : 'error')
+          if (sources.length) await importSourcesAtTarget({ editor, sources, insertPos })
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'Failed to import media', 'error')
+        }
+      })()
+    },
+    [dedupeImportSources, formatImportErrors, importSourcesAtTarget, showToast]
   )
 
   const handleEditorPaste = useCallback(
     (view: { composing: boolean }, event: ClipboardEvent): boolean => {
       if (view.composing || !event.clipboardData) return false
-
       const activeEditor = editorRef.current
       if (!activeEditor || activeEditor.isDestroyed) return false
 
-      const allFiles = Array.from(event.clipboardData.files)
-      const nativePathSources = extractFileImportSources(allFiles)
-      const uriSources = dedupeImportSources([
-        ...getImportSourcesFromUriPayload(event.clipboardData.getData('text/uri-list')),
-        ...getImportSourcesFromUriPayload(event.clipboardData.getData('text/plain'))
-      ])
-      const imageFiles =
-        nativePathSources.length === 0
-          ? allFiles.filter(
-              (file) => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
-            )
-          : []
-
-      let fallbackSources: NoteImageImportSource[] = []
-      if (nativePathSources.length === 0 && imageFiles.length === 0 && uriSources.length === 0) {
+      const input = extractMediaImportSources(event.clipboardData)
+      if (!input.paths.length && !input.imageFiles.length) {
         const result = window.api.editorReadClipboardSources()
         if (!result.success) {
           showToast(result.error, 'error')
-          return false
-        }
-
-        fallbackSources = result.sources
-        if (fallbackSources.length === 0) {
-          return false
+          if (!input.hasRawVideo) return false
+        } else if (result.sources.length) {
+          input.paths = result.sources
+          if (result.sources.some((source) => source.kind === 'file')) input.hasRawVideo = false
         }
       }
+      if (!hasMediaImportSources(input)) return false
 
       event.preventDefault()
-
-      void (async () => {
-        try {
-          const { sources: fileSources, errors } = await readImageFilesAsImportSources(imageFiles)
-          const sources = dedupeImportSources([
-            ...nativePathSources,
-            ...fileSources,
-            ...uriSources,
-            ...fallbackSources
-          ])
-          const readErrorMessage = formatImportErrors(errors)
-          if (readErrorMessage) {
-            showToast(readErrorMessage, sources.length > 0 ? 'info' : 'error')
-          }
-          if (sources.length === 0) {
-            return
-          }
-
-          await importSourcesAtTarget({
-            editor: activeEditor,
-            sources
-          })
-        } catch (error) {
-          showToast(error instanceof Error ? error.message : 'Failed to import image', 'error')
-        }
-      })()
-
+      runMediaImport(activeEditor, input)
       return true
     },
-    [dedupeImportSources, formatImportErrors, importSourcesAtTarget, showToast]
-  )
-
-  const runImageDropImport = useCallback(
-    (activeEditor: TiptapEditor, dropSources: DropImageSources, insertPos: number | null) => {
-      void (async () => {
-        try {
-          const { sources: fileSources, errors } = await readImageFilesAsImportSources(
-            dropSources.imageFiles
-          )
-          const sources = dedupeImportSources([
-            ...dropSources.nativePathSources,
-            ...fileSources,
-            ...dropSources.uriSources
-          ])
-          const readErrorMessage = formatImportErrors(errors)
-          if (readErrorMessage) {
-            showToast(readErrorMessage, sources.length > 0 ? 'info' : 'error')
-          }
-          if (sources.length === 0) {
-            return
-          }
-
-          await importSourcesAtTarget({
-            editor: activeEditor,
-            sources,
-            insertPos
-          })
-        } catch (error) {
-          showToast(error instanceof Error ? error.message : 'Failed to import image', 'error')
-        }
-      })()
-    },
-    [dedupeImportSources, formatImportErrors, importSourcesAtTarget, showToast]
+    [runMediaImport, showToast]
   )
 
   const handleEditorDrop = useCallback(
@@ -308,8 +248,8 @@ function EditorPaneContent({
       const activeEditor = editorRef.current
       if (!activeEditor || activeEditor.isDestroyed) return false
 
-      const dropSources = extractDropImageSources(event.dataTransfer, dedupeImportSources)
-      if (!dropSources) return false
+      const dropSources = extractMediaImportSources(event.dataTransfer)
+      if (!hasMediaImportSources(dropSources)) return false
 
       event.preventDefault()
       dropHandledByPmRef.current = true
@@ -318,11 +258,11 @@ function EditorPaneContent({
       })
 
       const insertPos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null
-      runImageDropImport(activeEditor, dropSources, insertPos)
+      runMediaImport(activeEditor, dropSources, insertPos)
 
       return true
     },
-    [dedupeImportSources, runImageDropImport]
+    [runMediaImport]
   )
 
   const handleLinkToNote = useCallback(
@@ -354,7 +294,8 @@ function EditorPaneContent({
       onDocumentRejected: reportDocumentLimit,
       readMarkdownSnapshot: snapshotReader.current,
       assessMarkdownSnapshot: assessSnapshot,
-      onSelectImage: handleSelectImage,
+      onSelectImage: (props) => handleSelectMedia(props, 'image'),
+      onSelectVideo: (props) => handleSelectMedia(props, 'video'),
       onLinkToNote: handleLinkToNote
     }),
     content: initialContent,
@@ -614,8 +555,8 @@ function EditorPaneContent({
         return
       }
 
-      const dropSources = extractDropImageSources(e.dataTransfer, dedupeImportSources)
-      if (!dropSources) {
+      const dropSources = extractMediaImportSources(e.dataTransfer)
+      if (!hasMediaImportSources(dropSources)) {
         e.preventDefault()
         return
       }
@@ -626,7 +567,7 @@ function EditorPaneContent({
       const insertPos =
         activeEditor.view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? null
 
-      runImageDropImport(activeEditor, dropSources, insertPos)
+      runMediaImport(activeEditor, dropSources, insertPos)
     }
 
     el.addEventListener('dragover', handleContainerDragOver as EventListener)
@@ -635,7 +576,7 @@ function EditorPaneContent({
       el.removeEventListener('dragover', handleContainerDragOver as EventListener)
       el.removeEventListener('drop', handleContainerDrop as EventListener)
     }
-  }, [dedupeImportSources, runImageDropImport])
+  }, [runMediaImport])
 
   // Save scroll position on scroll (throttled)
   useEffect(() => {

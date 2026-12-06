@@ -1,4 +1,4 @@
-import { existsSync } from 'fs'
+import { constants } from 'node:fs'
 import { copyFile, mkdir, writeFile } from 'fs/promises'
 import { basename, dirname, extname, join, parse, relative, sep } from 'path'
 import type {
@@ -8,20 +8,16 @@ import type {
   NoteImageImportFileSource
 } from '../../shared/types'
 
-const IMAGE_EXTENSION_TO_MIME: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp'
-}
+import {
+  NOTE_IMAGE_EXTENSIONS,
+  NOTE_MEDIA_MIME,
+  VIDEO_FILE_REQUIRED,
+  noteMediaKind
+} from '../../shared/noteMedia'
 
-const MIME_TO_EXTENSION: Record<string, string> = {
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/gif': '.gif',
-  'image/webp': '.webp'
-}
+const MIME_TO_IMAGE_EXTENSION = new Map<string, string>(
+  [...NOTE_IMAGE_EXTENSIONS].reverse().map((extension) => [NOTE_MEDIA_MIME[extension], extension])
+)
 
 function sanitizeFileSegment(value: string): string {
   const trimmed = value.trim().toLowerCase()
@@ -43,29 +39,26 @@ function formatTimestamp(date: Date): string {
 }
 
 function resolveClipboardExtension(source: NoteImageImportClipboardSource): string | null {
-  const mimeExtension = MIME_TO_EXTENSION[source.mimeType]
+  const mimeExtension = MIME_TO_IMAGE_EXTENSION.get(source.mimeType)
   if (mimeExtension) return mimeExtension
 
   const fileExtension = extname(source.fileName).toLowerCase()
-  if (IMAGE_EXTENSION_TO_MIME[fileExtension]) return fileExtension
+  if (noteMediaKind(fileExtension) === 'image') return fileExtension
 
   return null
 }
 
-function resolveFileMimeType(source: NoteImageImportFileSource): string | null {
-  return IMAGE_EXTENSION_TO_MIME[extname(source.filePath).toLowerCase()] ?? null
-}
-
 function toRelativeAssetPath(notePath: string, assetPath: string): string {
   const relativePath = relative(dirname(notePath), assetPath).split(sep).join('/')
-  return relativePath.startsWith('.') ? relativePath : `./${relativePath}`
+  return relativePath.startsWith('../') ? relativePath : `./${relativePath}`
 }
 
-async function generateUniqueAssetPath(
+async function writeUniqueAsset(
   assetsDir: string,
   notePath: string,
   index: number,
-  extension: string
+  extension: string,
+  save: (path: string) => Promise<void>
 ): Promise<string> {
   const noteStem = sanitizeFileSegment(parse(notePath).name)
   const timestamp = formatTimestamp(new Date())
@@ -76,10 +69,13 @@ async function generateUniqueAssetPath(
     const suffix = counter === 0 ? '' : `-${String(counter + 1).padStart(2, '0')}`
     const nextFileName = `${noteStem}-${timestamp}-${sequence}${suffix}${extension}`
     const nextPath = join(assetsDir, nextFileName)
-    if (!existsSync(nextPath)) {
+    try {
+      await save(nextPath)
       return nextPath
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+      counter += 1
     }
-    counter += 1
   }
 }
 
@@ -90,23 +86,25 @@ async function importFileSource(
   index: number,
   authorize: (path: string, mode: 'source' | 'write') => void
 ): Promise<ImportedNoteImage> {
-  const mimeType = resolveFileMimeType(source)
+  const extension = extname(source.filePath).toLowerCase()
+  const mimeType = NOTE_MEDIA_MIME[extension]
   if (!mimeType) {
-    throw new Error(`Unsupported image type: ${basename(source.filePath)}`)
+    throw new Error(`Unsupported media type: ${basename(source.filePath)}`)
   }
 
-  const extension = extname(source.filePath).toLowerCase()
-  const assetPath = await generateUniqueAssetPath(assetsDir, notePath, index, extension)
-  authorize(source.filePath, 'source')
-  authorize(assetPath, 'write')
-  await copyFile(source.filePath, assetPath)
+  const assetPath = await writeUniqueAsset(assetsDir, notePath, index, extension, (path) => {
+    authorize(source.filePath, 'source')
+    authorize(path, 'write')
+    return copyFile(source.filePath, path, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
+  })
 
   return {
     fileName: basename(assetPath),
     assetPath,
     relativePath: toRelativeAssetPath(notePath, assetPath),
     mimeType,
-    alt: parse(basename(source.filePath)).name || 'Image'
+    alt:
+      parse(basename(source.filePath)).name || (mimeType.startsWith('video/') ? 'Video' : 'Image')
   }
 }
 
@@ -117,21 +115,26 @@ async function importClipboardSource(
   index: number,
   authorize: (path: string, mode: 'source' | 'write') => void
 ): Promise<ImportedNoteImage> {
+  if (source.mimeType.startsWith('video/') || noteMediaKind(extname(source.fileName)) === 'video') {
+    throw new Error(VIDEO_FILE_REQUIRED)
+  }
+
   const extension = resolveClipboardExtension(source)
   if (!extension) {
     throw new Error(`Unsupported image type: ${source.fileName || source.mimeType}`)
   }
 
-  const assetPath = await generateUniqueAssetPath(assetsDir, notePath, index, extension)
   const buffer = Buffer.from(source.dataBase64, 'base64')
-  authorize(assetPath, 'write')
-  await writeFile(assetPath, buffer)
+  const assetPath = await writeUniqueAsset(assetsDir, notePath, index, extension, (path) => {
+    authorize(path, 'write')
+    return writeFile(path, buffer, { flag: 'wx' })
+  })
 
   return {
     fileName: basename(assetPath),
     assetPath,
     relativePath: toRelativeAssetPath(notePath, assetPath),
-    mimeType: IMAGE_EXTENSION_TO_MIME[extension] ?? source.mimeType,
+    mimeType: NOTE_MEDIA_MIME[extension] ?? source.mimeType,
     alt: parse(source.fileName || basename(assetPath)).name || 'Image'
   }
 }
@@ -160,7 +163,7 @@ export async function importNoteImages(
         imported.push(await importClipboardSource(notePath, assetsDir, source, index, authorize))
       }
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : 'Failed to import image')
+      errors.push(error instanceof Error ? error.message : 'Failed to import media')
     }
   }
 

@@ -46,6 +46,7 @@ export const RETAINED_PREVIEW_LIMITS = {
 const BUDGET_EVICTABLE: ReadonlySet<PreviewFormat> = new Set([
   'pdf',
   'image',
+  'video',
   'docx',
   'pptx',
   'xlsx',

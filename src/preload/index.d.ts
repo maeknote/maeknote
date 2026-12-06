@@ -39,6 +39,7 @@ import type {
   GetFileViewKindResult,
   PreviewFormat,
   ReadPreviewSourceResult,
+  OpenMediaStreamResult,
   OpenFileInDefaultAppResult,
   WriteFileOptions,
   WriteFileResult,
@@ -291,6 +292,13 @@ export interface MaekAPI {
    * Resolves which view kind should be used when opening a file.
    */
   getFileViewKind: (filePath: string) => Promise<GetFileViewKindResult>
+
+  /**
+   * Opens a video for playback as a `maek-media:` URL that serves byte ranges.
+   * Close the returned token when the player goes away.
+   */
+  openMediaStream: (filePath: string) => Promise<OpenMediaStreamResult>
+  closeMediaStream: (token: string) => Promise<void>
 
   /**
    * Reads the raw source bytes for a supported preview file.

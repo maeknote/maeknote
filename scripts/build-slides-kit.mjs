@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 
-export const KIT_VERSION = '1.0.0'
+export const KIT_VERSION = '1.1.0'
 
 const root = resolve(import.meta.dirname, '..')
 const kitDir = join(root, 'resources/agent-skills/maek-slides/kit')
@@ -24,7 +24,9 @@ const SOURCES = [
   'src/renderer/features/editor/extensions/markdownComment.ts',
   'src/renderer/features/editor/extensions/taskListMarkdown.ts',
   'src/renderer/features/editor/extensions/image/imageMarkdown.ts',
+  'src/renderer/features/editor/extensions/image/imageSchema.ts',
   'src/shared/frontmatter.ts',
+  'src/shared/noteMedia.ts',
   'resources/agent-skills/maek-slides/templates/decks',
   'scripts/build-slides-kit.mjs'
 ]

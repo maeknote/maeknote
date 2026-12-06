@@ -9,9 +9,11 @@ import { SheetPreviewPane } from './SheetPreviewPane'
 import { ImagePreviewPane } from './ImagePreviewPane'
 import { TextPreviewPane } from './TextPreviewPane'
 import { HtmlPreviewPane } from './HtmlPreviewPane'
+import { VideoPreviewPane } from './VideoPreviewPane'
 import { XlsxPreviewPane } from './XlsxPreviewPane'
 
 export function PreviewPane(props: PreviewPaneProps): ReactElement {
+  if (props.tab.previewFormat === 'video') return <VideoPreviewPane {...props} />
   return props.tab.previewFormat === 'xlsx' ? (
     <XlsxPreviewPane {...props} />
   ) : (

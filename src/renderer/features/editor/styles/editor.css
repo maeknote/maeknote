@@ -1985,6 +1985,18 @@
   color: var(--color-maek-red);
 }
 
+/* Keep the resize hit areas clear of native video controls. */
+.ProseMirror .maek-note-image-container:has(> video) .maek-note-image-resize-handle-bottom {
+  bottom: -12px;
+}
+
+.ProseMirror .maek-note-image-container:has(> video) .maek-note-image-resize-handle-corner {
+  bottom: -12px;
+  right: -12px;
+  width: 12px;
+  height: 12px;
+}
+
 .ProseMirror .maek-note-image-fallback,
 .ProseMirror .maek-note-image-placeholder {
   padding: 12px 16px;
@@ -2139,4 +2151,49 @@
 
 .ProseMirror .maek-search-match-active {
   background: color-mix(in srgb, var(--color-maek-red) 45%, transparent);
+}
+
+.ProseMirror .node-inlineImage,
+.ProseMirror .maek-inline-media {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.ProseMirror .maek-inline-media :is(img, video) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+}
+
+.ProseMirror .maek-inline-media-label {
+  color: var(--color-muted-text);
+  font-size: 0.85em;
+}
+
+.ProseMirror p.maek-media-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  position: relative;
+  white-space: normal;
+}
+
+.ProseMirror p.maek-media-row > :is(.ProseMirror-separator, .ProseMirror-trailingBreak) {
+  position: absolute;
+  inset-inline-end: 0;
+}
+
+.ProseMirror p.maek-media-row > .node-inlineImage {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ProseMirror p.maek-media-row .maek-inline-media {
+  display: block;
+}
+
+.ProseMirror p.maek-media-row .maek-inline-media :is(img, video) {
+  width: 100%;
 }

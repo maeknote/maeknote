@@ -16,6 +16,7 @@ const slashCommandPluginKey = new PluginKey('slashCommand')
 
 interface SlashCommandOptions {
   onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
+  onSelectVideo?: (props: SlashCommandRunProps) => void | Promise<void>
   onLinkToNote?: (props: SlashCommandRunProps) => void | Promise<void>
 }
 
@@ -179,6 +180,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
   addOptions() {
     return {
       onSelectImage: undefined,
+      onSelectVideo: undefined,
       onLinkToNote: undefined
     }
   },
@@ -210,6 +212,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
         items: ({ query }) =>
           filterSlashItems(query, {
             onSelectImage: this.options.onSelectImage,
+            onSelectVideo: this.options.onSelectVideo,
             onLinkToNote: this.options.onLinkToNote
           }),
 

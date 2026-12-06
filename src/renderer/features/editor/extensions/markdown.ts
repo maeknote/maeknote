@@ -1,6 +1,7 @@
 import { Markdown } from 'tiptap-markdown'
 import { Extension } from '@tiptap/core'
 import type MarkdownIt from 'markdown-it'
+import { noteImageLines } from './image/imageMarkdown'
 import { MarkdownComments } from './markdownComment'
 
 const MarkdownRules = Extension.create({
@@ -11,6 +12,7 @@ const MarkdownRules = Extension.create({
         parse: {
           setup(md: MarkdownIt) {
             md.disable('lheading')
+            md.use(noteImageLines)
           }
         }
       }

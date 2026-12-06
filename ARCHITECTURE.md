@@ -154,6 +154,7 @@ maeknote-app/
 │   │   ├── fs/          # File system scanning, watcher policy, watcher service
 │   │   ├── workers/     # Electron utility-process entry points
 │   │   ├── preview/     # Preview source resolution and renderer strategy selection
+│   │   │   └── mediaStreams.ts  # Authorized video range streaming over maek-media
 │   │   ├── maek/        # .maek folder management
 │   │   └── onboarding/  # Bundled guide seeding for first workspace creation
 │   ├── preload/         # IPC bridge (security layer)

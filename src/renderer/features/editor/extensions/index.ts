@@ -17,7 +17,7 @@ import { TypographyRules } from './typographyRules'
 import { MathBlock } from './math-block'
 import { MathInline } from './math-inline'
 import { MaekHeading } from './heading'
-import { MaekImage } from './image'
+import { MaekImage, MaekInlineImage } from './image'
 import { NoteLinkTrigger } from './note-link-trigger'
 import { SearchHighlight } from './search-highlight'
 import { MissingNoteLinks } from './missing-note-links'
@@ -32,6 +32,7 @@ interface EditorExtensionConfig {
   readMarkdownSnapshot?: DocumentSnapshotReader<Node>
   assessMarkdownSnapshot?: (markdown: string) => MarkdownAdmissionFailure | null
   onSelectImage?: (props: SlashCommandRunProps) => void | Promise<void>
+  onSelectVideo?: (props: SlashCommandRunProps) => void | Promise<void>
   onLinkToNote?: (props: SlashCommandRunProps) => void | Promise<void>
 }
 
@@ -70,6 +71,7 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     MaekImage.configure({
       notePath: config.notePath
     }),
+    MaekInlineImage.configure({ notePath: config.notePath }),
     // Link extension (extended with note link detection)
     MaekLink.configure({
       openOnClick: false,
@@ -98,6 +100,7 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
     // Slash command menu
     SlashCommand.configure({
       onSelectImage: config.onSelectImage,
+      onSelectVideo: config.onSelectVideo,
       onLinkToNote: config.onLinkToNote
     })
   ]

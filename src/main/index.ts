@@ -27,7 +27,7 @@ import { rename, writeFile, mkdir, stat, realpath, rm } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
-import { IPC_CHANNELS } from '../shared/constants'
+import { IPC_CHANNELS, MEDIA_PROTOCOL } from '../shared/constants'
 import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
 import { readDocumentFile } from './fs/readDocumentFile'
 import { logDiagnostic } from './diagnostics/diagnosticsLog'
@@ -95,6 +95,7 @@ import type {
   GetFileViewKindResult,
   ReadPreviewSourceRequest,
   ReadPreviewSourceResult,
+  OpenMediaStreamResult,
   OpenFileInDefaultAppRequest,
   OpenFileInDefaultAppResult,
   WriteFileRequest,
@@ -196,6 +197,13 @@ import {
   updateWorkspaceLinksAfterMove
 } from './backlinks/backlinkService'
 import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
+import { authorizeMediaPath, describeMediaOpenError, MediaStreams } from './preview/mediaStreams'
+import {
+  NOTE_IMAGE_EXTENSIONS,
+  NOTE_VIDEO_EXTENSIONS,
+  NOTE_MEDIA_MIME,
+  noteMediaKind
+} from '../shared/noteMedia'
 import { importNoteImages } from './fs/noteImageImport'
 import { getPreviewFormatFromPath, resolvePreviewSource } from './preview/previewResolver'
 import { BrowserPageServers } from './preview/customPages/browserServer'
@@ -217,6 +225,7 @@ import { IpcFilePolicy } from './security/ipcPolicy'
 import { migrateLegacyCsvViews, isLegacyUiFile } from './security/legacyCsvViews'
 
 const deleteSnapshots = new DeleteSnapshotStore()
+const mediaStreams = new MediaStreams()
 
 const HTML_PREVIEW_PROTOCOL = 'maek-preview'
 const appDocumentUrl =
@@ -228,6 +237,7 @@ const ipcSecurity = new IpcSecurity(
   appDocumentUrl,
   (owner, closed) => {
     deleteSnapshots.clear(owner)
+    mediaStreams.closeOwner(owner)
     xlsxPreviewSupervisor.disposeOwner(owner)
     customPageHost.unmountOwner(owner)
     browserPages.closeOwner(owner)
@@ -249,6 +259,10 @@ if (is.dev) {
 }
 
 protocol.registerSchemesAsPrivileged([
+  {
+    scheme: MEDIA_PROTOCOL,
+    privileges: { standard: true, secure: true, stream: true }
+  },
   {
     scheme: APP_UI_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
@@ -424,20 +438,12 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
+  ...NOTE_MEDIA_MIME,
   '.pdf': 'application/pdf'
 }
 
 function getMimeTypeFromPath(filePath: string): string | null {
   return MIME_BY_EXTENSION[extname(filePath).toLowerCase()] ?? null
-}
-
-function isAllowedNoteImageExtension(filePath: string): boolean {
-  return ['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(extname(filePath).toLowerCase())
 }
 
 function parseFilePathCandidates(value: string): string[] {
@@ -509,21 +515,6 @@ function readClipboardFilePathsSnapshot(allow: (path: string) => boolean = () =>
 
 function readClipboardImportSources(owner: number): ReadEditorClipboardSourcesResult {
   try {
-    const image = clipboard.readImage()
-    if (!image.isEmpty()) {
-      return {
-        success: true,
-        sources: [
-          {
-            kind: 'clipboard',
-            fileName: 'pasted-image.png',
-            mimeType: 'image/png',
-            dataBase64: image.toPNG().toString('base64')
-          }
-        ]
-      }
-    }
-
     const candidates = new Set<string>()
 
     const bookmark = clipboard.readBookmark()
@@ -575,17 +566,34 @@ function readClipboardImportSources(owner: number): ReadEditorClipboardSourcesRe
           return false
         }
       })
-      .filter((filePath) => isAllowedNoteImageExtension(filePath))
+      .filter((filePath) => noteMediaKind(extname(filePath)) !== null)
       .map((filePath) => ({
         kind: 'file' as const,
         filePath
       }))
 
+    if (sources.length) return { success: true, sources }
+
+    const image = clipboard.readImage()
+    if (!image.isEmpty()) {
+      return {
+        success: true,
+        sources: [
+          {
+            kind: 'clipboard',
+            fileName: 'pasted-image.png',
+            mimeType: 'image/png',
+            dataBase64: image.toPNG().toString('base64')
+          }
+        ]
+      }
+    }
+
     return { success: true, sources }
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : 'Failed to read clipboard images'
+      error: err instanceof Error ? err.message : 'Failed to read clipboard media'
     }
   }
 }
@@ -1036,6 +1044,7 @@ function customPageErrorMessage(error: unknown, fallback: string): string {
 }
 
 function registerHtmlPreviewProtocol(): void {
+  protocol.handle(MEDIA_PROTOCOL, (request) => mediaStreams.handle(request))
   protocol.handle(HTML_PREVIEW_PROTOCOL, (request) => customPageHost.handle(request))
 
   session.defaultSession.webRequest.onBeforeRequest(
@@ -1586,6 +1595,7 @@ app.whenReady().then(async () => {
       }
       if (previousWorkspace !== workspacePath) {
         browserPages.closeOwner(windowId)
+        mediaStreams.closeOwner(windowId)
         customPageHost.unmountOwner(windowId)
         xlsxPreviewSupervisor.disposeOwner(windowId)
       }
@@ -2343,6 +2353,28 @@ app.whenReady().then(async () => {
     }
   )
 
+  ipcMain.handle(
+    IPC_CHANNELS.MEDIA_OPEN_STREAM,
+    async (event, { filePath }: { filePath: string }): Promise<OpenMediaStreamResult> => {
+      try {
+        const ticket = ipcSecurity.capture(event)
+        const owner = event.sender.id
+        const stream = await mediaStreams.open(owner, filePath, (path) => {
+          ipcSecurity.current(ticket)
+          authorizeMediaPath((target) => fileAuthority.check(owner, target), filePath, path)
+          fileAuthority.rememberReadFile(owner, path)
+        })
+        return { success: true, ...stream }
+      } catch (error) {
+        return { success: false, error: describeMediaOpenError(error) }
+      }
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.MEDIA_CLOSE_STREAM, (event, token: unknown): void => {
+    if (typeof token === 'string') mediaStreams.close(event.sender.id, token)
+  })
+
   // HTML page runtime: the renderer that shows a page manages its mount and
   // answers its save requests. Pages themselves cannot reach IPC.
   ipcMain.handle(
@@ -2853,7 +2885,15 @@ app.whenReady().then(async () => {
         const dialogOptions: OpenDialogOptions = {
           defaultPath: req.defaultPath,
           properties: ['openFile', 'multiSelections'],
-          filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
+          filters: [
+            {
+              name: req.kind === 'video' ? 'Videos' : 'Images',
+              extensions: (req.kind === 'video'
+                ? NOTE_VIDEO_EXTENSIONS
+                : NOTE_IMAGE_EXTENSIONS
+              ).map((extension) => extension.slice(1))
+            }
+          ]
         }
         const result = await dialog.showOpenDialog(dialogOptions)
 
@@ -2868,7 +2908,7 @@ app.whenReady().then(async () => {
         console.error('[IPC] editor open image dialog error:', err)
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'Failed to open image dialog'
+          error: err instanceof Error ? err.message : 'Failed to open media dialog'
         }
       }
     }

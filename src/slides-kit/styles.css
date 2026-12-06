@@ -263,7 +263,8 @@ body {
   vertical-align: top;
 }
 
-.ms-prose img {
+.ms-prose img,
+.ms-prose video {
   max-width: 100%;
   border-radius: 6px;
 }
@@ -392,9 +393,23 @@ body {
   font-weight: 600;
 }
 
-.ms-slide img {
+.ms-slide img,
+.ms-slide video {
   max-width: 100%;
   max-height: 420px;
+}
+
+.ms-slide p.maek-media-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.ms-slide p.maek-media-row > :is(img, video) {
+  flex: 1 1 0;
+  min-width: 0;
+  object-fit: contain;
 }
 
 .ms-slide pre {
@@ -503,6 +518,10 @@ body {
   justify-content: center;
   background: #000;
   cursor: none;
+}
+
+.ms-show video {
+  cursor: auto;
 }
 
 .ms-show[hidden] {

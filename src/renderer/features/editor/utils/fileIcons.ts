@@ -1,3 +1,4 @@
+import { NOTE_VIDEO_EXTENSIONS } from '@shared/noteMedia'
 import {
   FileText,
   FileCode,
@@ -5,6 +6,7 @@ import {
   FileType,
   File,
   FileImage,
+  FileVideoCamera,
   FileSpreadsheet,
   Cog,
   type LucideIcon
@@ -51,6 +53,13 @@ const ICON_MAP: Record<string, FileIconInfo> = {
   '.html': { icon: FileCode, color: '#E44D26' },
   '.htm': { icon: FileCode, color: '#E44D26' },
   '.svg': { icon: FileImage, color: '#FFB13B' },
+
+  ...Object.fromEntries(
+    NOTE_VIDEO_EXTENSIONS.map((extension) => [
+      extension,
+      { icon: FileVideoCamera, color: '#6B7280' }
+    ])
+  ),
 
   // Images
   '.png': { icon: FileImage, color: '#6B7280' },

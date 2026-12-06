@@ -61,6 +61,7 @@ await page.openNote('projects/plan.md');                               // open i
 - Versions are carried by the helper. On `MaekPage.Conflict` (HTTP 409) keep the unsaved edits and offer an explicit reload or merge. Never retry a stale overwrite. `doc.reload()` discards the in-memory value, so keep the edits first.
 - Show every error. Show success only after the awaited save resolves. Disable the save action while a save is pending.
 - Durable data goes in files. `localStorage` is for UI preferences only.
+- Local videos such as `<video src="./clip.mp4" controls>` stream from the page’s workspace assets and support seeking.
 - No Node or Electron APIs, no `file://`, no CDN, remote fetch or WebSocket. The desktop preview blocks external requests, so bundle assets locally.
 
 ## Adopt an existing HTML

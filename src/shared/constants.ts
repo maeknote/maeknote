@@ -1,6 +1,8 @@
 // IPC Channel Names - Single Source of Truth
 // Both Main and Renderer processes should import from here
 
+export const MEDIA_PROTOCOL = 'maek-media'
+
 export const IPC_CHANNELS = {
   NATIVE_REGISTER_FILE: 'native:register-file',
   NATIVE_PASTE: 'native:paste',
@@ -49,6 +51,8 @@ export const IPC_CHANNELS = {
   FILE_READ: 'fs:file:read',
   FILE_GET_VIEW_KIND: 'fs:file:getViewKind',
   FILE_READ_PREVIEW_SOURCE: 'fs:file:readPreviewSource',
+  MEDIA_OPEN_STREAM: 'media:openStream',
+  MEDIA_CLOSE_STREAM: 'media:closeStream',
   // HTML page runtime (mounts are created by FILE_READ_PREVIEW_SOURCE)
   CUSTOM_PAGE_OPEN_BROWSER: 'customPage:openBrowser',
   CUSTOM_PAGE_STOP_BROWSER: 'customPage:stopBrowser',

@@ -3,7 +3,7 @@ name: maek-slides
 description: Make slide decks in a Maek Note workspace. A deck is a Markdown note with slides separated by ---; the skill installs an editor page next to it with the app's editor on the left and a live slide preview on the right. Also converts notes into decks and exports to PDF.
 metadata:
   maek-page-api: "1"
-  skill-version: "1.0.0"
+  skill-version: "1.1.0"
   display-name: "Slides"
   request-starter: "Use the /maek-slides skill to"
   request-hint: "create: a 6-slide project update for the Q4 launch"
@@ -64,6 +64,8 @@ Then do steps 2 and 4 of create next to it. Ask before rewriting a note in place
 - Slides are separated by a line containing only `---`, with a blank line before and after.
 - A slide that has only headings and at most one paragraph is shown as a centered title slide. No directives are needed.
 - Supported in the preview: headings, paragraphs, lists, task lists, tables, images next to the deck (`![alt](./image.png)`), code, quotes, links.
+- Embed MP4, M4V, MOV, WebM, or MKV alongside the deck with `![Demo](./clip.mp4)` to play the clip in the slides page.
+- Images and clips on one line make a media row (`p.maek-media-row`). Put a blank line between standalone embeds to give each its own paragraph. Custom `renderSlide` layouts should handle both structures.
 - HTML comments are kept: Marp directives (`<!-- _class: lead -->`) and speaker notes. The page preview does not apply directives.
 - Frontmatter the preview reads: `title`, `paginate: true` (page numbers), `size: 4:3` (default 16:9).
 

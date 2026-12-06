@@ -36,6 +36,7 @@
     "test:agent-skills": "node --test scripts/agent-skill-installer.test.mjs",
     "skills:link": "node scripts/link-agent-skills.mjs",
     "build:slides-kit": "node scripts/build-slides-kit.mjs",
+    "test:note-media": "node --test scripts/note-media-markdown.test.mjs scripts/media-stream.test.mjs scripts/note-video-controls.test.mjs",
     "test:slides-kit": "node scripts/build-slides-kit.mjs --check && node --test scripts/slides-kit.test.mjs",
     "test:backlinks": "ELECTRON_RUN_AS_NODE=1 electron --test scripts/backlinks.test.mjs",
     "test:note-links": "node --test scripts/missing-note-links.test.mjs",

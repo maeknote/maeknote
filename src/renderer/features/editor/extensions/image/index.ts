@@ -1,18 +1,16 @@
-import TiptapImage from '@tiptap/extension-image'
-import type { Editor, Range } from '@tiptap/core'
+import type { Editor, NodeViewRenderer, Range } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { serializeBlockImage } from './imageMarkdown'
+import { NoteImageBase, NoteInlineImageBase } from './imageSchema'
+import type { NoteMediaKind } from '@shared/noteMedia'
+import { InlineImageView } from '../../components/image/InlineImageView'
 import { ImageView } from '../../components/image/ImageView'
-
-interface MarkdownImageOptions {
-  notePath?: string
-}
 
 interface PlaceholderAddPayload {
   id: string
   pos: number
+  mediaKind: NoteMediaKind
 }
 
 interface PlaceholderRemovePayload {
@@ -73,16 +71,21 @@ declare module '@tiptap/core' {
   }
 }
 
-function createPlaceholderElement(): HTMLElement {
+function createPlaceholderElement(mediaKind: NoteMediaKind): HTMLElement {
   const element = document.createElement('span')
   element.className = 'maek-note-image-placeholder'
-  element.textContent = 'Importing image...'
+  element.textContent = mediaKind === 'video' ? 'Importing video...' : 'Importing image...'
   return element
 }
 
 export function addNoteImagePlaceholder(
   editor: Editor,
-  { id, range, insertPos }: { id: string; range?: Range; insertPos?: number | null }
+  {
+    id,
+    range,
+    insertPos,
+    mediaKind
+  }: { id: string; range?: Range; insertPos?: number | null; mediaKind: NoteMediaKind }
 ): void {
   let transaction = editor.state.tr
   let targetPos = insertPos ?? editor.state.selection.from
@@ -93,7 +96,7 @@ export function addNoteImagePlaceholder(
   }
 
   transaction = transaction.setMeta(noteImagePlaceholderPluginKey, {
-    add: { id, pos: targetPos }
+    add: { id, pos: targetPos, mediaKind }
   } satisfies PlaceholderMeta)
 
   editor.view.dispatch(transaction)
@@ -128,8 +131,9 @@ function createPlaceholderPlugin() {
         }
 
         if (meta.add) {
-          const decoration = Decoration.widget(meta.add.pos, () => createPlaceholderElement(), {
-            id: meta.add.id,
+          const { id, pos, mediaKind } = meta.add
+          const decoration = Decoration.widget(pos, () => createPlaceholderElement(mediaKind), {
+            id,
             side: -1
           })
           nextSet = nextSet.add(tr.doc, [decoration])
@@ -155,34 +159,13 @@ function createPlaceholderPlugin() {
   })
 }
 
-export const MaekImage = TiptapImage.extend<MarkdownImageOptions>({
-  addOptions() {
-    return {
-      ...this.parent?.(),
-      inline: false,
-      allowBase64: false,
-      notePath: '',
-      HTMLAttributes: {}
-    }
-  },
-
+export const MaekImage = NoteImageBase.extend({
   addNodeView() {
-    return ReactNodeViewRenderer(ImageView)
+    return protectVideoControls(ReactNodeViewRenderer(ImageView))
   },
 
   addProseMirrorPlugins() {
     return [...(this.parent?.() ?? []), createPlaceholderPlugin()]
-  },
-
-  addStorage() {
-    return {
-      markdown: {
-        serialize: serializeBlockImage,
-        parse: {
-          // Standard markdown image parsing is handled by tiptap-markdown.
-        }
-      }
-    }
   },
 
   addCommands() {
@@ -212,5 +195,85 @@ export const MaekImage = TiptapImage.extend<MarkdownImageOptions>({
           return commands.insertContentAt(insertionRange, content)
         }
     }
+  }
+})
+
+/**
+ * Native video controls own their pointer and key events. Dragging the
+ * timeline or volume slider also starts a native drag of the draggable node
+ * DOM, and the press itself never reaches the page. A drag that starts over a
+ * video is cancelled here and kept from ProseMirror, which would otherwise
+ * record a node drag that never ends and apply it to the next drop.
+ */
+export function protectVideoControls(render: NodeViewRenderer): NodeViewRenderer {
+  return (props) => {
+    const view = render(props)
+    const stopEvent = view.stopEvent?.bind(view)
+    view.stopEvent = (event) => {
+      if (event.type === 'dragstart' && isOverVideo(view.dom, event)) {
+        event.preventDefault()
+        return true
+      }
+      return (
+        (event.target instanceof Element && event.target.closest('video') !== null) ||
+        (stopEvent?.(event) ?? false)
+      )
+    }
+    return view
+  }
+}
+
+function isOverVideo(dom: Node | undefined, event: Event): boolean {
+  // Before the editor content mounts, the React renderer returns an empty view.
+  if (!(dom instanceof Element) || !(event instanceof MouseEvent)) return false
+  return [...dom.querySelectorAll('video')].some((video) => {
+    const box = video.getBoundingClientRect()
+    return (
+      event.clientX >= box.left &&
+      event.clientX <= box.right &&
+      event.clientY >= box.top &&
+      event.clientY <= box.bottom
+    )
+  })
+}
+
+function mediaRowPlugin() {
+  const decorate = (doc: Parameters<typeof DecorationSet.create>[0]): DecorationSet => {
+    const rows: Decoration[] = []
+    doc.descendants((node, pos) => {
+      if (node.type.name !== 'paragraph' || node.childCount < 2) return
+      let media = 0
+      let other = false
+      node.forEach((child) => {
+        if (child.type.name === 'inlineImage' && child.marks.length === 0) media++
+        else if (!child.isText || child.text?.trim()) other = true
+      })
+      if (!other && media > 1) {
+        rows.push(Decoration.node(pos, pos + node.nodeSize, { class: 'maek-media-row' }))
+      }
+      return false
+    })
+    return DecorationSet.create(doc, rows)
+  }
+  return new Plugin<DecorationSet>({
+    state: {
+      init: (_, state) => decorate(state.doc),
+      apply: (tr, before) => (tr.docChanged ? decorate(tr.doc) : before)
+    },
+    props: {
+      decorations(state) {
+        return this.getState(state)
+      }
+    }
+  })
+}
+
+export const MaekInlineImage = NoteInlineImageBase.extend({
+  addNodeView() {
+    return protectVideoControls(ReactNodeViewRenderer(InlineImageView, { as: 'span' }))
+  },
+
+  addProseMirrorPlugins() {
+    return [mediaRowPlugin()]
   }
 })

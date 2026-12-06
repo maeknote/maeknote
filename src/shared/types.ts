@@ -1,6 +1,7 @@
 // Shared Types for IPC Communication
 // Both Main and Renderer processes should import from here
 import type { MarkdownAdmissionFailure } from './documentAdmission'
+import type { NoteMediaKind } from './noteMedia'
 
 /**
  * Represents a file or directory in the file system tree.
@@ -472,6 +473,7 @@ export type PreviewFormat =
   | 'xlsx'
   | 'pptx'
   | 'image'
+  | 'video'
   | 'text'
   | 'code'
   | 'html'
@@ -493,6 +495,17 @@ export type GetFileViewKindResult =
   | { success: true; viewKind: 'editor'; previewFormat: null }
   | { success: true; viewKind: 'preview'; previewFormat: PreviewFormat }
   | { success: true; viewKind: 'unsupported'; previewFormat: null }
+  | { success: false; error: string }
+
+export interface MediaStreamInfo {
+  token: string
+  url: string
+  mime: string
+  size: number
+}
+
+export type OpenMediaStreamResult =
+  | ({ success: true } & MediaStreamInfo)
   | { success: false; error: string }
 
 export interface ReadPreviewSourceRequest {
@@ -773,6 +786,7 @@ export type CreateFolderResult = { success: true } | { success: false; error: st
 
 export interface OpenEditorImageDialogRequest {
   defaultPath?: string
+  kind?: NoteMediaKind
 }
 
 export type OpenEditorImageDialogResult =

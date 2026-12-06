@@ -45,6 +45,8 @@ Slides are 1280×720 (or 960×720 with `size: 4:3`) and scaled to fit. Base font
 - **Two columns on a slide:**
   - In `renderSlide`, wrap `<ul>` lists in `<div class="cols">` when `html.includes('<!-- cols -->')`.
   - CSS: `.cols { columns: 2 }`.
+- **Media layout:** `![A](./a.png) ![B](./b.png)` renders as `p.maek-media-row` with both images. Put each embed on a separate line with a blank line between them to get separate paragraphs. A layout that collects all media on a slide should query the slide for both `img` and `video` across its paragraphs.
+- **Video:** use `![Demo](./clip.mp4)` for a native player. The page supports local MP4, M4V, MOV, WebM, and MKV, subject to the available codecs.
 - **Preview only, for a kiosk:** `layout: 'preview'`.
 
 ## Updating the kit

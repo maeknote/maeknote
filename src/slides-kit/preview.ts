@@ -3,11 +3,32 @@
 // A simple renderer of our own; Marp themes and directives are not reproduced.
 
 import MarkdownIt from 'markdown-it'
+import { noteMediaKind } from '../shared/noteMedia'
+import { noteImageLines } from '../renderer/features/editor/extensions/image/imageMarkdown'
 import { splitMarkdownFile } from '../shared/frontmatter'
 import { splitSlides } from './deck'
 
 const markdown = new MarkdownIt({ html: true, linkify: true })
 markdown.disable('lheading')
+markdown.use(noteImageLines)
+
+const renderImage = markdown.renderer.rules.image
+markdown.renderer.rules.image = (tokens, index, options, env, renderer) => {
+  const token = tokens[index]
+  if (noteMediaKind(token.attrGet('src') ?? '') !== 'video') {
+    return renderImage?.(tokens, index, options, env, renderer) ?? ''
+  }
+  token.tag = 'video'
+  token.nesting = 1
+  token.attrSet('controls', '')
+  token.attrSet('preload', 'metadata')
+  token.attrSet('playsinline', '')
+  token.attrSet(
+    'aria-label',
+    renderer.renderInlineAsText(token.children ?? [], options, env) || 'Video'
+  )
+  return renderer.renderToken(tokens, index, options) + '</video>'
+}
 
 export interface DeckMeta {
   title: string

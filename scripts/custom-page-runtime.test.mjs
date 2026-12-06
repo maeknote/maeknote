@@ -42,7 +42,8 @@ const MIME = {
   '.html': 'text/html',
   '.css': 'text/css',
   '.js': 'text/javascript',
-  '.json': 'application/json'
+  '.json': 'application/json',
+  '.mp4': 'video/mp4'
 }
 
 function createHost(options = {}) {
@@ -589,6 +590,29 @@ async function writeNotes(root) {
   await symlink(outside, join(root, 'linked'))
   return outside
 }
+
+test('page media streams an open-ended byte range from the workspace', async () => {
+  const root = await freshWorkspace()
+  const { host } = createHost()
+  try {
+    const clip = Buffer.from('sample video bytes')
+    await writeFile(join(root, 'app/clip.mp4'), clip)
+    const mounted = await host.mount({
+      root,
+      entryPath: join(root, 'app/index.html'),
+      ownerId: OWNER
+    })
+    const response = await pageRequest(host, mounted, 'GET', 'app/clip.mp4', undefined, {
+      range: 'bytes=0-'
+    })
+    assert.equal(response.status, 206)
+    assert.equal(response.headers.get('content-type'), 'video/mp4')
+    assert.equal(response.headers.get('content-range'), `bytes 0-${clip.length - 1}/${clip.length}`)
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), clip)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 const query = (host, mounted, body) => pageRequest(host, mounted, 'POST', 'app/_api/query', body)
 

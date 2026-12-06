@@ -57,6 +57,10 @@ const out = {}
 out.templates = Object.fromEntries(Object.entries(DECKS).map(([name, raw]) => [name, { ...roundTrip(raw), slides: renderDeck(raw).length }]))
 out.comments = roundTrip('---\\nmarp: true\\n---\\n\\n<!-- _class: lead -->\\n\\n# Title\\n\\n---\\n\\n## Two\\n\\nText <!-- inline note --> here.\\n\\n<!--\\nSpeaker notes\\nline two\\n-->\\n').once
 out.image = roundTrip('# One\\n\\n![pic](./p.png)\\n\\n---\\n\\n## Two\\n').once
+out.media = ['![0704](./a.png "1.5")', '![true](2024)', '![a](a.png) ![b](b.png)', 'Before ![a](a.png) after', '[![build](badge.svg)](https://example.com) Status'].map((source) => {
+  try { return md(open(source)) } catch (error) { return String(error) }
+})
+out.mediaPreview = renderDeck('![a](a.png) ![clip](clip.mp4)')[0].html
 out.split = deck.splitSlides('# A\\n\\n\`\`\`\\n---\\n\`\`\`\\n\\n---\\n\\n## B\\n***\\n## C')
 
 // Slide operations on "A | B | C"
@@ -162,4 +166,16 @@ test('preview: one card per slide, title slides, deck settings', () => {
   assert.match(preview.first, /<h1>Talk title<\/h1>/)
   assert.deepEqual(preview.meta, { title: 'Talk title', paginate: true, width: 1280, height: 720 })
   assert.equal(preview.fourThree.width, 960)
+})
+
+test('media rows, linked images and string attributes survive a save', () => {
+  assert.deepEqual(result.media, [
+    '![0704](./a.png "1.5")',
+    '![true](2024)',
+    '![a](a.png) ![b](b.png)',
+    'Before ![a](a.png) after',
+    '[![build](badge.svg)](https://example.com) Status'
+  ])
+  assert.match(result.mediaPreview, /<p class="maek-media-row">/)
+  assert.match(result.mediaPreview, /<video[^>]+src="clip.mp4"[^>]+controls/)
 })

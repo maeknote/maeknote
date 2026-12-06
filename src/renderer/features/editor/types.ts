@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { JSONContent } from '@tiptap/core'
-import type { FileBaseline } from '@shared/types'
+import type { FileBaseline, PreviewFormat } from '@shared/types'
 import type { MarkdownAdmissionFailure } from '@shared/documentAdmission'
 
 export interface EditorContent {
@@ -25,16 +25,7 @@ export interface EditorPaneProps {
   footer?: ReactNode
 }
 
-export type PreviewFormat =
-  | 'pdf'
-  | 'docx'
-  | 'csv'
-  | 'xlsx'
-  | 'pptx'
-  | 'image'
-  | 'text'
-  | 'code'
-  | 'html'
+export type { PreviewFormat }
 export type TabViewKind = 'editor' | 'preview' | 'database' | 'unsupported' | 'blocked'
 export type LineEnding = '\n' | '\r\n'
 

@@ -126,6 +126,7 @@ export function isPreviewFormat(value: string): value is PreviewFormat {
     value === 'xlsx' ||
     value === 'pptx' ||
     value === 'image' ||
+    value === 'video' ||
     value === 'text' ||
     value === 'code' ||
     value === 'html'

@@ -1,3 +1,4 @@
+import { noteMediaKind, type NoteMediaKind } from '@shared/noteMedia'
 import type { Range } from '@tiptap/core'
 import type { Editor } from '@tiptap/react'
 import { dirname } from '@renderer/lib/pathUtils'
@@ -19,12 +20,6 @@ interface ImportAndInsertNoteImagesOptions {
 
 function createAnchorId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `note-image-${Date.now()}-${Math.random()}`
-}
-
-function isAllowedImageExtension(fileName: string): boolean {
-  return ['.png', '.jpg', '.jpeg', '.gif', '.webp'].some((extension) =>
-    fileName.toLowerCase().endsWith(extension)
-  )
 }
 
 function isFileUrl(value: string): boolean {
@@ -94,27 +89,39 @@ function extractBase64FromDataUrl(dataUrl: string): string {
   return dataUrl.slice(delimiterIndex + 1)
 }
 
-function getElectronFilePath(file: File): string | null {
-  try {
-    const filePath = window.api.getFilePathForDrop(file)
-    return filePath && isAllowedImageExtension(filePath) ? filePath : null
-  } catch {
-    return null
-  }
+function mediaFileKind(file: File): NoteMediaKind | null {
+  if (file.type.startsWith('video/')) return 'video'
+  return mediaPathKind(file.name) ?? (file.type.startsWith('image/') ? 'image' : null)
 }
 
-export function extractFileImportSources(files: File[]): NoteImageImportSource[] {
+function mediaPathKind(filePath: string): NoteMediaKind | null {
+  const extension = /\.[^./]+$/.exec(filePath)?.[0]
+  return extension ? noteMediaKind(extension) : null
+}
+
+export function extractFileImportSources(files: File[]) {
   const sources: NoteImageImportSource[] = []
+  const imageFiles: File[] = []
+  let hasRawVideo = false
   for (const file of files) {
-    if (!file.type.startsWith('image/') && !isAllowedImageExtension(file.name)) {
-      continue
+    const kind = mediaFileKind(file)
+    if (!kind) continue
+
+    let path = ''
+    try {
+      path = window.api.getFilePathForDrop(file)
+    } catch {
+      // Files from the web clipboard may not have a native path.
     }
-    const nativePath = getElectronFilePath(file)
-    if (nativePath) {
-      sources.push({ kind: 'file', filePath: nativePath })
+    if (path && mediaPathKind(path)) {
+      sources.push({ kind: 'file', filePath: path })
+    } else if (kind === 'video') {
+      hasRawVideo = true
+    } else {
+      imageFiles.push(file)
     }
   }
-  return sources
+  return { sources, imageFiles, hasRawVideo }
 }
 
 export async function readImageFilesAsImportSources(
@@ -124,9 +131,7 @@ export async function readImageFilesAsImportSources(
   const errors: string[] = []
 
   for (const file of files) {
-    if (!file.type.startsWith('image/') && !isAllowedImageExtension(file.name)) {
-      continue
-    }
+    if (mediaFileKind(file) !== 'image') continue
 
     try {
       const dataUrl = await readFileAsDataUrl(file)
@@ -150,7 +155,7 @@ function insertImportedImagesAtAnchor(
   imported: ImportedNoteImage[]
 ): void {
   if (findNoteImagePlaceholderPos(editor, anchorId) == null) {
-    throw new Error('Image insertion target was lost')
+    throw new Error('Media insertion target was lost')
   }
 
   const insertedSuccessfully = editor.commands.insertImportedImages({
@@ -159,16 +164,20 @@ function insertImportedImagesAtAnchor(
   })
 
   if (!insertedSuccessfully) {
-    throw new Error('Failed to insert images into the editor')
+    throw new Error('Failed to insert media into the editor')
   }
 }
 
 export function createNoteImageInsertionAnchor(
   editor: Editor,
-  { range, insertPos }: { range?: Range; insertPos?: number | null }
+  {
+    range,
+    insertPos,
+    mediaKind
+  }: { range?: Range; insertPos?: number | null; mediaKind: NoteMediaKind }
 ): string {
   const anchorId = createAnchorId()
-  addNoteImagePlaceholder(editor, { id: anchorId, range, insertPos })
+  addNoteImagePlaceholder(editor, { id: anchorId, range, insertPos, mediaKind })
   return anchorId
 }
 
@@ -180,7 +189,7 @@ export function getImportSourcesFromUriPayload(value: string): NoteImageImportSo
   const seen = new Set<string>()
   const candidates = parseUriList(value)
     .map(normalizePotentialFilePath)
-    .filter((filePath): filePath is string => !!filePath && isAllowedImageExtension(filePath))
+    .filter((filePath): filePath is string => !!filePath && mediaPathKind(filePath) !== null)
 
   return candidates.flatMap((filePath) => {
     if (seen.has(filePath)) return []
@@ -189,10 +198,11 @@ export function getImportSourcesFromUriPayload(value: string): NoteImageImportSo
   })
 }
 
-export async function pickImageImportSources(
-  notePath: string
+export async function pickMediaImportSources(
+  notePath: string,
+  kind: NoteMediaKind
 ): Promise<NoteImageImportSource[] | null> {
-  const result = await window.api.editorOpenImageDialog({ defaultPath: dirname(notePath) })
+  const result = await window.api.editorOpenImageDialog({ defaultPath: dirname(notePath), kind })
   if (!result.success) {
     if (result.cancelled) return null
     throw new Error(result.error)
@@ -212,7 +222,14 @@ export async function importAndInsertNoteImages({
   insertPos,
   anchorId
 }: ImportAndInsertNoteImagesOptions): Promise<{ inserted: number; errors: string[] }> {
-  const activeAnchorId = anchorId ?? createNoteImageInsertionAnchor(editor, { range, insertPos })
+  if (editor.isDestroyed) return { inserted: 0, errors: [] }
+  const mediaKind = sources.some(
+    (source) => source.kind === 'file' && mediaPathKind(source.filePath) === 'video'
+  )
+    ? 'video'
+    : 'image'
+  const activeAnchorId =
+    anchorId ?? createNoteImageInsertionAnchor(editor, { range, insertPos, mediaKind })
 
   try {
     const result = await window.api.editorImportNoteImages({ notePath, sources })
@@ -220,10 +237,12 @@ export async function importAndInsertNoteImages({
       throw new Error(result.error)
     }
 
+    if (editor.isDestroyed) return { inserted: 0, errors: result.errors }
+
     if (result.imported.length > 0) {
       insertImportedImagesAtAnchor(editor, activeAnchorId, result.imported)
     } else if (result.errors.length === 0) {
-      throw new Error('No images were imported')
+      throw new Error('No media files were imported')
     }
 
     return {
@@ -231,6 +250,6 @@ export async function importAndInsertNoteImages({
       errors: result.errors
     }
   } finally {
-    clearNoteImageInsertionAnchor(editor, activeAnchorId)
+    if (!editor.isDestroyed) clearNoteImageInsertionAnchor(editor, activeAnchorId)
   }
 }

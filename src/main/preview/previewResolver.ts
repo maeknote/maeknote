@@ -1,4 +1,5 @@
 import { basename, extname } from 'path'
+import { NOTE_IMAGE_EXTENSIONS, NOTE_VIDEO_EXTENSIONS, noteMediaKind } from '../../shared/noteMedia'
 import { CSV_EDIT_LIMITS } from '../../shared/csv'
 import { CODE_LANGUAGE_BY_BASENAME, CODE_LANGUAGE_BY_EXTENSION } from '../../shared/codeLanguages'
 import { stat, open } from 'fs/promises'
@@ -26,12 +27,9 @@ export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
   '.log': 'text',
   '.html': 'html',
   '.htm': 'html',
-  '.png': 'image',
-  '.jpg': 'image',
-  '.jpeg': 'image',
-  '.gif': 'image',
   '.svg': 'image',
-  '.webp': 'image'
+  ...Object.fromEntries(NOTE_IMAGE_EXTENSIONS.map((extension) => [extension, 'image'])),
+  ...Object.fromEntries(NOTE_VIDEO_EXTENSIONS.map((extension) => [extension, 'video']))
 }
 
 export const PREVIEW_BASENAME_TO_FORMAT: Record<string, PreviewFormat> = {
@@ -46,6 +44,7 @@ export const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
   xlsx: 40 * 1024 * 1024,
   pptx: 40 * 1024 * 1024,
   image: 40 * 1024 * 1024,
+  video: 0,
   html: 10 * 1024 * 1024,
   text: 5 * 1024 * 1024,
   code: 2 * 1024 * 1024
@@ -93,6 +92,9 @@ export async function resolvePreviewSource(
   const format = options?.preferredFormat ?? getPreviewFormatFromPath(filePath)
   if (!format) {
     return { success: false, error: 'Unsupported preview format' }
+  }
+  if (format === 'video' || noteMediaKind(extname(filePath)) === 'video') {
+    return { success: false, error: 'Use the media stream to open this file.' }
   }
   if (format === 'xlsx') {
     return { success: false, error: 'Use the bounded spreadsheet preview to open this file.' }
