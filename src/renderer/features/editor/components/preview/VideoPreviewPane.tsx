@@ -44,14 +44,15 @@ export function VideoPreviewPane({
     <DocumentViewer
       tabId={tab.id}
       layout="flush"
-      backgroundClassName="bg-warm-concrete"
-      contentClassName="h-full items-center justify-center"
+      backgroundClassName="bg-black"
+      scrollClassName="p-0 overflow-hidden"
+      contentClassName="h-full"
     >
       <VideoPlayer
         key={url}
         src={url}
         aria-label={tab.name}
-        className="block max-w-full max-h-full min-h-0 object-contain"
+        className="block h-full w-full min-h-0 object-contain"
         active={isActive}
         onLoadedMetadata={({ currentTarget: video }) => {
           const time = positions.get(positionKey)

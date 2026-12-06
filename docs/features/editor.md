@@ -78,7 +78,7 @@
 
 ## Media in notes
 
-Open MP4, M4V, MOV, WebM, and MKV files from the explorer to play them in a tab. Use the native controls to play, pause, or seek. Moving away from the tab pauses playback and keeps its position for the window session. Files with unsupported codecs offer **Open in Another App**.
+Open MP4, M4V, MOV, WebM, and MKV files from the explorer to play them in a tab. The video fills the pane edge to edge and scales with it, including above its own size; any space left by a different aspect ratio is black. Use the native controls to play, pause, or seek. Moving away from the tab pauses playback and keeps its position for the window session. Files with unsupported codecs offer **Open in Another App**.
 
 Drop a video into a note, paste a file copied in Finder, or choose **Video** from the slash menu. Maek Note copies the file into `.maek-assets/` beside the note and writes an embed such as `![Demo](./.maek-assets/demo.mp4)`. Images use the same syntax. A video import requires a local file. The main process authorizes the pathname and streams byte ranges via `maek-media://`.
 
