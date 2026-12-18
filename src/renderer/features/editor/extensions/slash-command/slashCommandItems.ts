@@ -161,8 +161,8 @@ export function createSlashCommandItems(options: SlashCommandItemOptions): Slash
 
   items.push({
     title: 'Link to Note',
-    description: 'Insert a link to another note',
-    searchTerms: ['link', 'note', 'reference', 'wikilink', 'backlink'],
+    description: 'Insert a link to a note or file',
+    searchTerms: ['link', 'note', 'file', 'page', 'reference', 'wikilink', 'backlink'],
     icon: FileText,
     shortcut: '[[',
     disabled: !options.onLinkToNote,

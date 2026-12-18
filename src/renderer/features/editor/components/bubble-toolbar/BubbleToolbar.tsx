@@ -62,9 +62,9 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
     const selectedText = editor.state.doc.textBetween(from, to)
     const coords = editor.view.coordsAtPos(from)
 
-    useNotePickerStore
-      .getState()
-      .open({ x: coords.left, y: coords.bottom + 8 }, (file: FileNode) => {
+    useNotePickerStore.getState().open(
+      { x: coords.left, y: coords.bottom + 8 },
+      (file: FileNode) => {
         const href = workspaceHref(notePath, file.id)
         const linkText = selectedText || (file.isDatabase ? file.name : getDisplayName(file.name))
         editor
@@ -83,7 +83,9 @@ export function BubbleToolbar({ editor, notePath }: BubbleToolbarProps): ReactEl
           })
           .setLink({ href })
           .run()
-      })
+      },
+      notePath
+    )
   }, [editor, notePath])
 
   if (!activeStates) return null

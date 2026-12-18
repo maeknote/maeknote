@@ -1358,12 +1358,20 @@
   color: var(--color-text-dim);
 }
 
+/* Windowed list: rows are absolutely placed at index * row height. */
+.maek-note-picker-rows {
+  position: relative;
+}
+
 .maek-note-picker-item {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
-  padding: 7px 10px;
+  padding: 0 10px;
   font-size: 13px;
   color: var(--color-text-body);
   background: transparent;

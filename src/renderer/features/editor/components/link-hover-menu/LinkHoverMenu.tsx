@@ -221,10 +221,14 @@ export function LinkHoverMenu({ editor, notePath }: LinkHoverMenuProps): ReactEl
   const handleChangeNote = useCallback(() => {
     if (!containerRef.current) return
     const rect = containerRef.current.getBoundingClientRect()
-    useNotePickerStore.getState().open({ x: rect.left, y: rect.bottom + 4 }, (file: FileNode) => {
-      const href = workspaceHref(notePath, file.id)
-      setEditUrl(href)
-    })
+    useNotePickerStore.getState().open(
+      { x: rect.left, y: rect.bottom + 4 },
+      (file: FileNode) => {
+        const href = workspaceHref(notePath, file.id)
+        setEditUrl(href)
+      },
+      notePath
+    )
   }, [notePath])
 
   const handleUnlink = useCallback(() => {

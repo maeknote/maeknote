@@ -1,6 +1,7 @@
 export {
   SEARCH_TUNING,
   getWorkspaceSearchIndex,
+  getFileListSearchIndex,
   indexFiles,
   createFuse,
   scoreFiles,

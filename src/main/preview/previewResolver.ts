@@ -1,7 +1,7 @@
-import { basename, extname } from 'path'
-import { NOTE_IMAGE_EXTENSIONS, NOTE_VIDEO_EXTENSIONS, noteMediaKind } from '../../shared/noteMedia'
+import { extname } from 'path'
+import { noteMediaKind } from '../../shared/noteMedia'
 import { CSV_EDIT_LIMITS } from '../../shared/csv'
-import { CODE_LANGUAGE_BY_BASENAME, CODE_LANGUAGE_BY_EXTENSION } from '../../shared/codeLanguages'
+import { getPreviewFormatFromPath } from '../../shared/previewFormats'
 import { stat, open } from 'fs/promises'
 import type {
   CustomPageMountInfo,
@@ -10,32 +10,11 @@ import type {
   ReadPreviewSourceResult
 } from '../../shared/types'
 
-function asCodeFormats(languages: Readonly<Record<string, string>>): Record<string, PreviewFormat> {
-  return Object.fromEntries(Object.keys(languages).map((key) => [key, 'code' as const]))
-}
-
-// Every highlighted language opens in the code viewer; the entries after the
-// spread win, so HTML stays a page preview.
-export const PREVIEW_EXTENSION_TO_FORMAT: Record<string, PreviewFormat> = {
-  ...asCodeFormats(CODE_LANGUAGE_BY_EXTENSION),
-  '.pdf': 'pdf',
-  '.docx': 'docx',
-  '.csv': 'csv',
-  '.xlsx': 'xlsx',
-  '.pptx': 'pptx',
-  '.txt': 'text',
-  '.log': 'text',
-  '.html': 'html',
-  '.htm': 'html',
-  '.svg': 'image',
-  ...Object.fromEntries(NOTE_IMAGE_EXTENSIONS.map((extension) => [extension, 'image'])),
-  ...Object.fromEntries(NOTE_VIDEO_EXTENSIONS.map((extension) => [extension, 'video']))
-}
-
-export const PREVIEW_BASENAME_TO_FORMAT: Record<string, PreviewFormat> = {
-  ...asCodeFormats(CODE_LANGUAGE_BY_BASENAME),
-  '.gitignore': 'text'
-}
+export {
+  PREVIEW_BASENAME_TO_FORMAT,
+  PREVIEW_EXTENSION_TO_FORMAT,
+  getPreviewFormatFromPath
+} from '../../shared/previewFormats'
 
 export const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
   pdf: 100 * 1024 * 1024,
@@ -48,15 +27,6 @@ export const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
   html: 10 * 1024 * 1024,
   text: 5 * 1024 * 1024,
   code: 2 * 1024 * 1024
-}
-
-export function getPreviewFormatFromPath(filePath: string): PreviewFormat | null {
-  const lowerBaseName = basename(filePath).toLowerCase()
-  return (
-    PREVIEW_BASENAME_TO_FORMAT[lowerBaseName] ??
-    PREVIEW_EXTENSION_TO_FORMAT[extname(filePath).toLowerCase()] ??
-    null
-  )
 }
 
 function bufferToArrayBuffer(buffer: Buffer): ArrayBuffer {

@@ -1,35 +1,53 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, useDeferredValue } from 'react'
 import { createPortal } from 'react-dom'
-import { FileText, Search, Table } from 'lucide-react'
+import { Search, Table } from 'lucide-react'
 import { computePosition, offset, flip, shift } from '@floating-ui/dom'
 import { useSearchableFiles, useWorkspaceStore } from '../../../explorer/stores/workspaceStore'
 import { useNotePickerStore } from '../../stores/notePickerStore'
-import { useTabStore } from '../../stores/tabStore'
 import { getDisplayName } from '../../utils/displayName'
+import { getFileIcon } from '../../utils/fileIcons'
 import {
   HighlightMatch,
   SEARCH_TUNING,
-  createFuse,
+  getFileListSearchIndex,
   getNameMatchIndices,
   getPathMatchIndices,
-  indexFiles,
   recencyScoreFor,
   scoreFiles,
   topRecentsFrom,
   useRecentFilesStore,
   type RankedResult
 } from '../../../search'
+import { getLinkTargets, orderEmptyState } from './linkTargets'
 import type { FileNode } from '@shared/types'
 
+/** Fixed row height so only the rows in view (plus overscan) are rendered. */
+const ROW_HEIGHT = 44
+const OVERSCAN = 4
+const DEFAULT_VIEWPORT = ROW_HEIGHT * 7
+
+/**
+ * Link target picker for `[[`, the slash command, the bubble toolbar and the
+ * link hover menu. Mounted once; the panel (and its index work) exists only
+ * while the picker is open.
+ */
 export function NotePicker(): React.ReactNode {
-  const { isOpen, position, onSelect, close } = useNotePickerStore()
+  const isOpen = useNotePickerStore((s) => s.isOpen)
+  if (!isOpen) return null
+  return <NotePickerPanel />
+}
+
+function NotePickerPanel(): React.ReactNode {
+  const { position, onSelect, close, sourcePath } = useNotePickerStore()
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [focusedIndex, setFocusedIndex] = useState(0)
+  const [scrollTop, setScrollTop] = useState(0)
+  const [viewportHeight, setViewportHeight] = useState(DEFAULT_VIEWPORT)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const [menuPos, setMenuPos] = useState({ x: 0, y: 0 })
+  const [menuPos, setMenuPos] = useState(position)
 
   const files = useSearchableFiles()
   const rootPath = useWorkspaceStore((s) => s.rootPath)
@@ -47,86 +65,74 @@ export function NotePicker(): React.ReactNode {
     [rootPath]
   )
 
-  // Filter to linkable notes and databases, excluding the active tab target.
-  const linkableFiles = useMemo(() => {
-    const activeTabId = useTabStore.getState().activeTabId
-    return files.filter(
-      (f) => (f.isDatabase === true || (!f.isDir && f.name.endsWith('.md'))) && f.id !== activeTabId
-    )
-  }, [files])
-
-  const fuse = useMemo(() => {
-    const indexed = indexFiles(linkableFiles, getRelativePath)
-    return createFuse(indexed)
-  }, [linkableFiles, getRelativePath])
+  // Cached per searchable-files array, so reopening reuses list and index.
+  const linkTargets = useMemo(() => getLinkTargets(files), [files])
+  const fuse = useMemo(() => getFileListSearchIndex(linkTargets, rootPath), [linkTargets, rootPath])
 
   const recentEntries = useRecentFilesStore((s) => s.entries)
 
   const results = useMemo((): RankedResult[] => {
     if (!deferredQuery.trim()) {
-      const topRecents = topRecentsFrom(recentEntries, SEARCH_TUNING.emptyStateRecentsLimit)
-      const byId = new Map(linkableFiles.map((f) => [f.id, f]))
-      const recentResults: RankedResult[] = []
-      const seen = new Set<string>()
-      for (const r of topRecents) {
-        const file = byId.get(r.fileId)
-        if (!file) continue
-        recentResults.push({ file, score: 0, matches: [] })
-        seen.add(file.id)
-      }
-      const remainder = linkableFiles.filter((f) => !seen.has(f.id))
-      return [...recentResults, ...remainder.map((file) => ({ file, score: 0, matches: [] as [] }))]
+      const recentIds = topRecentsFrom(recentEntries, SEARCH_TUNING.emptyStateRecentsLimit).map(
+        (r) => r.fileId
+      )
+      return orderEmptyState(linkTargets, recentIds, sourcePath).map((file) => ({
+        file,
+        score: 0,
+        matches: []
+      }))
     }
-    return scoreFiles(fuse, deferredQuery, (fileId) => recencyScoreFor(recentEntries[fileId]))
-  }, [fuse, linkableFiles, deferredQuery, recentEntries])
+    return scoreFiles(fuse, deferredQuery, (fileId) =>
+      recencyScoreFor(recentEntries[fileId])
+    ).filter((result) => result.file.id !== sourcePath)
+  }, [fuse, linkTargets, deferredQuery, recentEntries, sourcePath])
 
-  // Reset state when opening
   useEffect(() => {
-    if (!isOpen) return
-    setQuery('')
-    setFocusedIndex(0)
     const rafId = requestAnimationFrame(() => inputRef.current?.focus())
     return () => cancelAnimationFrame(rafId)
-  }, [isOpen])
+  }, [])
 
-  // Initialize menuPos from raw position, then refine with floating-ui
+  // Refine the raw position with floating-ui
   useEffect(() => {
-    if (!isOpen) return
     setMenuPos(position)
-
     if (!containerRef.current) return
     const virtualEl = {
       getBoundingClientRect: () => new DOMRect(position.x, position.y, 0, 0)
     }
-
     void computePosition(virtualEl, containerRef.current, {
       placement: 'bottom-start',
       middleware: [offset(4), flip({ padding: 16 }), shift({ padding: 16 })]
     }).then(({ x, y }) => {
       setMenuPos({ x, y })
     })
-  }, [isOpen, position])
+  }, [position])
 
   // Click-outside to close
   useEffect(() => {
-    if (!isOpen) return
-
     const handleClickOutside = (e: MouseEvent): void => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         close()
       }
     }
-
     // Delay to avoid the triggering click from immediately closing
     const timer = setTimeout(() => {
       document.addEventListener('mousedown', handleClickOutside)
     }, 0)
-
     return () => {
       clearTimeout(timer)
       document.removeEventListener('mousedown', handleClickOutside)
     }
-  }, [isOpen, close])
+  }, [close])
+
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const update = (): void => setViewportHeight(list.clientHeight || DEFAULT_VIEWPORT)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [])
 
   const handleSelect = useCallback(
     (file: FileNode) => {
@@ -146,33 +152,53 @@ export function NotePicker(): React.ReactNode {
         close()
         return
       }
+      const last = results.length - 1
+      const page = Math.max(1, Math.floor(viewportHeight / ROW_HEIGHT) - 1)
       if (e.key === 'ArrowDown') {
         e.preventDefault()
-        setFocusedIndex((prev) => (prev < results.length - 1 ? prev + 1 : prev))
+        setFocusedIndex((prev) => (prev < last ? prev + 1 : prev))
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
         setFocusedIndex((prev) => (prev > 0 ? prev - 1 : 0))
+      } else if (e.key === 'PageDown') {
+        e.preventDefault()
+        setFocusedIndex((prev) => Math.max(0, Math.min(last, prev + page)))
+      } else if (e.key === 'PageUp') {
+        e.preventDefault()
+        setFocusedIndex((prev) => Math.max(0, prev - page))
       } else if (e.key === 'Enter' && focusedIndex >= 0 && focusedIndex < results.length) {
         e.preventDefault()
         handleSelect(results[focusedIndex].file)
       }
     },
-    [results, focusedIndex, handleSelect, close]
+    [results, focusedIndex, handleSelect, close, viewportHeight]
   )
 
-  // Reset focused index when query changes
-  useEffect(() => {
+  const handleQueryChange = useCallback((value: string): void => {
+    setQuery(value)
     setFocusedIndex(0)
-  }, [query])
+    if (listRef.current) listRef.current.scrollTop = 0
+    setScrollTop(0)
+  }, [])
 
-  // Scroll focused item into view
+  // Keep the focused row in view (rows outside the window are not in the DOM,
+  // so compute the scroll position instead of calling scrollIntoView).
   useEffect(() => {
-    if (focusedIndex < 0 || !listRef.current) return
-    const items = listRef.current.querySelectorAll('[data-note-item]')
-    items[focusedIndex]?.scrollIntoView({ block: 'nearest' })
+    const list = listRef.current
+    if (focusedIndex < 0 || !list) return
+    const top = focusedIndex * ROW_HEIGHT
+    const bottom = top + ROW_HEIGHT
+    if (top < list.scrollTop) list.scrollTop = top
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight
   }, [focusedIndex])
 
-  if (!isOpen) return null
+  const firstIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN)
+  const lastIndex = Math.min(
+    results.length,
+    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN
+  )
+  const windowed = results.slice(firstIndex, lastIndex)
 
   return createPortal(
     <div
@@ -192,54 +218,62 @@ export function NotePicker(): React.ReactNode {
           ref={inputRef}
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => handleQueryChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search notes and databases..."
+          placeholder="Search notes and files..."
           className="maek-note-picker-input"
           spellCheck={false}
         />
       </div>
 
       {/* File list */}
-      <div ref={listRef} className="maek-note-picker-list">
+      <div
+        ref={listRef}
+        className="maek-note-picker-list"
+        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+      >
         {results.length === 0 ? (
           <div className="maek-note-picker-empty">
-            {indexing
-              ? 'Indexing files…'
-              : query
-                ? 'No notes or databases found'
-                : 'No notes or databases in workspace'}
+            {indexing ? 'Indexing files…' : query ? 'No matching files' : 'No files in workspace'}
           </div>
         ) : (
-          results.map((result, index) => {
-            const { file, matches } = result
-            const relativePath = getRelativePath(file)
-            const isFocused = index === focusedIndex
-            const nameIndices = getNameMatchIndices(matches)
-            const pathIndices = getPathMatchIndices(matches, relativePath)
-            const Icon = file.isDatabase ? Table : FileText
-            const displayName = file.isDatabase ? file.name : getDisplayName(file.name)
-            return (
-              <button
-                key={file.id}
-                data-note-item
-                onClick={() => handleSelect(file)}
-                className={`maek-note-picker-item ${isFocused ? 'focused' : ''}`}
-              >
-                <Icon className="maek-note-picker-item-icon" />
-                <div className="maek-note-picker-item-text">
-                  <span className="maek-note-picker-item-name">
-                    <HighlightMatch text={displayName} indices={nameIndices} />
-                  </span>
-                  {relativePath && (
-                    <span className="maek-note-picker-item-path">
-                      <HighlightMatch text={relativePath} indices={pathIndices} />
+          <div className="maek-note-picker-rows" style={{ height: results.length * ROW_HEIGHT }}>
+            {windowed.map((result, offsetInWindow) => {
+              const index = firstIndex + offsetInWindow
+              const { file, matches } = result
+              const relativePath = getRelativePath(file)
+              const isFocused = index === focusedIndex
+              const nameIndices = getNameMatchIndices(matches)
+              const pathIndices = getPathMatchIndices(matches, relativePath)
+              const fileIcon = file.isDatabase ? null : getFileIcon(file.name)
+              const Icon = fileIcon ? fileIcon.icon : Table
+              const displayName = file.isDatabase ? file.name : getDisplayName(file.name)
+              return (
+                <button
+                  key={file.id}
+                  data-note-item
+                  onClick={() => handleSelect(file)}
+                  className={`maek-note-picker-item ${isFocused ? 'focused' : ''}`}
+                  style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
+                >
+                  <Icon
+                    className="maek-note-picker-item-icon"
+                    style={fileIcon ? { color: fileIcon.color } : undefined}
+                  />
+                  <div className="maek-note-picker-item-text">
+                    <span className="maek-note-picker-item-name">
+                      <HighlightMatch text={displayName} indices={nameIndices} />
                     </span>
-                  )}
-                </div>
-              </button>
-            )
-          })
+                    {relativePath && (
+                      <span className="maek-note-picker-item-path">
+                        <HighlightMatch text={relativePath} indices={pathIndices} />
+                      </span>
+                    )}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
         )}
       </div>
     </div>,

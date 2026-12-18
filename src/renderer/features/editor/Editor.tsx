@@ -22,6 +22,7 @@ import { FileHeaderSlotProvider } from './components/file-header/FileHeaderSlot'
 import { BrowserPagesPanel } from './components/BrowserPagesPanel'
 import { TabBar } from './components/TabBar'
 import { FilePicker } from './components/FilePicker'
+import { NotePicker } from './components/note-picker'
 import { UnsupportedFileView } from './components/UnsupportedFileView'
 import {
   PreviewPane,
@@ -235,6 +236,9 @@ export function Editor(): ReactElement {
         />
         <PaneDropLayer />
       </div>
+
+      {/* Link target picker, shared by every editor pane (portals to body) */}
+      <NotePicker />
 
       {/* File picker modal (for EmptyState) */}
       {showFilePicker && (

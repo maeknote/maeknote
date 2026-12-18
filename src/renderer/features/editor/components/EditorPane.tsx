@@ -5,7 +5,6 @@ import { getEditorExtensions } from '../extensions'
 import { TableOverlay } from './table'
 import { BubbleToolbar } from './bubble-toolbar'
 import { LinkHoverMenu } from './link-hover-menu'
-import { NotePicker } from './note-picker'
 import { HeadingRail } from './HeadingRail'
 import { FindBar } from './find-bar/FindBar'
 import { searchHighlightKey, type SearchMeta } from '../extensions/search-highlight'
@@ -270,20 +269,24 @@ function EditorPaneContent({
       ed.chain().focus().deleteRange(range).run()
 
       const coords = ed.view.coordsAtPos(ed.state.selection.from)
-      useNotePickerStore.getState().open({ x: coords.left, y: coords.bottom }, (file: FileNode) => {
-        const href = workspaceHref(tabId, file.id)
-        const linkText = file.isDatabase ? file.name : getDisplayName(file.name)
-        ed.chain()
-          .focus()
-          .insertContent({
-            type: 'text',
-            marks: [{ type: 'link', attrs: { href } }],
-            text: linkText
-          })
-          // Continue typing as plain text, not inside the inclusive link mark.
-          .unsetMark('link')
-          .run()
-      })
+      useNotePickerStore.getState().open(
+        { x: coords.left, y: coords.bottom },
+        (file: FileNode) => {
+          const href = workspaceHref(tabId, file.id)
+          const linkText = file.isDatabase ? file.name : getDisplayName(file.name)
+          ed.chain()
+            .focus()
+            .insertContent({
+              type: 'text',
+              marks: [{ type: 'link', attrs: { href } }],
+              text: linkText
+            })
+            // Continue typing as plain text, not inside the inclusive link mark.
+            .unsetMark('link')
+            .run()
+        },
+        tabId
+      )
     },
     [tabId]
   )
@@ -677,7 +680,6 @@ function EditorPaneContent({
         <BubbleToolbar editor={editor} notePath={tabId} />
         <LinkHoverMenu editor={editor} notePath={tabId} />
         <TableOverlay editor={editor} />
-        <NotePicker />
       </div>
       <HeadingRail editor={editor} scrollContainerRef={scrollRef} />
       {findOpen && (

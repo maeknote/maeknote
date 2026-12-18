@@ -106,22 +106,35 @@ export function getPathMatchIndices(
   return out
 }
 
-const workspaceSearchIndexes = new WeakMap<
-  FileNode[],
-  { root: string | null; fuse: Fuse<IndexedFile> }
->()
-export function getWorkspaceSearchIndex(files: FileNode[], root: string | null): Fuse<IndexedFile> {
-  const cached = workspaceSearchIndexes.get(files)
+function workspaceRelativeParent(file: FileNode, root: string | null): string {
+  if (!root || !file.parent || file.parent === root) return ''
+  return file.parent.startsWith(`${root}/`) ? file.parent.slice(root.length + 1) : file.parent
+}
+
+type SearchIndexCache = WeakMap<FileNode[], { root: string | null; fuse: Fuse<IndexedFile> }>
+
+function cachedSearchIndex(
+  cache: SearchIndexCache,
+  files: FileNode[],
+  root: string | null
+): Fuse<IndexedFile> {
+  const cached = cache.get(files)
   if (cached?.root === root) return cached.fuse
-  const fuse = createFuse(
-    indexFiles(files, (file) =>
-      !root || !file.parent || file.parent === root
-        ? ''
-        : file.parent.startsWith(`${root}/`)
-          ? file.parent.slice(root.length + 1)
-          : file.parent
-    )
-  )
-  workspaceSearchIndexes.set(files, { root, fuse })
+  const fuse = createFuse(indexFiles(files, (file) => workspaceRelativeParent(file, root)))
+  cache.set(files, { root, fuse })
   return fuse
+}
+
+const workspaceSearchIndexes: SearchIndexCache = new WeakMap()
+export function getWorkspaceSearchIndex(files: FileNode[], root: string | null): Fuse<IndexedFile> {
+  return cachedSearchIndex(workspaceSearchIndexes, files, root)
+}
+
+/**
+ * Index over a derived file list (such as link targets), cached per list
+ * array so reopening a picker reuses it until the list changes.
+ */
+const subsetSearchIndexes: SearchIndexCache = new WeakMap()
+export function getFileListSearchIndex(files: FileNode[], root: string | null): Fuse<IndexedFile> {
+  return cachedSearchIndex(subsetSearchIndexes, files, root)
 }

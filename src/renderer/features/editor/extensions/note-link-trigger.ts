@@ -74,11 +74,13 @@ export const NoteLinkTrigger = Extension.create<NoteLinkTriggerOptions>({
             const coords = view.coordsAtPos(newFrom)
 
             // Open the NotePicker
-            useNotePickerStore
-              .getState()
-              .open({ x: coords.left, y: coords.bottom }, (file: FileNode) => {
+            useNotePickerStore.getState().open(
+              { x: coords.left, y: coords.bottom },
+              (file: FileNode) => {
                 insertNoteLink(view, file, notePath)
-              })
+              },
+              notePath
+            )
 
             return true
           }

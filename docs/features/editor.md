@@ -88,6 +88,17 @@ An embed path may use any spelling the file system accepts, such as NFC or NFD H
 
 Native video controls keep their events from the editor. A drag that starts over a video, such as scrubbing the timeline, is cancelled before ProseMirror sees it, so a later drop cannot move the video. `npm run test:note-media` covers this with real mouse input in both the note editor and the slides kit.
 
+## Link to Note picker
+
+`components/note-picker/NotePicker.tsx` opens from `[[`, the **Link to Note** slash item, the bubble toolbar, and **Change** in the link hover menu. Each caller passes the note it was opened from (`useNotePickerStore.open(position, onSelect, sourcePath)`), and that note is never offered.
+
+- **Targets** (`note-picker/linkTargets.ts`): registered databases, plus every file that opens as a note or a preview tab. This is the test `isOpenableFileName` in `src/shared/previewFormats.ts` makes, the same table main uses for the tab view kind. Folders and files that would open only as an unsupported tab (`.zip`, `.npz`, …) are left out.
+- **Order**: with an empty query, recent files come first, then notes, databases and HTML pages, then every other file, each group in tree order. With a query, results are ordered by Fuse score, with recency as the tiebreaker.
+- **Link text**: the file name, with `.md` dropped. Other files keep their extension (`readings.html`), so the reader can tell what the link opens. Clicking a link opens the target through the same route as Cmd+P.
+- **Cost**: the picker is mounted once in `Editor.tsx`, and its panel exists only while it is open. The target list and its Fuse index are cached per searchable-files array (`getLinkTargets`, `getFileListSearchIndex`), so reopening does no work until the workspace changes. Rows are windowed at a fixed height.
+
+`npm run test:link-picker` covers which files are offered, the order, and search.
+
 ## Data Flow Diagrams
 
 ### 1. File Open Flow (Explorer -> Editor)
