@@ -135,7 +135,8 @@
           // Two filters on one key: the last one wins; keep filters on distinct keys.
           where[filter.key] = conditionFor(filter)
         }
-        if (ui.search.trim()) where['file.name'] = { contains: ui.search.trim() }
+        // Every word must appear in the name, in any order.
+        if (ui.search.trim()) where['file.name'] = { words: ui.search }
         return { where, sort: [{ key: ui.sortKey, dir: ui.sortDir }], limit: 1000 }
       }
 

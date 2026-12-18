@@ -63,6 +63,7 @@ npm run test:backlinks  # Backlink index, link rewriting on move, delete grace w
 npm run test:backlinks  # Backlink index, link rewriting on move, delete grace window
 npm run test:note-links  # Missing note link targets (dimmed links to deleted notes)
 npm run test:link-picker  # Link to Note picker targets (every openable file), order, search
+npm run test:search-words  # Word-by-word (AND) search matching: file searches, lists, slash menu
 npm run skills:link  # Symlink bundled skills into ~/.claude/skills and ~/.agents/skills (dev)
 npm run test:save-safety  # Atomic save/conflict, save pipeline, frontmatter/YAML, .maek metadata
 npm run test:watch-service  # Shared watcher worker lifecycle per workspace root
@@ -206,6 +207,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | Database | [docs/features/database.md](./docs/features/database.md) | Notion-style database views (table, kanban, calendar, timeline) backed by SQLite index |
 | Backlinks | [docs/features/backlinks.md](./docs/features/backlinks.md) | Link index, Backlinks section under notes, link rewriting when notes move |
 | Backlinks | [docs/features/backlinks.md](./docs/features/backlinks.md) | Link index, Backlinks section under notes, link rewriting when notes move |
+| Search | [docs/features/search.md](./docs/features/search.md) | Word-by-word (AND) matching shared by every search box, file search ranking |
 | Onboarding | [docs/features/onboarding.md](./docs/features/onboarding.md) | First-launch onboarding modal walkthrough |
 | Updater | [docs/features/updater.md](./docs/features/updater.md) | Auto-update banner and main-process update state |
 

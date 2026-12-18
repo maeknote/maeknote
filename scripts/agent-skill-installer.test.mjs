@@ -670,6 +670,7 @@ test('maek-dataview ships the same page.d.ts as maek-html and a notes browser te
     const template = await readFile(join(BUNDLE_ROOT, 'maek-dataview/templates/notes.html'), 'utf8')
     assert.match(template, /_api\/page\.js/)
     assert.match(template, /page\.query\(/)
+    assert.match(template, /\{ words: ui\.search \}/, 'title search matches every word')
     assert.match(template, /MaekPage\.PermissionDenied/)
     assert.doesNotMatch(template, /https?:\/\//, 'no remote requests')
   } finally {

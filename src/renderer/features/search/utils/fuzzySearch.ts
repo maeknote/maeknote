@@ -1,4 +1,5 @@
 import { pathKey } from '@shared/pathKey'
+import { searchWords } from '@shared/searchWords'
 import Fuse, { type FuseResultMatch, type IFuseOptions } from 'fuse.js'
 import type { FileNode } from '@shared/types'
 
@@ -40,7 +41,24 @@ const FUSE_OPTIONS: IFuseOptions<IndexedFile> = {
   includeScore: true,
   threshold: SEARCH_TUNING.threshold,
   ignoreLocation: true,
-  minMatchCharLength: SEARCH_TUNING.minMatchCharLength
+  minMatchCharLength: SEARCH_TUNING.minMatchCharLength,
+  // Whitespace-separated words must all match (AND); see `toFuseQuery`.
+  useExtendedSearch: true
+}
+
+/**
+ * Fuse extended-search pattern for the query's words. Each word is quoted so
+ * Fuse reads it literally (`!`, `^`, `'`, `=`, `$` are not operators), and `|`
+ * is escaped so it is not an OR. A word shorter than `minMatchCharLength`
+ * cannot fuzzy-match, so it is matched as a plain substring instead.
+ */
+export function toFuseQuery(words: readonly string[]): string {
+  return words
+    .map((word) => {
+      const escaped = word.replaceAll('|', '\\|')
+      return word.length < SEARCH_TUNING.minMatchCharLength ? `'"${escaped}"` : `"${escaped}"`
+    })
+    .join(' ')
 }
 
 export function createFuse(indexed: IndexedFile[]): Fuse<IndexedFile> {
@@ -52,9 +70,9 @@ export function scoreFiles(
   query: string,
   getRecencyScore?: (fileId: string) => number
 ): RankedResult[] {
-  const q = pathKey(query.trim())
-  if (!q) return []
-  const raw = fuse.search(q).map((r) => ({
+  const words = searchWords(query)
+  if (words.length === 0) return []
+  const raw = fuse.search(toFuseQuery(words)).map((r) => ({
     file: r.item as FileNode,
     score: r.score ?? 1,
     matches: (r.matches ?? []).map((match) => {

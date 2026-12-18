@@ -62,6 +62,8 @@ type MaekNoteCondition =
       startsWith?: string
       /** Case-insensitive substring; on a list, any item. */
       contains?: string
+      /** Every whitespace-separated word appears, in any order (case-insensitive; on a list, any item per word). For search boxes. */
+      words?: string
     }
 
 interface MaekNoteQuery {

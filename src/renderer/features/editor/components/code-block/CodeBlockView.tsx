@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react'
+import { matchesAllWords, searchWords } from '@shared/searchWords'
 import { NodeViewWrapper, NodeViewContent } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
 import { Copy, Check, Code2 } from 'lucide-react'
@@ -87,8 +88,9 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps): React.
     setIsLangMenuOpen(false)
   }, [])
 
-  const filteredLanguages = search
-    ? LANGUAGES.filter((lang) => lang.includes(search.toLowerCase()))
+  const searchedWords = searchWords(search)
+  const filteredLanguages = searchedWords.length
+    ? LANGUAGES.filter((lang) => matchesAllWords(lang, searchedWords))
     : LANGUAGES
 
   const handleSelectLanguage = useCallback(

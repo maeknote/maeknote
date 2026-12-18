@@ -113,7 +113,13 @@
       let view = { x: 0, y: 0, k: 1 }
       let hover = null
       let focus = null // path of the double-clicked note
-      let query = ''
+      let query = []
+      // Search words: every word must appear in the title, in any order.
+      const searchWords = (text) => [...new Set(text.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean))]
+      const titleMatches = (node) => {
+        const title = node.title.normalize('NFC').toLowerCase()
+        return query.every((word) => title.includes(word))
+      }
       let alpha = 0 // layout energy; 0 = settled
       let autoFit = false // fit the view once the first layout settles
       let colors = {}
@@ -318,7 +324,7 @@
         ctx.scale(view.k, view.k)
 
         const lit = hover ? neighbors.get(hover.path) : null
-        const match = query ? (n) => n.title.toLowerCase().includes(query) : null
+        const match = query.length ? titleMatches : null
         const dim = (n) => (lit && n !== hover && !lit.has(n.path)) || (match && !match(n))
 
         ctx.lineWidth = 1 / view.k
@@ -439,10 +445,10 @@
       $('zoomOut').addEventListener('click', () => zoom(1 / 1.3))
       $('fit').addEventListener('click', fit)
       $('refresh').addEventListener('click', load)
-      $('search').addEventListener('input', (event) => { query = event.target.value.trim().toLowerCase(); draw() })
+      $('search').addEventListener('input', (event) => { query = searchWords(event.target.value); draw() })
       $('search').addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' || !query) return
-        const found = nodes.find((n) => n.title.toLowerCase().includes(query))
+        if (event.key !== 'Enter' || !query.length) return
+        const found = nodes.find(titleMatches)
         if (found) { view.x = -found.x * view.k; view.y = -found.y * view.k; hover = found; draw() }
       })
       $('folder').addEventListener('change', (event) => { saved.from = event.target.value; byPath = new Map(); save(); load() })

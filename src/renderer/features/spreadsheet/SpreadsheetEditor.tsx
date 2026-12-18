@@ -1,4 +1,5 @@
 import { useAnchoredPreviewZoom, useTabPreviewScale } from '@renderer/features/editor/previewZoom'
+import { matchesAllWords, searchWords } from '@shared/searchWords'
 import { filterRows, isFilterActive } from './filtering'
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type MouseEvent } from 'react'
 import {
@@ -119,8 +120,9 @@ export function SpreadsheetEditor({ tab, source }: PreviewFormatProps) {
             )
           )
         ].sort((a, b) => a.localeCompare(b))
+  const valueWords = searchWords(valueQuery)
   const listedValues = distinctValues
-    .filter((value) => value.toLocaleLowerCase().includes(valueQuery.toLocaleLowerCase()))
+    .filter((value) => matchesAllWords(value, valueWords))
     .slice(0, 200)
   const displayRows = filtered
     ? visible

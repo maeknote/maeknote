@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { matchesAllWords, searchWords } from '@shared/searchWords'
 import { GripVertical, Plus } from 'lucide-react'
 import {
   Button,
@@ -197,7 +198,7 @@ function CommandExample(): ReactElement {
         onChange={(event) => setQuery(event.target.value)}
       />
       {['Open synthetic note', 'Create sample card', 'Show example menu']
-        .filter((name) => name.toLowerCase().includes(query.toLowerCase()))
+        .filter((name) => matchesAllWords(name, searchWords(query)))
         .map((name) => (
           <Button key={name} variant="ghost" onClick={() => setQuery(name)}>
             {name}

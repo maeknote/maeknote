@@ -1,4 +1,5 @@
 import type { Editor, Range } from '@tiptap/core'
+import { matchesAllWords, searchWords } from '@shared/searchWords'
 import { createMathBlockContent } from '../math-block'
 import {
   Heading1,
@@ -200,13 +201,17 @@ export function filterSlashItems(
   options: SlashCommandItemOptions
 ): SlashCommandItem[] {
   const items = createSlashCommandItems(options)
-  if (!query) return items
+  const words = searchWords(query)
+  if (words.length === 0) return items
+  return items.filter((item) => matchesAllWords([item.title, ...item.searchTerms], words))
+}
 
-  const lowerQuery = query.toLowerCase()
-
-  return items.filter((item) => {
-    if (item.title.toLowerCase().includes(lowerQuery)) return true
-    if (item.searchTerms.some((term) => term.includes(lowerQuery))) return true
-    return false
-  })
+/**
+ * Whether the slash menu stays active for this query. Spaces are allowed
+ * (`/heading 1`), so the menu turns off once nothing matches or right after
+ * a slash followed by a space (`a / b`); Enter then behaves normally.
+ */
+export function slashQueryShows(query: string, options: SlashCommandItemOptions): boolean {
+  if (/^\s/.test(query)) return false
+  return filterSlashItems(query, options).length > 0
 }

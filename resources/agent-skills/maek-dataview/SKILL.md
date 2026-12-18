@@ -46,6 +46,7 @@ const { notes, total, scanned, keys } = await page.query({
 | `{ exists: true \| false }` | the key is set / missing or empty |
 | `{ gt, gte, lt, lte }` | numbers numerically, dates (`YYYY-MM-DD`) and text in order |
 | `{ startsWith, contains }` | text; `contains` ignores case and also checks list items |
+| `{ words }` | every word of a search box query appears, in any order (ignores case; on a list, any item per word). Use it for search boxes: `'file.name': { words: input.value }` |
 
 `file.path`, `file.name` (title), `file.folder` and `file.mtime` work in `where` and `sort` like frontmatter keys. All conditions must match; for "or", run two queries or filter `notes` in JavaScript.
 

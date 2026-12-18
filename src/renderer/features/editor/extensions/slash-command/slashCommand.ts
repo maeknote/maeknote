@@ -7,7 +7,9 @@ import { computePosition, flip, offset, shift } from '@floating-ui/dom'
 import { SlashMenu } from '../../components/slash-menu'
 import {
   filterSlashItems,
+  slashQueryShows,
   type SlashCommandItem,
+  type SlashCommandItemOptions,
   type SlashCommandRunProps
 } from './slashCommandItems'
 import type { SuggestionProps, SuggestionKeyDownProps } from '@tiptap/suggestion'
@@ -186,12 +188,18 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
   },
 
   addProseMirrorPlugins() {
+    const itemOptions = (): SlashCommandItemOptions => ({
+      onSelectImage: this.options.onSelectImage,
+      onSelectVideo: this.options.onSelectVideo,
+      onLinkToNote: this.options.onLinkToNote
+    })
     return [
       Suggestion<SlashCommandItem>({
         editor: this.editor,
         pluginKey: slashCommandPluginKey,
         char: '/',
-        allowSpaces: false,
+        // Spaces are allowed (`/heading 1`); `shouldShow` ends the menu when nothing matches.
+        allowSpaces: true,
         allowedPrefixes: null,
         startOfLine: false,
 
@@ -209,12 +217,9 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
           return charBefore === ' ' || charBefore === '\t' || charBefore === '\n'
         },
 
-        items: ({ query }) =>
-          filterSlashItems(query, {
-            onSelectImage: this.options.onSelectImage,
-            onSelectVideo: this.options.onSelectVideo,
-            onLinkToNote: this.options.onLinkToNote
-          }),
+        shouldShow: ({ query }) => slashQueryShows(query, itemOptions()),
+
+        items: ({ query }) => filterSlashItems(query, itemOptions()),
 
         command: ({ editor, range, props: item }) => {
           void Promise.resolve(item.run({ editor, range })).catch((error) => {

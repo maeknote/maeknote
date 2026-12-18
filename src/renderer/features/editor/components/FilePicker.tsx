@@ -25,6 +25,8 @@ import {
   getNameMatchIndices,
   getPathMatchIndices,
   getWorkspaceSearchIndex,
+  matchesAllWords,
+  searchWords,
   recencyScoreFor,
   scoreFiles,
   topRecentsFrom,
@@ -64,7 +66,7 @@ export function FilePicker({
   const activeTab = useTabStore((state) => state.tabs.find((tab) => tab.id === state.activeTabId))
   const canReload = !!activeTab && ['editor', 'preview', 'blocked'].includes(activeTab.viewKind)
   const commandVisible =
-    commandMode && canReload && 'reload from disk'.includes(query.slice(1).trim().toLowerCase())
+    commandMode && canReload && matchesAllWords('reload from disk', searchWords(query.slice(1)))
   const runReload = useCallback(() => {
     if (!activeTab) return
     onClose()

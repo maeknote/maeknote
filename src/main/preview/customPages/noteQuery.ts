@@ -20,6 +20,7 @@ import {
   SKIPPED_NOTE_DIRECTORIES
 } from '../../fs/markdownWalk'
 import { splitMarkdownFile } from '../../../shared/frontmatter'
+import { matchesAllWords, searchWords } from '../../../shared/searchWords'
 import { pageError } from './errors'
 import { workspaceTarget } from './paths'
 
@@ -58,7 +59,8 @@ const operators = z
     lt: z.union([z.string(), z.number()]),
     lte: z.union([z.string(), z.number()]),
     startsWith: z.string(),
-    contains: z.string()
+    contains: z.string(),
+    words: z.string()
   })
   .partial()
   .strict()
@@ -197,6 +199,14 @@ function matches(value: unknown, test: Condition): boolean {
       ? value.some((item) => String(item).toLowerCase().includes(needle))
       : !isMissing(value) && String(value).toLowerCase().includes(needle)
     if (!hit) return false
+  }
+  if (test.words !== undefined) {
+    const words = searchWords(test.words)
+    if (words.length > 0) {
+      if (isMissing(value)) return false
+      const texts = Array.isArray(value) ? value.map((item) => String(item)) : [String(value)]
+      if (!matchesAllWords(texts, words)) return false
+    }
   }
   return true
 }

@@ -4,6 +4,7 @@
 
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
+import { matchesAllWords, searchWords } from '@shared/searchWords'
 import type { DatabaseColumnSchema } from '@shared/types'
 
 /** Columns shown before "Show more"; also the size above which search appears. */
@@ -26,14 +27,14 @@ export function ColumnPickerList({
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState(false)
   const searchable = searchableCount > COLUMN_PICKER_LIMIT
-  const needle = query.trim().toLowerCase()
+  const words = useMemo(() => searchWords(query), [query])
+  const searching = words.length > 0
 
   const matched = useMemo(
-    () =>
-      needle ? columns.filter((column) => column.name.toLowerCase().includes(needle)) : columns,
-    [columns, needle]
+    () => (searching ? columns.filter((column) => matchesAllWords(column.name, words)) : columns),
+    [columns, words, searching]
   )
-  const visible = needle || expanded ? matched : matched.slice(0, COLUMN_PICKER_LIMIT)
+  const visible = searching || expanded ? matched : matched.slice(0, COLUMN_PICKER_LIMIT)
   const hiddenCount = matched.length - visible.length
 
   return (
@@ -62,7 +63,7 @@ export function ColumnPickerList({
         </div>
       )}
       {matched.length === 0 ? (
-        needle ? (
+        searching ? (
           <div className="px-3 py-1.5 text-[11px] text-muted-text">No matching columns</div>
         ) : (
           (empty ?? null)

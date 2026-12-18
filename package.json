@@ -41,6 +41,7 @@
     "test:backlinks": "ELECTRON_RUN_AS_NODE=1 electron --test scripts/backlinks.test.mjs",
     "test:note-links": "node --test scripts/missing-note-links.test.mjs",
     "test:link-picker": "node --test scripts/link-picker.test.mjs",
+    "test:search-words": "node --test scripts/search-words.test.mjs",
     "test:design-controls:ui": "node scripts/design-controls-ui.mjs",
     "test:workspace-database": "ELECTRON_RUN_AS_NODE=1 electron --test scripts/workspace-database.test.mjs scripts/database-structured.test.mjs",
     "test:custom-pages": "node --test scripts/custom-page-runtime.test.mjs scripts/page-boundary.test.mjs scripts/page-grants.test.mjs scripts/preview-activity.test.mjs",

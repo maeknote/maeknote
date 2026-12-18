@@ -567,7 +567,9 @@ test('the app can tell whether a page ever loaded the page API helper', async ()
 
 // ---------------------------------------------------------------- notes query
 
-const { runQuery, normalizeFrom } = await loadTs('src/main/preview/customPages/noteQuery.ts')
+const { runQuery, normalizeFrom, noteQueryInput } = await loadTs(
+  'src/main/preview/customPages/noteQuery.ts'
+)
 
 async function writeNotes(root) {
   const files = {
@@ -748,6 +750,14 @@ test('query conditions: lists, ranges, missing values and file fields', () => {
   assert.deepEqual(paths({ due: { gte: '2026-11-05' } }), ['a/one.md'])
   assert.deepEqual(paths({ due: null }), ['b/three.md'])
   assert.deepEqual(paths({ owner: { contains: 'kim' } }), ['a/one.md'])
+  // words: every word, any order; on a list, any item per word; empty means no filter
+  assert.deepEqual(paths({ owner: { words: 'kim mina' } }), ['a/one.md'])
+  assert.deepEqual(paths({ owner: { words: 'mina lee' } }), [])
+  assert.deepEqual(paths({ tags: { words: 'y x' } }), ['a/one.md'])
+  assert.deepEqual(paths({ 'file.path': { words: 'one a/' } }), ['a/one.md'])
+  assert.deepEqual(paths({ owner: { words: '  ' } }), ['a/one.md', 'a/two.md', 'b/three.md'])
+  assert.equal(noteQueryInput.safeParse({ where: { owner: { words: 'kim' } } }).success, true)
+  assert.equal(noteQueryInput.safeParse({ where: { owner: { words: 5 } } }).success, false)
   assert.deepEqual(paths({ 'file.folder': 'a' }), ['a/one.md', 'a/two.md'])
   assert.deepEqual(paths({ 'file.path': { startsWith: 'b/' } }), ['b/three.md'])
   assert.deepEqual(paths({ rating: { in: [5, 10] } }), ['a/one.md', 'a/two.md'])
