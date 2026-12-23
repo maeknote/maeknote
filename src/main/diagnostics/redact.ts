@@ -1,4 +1,4 @@
-// Pure, electron-free helpers for the whiteout diagnostics log. Kept separate so
+// Pure, electron-free helpers for the diagnostics log. Kept separate so
 // the redaction and bounding rules can be unit tested without the Electron app.
 
 export const MAX_RECORD_BYTES = 4 * 1024

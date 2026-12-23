@@ -162,7 +162,7 @@ export const IPC_CHANNELS = {
   // Onboarding
   ONBOARDING_GET_SEEN: 'onboarding:getSeen',
   ONBOARDING_SET_SEEN: 'onboarding:setSeen',
-  // Diagnostics (renderer → main). Bounded, redacted JSONL whiteout log.
+  // Diagnostics (renderer → main). Bounded, redacted JSONL log.
   DIAGNOSTICS_RECORD: 'diagnostics:record',
   XLSX_READ_PREVIEW: 'xlsx:read-preview',
   XLSX_CANCEL_PREVIEW: 'xlsx:cancel-preview'

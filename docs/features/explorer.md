@@ -110,7 +110,7 @@ Search, Add new, and the Files header are hidden until a workspace is open.
   `useUnifiedSidebarScroll` maps the shared scrollTop to the tree's own offset,
   mirrors keyboard/`scrollTo` scrolls back, forwards wheel input over the tree,
   and keeps visible tree rows still when favorites change. The math lives in
-  `utils/unifiedScroll.ts` (`npm run test:unified-scroll`).
+  `utils/unifiedScroll.ts` (`node --test tests/unit/unified-scroll.test.mjs`).
 
 ### Names in the Tree
 
@@ -688,7 +688,7 @@ After New Note / New Folder from the tree, `FileTree` waits for the node to reac
 
 | Package                        | Purpose                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `react-arborist`               | Virtualized tree component. `patches/react-arborist+3.4.3.patch` (ESM and CJS builds) adds folder-only drop targets, outer-area drop, padding-aware drop container, and a selective `TreeApi.update`: only `data`, accessors and `disableDrag` rebuild nodes; open state and search rebuild the visible list; width/height-only changes skip row re-renders. Covered by `npm run test:resize-memory`. |
+| `react-arborist`               | Virtualized tree component. `patches/react-arborist+3.4.3.patch` (ESM and CJS builds) adds folder-only drop targets, outer-area drop, padding-aware drop container, and a selective `TreeApi.update`: only `data`, accessors and `disableDrag` rebuild nodes; open state and search rebuild the visible list; width/height-only changes skip row re-renders. Covered by `node --test tests/unit/tree-update.test.mjs`. |
 | `react-virtualized-auto-sizer` | Responsive sizing                                                                                                                                                                                                                                                                                                                                                                                     |
 | `chokidar`                     | File system watching (Main)                                                                                                                                                                                                                                                                                                                                                                           |
 | `zustand`                      | State management                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -735,7 +735,7 @@ After New Note / New Folder from the tree, `FileTree` waits for the node to reac
   Changes to a file body do not invalidate its directory listing; structural
   changes are detected before a listing is reused. No file bodies are cached.
 
-`node --test scripts/workspace-experience.test.mjs` covers these data contracts,
+`node --test tests/unit/workspace-experience.test.mjs` covers these data contracts,
 including structure batches, hidden-path guidance and database ancestor reveal.
 Finder UI and physical native directory drops remain manual integration checks.
 
@@ -751,7 +751,7 @@ Deleted content stays in main-process memory: up to **5 MB per file**, **50 MB a
 
 Rename/move inverses follow the existing save, tab-path, favorites, appearance, database, and page-grant flows. Trash restoration also restores captured favorites, folder appearance, and heading folds. Page saving permissions are revoked by deletion and require permission again after restoration.
 
-Regression coverage: `npm run test:file-undo`.
+Regression coverage: `node --test "tests/unit/file-undo-*.test.mjs"`.
 
 ## Filesystem hardening
 

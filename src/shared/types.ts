@@ -1956,7 +1956,7 @@ export interface UndoValidationResult {
 }
 
 // ========================================
-// Diagnostics (whiteout investigation)
+// Diagnostics (crashed or blank windows)
 // ========================================
 
 /**

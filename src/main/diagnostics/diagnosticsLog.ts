@@ -1,4 +1,4 @@
-// Bounded, redacting diagnostics log for whiteout investigation.
+// Bounded, redacting log for windows that crash or go blank ("whiteout").
 //
 // Writes newline-delimited JSON records to `<userData>/diagnostics/whiteout.log`
 // with size-based rotation (one `.1` backup). Captures renderer error/rejection
@@ -6,7 +6,7 @@
 // child-process gone, (un)responsive transitions, and the last document format /
 // byte count — each tied to a window and session id.
 //
-// Side-effect safety (see whiteout-architecture-review.md): no document body,
+// Side-effect safety: no document body,
 // base64, or full absolute paths are written; appends are rate-limited and
 // size-capped so an error storm cannot stall the app; a logging failure is
 // reported once and never recurses back into this logger; rotation bounds size.

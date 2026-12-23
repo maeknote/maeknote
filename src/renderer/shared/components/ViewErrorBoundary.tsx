@@ -26,11 +26,10 @@ interface ViewErrorBoundaryState {
 
 /**
  * Isolates a single swappable view. A render or commit-effect error inside the
- * subtree is caught here instead of unmounting the whole app (the whiteout
- * spread path). The surrounding session/autosave/popup owner and sibling views
+ * subtree is caught here instead of blanking the whole app. The surrounding session/autosave/popup owner and sibling views
  * stay mounted; only this region shows a fallback.
  *
- * Reset policy (see whiteout-architecture-review.md condition 1): the boundary
+ * Reset policy: the boundary
  * clears its failure when `resetKey` changes (the view identity itself changed)
  * or when the user explicitly retries. It does not auto-recover on content
  * changes, and it never flushes drafts on error cleanup.

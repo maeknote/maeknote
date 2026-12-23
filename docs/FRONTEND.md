@@ -203,7 +203,7 @@ features/<feature-name>/
 - Test IPC communication patterns
 - Use React Testing Library for component tests
 - Mock Electron APIs in tests
-- Drive drags that cross HTML pages with CDP `Input.dispatchMouseEvent` (see `scripts/split-resize-ui.mjs`); `webContents.sendInputEvent` skips iframe routing and passes with the bug
+- Drive drags that cross HTML pages with CDP `Input.dispatchMouseEvent` (see `tests/ui/split-resize.mjs`); `webContents.sendInputEvent` skips iframe routing and passes with the bug
 
 ---
 

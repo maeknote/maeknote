@@ -71,4 +71,4 @@ node titles with the same rule inline (templates are standalone).
 - Database filter rules (`contains`) and the page API `contains` condition are
   filter conditions with substring meaning.
 
-`npm run test:search-words` covers the matching rules.
+`node --test tests/unit/search-words.test.mjs` covers the matching rules.

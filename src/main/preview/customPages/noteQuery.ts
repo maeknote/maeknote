@@ -4,8 +4,6 @@
 // walks the workspace (or the `from` folder), reads only the Markdown files
 // whose size or mtime changed since the last query, and keeps the parsed
 // frontmatter in memory. Pages that never query cost nothing.
-//
-// Plan: docs/exec-plans/active/dataview-support.md
 
 import { readFile, stat } from 'fs/promises'
 import { join, posix } from 'path'

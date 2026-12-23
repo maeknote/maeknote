@@ -55,7 +55,7 @@ One per workspace. **All notes** sits with the workspace tools in the sidebar (u
 - Watcher events update both the folder database that holds a note and All notes (`handleDatabaseFileEvent` returns every touched id).
 - It never widens the watch scope, cannot be renamed (that would rename the workspace), and deleting it never trashes the root folder.
 - Measured on a 114k-file workspace (2,173 notes, 52 columns): first open 0.4 s to index, re-open 0.06 s, table on screen in 0.8 s with 29k DOM nodes. Rendering every row at once took 3.7 s and 300k DOM nodes, which is why rows are paged.
-- Tests: `npm run test:workspace-database`.
+- Tests: `node --test tests/unit/workspace-database.test.mjs`.
 
 ## IPC Channels
 
@@ -243,4 +243,4 @@ and unmeasured renderer/paging gates.
 
 ## Shared control styling
 
-The four views share 28px toolbar controls and compact Save/Cancel actions. Save commits a draft; filter Done closes a live editor. Failed saves keep drafts open and pending fields stay disabled. Title actions reveal on focus as well as hover. Popover inputs share semantic input tokens and one glass surface. Kanban retains lane colors and 8px cards without hover shadows; calendar day headers reserve 36px for add actions; timeline titles remain readable beyond short bars. Narrow calendar, kanban and timeline toolbars scroll horizontally. `npm run test:design-controls:ui` checks real renderer focus, rejected drafts, calendar drops, timeline move/resize, and busy confirmation behavior against an isolated in-memory IPC boundary.
+The four views share 28px toolbar controls and compact Save/Cancel actions. Save commits a draft; filter Done closes a live editor. Failed saves keep drafts open and pending fields stay disabled. Title actions reveal on focus as well as hover. Popover inputs share semantic input tokens and one glass surface. Kanban retains lane colors and 8px cards without hover shadows; calendar day headers reserve 36px for add actions; timeline titles remain readable beyond short bars. Narrow calendar, kanban and timeline toolbars scroll horizontally. `npm run test:ui -- design-controls` checks real renderer focus, rejected drafts, calendar drops, timeline move/resize, and busy confirmation behavior against an isolated in-memory IPC boundary.

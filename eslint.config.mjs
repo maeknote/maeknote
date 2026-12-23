@@ -11,7 +11,7 @@ export default defineConfig(
       '**/node_modules',
       '**/dist',
       '**/out',
-      'scripts/fixtures/**',
+      'tests/fixtures/**',
       // Generated, minified kit bundles (see scripts/build-slides-kit.mjs).
       'resources/agent-skills/*/kit/*.js'
     ]

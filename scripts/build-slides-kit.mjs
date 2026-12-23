@@ -13,6 +13,7 @@ import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 export const KIT_VERSION = '1.1.0'
 
@@ -78,7 +79,7 @@ if (process.argv.includes('--check')) {
     process.exit(1)
   }
   console.log(`maek-slides kit ${expected} is current`)
-} else if (import.meta.url === `file://${process.argv[1]}`) {
+} else if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const version = await stamp()
   await build({
     entryPoints: { 'maek-slides': join(root, 'src/slides-kit/index.ts') },

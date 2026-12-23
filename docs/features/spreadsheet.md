@@ -40,9 +40,9 @@ Insert/delete transforms both relative and absolute references and shrinks delet
 ## Validation
 
 ```bash
-node --test scripts/structured-data.test.mjs
-ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron --test scripts/database-structured.test.mjs
-node scripts/structured-data-ui.mjs
+node --test tests/unit/structured-data.test.mjs
+node --test tests/unit/database-structured.test.mjs
+npm run test:ui -- structured-data
 npm run typecheck
 npm run lint
 npx electron-vite build

@@ -96,7 +96,7 @@ await page.create('logs/today.json', { done: true })
 When a page saves its own HTML file, its tab keeps running and shows a **Reload** banner instead of
 reloading. Changes from other apps still reload the preview right away.
 
-Contract tests: `npm run test:custom-pages` (cases in `scripts/fixtures/custom-pages/contract.json`,
+Contract tests: `node --test tests/unit/custom-page-runtime.test.mjs` (cases in `tests/fixtures/custom-pages/contract.json`,
 shared with the web version).
 
 ### Difference from the web version
@@ -206,8 +206,7 @@ and blocked remote image loading.
   callbacks are skipped; `setTimeout`, string intervals, animation frames,
   network, saving and permissions are unchanged. Pages receive a
   `maek:preview-activity` window event. Top-level (standalone) pages are
-  untouched. Tests: `scripts/preview-activity.test.mjs` (part of
-  `npm run test:custom-pages`).
+  untouched. Tests: `node --test tests/unit/preview-activity.test.mjs`.
 
 ## Standalone browser page API
 
@@ -234,10 +233,10 @@ Closing a browser tab alone does not stop the server; use Stop in the app.
 There are at most eight external runtimes per app window. Addresses stop working
 when their owning runtime ends and are not permanent share links.
 
-Validation: `node --test scripts/browser-page-server.test.mjs` uses real HTTP
+Validation: `node --test tests/unit/browser-page-server.test.mjs` uses real HTTP
 requests to check API reads/writes, permission, stale versions, origin/Host
 isolation, owner isolation and server shutdown. The existing
-`npm run test:custom-pages` remains applicable to both transports' shared host.
+`node --test tests/unit/custom-page-runtime.test.mjs` remains applicable to both transports' shared host.
 
 ## Page path validation
 

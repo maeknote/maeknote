@@ -35,8 +35,8 @@ There is no runtime example generator, deletion tool or prop editor.
 
 ## Verification
 
-`node --test scripts/workspace-experience.test.mjs` covers camera math and
-storage parsing. `node scripts/workspace-experience-ui.mjs` exercises the studio
+`node --test tests/unit/workspace-experience.test.mjs` covers camera math and
+storage parsing. `npm run test:ui -- workspace-experience` exercises the studio
 and preview lifecycle in an isolated Electron window, including clipboard and
 quota failures. Physical touch/trackpad input remains a manual check.
 

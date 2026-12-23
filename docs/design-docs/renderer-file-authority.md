@@ -76,7 +76,7 @@ keys are never imported. Storage errors do not prevent preload exposure or editi
 A compromised trusted UI can still use approved data and bounded app features. Same-user malware,
 engine exploits, and complete elimination of filesystem path replacement races are outside this boundary.
 
-Run `npm run test:security-boundaries` and, after building, `npm run test:security-app`.
+Run `node --test tests/unit/security-boundaries.test.mjs` and, after building, `npm run test:ui -- security-boundaries`.
 The latter drives the real production UI, disk, IPC and native browser input in an isolated profile.
 OS chooser responses, trashing the synthetic fixture and external application delegation are substituted;
 the permission checker and workspace state are not mocked. `test:page-grants:app` separately verifies

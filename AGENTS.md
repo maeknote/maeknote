@@ -55,23 +55,9 @@ npm run build        # Build for current platform
 npm run typecheck    # TypeScript type checking
 npm run lint         # ESLint
 npm run format       # Prettier formatting
-npm run test:watch-plan  # File watcher policy regression test
-npm run test:custom-pages  # HTML page runtime contract tests
-npm run test:agent-skills  # Bundled agent skills, installer, page.d.ts sync
-npm run test:note-media  # Media Markdown round trips, video imports, stream ownership and ranges, video control drags
-npm run test:backlinks  # Backlink index, link rewriting on move, delete grace window
-npm run test:backlinks  # Backlink index, link rewriting on move, delete grace window
-npm run test:note-links  # Missing note link targets (dimmed links to deleted notes)
-npm run test:link-picker  # Link to Note picker targets (every openable file), order, search
-npm run test:search-words  # Word-by-word (AND) search matching: file searches, lists, slash menu
+npm test             # Unit tests; one file: node --test tests/unit/<name>.test.mjs
+npm run test:ui      # Window tests in Electron; some: npm run test:ui -- <name> (see tests/README.md)
 npm run skills:link  # Symlink bundled skills into ~/.claude/skills and ~/.agents/skills (dev)
-npm run test:save-safety  # Atomic save/conflict, save pipeline, frontmatter/YAML, .maek metadata
-npm run test:watch-service  # Shared watcher worker lifecycle per workspace root
-npm run test:watch-worker  # Watcher worker on real chokidar: delivery, scope, multi-window edge cases
-npm run test:workspace-scan  # Workspace scan results, protected paths through links, scan cost targets
-npm run test:workspace-open  # Tabs before the tree, scan progress, large-folder hint and its exclude pattern
-npm run test:split-resize:ui  # Split and sidebar resize over HTML pages, real build, CDP mouse input
-npm run test:resize-memory  # Tree update patch, heading sections, PDF render queue, preview budget
 npm run perf:all-notes  # All notes sync, restart, payload and memory benchmark
 npm run perf:resize  # Resize/preview-memory measurements in an isolated Electron profile
 npm run release:build:mac  # Local mac release build (no publish)

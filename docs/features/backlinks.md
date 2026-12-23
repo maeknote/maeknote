@@ -95,7 +95,7 @@ name), the link looks normal again.
 - A click that fails says `Note not found` when the target is gone and `Couldn't open this link`
   otherwise (a plain folder, for example).
 
-Tests: `npm run test:note-links`.
+Tests: `node --test tests/unit/missing-note-links.test.mjs`.
 
 ## UI
 
@@ -127,7 +127,7 @@ between the file header and the section.
 
 ## Tests
 
-`npm run test:backlinks` (`scripts/backlinks.test.mjs`) covers:
+`node --test tests/unit/backlinks.test.mjs` covers:
 
 - the extractor cases;
 - the index and reconcile;
