@@ -92,7 +92,7 @@ All Electron IPC communication flows through:
 1. **Types**: Define in `src/shared/types/<feature>.ts`
 2. **Channels**: Define in `src/shared/constants.ts`
 3. **Main handlers**: Implement in `src/main/ipc/<feature>.ts`
-4. **Preload bridge**: Expose via `src/preload/index.ts`
+4. **Preload bridge**: Expose via `src/preload/api.ts`
 
 ### Feature-Based Architecture
 ```
@@ -130,8 +130,8 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/main/ipc/` | IPC handlers, one file per feature |
 | `src/main/security/appSecurity.ts` | The gate every IPC request passes |
 | `src/main/windows/appWindow.ts` | App windows and the dock menu |
-| `src/preload/index.ts` | Security bridge, API exposure |
-| `src/preload/index.d.ts` | MaekAPI interface type declarations |
+| `src/preload/api.ts` | `window.api`: every call the renderer can make, and its types |
+| `src/preload/index.ts` | Exposes `window.api` to the app document only |
 | `src/shared/types/` | IPC communication types, one file per feature |
 | `src/shared/constants.ts` | IPC channel name constants |
 | `src/main/fs/fileSystem.ts` | Directory scanning |
@@ -222,7 +222,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 1. Define types in `src/shared/types/<feature>.ts`
 2. Add channel name to `src/shared/constants.ts`
 3. Implement handler in `src/main/ipc/<feature>.ts`
-4. Expose via `src/preload/index.ts`
+4. Expose via `src/preload/api.ts` (its types come from the implementation)
 
 **Adding a new feature:**
 1. Create folder `src/renderer/features/<feature-name>/`

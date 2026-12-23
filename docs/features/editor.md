@@ -728,7 +728,7 @@ planned editor capabilities without exposing a broken entry point.
 | `src/main/fs/noteImageImport.ts`                          | Copies imported images and videos into note-local `.maek-assets/` folders                                                               |
 | `src/main/preview/previewResolver.ts`                     | Maps previewable file paths to preview formats, renderer kinds, byte limits, and source metadata                                        |
 | `src/main/maek/maekManager.ts`                            | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` with support for session payload versions 1 and 2                          |
-| `src/preload/index.ts`                                    | IPC bridge for file I/O, preview source reads, preview zoom gating, and image import dialogs                                            |
+| `src/preload/api.ts`                                      | IPC bridge for file I/O, preview source reads, preview zoom gating, and image import dialogs                                            |
 | `src/shared/types/`                                       | `files`, `preview`, `noteImages` and `session`: the request, result and saved-tab types                                                 |
 | `src/shared/constants.ts`                                 | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels                                                        |
 | `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription                                                                                                             |

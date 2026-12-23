@@ -707,7 +707,7 @@ After New Note / New Folder from the tree, `FileTree` waits for the node to reac
 | `src/main/fs/fileSystem.ts`                       | Async workspace scan and shallow rescan helpers |
 | `src/main/fs/eventDam.ts`                         | Event batching                                  |
 | `src/main/fs/moveValidation.ts`                   | Move validation                                 |
-| `src/preload/index.ts`                            | IPC bridge                                      |
+| `src/preload/api.ts`                              | IPC bridge                                      |
 | `src/shared/types/`                               | Shared types, one file per feature              |
 | `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete)      |
 
