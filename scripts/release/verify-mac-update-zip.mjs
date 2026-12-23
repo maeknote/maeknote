@@ -54,6 +54,9 @@ try {
   if (feed.owner !== updates.owner || feed.repo !== updates.repo) {
     throw new Error('Official update feed is missing; build with electron-builder.release.cjs')
   }
+  for (const file of ['LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'LICENSES.chromium.html']) {
+    if (!existsSync(join(appPath, 'Contents/Resources', file))) throw new Error(`Missing ${file}`)
+  }
   for (const [name, range] of Object.entries(sourcePackage.dependencies)) {
     if (packaged.dependencies?.[name] !== range) {
       throw new Error(`Packaged dependency does not match source: ${name}`)

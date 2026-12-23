@@ -1,12 +1,13 @@
 // App settings, the app version and the onboarding flag.
 
-import { app } from 'electron'
+import { app, shell } from 'electron'
 import { join } from 'path'
 import { IPC_CHANNELS } from '../../shared/constants'
 import type {
   AppSettingsData,
   GetAppSettingsResult,
   GetOnboardingSeenResult,
+  LegalFile,
   SetAppSettingsResult,
   SetOnboardingSeenResult
 } from '../../shared/types'
@@ -59,6 +60,17 @@ export function registerSettingsHandlers(ipcMain: IpcRegistrar): void {
   // Get app version
   ipcMain.handle(IPC_CHANNELS.GET_APP_VERSION, (): string => {
     return app.getVersion()
+  })
+
+  // Opens in the system's text editor. electron-builder puts both files next to app.asar.
+  ipcMain.handle(IPC_CHANNELS.OPEN_LEGAL_FILE, async (_, file: LegalFile): Promise<boolean> => {
+    const packaged = { license: 'LICENSE.txt', notices: 'THIRD_PARTY_NOTICES.txt' }
+    const built = { license: '../../LICENSE', notices: '../THIRD_PARTY_NOTICES.txt' }
+    if (!Object.hasOwn(packaged, file)) return false
+    const path = app.isPackaged
+      ? join(process.resourcesPath, packaged[file])
+      : join(__dirname, built[file])
+    return (await shell.openPath(path)) === ''
   })
 
   // Onboarding seen flag

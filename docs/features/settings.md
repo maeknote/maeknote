@@ -42,7 +42,7 @@ features/settings/
 | General | Appearance (theme as System/Light/Dark icon cards, key color as round swatches), editor settings (font, size, spacing), keybinding reference |
 | Workspace | Workspace folder management (.maek); hidden files of the open workspace (show all, or pick items from the list) |
 | Skills | Bundled agent skills: one card per skill with tool selection and install, copy as prompt, and view source (see below) |
-| About | App version, website/GitHub links |
+| About | App version, updates, links (website, source code, contact), the license and the third-party notices. Both files open in the system's text editor |
 
 ### Skills
 

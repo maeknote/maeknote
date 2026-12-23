@@ -3,7 +3,7 @@ name: maek-slides
 description: Make slide decks in a Maek Note workspace. A deck is a Markdown note with slides separated by ---; the skill installs an editor page next to it with the app's editor on the left and a live slide preview on the right. Also converts notes into decks and exports to PDF.
 metadata:
   maek-page-api: "1"
-  skill-version: "1.1.0"
+  skill-version: "1.1.1"
   display-name: "Slides"
   request-starter: "Use the /maek-slides skill to"
   request-hint: "create: a 6-slide project update for the Q4 launch"

@@ -12,6 +12,7 @@ module.exports = {
   // (package.json "dependencies") are added by electron-builder on top of this.
   files: [
     'out/**',
+    '!out/THIRD_PARTY_NOTICES.txt',
     'package.json',
     'resources/icon.png',
     'resources/onboarding-guide/Maek Note Guide/**',
@@ -19,6 +20,11 @@ module.exports = {
     // better-sqlite3 carries its sources and a binary for every platform.
     '!node_modules/better-sqlite3/{binding.gyp,deps/**,src/**}',
     '!node_modules/better-sqlite3/prebuilds/!(${platform}-${arch}).node'
+  ],
+  // Opened from Settings > About.
+  extraResources: [
+    { from: 'LICENSE', to: 'LICENSE.txt' },
+    { from: 'out/THIRD_PARTY_NOTICES.txt', to: 'THIRD_PARTY_NOTICES.txt' }
   ],
   win: { executableName: brand.executableName },
   nsis: {

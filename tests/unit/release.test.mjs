@@ -102,7 +102,10 @@ async function fixture(t) {
     ...Object.keys(pkg.dependencies).map((name) => `node_modules/${name}/package.json`)
   ])
     put(join(source, name), name.endsWith('.json') ? '{}' : 'fixture')
-  async function zip({ feed = 'default-feed' } = {}) {
+  async function zip({ feed = 'default-feed', notices = true } = {}) {
+    for (const name of ['LICENSE.txt', 'LICENSES.chromium.html'])
+      put(join(app, 'Contents/Resources', name), 'fixture')
+    if (notices) put(join(app, 'Contents/Resources/THIRD_PARTY_NOTICES.txt'), 'fixture')
     put(
       join(app, 'Contents/Resources/app-update.yml'),
       stringify({ provider: 'github', owner: 'fixture', repo: feed })
@@ -380,7 +383,8 @@ for (const [fault, message] of Object.entries({
   guide: /onboarding guide is missing/,
   state: /workspace state must not be packaged/,
   version: /versions must match/,
-  feed: /update feed is missing/
+  feed: /update feed is missing/,
+  notices: /Missing THIRD_PARTY_NOTICES\.txt/
 })) {
   test(`ZIP verifier rejects a payload with invalid ${fault}`, macOnly, async (t) => {
     const f = await fixture(t)
@@ -393,7 +397,7 @@ for (const [fault, message] of Object.entries({
     if (fault === 'version')
       put(join(f.source, 'package.json'), JSON.stringify({ version: '9.8.6' }))
     rmSync(join(f.app, 'Contents/Resources'), { recursive: true })
-    await f.zip(fault === 'feed' ? { feed: 'someone-else' } : {})
+    await f.zip({ feed: { feed: 'someone-else' }, notices: { notices: false } }[fault])
     const result = f.run('verify-mac-update-zip.mjs', [join(f.dist, 'maeknote-9.8.7-mac.zip')])
     assert.notEqual(result.status, 0)
     assert.match(result.stderr, message)

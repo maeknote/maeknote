@@ -1,5 +1,6 @@
 // Builds the slides editor kit that the maek-slides skill copies into a
-// workspace: resources/agent-skills/maek-slides/kit/{maek-slides.js,maek-slides.css,VERSION}.
+// workspace: resources/agent-skills/maek-slides/kit/{maek-slides.js,maek-slides.css,VERSION,
+// THIRD_PARTY_NOTICES.txt}.
 //
 //   npm run build:slides-kit          build
 //   node scripts/build-slides-kit.mjs --check   fail when the committed kit is stale
@@ -14,8 +15,9 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { noticesFor, packageFolder } from './third-party-notices.mjs'
 
-export const KIT_VERSION = '1.1.0'
+export const KIT_VERSION = '1.1.1'
 
 const root = resolve(import.meta.dirname, '..')
 const kitDir = join(root, 'resources/agent-skills/maek-slides/kit')
@@ -29,7 +31,9 @@ const SOURCES = [
   'src/shared/frontmatter.ts',
   'src/shared/noteMedia.ts',
   'resources/agent-skills/maek-slides/templates/decks',
-  'scripts/build-slides-kit.mjs'
+  'scripts/build-slides-kit.mjs',
+  'scripts/third-party-notices.mjs',
+  'scripts/licenses'
 ]
 const PACKAGES = [
   '@tiptap/core',
@@ -81,7 +85,8 @@ if (process.argv.includes('--check')) {
   console.log(`maek-slides kit ${expected} is current`)
 } else if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const version = await stamp()
-  await build({
+  const banner = `/* maek-slides kit ${version}. Generated; do not edit. MIT License; includes other software, see THIRD_PARTY_NOTICES.txt. */`
+  const { metafile } = await build({
     entryPoints: { 'maek-slides': join(root, 'src/slides-kit/index.ts') },
     outdir: kitDir,
     bundle: true,
@@ -91,13 +96,25 @@ if (process.argv.includes('--check')) {
     target: 'chrome120',
     loader: { '.md': 'text' },
     define: { __KIT_VERSION__: JSON.stringify(KIT_VERSION) },
-    banner: {
-      js: `/* maek-slides kit ${version}. Generated; do not edit. */`,
-      css: `/* maek-slides kit ${version}. Generated; do not edit. */`
-    },
+    banner: { js: banner, css: banner },
+    // The packages' own comments are incomplete; the notice file has every license in full.
     legalComments: 'none',
+    metafile: true,
     logLevel: 'warning'
   })
+  const bundled = Object.values(metafile.outputs)
+    .flatMap((output) => Object.entries(output.inputs))
+    .filter(([, input]) => input.bytesInOutput > 0)
+    .map(([path]) => packageFolder(resolve(path)))
+    .filter(Boolean)
+  const license = await readFile(join(root, 'src/slides-kit/LICENSE'), 'utf8')
+  await writeFile(
+    join(kitDir, 'THIRD_PARTY_NOTICES.txt'),
+    noticesFor(
+      bundled,
+      `THE MAEK-SLIDES KIT\n\n${license.trim()}\n\nThe kit contains the software listed below, each part under its own license.`
+    )
+  )
   await writeFile(join(kitDir, 'VERSION'), `${version}\n`)
   console.log(`built maek-slides kit ${version}`)
 }

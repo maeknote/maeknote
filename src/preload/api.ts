@@ -133,7 +133,8 @@ import type {
   WatchStatusEvent,
   WorkspaceScanProgressEvent,
   WriteFileOptions,
-  WriteFileResult
+  WriteFileResult,
+  LegalFile
 } from '../shared/types'
 import type {
   CollapsedHeadingsPatch,
@@ -564,6 +565,9 @@ export const api = {
 
   // App version
   getAppVersion: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),
+
+  openLegalFile: (file: LegalFile): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.OPEN_LEGAL_FILE, file),
 
   // Updates
   checkForUpdates: (): Promise<CheckForUpdatesResult> =>

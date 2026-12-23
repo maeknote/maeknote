@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { useState, useEffect } from 'react'
-import { Mail, Globe, MessageCircle, RefreshCw, Loader2, RotateCcw } from 'lucide-react'
+import { Code, Mail, Globe, MessageCircle, RefreshCw, Loader2, RotateCcw } from 'lucide-react'
 import {
   useUpdaterStore,
   useUpdateStatus,
@@ -15,6 +15,12 @@ const LINKS = [
     label: 'Website',
     description: new URL(BRAND.website).hostname,
     href: BRAND.website
+  },
+  {
+    icon: Code,
+    label: 'Source code',
+    description: BRAND.repository.replace('https://', ''),
+    href: BRAND.repository
   },
   {
     icon: Mail,
@@ -103,15 +109,25 @@ export function AboutPage(): ReactElement {
       </section>
 
       {/* Legal */}
-      <section>
-        <p className="text-xs text-muted-text text-center">
-          &copy; {new Date().getFullYear()} {BRAND.publisher}. Free software under the AGPL-3.0.
+      <section className="space-y-1 text-center text-xs text-muted-text">
+        <p>
+          &copy; {new Date().getFullYear()} {BRAND.publisher}. Free software under the GNU AGPL,
+          version 3 or later, with no warranty.
+        </p>
+        <p className="space-x-3">
+          <button className={legalLink} onClick={() => void window.api.openLegalFile('license')}>
+            License
+          </button>
+          <button className={legalLink} onClick={() => void window.api.openLegalFile('notices')}>
+            Third-party notices
+          </button>
         </p>
       </section>
     </div>
   )
 }
 
+const legalLink = 'underline underline-offset-2 hover:text-neutral-ink transition-colors'
 const buttonBase =
   'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors'
 const buttonDefault = `${buttonBase} border-[var(--color-border-subtle)] bg-[var(--color-input-bg)] hover:bg-[var(--color-overlay-bg)] text-neutral-ink`

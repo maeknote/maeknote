@@ -115,6 +115,8 @@ export const IPC_CHANNELS = {
   FAVORITES_LOAD: 'explorer:favorites:load',
   // App version
   GET_APP_VERSION: 'app:getVersion',
+  // LICENSE and the third-party notices, opened from About
+  OPEN_LEGAL_FILE: 'app:openLegalFile',
   // Updates
   UPDATE_CHECK: 'update:check',
   UPDATE_STATE_GET: 'update:state:get',

@@ -33,3 +33,6 @@ export type GetOnboardingSeenResult =
   | { success: false; error: string }
 
 export type SetOnboardingSeenResult = { success: true } | { success: false; error: string }
+
+/** The app's own license, or the licenses of the software it contains. */
+export type LegalFile = 'license' | 'notices'
