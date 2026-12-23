@@ -59,7 +59,7 @@ await writeFile(
   join(dir, 'main.cjs'),
   `
 const {app,BrowserWindow}=require('electron');const assert=require('node:assert/strict');const fs=require('node:fs/promises');
-app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1000,height:760});
+app.whenReady().then(async()=>{const win=new BrowserWindow({show:process.platform==='linux',width:1000,height:760});
 const run=fn=>win.webContents.executeJavaScript('('+fn.toString()+')()');
 const pause=()=>new Promise(r=>setTimeout(r,180));
 const wait=async fn=>{for(let i=0;i<80;i++){if(await run(fn))return;await new Promise(r=>setTimeout(r,40))}throw Error('Timed out: '+fn.toString())};

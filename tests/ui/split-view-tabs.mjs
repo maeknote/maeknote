@@ -98,7 +98,7 @@ createRoot(document.getElementById('root')).render(<App/>);
 const {app,BrowserWindow}=require('electron');const {writeFile}=require('node:fs/promises');const assert=require('node:assert/strict');
 app.setPath('userData', ${JSON.stringify(join(directory, 'profile'))});
 setTimeout(()=>{console.error('UI test timed out');app.exit(1)},60000);
-app.whenReady().then(async()=>{const win=new BrowserWindow({show:false,width:1000,height:600});try{
+app.whenReady().then(async()=>{const win=new BrowserWindow({show:process.platform==='linux',width:1000,height:600});try{
 const rendererErrors=[];win.webContents.on('console-message',event=>{if(event.level==='error'){rendererErrors.push(event.message);console.error(event.message)}});
 await win.loadFile(${JSON.stringify(join(directory, 'index.html'))});
 const run=fn=>win.webContents.executeJavaScript('('+fn.toString()+')()');
@@ -206,7 +206,7 @@ const {sx,sy,tx,ty}=points;
 await d.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:sx,y:sy});await d.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:sx,y:sy,button:'left',clickCount:1});
 for(let i=1;i<=8&&!intercepted;i++){await d.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:sx+(tx-sx)*i/8,y:sy+(ty-sy)*i/8,button:'left',buttons:1});await pause()}
 assert.ok(intercepted,'Native drag must start '+sourceSelector);
-const modifiers=alt?1:0;
+const modifiers=alt?(process.platform==='darwin'?1:2):0;
 await d.sendCommand('Input.dispatchDragEvent',{type:'dragEnter',x:tx,y:ty,data:intercepted,modifiers});await d.sendCommand('Input.dispatchDragEvent',{type:'dragOver',x:tx,y:ty,data:intercepted,modifiers});await pause();await pause();
 if(label){const card=await win.webContents.executeJavaScript('document.querySelector(".pane-drop-card")?.textContent??"(no card)"');assert.ok(card.includes(label),'Card shows '+label+', got '+card)}
 assert.equal(await win.webContents.executeJavaScript('!!document.querySelector(".pane-drop-ghost")'),false,'No pointer ghost');

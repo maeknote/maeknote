@@ -82,7 +82,7 @@ await writeFile(
   `
 const {app,BrowserWindow}=require('electron');const fs=require('fs');app.setPath('userData',${JSON.stringify(join(dir, 'profile'))});
 setTimeout(()=>app.exit(2),15000);
-app.whenReady().then(async()=>{const w=new BrowserWindow({show:false,width:700,height:750,webPreferences:{contextIsolation:false,backgroundThrottling:false}});w.webContents.on('render-process-gone',()=>app.exit(1));w.webContents.on('console-message',event=>{if(event.level==='error'&&!event.message.startsWith('[kanban]')){console.error(event.message);app.exit(1)}});await w.loadFile(${JSON.stringify(join(dir, 'index.html'))});const wait=ms=>new Promise(r=>setTimeout(r,ms));await wait(500);
+app.whenReady().then(async()=>{const w=new BrowserWindow({show:process.platform==='linux',width:700,height:750,webPreferences:{contextIsolation:false,backgroundThrottling:false}});w.webContents.on('render-process-gone',()=>app.exit(1));w.webContents.on('console-message',event=>{if(event.level==='error'&&!event.message.startsWith('[kanban]')){console.error(event.message);app.exit(1)}});await w.loadFile(${JSON.stringify(join(dir, 'index.html'))});const wait=ms=>new Promise(r=>setTimeout(r,ms));await wait(500);
 await w.webContents.executeJavaScript('document.querySelector("[data-rfd-drag-handle-draggable-id=card]").focus()');
 const key=keyCode=>{w.webContents.sendInputEvent({type:'keyDown',keyCode});w.webContents.sendInputEvent({type:'keyUp',keyCode})};
 if(${JSON.stringify(variant)}==='scroll')await w.webContents.executeJavaScript('document.querySelector(".overflow-x-auto").scrollLeft=80');

@@ -8,12 +8,12 @@ npm run test:ui -- kanban-drop pane-drag       # only these
 npm run test:ui -- --no-build split-resize     # reuse the current out/ build
 ```
 
-| Folder      | What it holds                                                                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `unit/`     | `node:test` files. Most run in plain Node; the ones that need a DOM (Tiptap, the slides kit, video controls) open a hidden Electron window themselves. |
-| `ui/`       | Standalone scripts that drive a real Electron window with real input. `run.mjs` runs them one at a time.                                               |
-| `lib/`      | `loadTs.mjs` bundles a TypeScript module into the test process, plus the Electron launchers.                                                           |
-| `fixtures/` | Test entries that bundle several modules together, fakes for Electron and chokidar, and media files.                                                   |
+| Folder      | What it holds                                                                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unit/`     | `node:test` files. Most run in plain Node; the ones that need a DOM (Tiptap, the slides kit, video controls) open a hidden Electron window themselves.                                         |
+| `ui/`       | Standalone scripts that drive a real Electron window with real input. `run.mjs` runs them one at a time.                                                                                       |
+| `lib/`      | `loadTs.mjs` bundles a TypeScript module into the test process. `builtApp.mjs` starts the build in `out/` with its own workspace and profile. The rest are Electron launchers and `until.mjs`. |
+| `fixtures/` | Test entries that bundle several modules together, fakes for Electron and chokidar, and media files.                                                                                           |
 
 ## Writing one
 
@@ -24,4 +24,8 @@ npm run test:ui -- --no-build split-resize     # reuse the current out/ build
 - UI tests that need the mouse send it through CDP (`Input.dispatchMouseEvent`), because
   `webContents.sendInputEvent` skips HTML page frames.
 
-On Linux without a display, start the commands with `xvfb-run -a`.
+## On Linux
+
+Without a display, start the commands with `xvfb-run -a`. Linux does not draw hidden windows, so some of the
+window tests show theirs. The `pdf-assets` test needs a font with Korean characters, such as the package
+`fonts-noto-cjk`.

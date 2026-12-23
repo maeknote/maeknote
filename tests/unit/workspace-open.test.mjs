@@ -425,7 +425,7 @@ test('hint: a 10k-entry folder without notes is suggested, topmost only', () => 
 })
 
 test('hint: a few reports among many outputs still count, and their number is reported', () => {
-  // life-os: outputs/ holds 39,751 entries and 11 run reports (0.03%).
+  // Seen in a real workspace: 39,751 entries and 11 run reports (0.03%) in one folder.
   const files = [
     node('/w/outputs', null, true),
     ...bulk('/w/outputs', 12_000),

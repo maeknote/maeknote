@@ -100,7 +100,7 @@ app.setPath('userData',profile);fs.mkdirSync(path.join(base,'logs'),{recursive:t
 const evidence={passed:[],errors:[]};const save=()=>fs.writeFileSync(path.join(base,'results.json'),JSON.stringify(evidence,null,2))
 process.on('uncaughtException',e=>{evidence.errors.push(e.stack);save();console.error(e);app.exit(1)})
 setTimeout(()=>{console.error('Security regression timed out');save();app.exit(124)},90000)
-BrowserWindow.prototype.show=function(){}
+const hidden=process.platform!=='linux';if(hidden)BrowserWindow.prototype.show=function(){}
 dialog.showOpenDialog=async()=>({canceled:false,filePaths:[root]})
 shell.trashItem=async(file)=>{fs.unlinkSync(file)}
 shell.openExternal=async()=>{}
@@ -114,7 +114,7 @@ app.whenReady().then(async()=>{
  try{
   app.dock?.hide()
   const main=()=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith('maek-app:'))
-  await until(()=>!!main(),'main window');const win=main();win.hide()
+  await until(()=>!!main(),'main window');const win=main();if(hidden)win.hide()
   win.webContents.on('console-message',e=>{if(e.level==='error')evidence.errors.push(e.message)})
   const run=code=>win.webContents.executeJavaScript(code)
   await until(async()=>{try{return await run('!!window.api && [...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Open Folder")')}catch{return false}},'usable empty UI')

@@ -18,6 +18,15 @@ import {
 const rootElement = document.getElementById('root')
 const root = createRoot(rootElement)
 const wait = (ms = 80) => new Promise((resolve) => setTimeout(resolve, ms))
+const until = async (read, message) => {
+  const deadline = performance.now() + 5000
+  for (;;) {
+    const value = read()
+    if (value) return value
+    if (performance.now() > deadline) throw new Error(message)
+    await wait(10)
+  }
+}
 const errors = []
 window.addEventListener('error', (event) => {
   errors.push({ message: event.message, stack: event.error?.stack })
@@ -390,20 +399,23 @@ window.runProbe = async (config) => {
       for (let i = 0; i < 10; i++) await key('PageDown')
       for (let i = 0; i < 20; i++) await key('ArrowRight')
       const selected = () => rootElement.querySelector('[role="gridcell"][aria-selected="true"]')
-      const target = selected()
-      if (!target || Number(target.dataset.xlsxRow) < 100 || Number(target.dataset.xlsxCol) !== 20)
-        throw new Error('Offscreen keyboard navigation failed')
+      const target = await until(() => {
+        const cell = selected()
+        return Number(cell?.dataset.xlsxRow) >= 100 && Number(cell.dataset.xlsxCol) === 20 && cell
+      }, 'Offscreen keyboard navigation failed')
       const savedRow = target.dataset.xlsxRow
       let copied = ''
       navigator.clipboard.writeText = async (value) => {
         copied = value
       }
       await key('c', { ctrlKey: true })
-      if (copied !== String(Number(savedRow) + 21))
-        throw new Error('Copy lost absolute cell coordinates')
+      await until(
+        () => copied === String(Number(savedRow) + 21),
+        'Copy lost absolute cell coordinates'
+      )
       await key('ArrowDown', { shiftKey: true })
       await key('c', { ctrlKey: true })
-      if (copied.split('\n').length !== 2) throw new Error('Shift selection copy failed')
+      await until(() => copied.split('\n').length === 2, 'Shift selection copy failed')
       // Looks at the sheet the moment it is drawn, so a frame with the old selection is noticed.
       const chooseSheet = async (name) => {
         const shown = () => grid()?.getAttribute('aria-label') === `${name} sheet`

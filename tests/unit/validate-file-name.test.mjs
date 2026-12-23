@@ -34,9 +34,11 @@ test('names over 255 UTF-8 bytes are an error (Korean counts multi-byte)', () =>
   assert.equal(validateFileName({ ...base, name: '가'.repeat(85) }), null)
 })
 
-test('a sibling with the same name (case-insensitive) is an error, self excluded', () => {
-  const r = validateFileName({ ...base, name: 'Note.md', siblings: ['note.md', 'other.md'] })
-  assert.equal(r.severity, 'error')
+test('a sibling with the same name is an error, on macOS in any case, self excluded', () => {
+  const same = validateFileName({ ...base, name: 'note.md', siblings: ['note.md', 'other.md'] })
+  assert.equal(same.severity, 'error')
+  const otherCase = validateFileName({ ...base, name: 'Note.md', siblings: ['note.md'] })
+  assert.equal(otherCase?.severity, process.platform === 'darwin' ? 'error' : undefined)
   // A case-only rename of the entry itself is allowed.
   assert.equal(
     validateFileName({ ...base, name: 'Note.md', currentName: 'note.md', siblings: ['other.md'] }),

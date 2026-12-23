@@ -185,16 +185,19 @@ test('videos open by any spelling the file system accepts, and only inside the w
       authorizeMediaPath((target) => authority.check(1, target), filePath, path)
     )
 
-  // Notes are typed in NFC; Hangul names made on macOS are often NFD on disk.
-  for (const name of [decomposed, '영상'.normalize('NFC') + '.mp4']) {
+  // Notes are typed in NFC; Hangul names made on macOS are often NFD on disk. macOS accepts both
+  // spellings and any case. Linux takes a name only as it was written.
+  const accepted = (name) =>
+    access(join(workspace, name)).then(
+      () => true,
+      () => false
+    )
+  for (const name of [decomposed, decomposed.normalize('NFC')]) {
+    if (!(await accepted(name))) continue
     const { url } = await open(join(workspace, name))
     assert.equal((await streams.handle(new Request(url, { method: 'HEAD' }))).status, 200, name)
   }
-  const caseInsensitive = await access(join(workspace, 'CLIP.mp4')).then(
-    () => true,
-    () => false
-  )
-  if (caseInsensitive) await open(join(workspace, 'Clip.MP4'))
+  if (await accepted('CLIP.mp4')) await open(join(workspace, 'Clip.MP4'))
   await assert.rejects(open(join(workspace, 'link.mp4')), /File access is not allowed/)
   await assert.rejects(open(join(outside, 'secret.mp4')), /File access is not allowed/)
 
