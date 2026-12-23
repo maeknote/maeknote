@@ -125,11 +125,17 @@ ipcMain.handle('probe:xlsx', (event, request) => {
 })
 ipcMain.handle('probe:xlsx-cancel', (event, id) => xlsxSupervisor?.cancel(event.sender.id, id))
 if (config.scenario.startsWith('app-')) {
-  app.once('browser-window-created', (_event, win) => {
+  let started = false
+  app.on('browser-window-created', (_event, win) => {
     win.on('show', () => win.hide())
-    run(win).catch((error) =>
-      finish({ outcome: 'launcher-error', error: String(error.stack ?? error) })
-    )
+    // A first start also opens a short-lived hidden window that reads old CSV view settings.
+    win.webContents.once('did-start-navigation', ({ url }) => {
+      if (started || !url.startsWith('maek-app:')) return
+      started = true
+      run(win).catch((error) =>
+        finish({ outcome: 'launcher-error', error: String(error.stack ?? error) })
+      )
+    })
   })
   try {
     require(config.mainEntry)

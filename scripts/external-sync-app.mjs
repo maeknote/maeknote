@@ -110,7 +110,7 @@ app.whenReady().then(async()=>{try{
  fs.writeFileSync(note,'# Surviving window\n\nAgent edit after close\n')
  await until(async()=>await run(first,'document.querySelector(".tiptap")?.textContent.includes("Agent edit after close")'),'after close')
  console.log('PASS: production app, reduced workspace, two windows, actual autosave, three external writes, close second window, external write still delivered')
- await run(first,'document.querySelector('+JSON.stringify('[data-tab-id="'+pdf+'"]')+').click()')
+ await run(first,'document.querySelector("[role=\\"tab\\"][aria-label=\\"sample.pdf\\"]").click()')
  await until(async()=>await run(first,'document.querySelectorAll("[data-pdf-page]").length===3'),'PDF loaded')
  await run(first,'document.querySelector("[aria-label=\\"Zoom in\\"]").click()')
  await sleep(100)

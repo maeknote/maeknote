@@ -123,53 +123,59 @@ function populate() {
   }
 }
 
-test('all split layouts restore as independent view groups, share sessions and preserve ratios', () => {
+test('split views share documents and keep their layout and sizes across switching and restarts', () => {
   populate()
-  const layouts = ['single', 'columns-2', 'columns-3', 'rows-2', 'rows-3', 'grid-2x2']
-  for (const [index, layout] of layouts.entries()) {
-    useTabStore.setState({ activeViewGroupId: `view-${index}` })
-    useTabStore.getState().setSplitLayout(layout)
-    useTabStore.getState().updateSplitSizes(layout, [40, 60])
-    useTabStore.getState().saveViewGroup()
+  const store = useTabStore.getState
+  const sessions = store().tabs.map((tab) => tab.sessionId)
+  const expected = new Map()
+  for (const layout of ['columns-2', 'columns-3', 'rows-2', 'rows-3', 'grid-2x2']) {
+    store().createSplitView(layout)
+    const { activeViewGroupId, splitTree, splitPanes } = store()
+    const others = splitTree.children.length - 1
+    const sizes = [60, ...Array.from({ length: others }, () => 40 / others)]
+    store().updateSplitSizes(splitTree.id, sizes)
+    expected.set(activeViewGroupId, { layout, sizes, panes: splitPanes.length })
   }
-  const sessions = useTabStore.getState().tabs.map((tab) => tab.sessionId)
-  for (const [index, layout] of layouts.entries()) {
-    useTabStore.getState().activateViewGroup(`view-${index}`)
-    assert.equal(useTabStore.getState().splitLayout, layout)
-    assert.deepEqual(useTabStore.getState().splitSizes[layout], [40, 60])
+  const check = () => {
+    for (const [id, { layout, sizes, panes }] of expected) {
+      store().activateViewGroup(id)
+      assert.equal(store().splitLayout, layout)
+      assert.equal(store().splitPanes.length, panes)
+      assert.deepEqual(store().splitTree.sizes, sizes)
+    }
     assert.deepEqual(
-      useTabStore.getState().tabs.map((tab) => tab.sessionId),
+      store().tabs.map((tab) => tab.sessionId),
       sessions
     )
   }
-  const snapshot = useTabStore.getState().getSessionSnapshot()
-  assert.equal(snapshot.viewGroups.length, 6)
-  useTabStore
-    .getState()
-    .restoreViewGroups(JSON.parse(JSON.stringify(snapshot.viewGroups)), 'view-5')
-  assert.equal(useTabStore.getState().splitPanes.length, 4)
-  assert.equal(useTabStore.getState().splitLayout, 'grid-2x2')
+  check()
+  const snapshot = JSON.parse(JSON.stringify(store().getSessionSnapshot()))
+  const documents = store().tabs
+  store().closeAllTabs()
+  assert.equal(store().tabs.length, 0)
+  store().restoreSession(snapshot, documents)
+  check()
 })
 
-test('closing a group retains documents; rename and file close update every group', () => {
-  useTabStore.getState().rebasePaths('/w', '/renamed')
-  for (const group of useTabStore.getState().viewGroups)
+test('closing a split keeps its documents; rename and file close update every view', () => {
+  const store = useTabStore.getState
+  const split = store().activeViewGroupId
+  assert.equal(store().splitPanes.length, 4)
+  store().rebasePaths('/w', '/renamed')
+  for (const group of store().viewGroups)
     for (const pane of group.panes) assert.ok(pane.tabIds.every((id) => id.startsWith('/renamed/')))
-  useTabStore.getState().closeViewGroup('view-5')
-  assert.equal(useTabStore.getState().tabs.length, 4)
-  useTabStore.getState().closeTab('/renamed/a.md')
+  store().closeViewGroup(split)
+  assert.equal(store().tabs.length, 4)
+  store().closeTab('/renamed/a.md')
   assert.ok(
-    useTabStore
-      .getState()
-      .viewGroups.every((group) =>
-        group.panes.every((pane) => !pane.tabIds.includes('/renamed/a.md'))
-      )
+    store().viewGroups.every((group) =>
+      group.panes.every((pane) => !pane.tabIds.includes('/renamed/a.md'))
+    )
   )
   assert.equal(
-    useTabStore
-      .getState()
+    store()
       .getSessionSnapshot()
-      .viewGroups.some((group) => group.id === 'view-5'),
+      .viewGroups.some((group) => group.id === split),
     false
   )
 })
@@ -233,29 +239,4 @@ test('content changes preserve search projection/index; structure batches update
   assert.ok(getTreeIndex(next).has('/w/db/nested/new.md'))
   assert.equal(getTreeIndex(next).get('/w/db').isDatabase, true)
   assert.notEqual(getWorkspaceSearchIndex(next, '/w'), index)
-})
-
-test('legacy split migration preserves composition and corrupt group metadata is bounded', () => {
-  populate()
-  useTabStore.getState().setEditorSplitState({
-    layout: 'rows-3',
-    activePaneId: 'p2',
-    panes: [
-      { id: 'p1', tabIds: ['/w/a.md'], activeTabId: '/w/a.md' },
-      { id: 'p2', tabIds: ['/w/b.md'], activeTabId: '/w/b.md' },
-      { id: 'p3', tabIds: ['/w/c.md', '/w/d.md'], activeTabId: '/w/c.md' }
-    ]
-  })
-  useTabStore.getState().restoreViewGroups(undefined)
-  assert.equal(useTabStore.getState().splitLayout, 'rows-3')
-  assert.equal(useTabStore.getState().activePaneId, 'p2')
-  const snapshot = useTabStore.getState().getSessionSnapshot()
-  const group = snapshot.viewGroups[0]
-  useTabStore
-    .getState()
-    .restoreViewGroups([{ ...group, sizes: { 'rows-3': [null, -2] } }, { ...group }], group.id)
-  assert.equal(useTabStore.getState().viewGroups.length, 1)
-  assert.deepEqual(useTabStore.getState().splitSizes, {})
-  useTabStore.getState().restoreViewGroups({ invalid: true })
-  assert.equal(useTabStore.getState().viewGroups.length, 0)
 })

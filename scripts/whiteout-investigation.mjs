@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Diagnostic reproductions, not a test suite or a before/after benchmark.
+// Large, broken and crashing documents against the real renderer. Runs the regression cases by
+// default; pass case names for others, or --all for every diagnostic (some are slow by design).
 // All fixtures, profiles, crash dumps and evidence stay in a temporary directory.
 import { build } from 'esbuild'
 import { spawn, execFileSync } from 'node:child_process'
@@ -52,7 +53,7 @@ await writeFile(
   `const {contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('probeApi',{fixture:()=>ipcRenderer.invoke('probe:fixture'),progress:value=>ipcRenderer.invoke('probe:progress',value),readXlsxPreview:request=>ipcRenderer.invoke('probe:xlsx',request),cancelXlsxPreview:id=>ipcRenderer.invoke('probe:xlsx-cancel',id)});`
 )
 async function sourceFingerprint() {
-  const files = execFileSync('rg', ['--files', 'src', 'package-lock.json'], {
+  const files = execFileSync('git', ['ls-files', 'src', 'package-lock.json'], {
     cwd: root,
     encoding: 'utf8'
   })
@@ -131,9 +132,16 @@ const repeats = Number(repeatArgument?.split('=')[1] ?? 1)
 const profileCpu = process.argv.includes('--cpu-profile')
 if (!Number.isInteger(repeats) || repeats < 1 || repeats > 5)
   throw new Error('Repeat count must be between 1 and 5')
-const requested = process.argv
-  .slice(2)
-  .filter((value) => !value.startsWith('--repeat=') && value !== '--cpu-profile')
+const requested = process.argv.slice(2).filter((value) => !value.startsWith('--'))
+const regressionCases = [
+  'boundary-isolation',
+  'images',
+  'markdown-blocks-1m',
+  'xlsx-interaction',
+  'xlsx-broken',
+  'app-crash'
+]
+const wanted = requested.length ? requested : regressionCases
 const cases = [
   { name: 'fault-render', scenario: 'fault-render' },
   { name: 'fault-effect', scenario: 'fault-effect' },
@@ -174,7 +182,7 @@ const cases = [
     content: 'paragraph text\n\n'.repeat(16384)
   },
   { name: 'app-xlsx-dense-view', scenario: 'app-document', workbook: [5000, 60] }
-].filter((entry) => !requested.length || requested.includes(entry.name))
+].filter((entry) => process.argv.includes('--all') || wanted.includes(entry.name))
 if (!cases.length) throw new Error('No matching diagnostic cases')
 await writeFile(
   join(directory, 'meta.json'),
@@ -225,7 +233,8 @@ for (let iteration = 0; iteration < repeats; iteration++)
           { cwd: root, stdio: 'pipe' }
         )
       }
-      const workspace = join(profile, 'workspace')
+      // Outside the profile: the app refuses to open its own data folder as a workspace.
+      const workspace = join(directory, `${entry.name}-${iteration + 1}-workspace`)
       await mkdir(join(workspace, '.maek'), { recursive: true })
       const name = entry.workbook ? 'Document.xlsx' : 'Document.md'
       const note = join(workspace, name)
@@ -316,3 +325,16 @@ await writeFile(
     2
   )
 )
+const passing = [
+  'completed',
+  'app-document-ready',
+  'app-document-not-ready',
+  'forced-crash-observed'
+]
+const failed = summary.filter(
+  (entry) => !passing.includes(entry.outcome) || entry.recoveredAfterExplicitReload === false
+)
+if (failed.length) {
+  console.error('Failed:', failed.map((entry) => entry.name).join(', '))
+  process.exitCode = 1
+}

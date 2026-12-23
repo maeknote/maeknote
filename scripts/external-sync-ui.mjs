@@ -23,6 +23,7 @@ import {useGlobalShortcuts} from './src/renderer/features/editor/hooks/useGlobal
 import {FilePicker} from './src/renderer/features/editor/components/FilePicker'
 import {DocumentViewer} from './src/renderer/features/editor/components/preview/DocumentViewer'
 import {useTabPreviewScale} from './src/renderer/features/editor/hooks/useTabPreviewScale'
+import {PaneViewContext} from './src/renderer/features/editor/context/PaneViewContext'
 let content='old',mtime=1,reads=0,confirmed=0,allowDiscard=false
 const baseline=()=>({hash:content,mtimeMs:mtime,size:content.length})
 window.confirm=()=>{confirmed++;return allowDiscard}
@@ -34,6 +35,9 @@ window.api={
 useTabStore.getState().openTab('/w/note.md','note.md','',splitFrontmatter(content,baseline()),false)
 useTabStore.getState().openTab('/w/test.pdf','test.pdf','',{viewKind:'preview',previewFormat:'pdf',bodyContent:'',frontmatter:createEmptyFrontmatterState(),diskFileContent:'',diskBaseline:null},false)
 useTabStore.getState().setActiveTab('/w/note.md')
+// The editor keys scroll and zoom by document session and pane.
+const {tabs,viewGroups}=useTabStore.getState()
+const pdfKey=tabs.find(tab=>tab.id==='/w/test.pdf').sessionId+':'+viewGroups.flatMap(view=>view.panes).find(pane=>pane.activeTabId==='/w/test.pdf').id
 function Pages({height}) {
  const [scale]=useTabPreviewScale('/w/test.pdf')
  return <div id="pages" style={{height:250,width:300}}><DocumentViewer tabId="/w/test.pdf"><div data-pdf-page="1" style={{height:height*scale,width:200}}/><div data-pdf-page="2" style={{height:height*scale,width:200}}/><div data-pdf-page="3" style={{height:height*scale,width:200}}/></DocumentViewer></div>
@@ -48,10 +52,10 @@ function Harness(){
   editDisk:value=>{content=value;mtime++}, dirty:()=>useTabStore.getState().updateBodyContent('/w/note.md','draft'),
   current:()=>useTabStore.getState().tabs.find(tab=>tab.id==='/w/note.md'),reads:()=>reads,confirmed:()=>confirmed,
   allowDiscard:()=>allowDiscard=true, pages:(mounted,height=400)=>setPages({mounted,height}),
-  scale:()=>useTabStore.getState().updatePreviewScale('/w/test.pdf',1.5),
-  pageScale:()=>useTabStore.getState().previewScalesByTabId['/w/test.pdf']
+  scale:()=>useTabStore.getState().updatePreviewScale(pdfKey,1.5),
+  pageScale:()=>useTabStore.getState().previewScalesByTabId[pdfKey]
  }
- return <><div id="body">{body}</div>{picker!==null&&<FilePicker initialQuery={picker} onClose={()=>setPicker(null)}/>}{pages.mounted&&<Pages height={pages.height}/>}</>
+ return <><div id="body">{body}</div>{picker!==null&&<FilePicker initialQuery={picker} onClose={()=>setPicker(null)}/>}{pages.mounted&&<PaneViewContext.Provider value={pdfKey}><Pages height={pages.height}/></PaneViewContext.Provider>}</>
 }
 createRoot(document.getElementById('root')).render(<LayoutProvider><ToastProvider><Harness/></ToastProvider></LayoutProvider>)
 `,
