@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from an empty folder if you can. Attach a small file if the bug needs one, without private content.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Maek Note version
+      description: You find it under Settings → About.
+      placeholder: 2.0.14
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: macOS 26.1, Apple silicon
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Where is your copy of the app from?
+      options:
+        - Official download
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, or what you already tried.

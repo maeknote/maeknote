@@ -1,0 +1,29 @@
+name: Proposal
+description: Something that you want to be able to do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New kinds of views usually become a [skill](https://github.com/maeknote/maeknote#agent-skills) and not a part of the app. You can ask your agent to build one today.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do, and what gets in the way?
+      description: A concrete example from your own notes helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+  - type: textarea
+    id: now
+    attributes:
+      label: What do you do instead today?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Do you want to build it?
+      options:
+        - label: I want to send a pull request once we agree on the change.
