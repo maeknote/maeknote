@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// Ported from TextLayerBuilder in PDF.js (https://github.com/mozilla/pdf.js),
+// Copyright Mozilla Foundation, and modified for Maek Note.
+
 import { normalizeUnicode } from 'pdfjs-dist'
 
 /**

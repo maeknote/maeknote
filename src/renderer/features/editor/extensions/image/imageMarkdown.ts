@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import type MarkdownIt from 'markdown-it'
 import type Token from 'markdown-it/lib/token.mjs'
 import { defaultMarkdownSerializer, type MarkdownSerializerState } from 'prosemirror-markdown'

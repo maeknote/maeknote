@@ -4,6 +4,7 @@
   "productName": "Maek Note",
   "description": "AI-Native Context Engine - Local-first productivity tool",
   "main": "./out/main/index.js",
+  "license": "AGPL-3.0-or-later",
   "author": "Maek <maeknote@gmail.com>",
   "homepage": "https://github.com/maeknote/maeknote-app",
   "scripts": {

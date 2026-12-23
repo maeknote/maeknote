@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // Frontmatter split/compose — the one implementation shared by the editor
 // (renderer) and the database writer (main). Two copies drift, and drifting
 // boundaries silently rewrite files on round-trip.

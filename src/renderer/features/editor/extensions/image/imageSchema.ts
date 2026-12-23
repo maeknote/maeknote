@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import { InputRule, mergeAttributes, nodeInputRule } from '@tiptap/core'
 import TiptapImage, { inputRegex, type ImageOptions } from '@tiptap/extension-image'
 import { noteMediaKind } from '../../../../../shared/noteMedia'

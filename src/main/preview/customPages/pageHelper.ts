@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // Body of `_api/page.js`, the authoring helper pages load with
 // `<script src="_api/page.js"></script>`. Keep it identical to the web
 // version's helper so a page behaves the same in both apps.

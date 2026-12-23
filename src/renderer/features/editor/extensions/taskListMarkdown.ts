@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import TaskList from '@tiptap/extension-task-list'
 import taskListPlugin from 'markdown-it-task-lists'
 import type MarkdownIt from 'markdown-it'

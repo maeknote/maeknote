@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // HTML comments (`<!-- … -->`) survive a round trip through the editor.
 //
 // tiptap-markdown renders Markdown to HTML and parses that HTML into the

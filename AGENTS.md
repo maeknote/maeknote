@@ -251,6 +251,12 @@ See [docs/design-docs/core-beliefs.md](./docs/design-docs/core-beliefs.md) for o
 - **Data in the App, Views by Skills**: The app owns editing data and its contract (file formats, indexes, page API); new views are built as skills, and native views do not grow
 - **Data in the App, Views by Skills**: The app owns editing data and its contract (file formats, indexes, page API); new views are built as skills, and native views do not grow
 
+## Licensing
+
+The app is AGPL-3.0-or-later; `resources/agent-skills/`, `src/slides-kit/`, and files marked
+`SPDX-License-Identifier: MIT` are MIT (see the License section of `README.md`). When the slides kit
+starts importing another app file, mark that file MIT. Keep the license header of ported code.
+
 ## Release Versioning
 
 Unless the user explicitly requests otherwise, increment only the patch version.

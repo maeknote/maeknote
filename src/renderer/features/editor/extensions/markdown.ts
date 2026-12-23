@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import { Markdown } from 'tiptap-markdown'
 import { Extension } from '@tiptap/core'
 import type MarkdownIt from 'markdown-it'

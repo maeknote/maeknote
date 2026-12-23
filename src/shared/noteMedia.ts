@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 export const NOTE_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'] as const
 export const NOTE_VIDEO_EXTENSIONS = ['.mp4', '.m4v', '.mov', '.webm', '.mkv'] as const
 
