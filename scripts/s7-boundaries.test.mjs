@@ -245,6 +245,49 @@ test('queued work revalidates document generation, and blocked attempts do not r
   assert.equal(mutation, false)
 })
 
+test('a synchronous request is always answered, also when its handler fails after an await', async () => {
+  const contents = new Contents()
+  const security = new IpcSecurity(APP_UI_URL, () => {})
+  security.register(contents)
+  const handlers = new Map()
+  const registrar = security.registrar(
+    { handle: () => {}, on: (name, fn) => handlers.set(name, fn) },
+    () => {},
+    (_event, channel) => {
+      if (channel === 'refused') throw new Error('No policy')
+    }
+  )
+  const request = async (channel, handler) => {
+    registrar.on(channel, handler)
+    const event = { sender: contents, senderFrame: contents.mainFrame, returnValue: undefined }
+    handlers.get(channel)(event)
+    await new Promise((resolve) => setImmediate(resolve))
+    return event.returnValue
+  }
+  const denied = { success: false, error: 'This request is not allowed' }
+  assert.equal(
+    await request('answered', async (event) => {
+      await Promise.resolve()
+      event.returnValue = 'late answer'
+    }),
+    'late answer'
+  )
+  assert.deepEqual(
+    await request('failing', async () => {
+      await Promise.resolve()
+      throw new Error('Clipboard unavailable')
+    }),
+    denied
+  )
+  assert.deepEqual(
+    await request('throwing', () => {
+      throw new Error('Synchronous failure')
+    }),
+    denied
+  )
+  assert.deepEqual(await request('refused', () => assert.fail('must not run')), denied)
+})
+
 test('every registered IPC channel has an explicit policy and unknown channels fail closed', async () => {
   await fixture(async ({ files, root }) => {
     const policy = new IpcFilePolicy(files, root)
