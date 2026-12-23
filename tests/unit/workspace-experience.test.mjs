@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { tmpdir } from 'node:os'
 import { loadTs } from '../lib/loadTs.mjs'
 
@@ -54,6 +55,7 @@ test('concurrent duplicate reserves distinct names and preserves clipboard-indep
 test('directory listings are shared, content-only change reuses listings, structural change invalidates', async () =>
   fixture(async (root) => {
     await writeFile(join(root, 'a.md'), 'a')
+    await sleep(60) // Only a folder that has settled is kept.
     const first = await readDirectoryIndexed(root)
     const before = directoryIndexMetrics()
     await writeFile(join(root, 'a.md'), 'changed body')
@@ -64,6 +66,11 @@ test('directory listings are shared, content-only change reuses listings, struct
     assert.notEqual(changed, first)
     assert.deepEqual(changed.map((entry) => entry.name).sort(), ['a.md', 'b.md'])
     assert.ok(directoryIndexMetrics().hits > before.hits)
+    // Changes in quick succession, faster than some file systems can tell apart.
+    for (let count = 3; count <= 12; count++) {
+      await writeFile(join(root, `${count}.md`), '')
+      assert.equal((await readDirectoryIndexed(root)).length, count)
+    }
   }))
 
 test('content-only and idempotent batches keep the immutable tree identity', () => {

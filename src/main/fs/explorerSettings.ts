@@ -34,7 +34,13 @@ function normalizeFolderList(value: unknown): string[] {
   return [...new Set(folders)].slice(0, 200)
 }
 
-const cache = new Map<string, { mtimeMs: number; settings: ExplorerSettings }>()
+const cache = new Map<string, { version: string; settings: ExplorerSettings }>()
+
+/** Changes with every write. Time alone does not: some file systems record it in steps of 4 ms. */
+function fileVersion(file: string): string {
+  const { mtimeMs, size, ino } = statSync(file)
+  return `${mtimeMs}:${size}:${ino}`
+}
 
 function settingsPath(rootPath: string): string {
   return workspaceMetadataPath(rootPath, 'explorer-settings.json')
@@ -60,16 +66,16 @@ function normalize(value: unknown): ExplorerSettings {
   }
 }
 
-/** Reads the settings (cached by mtime). Missing or invalid files give defaults. */
+/** Reads the settings, from the cache while the file is unchanged. Missing or invalid files give defaults. */
 export function readExplorerSettings(rootPath: string): ExplorerSettings {
   const file = settingsPath(rootPath)
   try {
     if (!existsSync(file)) return DEFAULT_EXPLORER_SETTINGS
-    const { mtimeMs } = statSync(file)
+    const version = fileVersion(file)
     const cached = cache.get(rootPath)
-    if (cached && cached.mtimeMs === mtimeMs) return cached.settings
+    if (cached?.version === version) return cached.settings
     const settings = normalize(JSON.parse(readFileSync(file, 'utf8')))
-    cache.set(rootPath, { mtimeMs, settings })
+    cache.set(rootPath, { version, settings })
     return settings
   } catch {
     return DEFAULT_EXPLORER_SETTINGS
@@ -84,7 +90,7 @@ export function writeExplorerSettings(rootPath: string, next: ExplorerSettings):
   const tmp = `${file}.${process.pid}.tmp`
   writeFileSync(tmp, JSON.stringify(settings, null, 2) + '\n', 'utf8')
   renameSync(tmp, file)
-  cache.set(rootPath, { mtimeMs: statSync(file).mtimeMs, settings })
+  cache.set(rootPath, { version: fileVersion(file), settings })
   return settings
 }
 
