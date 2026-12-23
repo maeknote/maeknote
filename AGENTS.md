@@ -8,31 +8,31 @@ This file is the map for coding agents, and for people. `CLAUDE.md` is a link to
 
 ## Where things are
 
-| Path | Contents |
-|---|---|
-| `src/main/` | Main process: files, indexes, permissions, windows, updates |
-| `src/preload/` | `window.api`, the only way the renderer reaches the main process |
-| `src/renderer/features/` | The interface, one folder per feature |
-| `src/renderer/shared/` | Components, hooks and design tokens used by several features |
-| `src/shared/` | Code and types that both processes use. No Electron imports |
-| `src/slides-kit/` | Slide renderer that `maek-slides` pages load. Built into `resources/agent-skills/maek-slides/kit/` |
-| `resources/agent-skills/` | Skills that teach coding agents to build pages and databases for Maek Note |
-| `resources/onboarding-guide/` | Notes copied into the first workspace |
-| `tests/` | Unit tests and window tests ([tests/README.md](./tests/README.md)) |
-| `docs/` | Features, design decisions, guides |
+| Path                          | Contents                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `src/main/`                   | Main process: files, indexes, permissions, windows, updates                                        |
+| `src/preload/`                | `window.api`, the only way the renderer reaches the main process                                   |
+| `src/renderer/features/`      | The interface, one folder per feature                                                              |
+| `src/renderer/shared/`        | Components, hooks and design tokens used by several features                                       |
+| `src/shared/`                 | Code and types that both processes use. No Electron imports                                        |
+| `src/slides-kit/`             | Slide renderer that `maek-slides` pages load. Built into `resources/agent-skills/maek-slides/kit/` |
+| `resources/agent-skills/`     | Skills that teach coding agents to build pages and databases for Maek Note                         |
+| `resources/onboarding-guide/` | Notes copied into the first workspace                                                              |
+| `tests/`                      | Unit tests and window tests ([tests/README.md](./tests/README.md))                                 |
+| `docs/`                       | Features, design decisions, guides                                                                 |
 
 [ARCHITECTURE.md](./ARCHITECTURE.md) explains the processes, the data and the main flows.
 
-| Start reading at | For |
-|---|---|
-| `src/main/index.ts` | Startup and shutdown order |
-| `src/main/ipc/`, `src/shared/types/` | Requests of one feature, and their types, in files of the same name |
-| `src/main/security/appSecurity.ts` | The gate every request passes |
-| `src/main/fs/safeWrite.ts` | How a file is saved without losing someone else's change |
-| `src/main/preview/customPages/host.ts` | HTML pages and their save API |
-| `src/main/maek/databaseSync.ts` | Keeping the database index in step with the disk |
-| `src/renderer/features/editor/stores/tabStore.ts` | Open tabs and panes |
-| `src/renderer/features/editor/extensions/markdown.ts` | Markdown in, Markdown out |
+| Start reading at                                      | For                                                                 |
+| ----------------------------------------------------- | ------------------------------------------------------------------- |
+| `src/main/index.ts`                                   | Startup and shutdown order                                          |
+| `src/main/ipc/`, `src/shared/types/`                  | Requests of one feature, and their types, in files of the same name |
+| `src/main/security/appSecurity.ts`                    | The gate every request passes                                       |
+| `src/main/fs/safeWrite.ts`                            | How a file is saved without losing someone else's change            |
+| `src/main/preview/customPages/host.ts`                | HTML pages and their save API                                       |
+| `src/main/maek/databaseSync.ts`                       | Keeping the database index in step with the disk                    |
+| `src/renderer/features/editor/stores/tabStore.ts`     | Open tabs and panes                                                 |
+| `src/renderer/features/editor/extensions/markdown.ts` | Markdown in, Markdown out                                           |
 
 ## Commands
 
@@ -75,21 +75,21 @@ request.
 
 ## Documents
 
-| Topic | Document |
-|---|---|
-| Editor, tabs, splits, previews | [features/editor.md](./docs/features/editor.md) |
-| File tree, workspaces, watching | [features/explorer.md](./docs/features/explorer.md) |
-| Databases | [features/database.md](./docs/features/database.md), [DATABASE.md](./docs/DATABASE.md) |
-| CSV editing | [features/spreadsheet.md](./docs/features/spreadsheet.md) |
-| HTML pages | [features/html-preview.md](./docs/features/html-preview.md), [design-docs/html-page-runtime.md](./docs/design-docs/html-page-runtime.md) |
-| Links between notes | [features/backlinks.md](./docs/features/backlinks.md) |
-| Search | [features/search.md](./docs/features/search.md) |
-| Settings and skills | [features/settings.md](./docs/features/settings.md) |
-| First start | [features/onboarding.md](./docs/features/onboarding.md) |
-| Updates and releases | [features/updater.md](./docs/features/updater.md), [RELEASE.md](./docs/RELEASE.md) |
-| Component gallery (development) | [features/design-studio.md](./docs/features/design-studio.md) |
-| File access rules | [design-docs/renderer-file-authority.md](./docs/design-docs/renderer-file-authority.md) |
-| Libraries | [references/tiptap.md](./docs/references/tiptap.md), [references/react-arborist.md](./docs/references/react-arborist.md) |
+| Topic                           | Document                                                                                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Editor, tabs, splits, previews  | [features/editor.md](./docs/features/editor.md)                                                                                          |
+| File tree, workspaces, watching | [features/explorer.md](./docs/features/explorer.md)                                                                                      |
+| Databases                       | [features/database.md](./docs/features/database.md), [DATABASE.md](./docs/DATABASE.md)                                                   |
+| CSV editing                     | [features/spreadsheet.md](./docs/features/spreadsheet.md)                                                                                |
+| HTML pages                      | [features/html-preview.md](./docs/features/html-preview.md), [design-docs/html-page-runtime.md](./docs/design-docs/html-page-runtime.md) |
+| Links between notes             | [features/backlinks.md](./docs/features/backlinks.md)                                                                                    |
+| Search                          | [features/search.md](./docs/features/search.md)                                                                                          |
+| Settings and skills             | [features/settings.md](./docs/features/settings.md)                                                                                      |
+| First start                     | [features/onboarding.md](./docs/features/onboarding.md)                                                                                  |
+| Updates and releases            | [features/updater.md](./docs/features/updater.md), [RELEASE.md](./docs/RELEASE.md)                                                       |
+| Component gallery (development) | [features/design-studio.md](./docs/features/design-studio.md)                                                                            |
+| File access rules               | [design-docs/renderer-file-authority.md](./docs/design-docs/renderer-file-authority.md)                                                  |
+| Libraries                       | [references/tiptap.md](./docs/references/tiptap.md), [references/react-arborist.md](./docs/references/react-arborist.md)                 |
 
 ## Commits
 

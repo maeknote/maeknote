@@ -59,13 +59,13 @@ The runtime lives in `src/main/preview/customPages/` and has no Electron imports
 
 Pages can save workspace files through a small API under `_api` (any folder depth):
 
-| Request | Mode |
-|---|---|
-| `GET _api/health` | both |
-| `GET`/`PUT _api/resources/<name>` | manifest |
-| `GET`/`PUT _api/files/<path>` | free |
-| `POST _api/transaction` | both |
-| `GET _api/page.js` | both (authoring helper) |
+| Request                           | Mode                    |
+| --------------------------------- | ----------------------- |
+| `GET _api/health`                 | both                    |
+| `GET`/`PUT _api/resources/<name>` | manifest                |
+| `GET`/`PUT _api/files/<path>`     | free                    |
+| `POST _api/transaction`           | both                    |
+| `GET _api/page.js`                | both (authoring helper) |
 
 - **Manifest pages** declare their files in `<page>.maek.json` or a folder `maek.page.json` and
   save without asking.
@@ -118,11 +118,11 @@ differently here.
 
 These read the backlink index ([backlinks.md](./backlinks.md)) under the same read grant as `page.query()`:
 
-| Helper | Request | Returns |
-|---|---|---|
-| `page.links(path)` | `GET _api/links?path=` | `{ path, outgoing: [{ path, title, kind, lines }], backlinks: [{ path, title, snippets }] }` |
+| Helper                                     | Request                | Returns                                                                                                                 |
+| ------------------------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `page.links(path)`                         | `GET _api/links?path=` | `{ path, outgoing: [{ path, title, kind, lines }], backlinks: [{ path, title, snippets }] }`                            |
 | `page.linkGraph({ from, include, limit })` | `POST _api/link-graph` | `{ nodes: [{ path, title, folder, kind, outgoing, backlinks }], edges: [{ source, target, count }], total, truncated }` |
-| `page.openNote(path, mode?)` | `POST _api/open` | Opens the file in a tab of the window that shows the page |
+| `page.openNote(path, mode?)`               | `POST _api/open`       | Opens the file in a tab of the window that shows the page                                                               |
 
 - `kind` is `note`, `file`, `folder` (databases too) or `missing`. `linkGraph` includes orphan notes and, by default, missing targets but not files (`include: { missing, files }`). `limit` keeps the most connected nodes (default 2000, max 10000).
 - Images are never links here, and self-links are dropped.
@@ -202,7 +202,7 @@ and blocked remote image loading.
   start of `<head>` of every served HTML document. The renderer posts
   `{ type: 'maek:preview-activity', active }` on load, on ready, on window
   visibility change and when `PreviewPane`'s `isActive` changes. While inactive
-  or while the window is hidden only recurring *function* `setInterval`
+  or while the window is hidden only recurring _function_ `setInterval`
   callbacks are skipped; `setTimeout`, string intervals, animation frames,
   network, saving and permissions are unchanged. Pages receive a
   `maek:preview-activity` window event. Top-level (standalone) pages are

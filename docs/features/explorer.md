@@ -683,30 +683,30 @@ After New Note / New Folder from the tree, `FileTree` waits for the node to reac
 
 ## Dependencies
 
-| Package                        | Purpose                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Package                        | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `react-arborist`               | Virtualized tree component. `patches/react-arborist+3.4.3.patch` (ESM and CJS builds) adds folder-only drop targets, outer-area drop, padding-aware drop container, and a selective `TreeApi.update`: only `data`, accessors and `disableDrag` rebuild nodes; open state and search rebuild the visible list; width/height-only changes skip row re-renders. Covered by `node --test tests/unit/tree-update.test.mjs`. |
-| `react-virtualized-auto-sizer` | Responsive sizing                                                                                                                                                                                                                                                                                                                                                                                     |
-| `chokidar`                     | File system watching (Main)                                                                                                                                                                                                                                                                                                                                                                           |
-| `zustand`                      | State management                                                                                                                                                                                                                                                                                                                                                                                      |
-| `lucide-react`                 | Context menu icons                                                                                                                                                                                                                                                                                                                                                                                    |
+| `react-virtualized-auto-sizer` | Responsive sizing                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `chokidar`                     | File system watching (Main)                                                                                                                                                                                                                                                                                                                                                                                            |
+| `zustand`                      | State management                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `lucide-react`                 | Context menu icons                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ---
 
 ## Related Files (Outside Feature)
 
-| File                                              | Purpose                                         |
-| ------------------------------------------------- | ----------------------------------------------- |
+| File                                              | Purpose                                                   |
+| ------------------------------------------------- | --------------------------------------------------------- |
 | `src/main/ipc/`                                   | IPC handlers: `workspace`, `explorer`, `watcher`, `files` |
-| `src/main/fs/watchPolicy.ts`                      | Watch policy builder for full vs reduced mode   |
-| `src/main/fs/watchService/index.ts`               | Utility-process watcher session manager         |
-| `src/main/workers/fileWatcherWorker.ts`           | Chokidar worker entry point                     |
-| `src/main/fs/fileSystem.ts`                       | Async workspace scan and shallow rescan helpers |
-| `src/main/fs/eventDam.ts`                         | Event batching                                  |
-| `src/main/fs/moveValidation.ts`                   | Move validation                                 |
-| `src/preload/api.ts`                              | IPC bridge                                      |
-| `src/shared/types/`                               | Shared types, one file per feature              |
-| `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete)      |
+| `src/main/fs/watchPolicy.ts`                      | Watch policy builder for full vs reduced mode             |
+| `src/main/fs/watchService/index.ts`               | Utility-process watcher session manager                   |
+| `src/main/workers/fileWatcherWorker.ts`           | Chokidar worker entry point                               |
+| `src/main/fs/fileSystem.ts`                       | Async workspace scan and shallow rescan helpers           |
+| `src/main/fs/eventDam.ts`                         | Event batching                                            |
+| `src/main/fs/moveValidation.ts`                   | Move validation                                           |
+| `src/preload/api.ts`                              | IPC bridge                                                |
+| `src/shared/types/`                               | Shared types, one file per feature                        |
+| `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete)                |
 
 ## Duplicate, reveal and shared indexes
 

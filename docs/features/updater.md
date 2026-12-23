@@ -26,12 +26,12 @@ UpdateBanner renders when:
 
 User actions on the banner round-trip through the main process so persistence stays authoritative:
 
-| Action | Flow |
-|--------|------|
-| **Update now** | `checkForUpdatesNow()` → `update:check` → patch state with result |
-| **Later** | `deferUpdate()` → patch `userDecision: 'deferred'`, `bannerVisible: false`, set `hiddenForSession` |
-| **Restart to Update** (when downloaded) | `restartToUpdate()` → `update:installNow` |
-| **Retry** (on error) | Same as **Update now** |
+| Action                                  | Flow                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Update now**                          | `checkForUpdatesNow()` → `update:check` → patch state with result                                  |
+| **Later**                               | `deferUpdate()` → patch `userDecision: 'deferred'`, `bannerVisible: false`, set `hiddenForSession` |
+| **Restart to Update** (when downloaded) | `restartToUpdate()` → `update:installNow`                                                          |
+| **Retry** (on error)                    | Same as **Update now**                                                                             |
 
 `hiddenForSession` is reset every launch so a deferred update reappears on the next session.
 
@@ -41,13 +41,13 @@ User actions on the banner round-trip through the main process so persistence st
 
 All channels live under the `update:` namespace in `src/shared/constants.ts`.
 
-| Channel | Direction | Purpose |
-|---------|-----------|---------|
-| `update:state:get` | R → M | Read persisted update state |
-| `update:state:set` | R → M | Patch persisted update state, return new full state |
-| `update:state:changed` | M → R | Push notification when persisted state changes |
-| `update:check` | R → M | Trigger an immediate update check |
-| `update:installNow` | R → M | Quit and install a downloaded update |
+| Channel                | Direction | Purpose                                             |
+| ---------------------- | --------- | --------------------------------------------------- |
+| `update:state:get`     | R → M     | Read persisted update state                         |
+| `update:state:set`     | R → M     | Patch persisted update state, return new full state |
+| `update:state:changed` | M → R     | Push notification when persisted state changes      |
+| `update:check`         | R → M     | Trigger an immediate update check                   |
+| `update:installNow`    | R → M     | Quit and install a downloaded update                |
 
 ---
 

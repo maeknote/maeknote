@@ -343,23 +343,23 @@ the start of that line never joins into hidden text. Such a fold is persisted as
 `stores/tabStore.ts` creates one store. Each file in `stores/tabs/` provides the state and actions
 of one concern, and `stores/tabs/types.ts` declares all of them:
 
-| File | Concern |
-|------|---------|
-| `documents.ts` | Open documents: opening, focusing, closing, and reopening them |
-| `content.ts` | The text of each note, its unsaved changes, and what is known about the file on disk |
-| `views.ts` | Views and their panes: single tabs, splits, and moving documents between them |
-| `tabBar.ts` | The order of views in the tab bar and their colored groups |
-| `previews.ts` | Scroll positions, preview zoom, and preview refresh |
-| `paths.ts` | Renames and moves: tabs are identified by file path |
-| `session.ts` | What `.maek/tabs.json` stores and restores |
+| File           | Concern                                                                              |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `documents.ts` | Open documents: opening, focusing, closing, and reopening them                       |
+| `content.ts`   | The text of each note, its unsaved changes, and what is known about the file on disk |
+| `views.ts`     | Views and their panes: single tabs, splits, and moving documents between them        |
+| `tabBar.ts`    | The order of views in the tab bar and their colored groups                           |
+| `previews.ts`  | Scroll positions, preview zoom, and preview refresh                                  |
+| `paths.ts`     | Renames and moves: tabs are identified by file path                                  |
+| `session.ts`   | What `.maek/tabs.json` stores and restores                                           |
 
 An open document is a `TabItem` (`types.ts`). These fields decide whether it has unsaved changes:
 
-| Field | Meaning |
-|-------|---------|
-| `bodyContent` | The current Markdown body, as Tiptap writes it |
-| `savedBodyContent` | The body at the last save |
-| `diskFileContent` | The whole file as last read or written, frontmatter included |
+| Field                | Meaning                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `bodyContent`        | The current Markdown body, as Tiptap writes it                                                                                        |
+| `savedBodyContent`   | The body at the last save                                                                                                             |
+| `diskFileContent`    | The whole file as last read or written, frontmatter included                                                                          |
 | `diskNormalizedBody` | The file's body as Tiptap writes it, taken when the editor mounts; the baseline that tells a real change from a formatting difference |
 
 `recentlyClosedTabs` is renderer-only history. It restores editor/preview tabs and their last
@@ -683,21 +683,21 @@ these commands disabled, with a "Coming soon" badge. It leaves **Video** out.
 
 ## Related Files (Outside Feature)
 
-| File                                                      | Purpose                                                                                                                                 |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main/ipc/files.ts`                                   | IPC handlers for file operations                                                                                                        |
-| `src/main/ipc/preview.ts`                                 | IPC handlers for view kinds, preview source loading and media streams                                                                   |
-| `src/main/ipc/noteImages.ts`                              | IPC handlers for image dialogs, clipboard reads and note image import                                                                   |
-| `src/main/ipc/session.ts`                                 | IPC handlers for tab session persistence, recent files and folded headings                                                              |
-| `src/main/ipc/windows.ts`                                 | IPC handlers for windows, including preview pinch-zoom gating                                                                           |
-| `src/main/fs/noteImageImport.ts`                          | Copies imported images and videos into note-local `.maek-assets/` folders                                                               |
-| `src/main/preview/previewResolver.ts`                     | Maps previewable file paths to preview formats, renderer kinds, byte limits, and source metadata                                        |
-| `src/main/maek/maekManager.ts`                            | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` with support for session payload versions 1 and 2                          |
-| `src/preload/api.ts`                                      | IPC bridge for file I/O, preview source reads, preview zoom gating, and image import dialogs                                            |
-| `src/shared/types/`                                       | `files`, `preview`, `noteImages` and `session`: the request, result and saved-tab types                                                 |
-| `src/shared/constants.ts`                                 | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels                                                        |
-| `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription                                                                                                             |
-| `src/renderer/layouts/MainLayout.tsx`                     | Editor panel container                                                                                                                  |
+| File                                                      | Purpose                                                                                                        |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `src/main/ipc/files.ts`                                   | IPC handlers for file operations                                                                               |
+| `src/main/ipc/preview.ts`                                 | IPC handlers for view kinds, preview source loading and media streams                                          |
+| `src/main/ipc/noteImages.ts`                              | IPC handlers for image dialogs, clipboard reads and note image import                                          |
+| `src/main/ipc/session.ts`                                 | IPC handlers for tab session persistence, recent files and folded headings                                     |
+| `src/main/ipc/windows.ts`                                 | IPC handlers for windows, including preview pinch-zoom gating                                                  |
+| `src/main/fs/noteImageImport.ts`                          | Copies imported images and videos into note-local `.maek-assets/` folders                                      |
+| `src/main/preview/previewResolver.ts`                     | Maps previewable file paths to preview formats, renderer kinds, byte limits, and source metadata               |
+| `src/main/maek/maekManager.ts`                            | `saveTabSession()`, `loadTabSession()` for `.maek/tabs.json` with support for session payload versions 1 and 2 |
+| `src/preload/api.ts`                                      | IPC bridge for file I/O, preview source reads, preview zoom gating, and image import dialogs                   |
+| `src/shared/types/`                                       | `files`, `preview`, `noteImages` and `session`: the request, result and saved-tab types                        |
+| `src/shared/constants.ts`                                 | FILE/EDITOR/WINDOW IPC channel names, preview channels, and tab session channels                               |
+| `src/renderer/features/explorer/stores/workspaceStore.ts` | fileOpenIntent subscription                                                                                    |
+| `src/renderer/layouts/MainLayout.tsx`                     | Editor panel container                                                                                         |
 
 ## View groups and retained previews
 

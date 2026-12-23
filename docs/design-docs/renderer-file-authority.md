@@ -29,15 +29,15 @@ attempts do not revoke the working workspace.
 
 ## Permission sources
 
-| Source | Access |
-|---|---|
-| Native folder selection | Persisted workspace root; current window may activate it |
-| Initial workspace creation | Only a child of the default Desktop or a native selected parent; the resulting root is approved |
-| Existing install migration | Previously registered/last workspace roots, once, from app storage |
-| Native file selection or File-backed drop | Window-bound read/import source; no external write authority |
-| Trusted native paste | Snapshot of actual clipboard file paths at the input event; public clipboard reads cannot add paths |
-| Successful external preview | Persisted read permission for that exact canonical file; no parent permission |
-| Renderer path string, fake File, synthetic paste | No new permission |
+| Source                                           | Access                                                                                              |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Native folder selection                          | Persisted workspace root; current window may activate it                                            |
+| Initial workspace creation                       | Only a child of the default Desktop or a native selected parent; the resulting root is approved     |
+| Existing install migration                       | Previously registered/last workspace roots, once, from app storage                                  |
+| Native file selection or File-backed drop        | Window-bound read/import source; no external write authority                                        |
+| Trusted native paste                             | Snapshot of actual clipboard file paths at the input event; public clipboard reads cannot add paths |
+| Successful external preview                      | Persisted read permission for that exact canonical file; no parent permission                       |
+| Renderer path string, fake File, synthetic paste | No new permission                                                                                   |
 
 Device-local roots and exact file reads live in `userData/.maek/file-access.json`, atomically replaced
 with restrictive file permissions. Source proofs are kept in main memory and cleared on workspace or

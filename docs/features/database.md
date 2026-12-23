@@ -211,7 +211,6 @@ Timeline dates use local ISO calendar-day parsing, include today and 365-day mar
 
 See [CSV spreadsheet editor](./spreadsheet.md) for regression commands and the independent structured-data implementation record.
 
-
 ### Large All notes indexes
 
 All notes opens its tab immediately. After 300 ms, long scans show Finding notes
@@ -230,7 +229,6 @@ workspaces (2k/20k/50k/100k), warm filesystem cache. The default is 2k notes onc
 bundles the pinned pre-change sync with the walk cap removed; `--sizes 2000 --runs 1` selects
 a shorter run. The harness asserts complete row counts, first-index reads, and
 zero content reads after a fresh-process restart.
-
 
 2026-11-16 diagnostic observations (warm cache): at 2k notes the first sync was
 442 ms median and restart sync 314 ms; at 50k they were 12.95 s and 9.04 s.

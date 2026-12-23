@@ -14,11 +14,11 @@
 npm install @tiptap/react @tiptap/pm @tiptap/starter-kit
 ```
 
-| Package | Purpose |
-|---------|---------|
-| `@tiptap/react` | React bindings (useEditor, EditorContent) |
-| `@tiptap/pm` | ProseMirror dependencies |
-| `@tiptap/starter-kit` | Common extensions bundle |
+| Package               | Purpose                                   |
+| --------------------- | ----------------------------------------- |
+| `@tiptap/react`       | React bindings (useEditor, EditorContent) |
+| `@tiptap/pm`          | ProseMirror dependencies                  |
+| `@tiptap/starter-kit` | Common extensions bundle                  |
 
 ---
 
@@ -31,7 +31,7 @@ import StarterKit from '@tiptap/starter-kit'
 function Editor() {
   const editor = useEditor({
     extensions: [StarterKit],
-    content: '<p>Hello World!</p>',
+    content: '<p>Hello World!</p>'
   })
 
   return <EditorContent editor={editor} />
@@ -42,14 +42,14 @@ function Editor() {
 
 ## Editor Configuration
 
-| Option | Type | Description |
-|--------|------|-------------|
-| `extensions` | `Extension[]` | Required list of extensions |
-| `content` | `string \| JSON` | Initial content (HTML or JSON) |
-| `editable` | `boolean` | Allow editing |
-| `autofocus` | `boolean \| 'start' \| 'end'` | Focus on mount |
-| `editorProps` | `EditorProps` | ProseMirror editor props |
-| `onUpdate` | `({ editor }) => void` | Content change callback |
+| Option        | Type                          | Description                    |
+| ------------- | ----------------------------- | ------------------------------ |
+| `extensions`  | `Extension[]`                 | Required list of extensions    |
+| `content`     | `string \| JSON`              | Initial content (HTML or JSON) |
+| `editable`    | `boolean`                     | Allow editing                  |
+| `autofocus`   | `boolean \| 'start' \| 'end'` | Focus on mount                 |
+| `editorProps` | `EditorProps`                 | ProseMirror editor props       |
+| `onUpdate`    | `({ editor }) => void`        | Content change callback        |
 
 ### EditorProps (ProseMirror)
 
@@ -59,9 +59,9 @@ const editor = useEditor({
   content: '',
   editorProps: {
     attributes: {
-      class: 'prose prose-neutral max-w-none focus:outline-none',
-    },
-  },
+      class: 'prose prose-neutral max-w-none focus:outline-none'
+    }
+  }
 })
 ```
 
@@ -69,12 +69,12 @@ const editor = useEditor({
 
 ## Editor Instance Properties
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `isEditable` | `boolean` | Whether editing is enabled |
-| `isEmpty` | `boolean` | No content check |
-| `isFocused` | `boolean` | Focus state |
-| `isDestroyed` | `boolean` | Instance destroyed |
+| Property      | Type      | Description                |
+| ------------- | --------- | -------------------------- |
+| `isEditable`  | `boolean` | Whether editing is enabled |
+| `isEmpty`     | `boolean` | No content check           |
+| `isFocused`   | `boolean` | Focus state                |
+| `isDestroyed` | `boolean` | Instance destroyed         |
 
 ---
 
@@ -96,37 +96,37 @@ Multiple commands execute in a single transaction.
 
 ### Common Commands
 
-| Command | Description |
-|---------|-------------|
-| `setContent(content)` | Replace entire document |
-| `insertContent(content)` | Insert at cursor |
-| `clearContent()` | Remove all content |
-| `focus()` | Focus editor |
-| `blur()` | Remove focus |
-| `selectAll()` | Select entire document |
+| Command                  | Description             |
+| ------------------------ | ----------------------- |
+| `setContent(content)`    | Replace entire document |
+| `insertContent(content)` | Insert at cursor        |
+| `clearContent()`         | Remove all content      |
+| `focus()`                | Focus editor            |
+| `blur()`                 | Remove focus            |
+| `selectAll()`            | Select entire document  |
 
 ### Mark Commands
 
-| Command | Description |
-|---------|-------------|
-| `toggleBold()` | Toggle bold mark |
-| `toggleItalic()` | Toggle italic mark |
-| `toggleStrike()` | Toggle strikethrough |
-| `toggleCode()` | Toggle inline code |
-| `setLink({ href })` | Apply link |
-| `unsetLink()` | Remove link |
+| Command             | Description          |
+| ------------------- | -------------------- |
+| `toggleBold()`      | Toggle bold mark     |
+| `toggleItalic()`    | Toggle italic mark   |
+| `toggleStrike()`    | Toggle strikethrough |
+| `toggleCode()`      | Toggle inline code   |
+| `setLink({ href })` | Apply link           |
+| `unsetLink()`       | Remove link          |
 
 ### Node Commands
 
-| Command | Description |
-|---------|-------------|
-| `toggleHeading({ level })` | Toggle heading (1-6) |
-| `toggleBulletList()` | Toggle bullet list |
-| `toggleOrderedList()` | Toggle numbered list |
-| `toggleTaskList()` | Toggle checkbox list |
-| `toggleCodeBlock()` | Toggle code block |
-| `toggleBlockquote()` | Toggle blockquote |
-| `setHorizontalRule()` | Insert horizontal rule |
+| Command                    | Description            |
+| -------------------------- | ---------------------- |
+| `toggleHeading({ level })` | Toggle heading (1-6)   |
+| `toggleBulletList()`       | Toggle bullet list     |
+| `toggleOrderedList()`      | Toggle numbered list   |
+| `toggleTaskList()`         | Toggle checkbox list   |
+| `toggleCodeBlock()`        | Toggle code block      |
+| `toggleBlockquote()`       | Toggle blockquote      |
+| `setHorizontalRule()`      | Insert horizontal rule |
 
 ### Command Testing (Dry Run)
 
@@ -169,8 +169,8 @@ import StarterKit from '@tiptap/starter-kit'
 
 StarterKit.configure({
   heading: { levels: [1, 2, 3] },
-  codeBlock: false,  // Using CodeBlockLowlight instead
-  dropcursor: false, // Disabled for custom behavior
+  codeBlock: false, // Using CodeBlockLowlight instead
+  dropcursor: false // Disabled for custom behavior
 })
 ```
 
@@ -182,7 +182,7 @@ StarterKit.configure({
 import Placeholder from '@tiptap/extension-placeholder'
 
 Placeholder.configure({
-  placeholder: "Type '/' for commands...",
+  placeholder: "Type '/' for commands..."
 })
 ```
 
@@ -193,7 +193,7 @@ import { Markdown } from 'tiptap-markdown'
 
 Markdown.configure({
   html: false,
-  transformPastedText: true,
+  transformPastedText: true
 })
 
 // Get markdown from storage
@@ -222,6 +222,7 @@ import TableCell from '@tiptap/extension-table-cell'
 ```
 
 Table commands:
+
 - `insertTable({ rows, cols })`
 - `addRowAfter()` / `addRowBefore()`
 - `addColumnAfter()` / `addColumnBefore()`
@@ -239,7 +240,7 @@ const lowlight = createLowlight(common)
 CodeBlockLowlight.configure({
   lowlight,
   defaultLanguage: 'plaintext',
-  HTMLAttributes: { class: 'tiptap-code-block' },
+  HTMLAttributes: { class: 'tiptap-code-block' }
 })
 ```
 
@@ -255,8 +256,8 @@ Link.configure({
   HTMLAttributes: {
     class: 'maek-link',
     rel: 'noopener noreferrer',
-    target: null,
-  },
+    target: null
+  }
 })
 ```
 
@@ -266,10 +267,10 @@ Link.configure({
 
 ### Extension Types
 
-| Type | Purpose |
-|------|---------|
-| Node | Block or inline content (paragraph, heading, image) |
-| Mark | Text formatting (bold, link, highlight) |
+| Type      | Purpose                                              |
+| --------- | ---------------------------------------------------- |
+| Node      | Block or inline content (paragraph, heading, image)  |
+| Mark      | Text formatting (bold, link, highlight)              |
 | Extension | Functionality without content (history, placeholder) |
 
 ### Basic Extension Structure
@@ -282,13 +283,15 @@ const MyExtension = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      'Mod-k': () => this.editor.commands.toggleLink(),
+      'Mod-k': () => this.editor.commands.toggleLink()
     }
   },
 
   addInputRules() {
-    return [/* ... */]
-  },
+    return [
+      /* ... */
+    ]
+  }
 })
 ```
 
@@ -308,7 +311,7 @@ const CustomNode = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ['div', { class: 'custom', ...HTMLAttributes }, 0]
-  },
+  }
 })
 ```
 
@@ -328,22 +331,17 @@ const SlashCommand = Extension.create({
         editor: this.editor,
         char: '/',
         command: ({ editor, range, props }) => {
-          editor.chain()
-            .deleteRange(range)
-            .insertContent(props.content)
-            .run()
+          editor.chain().deleteRange(range).insertContent(props.content).run()
         },
         items: ({ query }) => {
-          return commands.filter(item =>
-            item.title.toLowerCase().includes(query.toLowerCase())
-          )
+          return commands.filter((item) => item.title.toLowerCase().includes(query.toLowerCase()))
         },
         render: () => {
           // Return popup render functions
-        },
-      }),
+        }
+      })
     ]
-  },
+  }
 })
 ```
 
@@ -351,11 +349,11 @@ const SlashCommand = Extension.create({
 
 ## Related Files
 
-| File | Purpose |
-|------|---------|
-| [EditorPane.tsx](../../src/renderer/features/editor/components/EditorPane.tsx) | Main editor component |
-| [extensions/index.ts](../../src/renderer/features/editor/extensions/index.ts) | Extension configuration |
-| [BubbleToolbar.tsx](../../src/renderer/features/editor/components/bubble-toolbar/BubbleToolbar.tsx) | Selection toolbar |
-| [LinkHoverMenu.tsx](../../src/renderer/features/editor/components/link-hover-menu/LinkHoverMenu.tsx) | Link hover popup |
-| [SlashCommand.ts](../../src/renderer/features/editor/extensions/slash-command/slashCommand.ts) | Slash command extension |
-| [MaekTable.ts](../../src/renderer/features/editor/extensions/table/MaekTable.ts) | Custom table extension |
+| File                                                                                                 | Purpose                 |
+| ---------------------------------------------------------------------------------------------------- | ----------------------- |
+| [EditorPane.tsx](../../src/renderer/features/editor/components/EditorPane.tsx)                       | Main editor component   |
+| [extensions/index.ts](../../src/renderer/features/editor/extensions/index.ts)                        | Extension configuration |
+| [BubbleToolbar.tsx](../../src/renderer/features/editor/components/bubble-toolbar/BubbleToolbar.tsx)  | Selection toolbar       |
+| [LinkHoverMenu.tsx](../../src/renderer/features/editor/components/link-hover-menu/LinkHoverMenu.tsx) | Link hover popup        |
+| [SlashCommand.ts](../../src/renderer/features/editor/extensions/slash-command/slashCommand.ts)       | Slash command extension |
+| [MaekTable.ts](../../src/renderer/features/editor/extensions/table/MaekTable.ts)                     | Custom table extension  |

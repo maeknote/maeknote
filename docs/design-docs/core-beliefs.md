@@ -25,8 +25,8 @@
 
 **The app owns editing the user's data and the contract around it: file formats, indexes, the page API. New ways to view that data are built by agents, as skills. The set of native views does not grow.**
 
-| Native (app) | Skills (`resources/agent-skills/`) |
-|---|---|
+| Native (app)                                                                                                                        | Skills (`resources/agent-skills/`)                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Note editor, databases and their four views (table, kanban, calendar, timeline), All notes, backlinks, the link index, the page API | Link graph (`maek-graph`), note queries (`maek-dataview`), slides (`maek-slides`), dashboards and tools (`maek-html`) |
 
 - A request for a new view (a graph, a board of a different shape, a dashboard) becomes a skill or a

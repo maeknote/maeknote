@@ -1,13 +1,14 @@
 /* fe/src/App.css */
 :root {
-  --bg-color: #FFFFFF;       /* Paper White */
-  --text-primary: #171717;   /* Neutral Ink */
-  --text-secondary: #6B7280; /* Muted Text */
-  --accent-color: var(--color-maek-red);   /* Maek Red - uses dynamic variable */
+  --bg-color: #ffffff; /* Paper White */
+  --text-primary: #171717; /* Neutral Ink */
+  --text-secondary: #6b7280; /* Muted Text */
+  --accent-color: var(--color-maek-red); /* Maek Red - uses dynamic variable */
   --font-main: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
-body, html {
+body,
+html {
   margin: 0;
   padding: 0;
   height: 100%;

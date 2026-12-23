@@ -33,14 +33,14 @@ flowchart LR
   Disk -.-> Watcher
 ```
 
-| Process | Code | Job |
-|---|---|---|
-| Main | `src/main/` | Files, indexes, permissions, windows, updates |
-| Preload | `src/preload/` | Hands `window.api` to the app's own document, and to nothing else |
-| Renderer | `src/renderer/` | The interface. It asks the main process for every file |
-| File watcher | `src/main/workers/fileWatcherWorker.ts` | Chokidar outside the main event loop. Windows on the same workspace share one, and it ends with its last window |
-| Spreadsheet parser | `src/main/workers/xlsxPreviewWorker.ts` | Reads one `.xlsx` and exits, so a hostile or huge file cannot take the app down |
-| HTML pages | `src/main/preview/customPages/` | Pages from the workspace run in a sandboxed frame. Each has its own origin, and saves files through an API that checks every path |
+| Process            | Code                                    | Job                                                                                                                               |
+| ------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Main               | `src/main/`                             | Files, indexes, permissions, windows, updates                                                                                     |
+| Preload            | `src/preload/`                          | Hands `window.api` to the app's own document, and to nothing else                                                                 |
+| Renderer           | `src/renderer/`                         | The interface. It asks the main process for every file                                                                            |
+| File watcher       | `src/main/workers/fileWatcherWorker.ts` | Chokidar outside the main event loop. Windows on the same workspace share one, and it ends with its last window                   |
+| Spreadsheet parser | `src/main/workers/xlsxPreviewWorker.ts` | Reads one `.xlsx` and exits, so a hostile or huge file cannot take the app down                                                   |
+| HTML pages         | `src/main/preview/customPages/`         | Pages from the workspace run in a sandboxed frame. Each has its own origin, and saves files through an API that checks every path |
 
 The main process treats a path from the renderer as a request, not as permission. What a window may
 touch comes from the folder the user picked in a native dialog. See
@@ -51,18 +51,18 @@ touch comes from the folder the user picked in a native dialog. See
 
 `src/main/index.ts` starts everything in order. The rest is grouped by job:
 
-| Folder | Contents |
-|---|---|
-| `ipc/` | Request handlers, one file per feature. The request and result types are in the file of the same name in `src/shared/types/` |
-| `security/` | Which document may send which request, and which files it may read or write |
-| `windows/`, `workspace/` | App windows; known workspaces, scanning and watching |
-| `fs/` | Folder scan, watcher service, safe writes, move and copy checks, undo of deletes |
-| `maek/` | The `.maek` folder and databases: SQLite index, sync with the disk, manifests |
-| `backlinks/` | The link index, and rewriting links when a note moves |
-| `preview/` | Which view a file gets, media streams, the `maek-preview://` page host |
-| `agentSkills/` | Installing the bundled skills into the folders coding agents read |
-| `onboarding/` | The guide that comes with the first workspace |
-| `updater.ts`, `updateState.ts` | Updates of official builds |
+| Folder                         | Contents                                                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `ipc/`                         | Request handlers, one file per feature. The request and result types are in the file of the same name in `src/shared/types/` |
+| `security/`                    | Which document may send which request, and which files it may read or write                                                  |
+| `windows/`, `workspace/`       | App windows; known workspaces, scanning and watching                                                                         |
+| `fs/`                          | Folder scan, watcher service, safe writes, move and copy checks, undo of deletes                                             |
+| `maek/`                        | The `.maek` folder and databases: SQLite index, sync with the disk, manifests                                                |
+| `backlinks/`                   | The link index, and rewriting links when a note moves                                                                        |
+| `preview/`                     | Which view a file gets, media streams, the `maek-preview://` page host                                                       |
+| `agentSkills/`                 | Installing the bundled skills into the folders coding agents read                                                            |
+| `onboarding/`                  | The guide that comes with the first workspace                                                                                |
+| `updater.ts`, `updateState.ts` | Updates of official builds                                                                                                   |
 
 ### Renderer
 
@@ -77,15 +77,15 @@ folder of notes, and images sit in an `assets/` folder next to the note that use
 
 ### In the workspace: `.maek/`
 
-| File | Contents |
-|---|---|
-| `config.json` | Name, version and creation date of the workspace |
-| `tabs.json` | Open tabs and splits |
-| `database.sqlite` | Index of database rows, views and links between notes ([docs/DATABASE.md](docs/DATABASE.md)) |
-| `recentFiles.json` | When and how often a file was opened, for ranking search results |
-| `editor-state.json` | Folded headings per note |
-| `explorer-settings.json`, `folder-appearance.json`, `favorites.json` | Excluded and hidden files, folder icons, favorites |
-| `custom-page-backups/` | Earlier versions of files saved by HTML pages |
+| File                                                                 | Contents                                                                                     |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `config.json`                                                        | Name, version and creation date of the workspace                                             |
+| `tabs.json`                                                          | Open tabs and splits                                                                         |
+| `database.sqlite`                                                    | Index of database rows, views and links between notes ([docs/DATABASE.md](docs/DATABASE.md)) |
+| `recentFiles.json`                                                   | When and how often a file was opened, for ranking search results                             |
+| `editor-state.json`                                                  | Folded headings per note                                                                     |
+| `explorer-settings.json`, `folder-appearance.json`, `favorites.json` | Excluded and hidden files, folder icons, favorites                                           |
+| `custom-page-backups/`                                               | Earlier versions of files saved by HTML pages                                                |
 
 Deleting `.maek/` loses these settings and backups, but no note. The index is built again on the next
 start. JSON files are written through one queue per file and replaced atomically, so two windows or a

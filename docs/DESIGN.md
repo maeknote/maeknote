@@ -10,10 +10,10 @@
 
 All design tokens and shared UI components are centralized in `src/renderer/shared/`:
 
-| Directory               | Purpose                                                |
-| ----------------------- | ------------------------------------------------------ |
-| `shared/design/css/`    | CSS variables, effects, global styles                  |
-| `shared/components/`    | Shared UI components (Button, Header, Toast, etc.)     |
+| Directory            | Purpose                                            |
+| -------------------- | -------------------------------------------------- |
+| `shared/design/css/` | CSS variables, effects, global styles              |
+| `shared/components/` | Shared UI components (Button, Header, Toast, etc.) |
 
 ### CSS File Structure
 

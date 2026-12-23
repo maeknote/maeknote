@@ -43,14 +43,14 @@ Open to Side) and the Link to Note picker rank with Fuse
 
 These use `matchesAllWords`:
 
-| Search box | Texts per item |
-|---|---|
-| Slash menu | title and search terms |
-| Cmd+P `>` command mode | command name |
-| Code block language menu | language id |
-| Database column picker (Filter/Sort menus) | column name |
-| Spreadsheet column filter values | cell value |
-| Design Studio example commands | command name |
+| Search box                                 | Texts per item         |
+| ------------------------------------------ | ---------------------- |
+| Slash menu                                 | title and search terms |
+| Cmd+P `>` command mode                     | command name           |
+| Code block language menu                   | language id            |
+| Database column picker (Filter/Sort menus) | column name            |
+| Spreadsheet column filter values           | cell value             |
+| Design Studio example commands             | command name           |
 
 The slash menu allows spaces (`/heading 1`). Its `shouldShow`
 (`slashQueryShows`) turns the menu off when the query starts with a space

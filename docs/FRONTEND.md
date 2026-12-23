@@ -34,12 +34,12 @@ and `types.ts`. Add a folder when there is something to put in it.
 - **Look before you build.** Check `src/renderer/shared/components/index.ts` before writing a component,
   and [DESIGN.md](./DESIGN.md) before styling one.
 
-| Name | Convention | Example |
-|---|---|---|
-| Folders | `kebab-case` | `slash-menu/` |
-| Components | `PascalCase.tsx` | `FileNode.tsx` |
-| Hooks, stores, helpers | `camelCase.ts` | `useMoveFile.ts` |
-| Constants | `UPPER_SNAKE_CASE` | `IPC_CHANNELS` |
+| Name                   | Convention         | Example          |
+| ---------------------- | ------------------ | ---------------- |
+| Folders                | `kebab-case`       | `slash-menu/`    |
+| Components             | `PascalCase.tsx`   | `FileNode.tsx`   |
+| Hooks, stores, helpers | `camelCase.ts`     | `useMoveFile.ts` |
+| Constants              | `UPPER_SNAKE_CASE` | `IPC_CHANNELS`   |
 
 Path aliases: `@renderer/*` is `src/renderer/*`, `@shared/*` is `src/shared/*`.
 

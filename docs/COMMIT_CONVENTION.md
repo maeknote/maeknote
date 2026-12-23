@@ -15,16 +15,16 @@ Maek Note follows [Conventional Commits](https://www.conventionalcommits.org/) w
 
 ## Types
 
-| Type | Purpose | Example |
-|------|---------|---------|
-| `feat` | New feature or capability | `feat(editor): add slash command menu` |
-| `enhance` | Improve existing feature | `enhance(editor): improve auto-save reliability` |
-| `fix` | Bug fix | `fix(explorer): resolve drag-drop crash on nested folders` |
-| `refactor` | Code restructuring, no behavior change | `refactor(fs): extract watch root selection` |
-| `style` | CSS / visual-only changes | `style(design): update sidebar hover colors` |
-| `docs` | Documentation only | `docs: add database schema guide` |
-| `chore` | Maintenance, config, dependencies, cleanup | `chore(deps): bump electron to v39` |
-| `build` | Build system / packaging changes | `build: update electron-builder config for arm64` |
+| Type       | Purpose                                    | Example                                                    |
+| ---------- | ------------------------------------------ | ---------------------------------------------------------- |
+| `feat`     | New feature or capability                  | `feat(editor): add slash command menu`                     |
+| `enhance`  | Improve existing feature                   | `enhance(editor): improve auto-save reliability`           |
+| `fix`      | Bug fix                                    | `fix(explorer): resolve drag-drop crash on nested folders` |
+| `refactor` | Code restructuring, no behavior change     | `refactor(fs): extract watch root selection`               |
+| `style`    | CSS / visual-only changes                  | `style(design): update sidebar hover colors`               |
+| `docs`     | Documentation only                         | `docs: add database schema guide`                          |
+| `chore`    | Maintenance, config, dependencies, cleanup | `chore(deps): bump electron to v39`                        |
+| `build`    | Build system / packaging changes           | `build: update electron-builder config for arm64`          |
 
 ### `feat` vs `enhance`
 
@@ -32,6 +32,7 @@ Maek Note follows [Conventional Commits](https://www.conventionalcommits.org/) w
 - **`enhance`**: Improving something that already works. Better UX, performance, reliability, or extended behavior.
 
 Examples:
+
 - `feat(explorer): add folder icons` — new UI that didn't exist
 - `enhance(explorer): add keyboard shortcuts to folder icons` — improving existing folder icons
 
@@ -41,35 +42,35 @@ Scopes are **optional**. Omit when changes span multiple domains or when the typ
 
 ### Feature Scopes
 
-| Scope | Maps to |
-|-------|---------|
-| `editor` | `src/renderer/features/editor/` |
+| Scope      | Maps to                           |
+| ---------- | --------------------------------- |
+| `editor`   | `src/renderer/features/editor/`   |
 | `explorer` | `src/renderer/features/explorer/` |
 | `settings` | `src/renderer/features/settings/` |
 
 ### Infrastructure Scopes
 
-| Scope | Maps to |
-|-------|---------|
-| `main` | `src/main/` (general main process) |
-| `preload` | `src/preload/` |
-| `shared` | `src/shared/` |
-| `ipc` | IPC channels across main/preload/shared |
-| `fs` | `src/main/fs/` |
-| `maek` | `src/main/maek/` |
+| Scope     | Maps to                                 |
+| --------- | --------------------------------------- |
+| `main`    | `src/main/` (general main process)      |
+| `preload` | `src/preload/`                          |
+| `shared`  | `src/shared/`                           |
+| `ipc`     | IPC channels across main/preload/shared |
+| `fs`      | `src/main/fs/`                          |
+| `maek`    | `src/main/maek/`                        |
 
 ### UI Scopes
 
-| Scope | Maps to |
-|-------|---------|
-| `design` | `src/renderer/shared/design/` |
+| Scope        | Maps to                           |
+| ------------ | --------------------------------- |
+| `design`     | `src/renderer/shared/design/`     |
 | `components` | `src/renderer/shared/components/` |
-| `layout` | `src/renderer/layouts/` |
+| `layout`     | `src/renderer/layouts/`           |
 
 ### Other Scopes
 
-| Scope | Maps to |
-|-------|---------|
+| Scope  | Maps to                           |
+| ------ | --------------------------------- |
 | `deps` | `package.json` dependency changes |
 
 ## Rules

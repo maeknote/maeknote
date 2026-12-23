@@ -27,13 +27,13 @@ Maek Note follows the same rules, so one folder of pages gives the same result i
 
 ## Page modes
 
-| Situation | Mode |
-|---|---|
-| `<page>.maek.json` names this page as its entry | manifest |
-| `<page>.maek.json` names another entry | error |
+| Situation                                                        | Mode     |
+| ---------------------------------------------------------------- | -------- |
+| `<page>.maek.json` names this page as its entry                  | manifest |
+| `<page>.maek.json` names another entry                           | error    |
 | `maek.page.json` in the same folder names this page as its entry | manifest |
-| `maek.page.json` in the same folder names another HTML file | free |
-| No manifest | free |
+| `maek.page.json` in the same folder names another HTML file      | free     |
+| No manifest                                                      | free     |
 
 ### Manifest
 
@@ -93,30 +93,30 @@ Example: maek-preview://p-3fa1…/_pages/k3f…/005_Routines/routine-dashboard.h
 
 ## Page API
 
-| Request | Mode | Response |
-|---|---|---|
-| `GET _api/health` | both | `{ ok, apiVersion: 1, mode, pageId, writable, granted }` |
-| `GET _api/resources/<name>` | manifest | the file, with `ETag` |
-| `PUT _api/resources/<name>` `{ baseVersion, content }` | manifest | `{ ok, versions: { <name>: v } }` |
-| `GET _api/files/<path>` | free | the file, with `ETag`. Text is always `text/plain` |
-| `PUT _api/files/<path>` `{ baseVersion \| null, content }` | free | `{ ok, versions: { <path>: v } }` |
-| `POST _api/transaction` `{ writes: [{ resource \| path, baseVersion, content }] }` | both | the keys of `versions` are resource names or the requested paths |
-| `GET _api/page.js` | both | the authoring helper (below) |
+| Request                                                                            | Mode     | Response                                                         |
+| ---------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------- |
+| `GET _api/health`                                                                  | both     | `{ ok, apiVersion: 1, mode, pageId, writable, granted }`         |
+| `GET _api/resources/<name>`                                                        | manifest | the file, with `ETag`                                            |
+| `PUT _api/resources/<name>` `{ baseVersion, content }`                             | manifest | `{ ok, versions: { <name>: v } }`                                |
+| `GET _api/files/<path>`                                                            | free     | the file, with `ETag`. Text is always `text/plain`               |
+| `PUT _api/files/<path>` `{ baseVersion \| null, content }`                         | free     | `{ ok, versions: { <path>: v } }`                                |
+| `POST _api/transaction` `{ writes: [{ resource \| path, baseVersion, content }] }` | both     | the keys of `versions` are resource names or the requested paths |
+| `GET _api/page.js`                                                                 | both     | the authoring helper (below)                                     |
 
 Notes, links and opening files have their own requests; see
 [HTML Preview](../features/html-preview.md#querying-notes).
 
 Errors are `{ error, message, reason? }`:
 
-| Status | `error` |
-|---|---|
-| 400 | `bad_request` (invalid path, symlink, not a regular file) |
-| 403 | `forbidden`, `out_of_scope`, `permission_denied`, `read_only` |
-| 404 | `not_found`, `mount_not_found`, `resource_not_found` |
-| 409 | `conflict` (`reason`: `changed` or `deleted`) |
-| 413 | `too_large` |
-| 415 | `unsupported_format` |
-| 422 | `invalid_json`, `invalid_text` |
+| Status | `error`                                                       |
+| ------ | ------------------------------------------------------------- |
+| 400    | `bad_request` (invalid path, symlink, not a regular file)     |
+| 403    | `forbidden`, `out_of_scope`, `permission_denied`, `read_only` |
+| 404    | `not_found`, `mount_not_found`, `resource_not_found`          |
+| 409    | `conflict` (`reason`: `changed` or `deleted`)                 |
+| 413    | `too_large`                                                   |
+| 415    | `unsupported_format`                                          |
+| 422    | `invalid_json`, `invalid_text`                                |
 
 ## Write rules
 
@@ -204,13 +204,13 @@ pages use CDNs and external APIs, so a page that needs them behaves differently 
 
 ## Alternatives considered
 
-| Alternative | Why not |
-|---|---|
-| Start a server like `serve.py` for each page | Ports, processes, an installed runtime, logs, and arbitrary code execution |
-| Run the server of the web version inside the app | A second file watcher, SQLite and index, plus ports and lifetimes |
-| Run server code supplied by the page in the main process | Workspace code would get file access |
-| Let every HTML file write without asking | Opening a downloaded page could change files, and pages could spread by writing other HTML files |
-| One origin per workspace | A page without permission could save through the window of a page that has it (reproduced in the web version) |
+| Alternative                                              | Why not                                                                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Start a server like `serve.py` for each page             | Ports, processes, an installed runtime, logs, and arbitrary code execution                                    |
+| Run the server of the web version inside the app         | A second file watcher, SQLite and index, plus ports and lifetimes                                             |
+| Run server code supplied by the page in the main process | Workspace code would get file access                                                                          |
+| Let every HTML file write without asking                 | Opening a downloaded page could change files, and pages could spread by writing other HTML files              |
+| One origin per workspace                                 | A page without permission could save through the window of a page that has it (reproduced in the web version) |
 
 ## Compatibility with the web version
 

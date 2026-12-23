@@ -33,12 +33,12 @@ and symlinks are skipped.
 
 ## Keeping the index current
 
-| When | Work (`src/main/backlinks/backlinkService.ts`) |
-|---|---|
-| Workspace open (`WATCH_START`) | `reconcileWorkspaceBacklinks`: walk the notes, re-read only those whose mtime or size changed, drop notes that are gone. Runs in the background. `backlinks:status` tells the windows while it is queued or running; the Backlinks section shows "Updating…" meanwhile. Each run logs a `backlinks-reconcile` diagnostics record (ms, notes) |
-| Watcher add / change (including the app's own saves) | `handleBacklinkFileEvent` → `reindexSource` for that note |
-| Watcher delete | Rows are kept for `DELETE_GRACE_MS` (1.5 s), then dropped. If an add with the same bytes arrives in that window, it is a move and the old path is dropped at once. If the file comes back (undo, restore), the rows stay |
-| Folder added or removed as a whole | `handleBacklinkFolderEvent` handles each note inside |
+| When                                                 | Work (`src/main/backlinks/backlinkService.ts`)                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace open (`WATCH_START`)                       | `reconcileWorkspaceBacklinks`: walk the notes, re-read only those whose mtime or size changed, drop notes that are gone. Runs in the background. `backlinks:status` tells the windows while it is queued or running; the Backlinks section shows "Updating…" meanwhile. Each run logs a `backlinks-reconcile` diagnostics record (ms, notes) |
+| Watcher add / change (including the app's own saves) | `handleBacklinkFileEvent` → `reindexSource` for that note                                                                                                                                                                                                                                                                                    |
+| Watcher delete                                       | Rows are kept for `DELETE_GRACE_MS` (1.5 s), then dropped. If an add with the same bytes arrives in that window, it is a move and the old path is dropped at once. If the file comes back (undo, restore), the rows stay                                                                                                                     |
+| Folder added or removed as a whole                   | `handleBacklinkFolderEvent` handles each note inside                                                                                                                                                                                                                                                                                         |
 
 All index work runs on the `runDatabaseOperation` queue, in order with database writes.
 
@@ -61,11 +61,11 @@ the `[[` picker writes it (`./` or `../`, encoded file names). Files are written
 
 Hooks:
 
-| Operation | Where |
-|---|---|
-| Explorer rename, drag move, title rename, file undo | `FILE_MOVE` (`src/main/ipc/files.ts`) |
-| Database row rename (table, kanban, calendar, timeline, popup, All notes) | `DB_RENAME_ROW` |
-| Database rename (folder) | `DB_RENAME` |
+| Operation                                                                 | Where                                 |
+| ------------------------------------------------------------------------- | ------------------------------------- |
+| Explorer rename, drag move, title rename, file undo                       | `FILE_MOVE` (`src/main/ipc/files.ts`) |
+| Database row rename (table, kanban, calendar, timeline, popup, All notes) | `DB_RENAME_ROW`                       |
+| Database rename (folder)                                                  | `DB_RENAME`                           |
 
 Results carry `linksUpdated: { files, links }`. The renderer
 (`features/editor/services/linkUpdates.ts`, `useLinkUpdateReporter`) saves open notes
@@ -115,11 +115,11 @@ between the file header and the section.
 
 ## IPC
 
-| Channel | Direction | Payload |
-|---|---|---|
-| `backlinks:get` | R → M | `{ workspacePath, path }` → `{ items: { sourcePath, relativePath, snippets }[] }` |
-| `backlinks:changed` | M → R (all windows) | `{ workspacePath, targets }` |
-| `backlinks:status` | M → R (all windows) | `{ workspacePath, updating }` |
+| Channel             | Direction           | Payload                                                                           |
+| ------------------- | ------------------- | --------------------------------------------------------------------------------- |
+| `backlinks:get`     | R → M               | `{ workspacePath, path }` → `{ items: { sourcePath, relativePath, snippets }[] }` |
+| `backlinks:changed` | M → R (all windows) | `{ workspacePath, targets }`                                                      |
+| `backlinks:status`  | M → R (all windows) | `{ workspacePath, updating }`                                                     |
 
 ## Tests
 
@@ -131,7 +131,6 @@ between the file header and the section.
 - A renamed, moved, deleted (grace window and undo), and moved outside the app;
 - folder moves and undo;
 - database row and folder renames.
-
 
 Backlink reconciliation and folder event scans have no note or entry cap. The
 workspace is listed before any row changes, so a failed listing preserves the

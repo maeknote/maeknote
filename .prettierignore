@@ -1,6 +1,11 @@
 out
 dist
-pnpm-lock.yaml
-LICENSE.md
 tsconfig.json
 tsconfig.*.json
+
+# Agents read these files as they are, and the app compares them with the installed copies.
+resources/agent-skills/*/
+
+# Tests and examples that depend on the exact text.
+tests/fixtures
+docs/references/html-preview-fixtures

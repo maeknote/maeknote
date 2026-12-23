@@ -62,7 +62,7 @@ agent can build one as an HTML page that fits your folder. Maek Note gives the p
 a safe way to save. The app itself stays small. It looks after the files, the links, the index, and the
 page API, and a new kind of view comes as a [skill](#agent-skills).
 
-The name comes from 맥락 (*maengnak*), the Korean word for context.
+The name comes from 맥락 (_maengnak_), the Korean word for context.
 
 ## What it does
 
@@ -98,13 +98,13 @@ to your notes or in a split. You can edit CSV files.
 Maek Note comes with five skills. A skill is a folder of instructions and templates that teaches a
 coding agent how to make something for the app.
 
-| Skill | What your agent can make with it |
-|---|---|
-| [`maek-html`](./resources/agent-skills/maek-html/) | HTML tools that save to your folder, such as a habit tracker |
+| Skill                                                      | What your agent can make with it                                        |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [`maek-html`](./resources/agent-skills/maek-html/)         | HTML tools that save to your folder, such as a habit tracker            |
 | [`maek-database`](./resources/agent-skills/maek-database/) | Databases from the notes you already have, with their columns and views |
-| [`maek-dataview`](./resources/agent-skills/maek-dataview/) | Pages that find and list notes by their properties |
-| [`maek-graph`](./resources/agent-skills/maek-graph/) | A graph of your notes and the links between them |
-| [`maek-slides`](./resources/agent-skills/maek-slides/) | Slide decks that are written as a Markdown note |
+| [`maek-dataview`](./resources/agent-skills/maek-dataview/) | Pages that find and list notes by their properties                      |
+| [`maek-graph`](./resources/agent-skills/maek-graph/)       | A graph of your notes and the links between them                        |
+| [`maek-slides`](./resources/agent-skills/maek-slides/)     | Slide decks that are written as a Markdown note                         |
 
 <p align="center">
   <picture>

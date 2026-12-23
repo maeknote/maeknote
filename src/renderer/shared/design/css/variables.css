@@ -7,25 +7,25 @@
 
 :root {
   /* ========== Colors - Paper (Backgrounds) ========== */
-  --color-paper-white: #FFFFFF;
-  --color-fog-grey: #F9F9F8;
-  --color-warm-concrete: #F2F2F0;
-  --color-warm-vellum: #F8F7F2;
-  --color-warm-stone: #F2F1EE;
+  --color-paper-white: #ffffff;
+  --color-fog-grey: #f9f9f8;
+  --color-warm-concrete: #f2f2f0;
+  --color-warm-vellum: #f8f7f2;
+  --color-warm-stone: #f2f1ee;
 
   /* ========== Colors - Text ========== */
   --color-neutral-ink: #171717;
-  --color-muted-text: #6B7280;
+  --color-muted-text: #6b7280;
   --color-text-tertiary: #9ca3af;
 
   /* ========== Colors - Accent ========== */
-  --color-maek-red: #C04E3E;
+  --color-maek-red: #c04e3e;
   --color-maek-red-hover: #b91c1c;
   --color-destructive: #dc2626;
 
   /* ========== Colors - Border ========== */
-  --color-structure-line: #E5E5E5;
-  --color-border-light: #E5E7EB;
+  --color-structure-line: #e5e5e5;
+  --color-border-light: #e5e7eb;
   --color-border-subtle: rgba(0, 0, 0, 0.06);
 
   /* ========== Colors - State ========== */
@@ -57,20 +57,20 @@
   --color-destructive-hover-bg: rgba(220, 38, 38, 0.08);
 
   /* Code Block (editor) */
-  --color-code-block-bg: #ECEAE7;
-  --color-code-block-header-bg: #E3E1DE;
+  --color-code-block-bg: #eceae7;
+  --color-code-block-header-bg: #e3e1de;
   --color-code-block-text: #374151;
-  --color-code-block-text-dim: #6B7280;
+  --color-code-block-text-dim: #6b7280;
 
   /* Syntax Highlighting (editor code blocks) */
-  --color-syntax-keyword: #0451A5;
-  --color-syntax-string: #A31515;
+  --color-syntax-keyword: #0451a5;
+  --color-syntax-string: #a31515;
   --color-syntax-number: #098658;
-  --color-syntax-function: #795E26;
+  --color-syntax-function: #795e26;
   --color-syntax-comment: #008000;
-  --color-syntax-type: #267F99;
+  --color-syntax-type: #267f99;
   --color-syntax-variable: #001080;
-  --color-syntax-regexp: #811F3F;
+  --color-syntax-regexp: #811f3f;
 
   /* ========== Semantic Aliases ========== */
   --color-background: var(--color-paper-white);
@@ -89,11 +89,12 @@
   --glass-border: rgba(242, 241, 238, 0.4);
   --glass-blur: blur(28px) saturate(2);
   --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.04);
-  --glass-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.15);
+  --glass-shadow-inset:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.15);
 
   /* ========== Effects - Modal Glass ========== */
   --modal-bg: var(--glass-bg);
-  --modal-border: rgba(255, 255, 255, 0.50);
+  --modal-border: rgba(255, 255, 255, 0.5);
   --modal-blur: var(--glass-blur);
   --modal-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
 
@@ -102,10 +103,9 @@
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
   --shadow-floating: 0 4px 24px -4px rgba(0, 0, 0, 0.08);
   --shadow-panel: 0 10px 36px -8px rgba(0, 0, 0, 0.12), 0 5px 18px -4px rgba(0, 0, 0, 0.06);
-  --shadow-glass-inner: inset 0 1.5px 0 rgba(255, 255, 255, 0.75),
-                         inset 0 -1.5px 2px rgba(0, 0, 0, 0.045),
-                         inset 1.5px 0 2px rgba(255, 255, 255, 0.45),
-                         inset -1.5px 0 2px rgba(0, 0, 0, 0.03);
+  --shadow-glass-inner:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.75), inset 0 -1.5px 2px rgba(0, 0, 0, 0.045),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.45), inset -1.5px 0 2px rgba(0, 0, 0, 0.03);
 
   /* ========== Effects - Border Radius ========== */
   --radius-sm: 4px;
@@ -133,7 +133,7 @@
   --ev-c-gray-3: #32363f;
   --ev-c-text-1: var(--color-neutral-ink);
   --ev-c-text-2: var(--color-muted-text);
-  --ev-c-text-3: #2C2C2C;
+  --ev-c-text-3: #2c2c2c;
   --ev-button-alt-border: transparent;
   --ev-button-alt-text: var(--ev-c-text-1);
   --ev-button-alt-bg: var(--ev-c-gray-3);
@@ -143,25 +143,25 @@
 }
 
 /* ========== Dark Theme ========== */
-[data-theme="dark"] {
+[data-theme='dark'] {
   color-scheme: dark;
 
   /* Paper (Backgrounds) */
-  --color-paper-white: #1C1B1A;
-  --color-fog-grey: #1F1E1C;
+  --color-paper-white: #1c1b1a;
+  --color-fog-grey: #1f1e1c;
   --color-warm-concrete: #242220;
-  --color-warm-vellum: #211F1B;
+  --color-warm-vellum: #211f1b;
   --color-warm-stone: #252321;
 
   /* Text */
-  --color-neutral-ink: #E8E6E3;
-  --color-muted-text: #9B9A97;
-  --color-text-tertiary: #6B6966;
+  --color-neutral-ink: #e8e6e3;
+  --color-muted-text: #9b9a97;
+  --color-text-tertiary: #6b6966;
 
   /* Accent */
-  --color-maek-red: #D4604F;
-  --color-maek-red-hover: #E06B5A;
-  --color-destructive: #EF4444;
+  --color-maek-red: #d4604f;
+  --color-maek-red-hover: #e06b5a;
+  --color-destructive: #ef4444;
 
   /* Border */
   --color-structure-line: #252321;
@@ -170,29 +170,29 @@
 
   /* State */
   --color-hover: rgba(255, 255, 255, 0.06);
-  --color-active: rgba(255, 255, 255, 0.10);
+  --color-active: rgba(255, 255, 255, 0.1);
   --color-selected: rgba(96, 165, 250, 0.15);
 
   /* Semantic Colors */
-  --color-inline-code-bg: #2A2826;
-  --color-inline-code-text: #EF6B5A;
+  --color-inline-code-bg: #2a2826;
+  --color-inline-code-text: #ef6b5a;
   --color-blockquote-border: #333130;
-  --color-blockquote-text: #9B9A97;
+  --color-blockquote-text: #9b9a97;
   --color-table-header-bg: #242220;
   --color-table-border: #333130;
   --color-table-selected-bg: rgba(96, 165, 250, 0.15);
-  --color-text-body: #E8E6E3;
-  --color-text-dim: #6B6966;
+  --color-text-body: #e8e6e3;
+  --color-text-dim: #6b6966;
   --color-overlay-bg: rgba(255, 255, 255, 0.06);
-  --color-overlay-bg-strong: rgba(255, 255, 255, 0.10);
+  --color-overlay-bg-strong: rgba(255, 255, 255, 0.1);
   --color-input-bg: rgba(255, 255, 255, 0.06);
-  --color-input-border: rgba(255, 255, 255, 0.10);
+  --color-input-border: rgba(255, 255, 255, 0.1);
   --color-input-border-focus: rgba(255, 255, 255, 0.2);
   --color-tooltip-bg: rgba(255, 255, 255, 0.85);
-  --color-tooltip-text: #1C1B1A;
-  --color-slider-track: rgba(255, 255, 255, 0.10);
-  --color-toggle-bg: rgba(255, 255, 255, 0.10);
-  --color-toggle-knob: #E8E6E3;
+  --color-tooltip-text: #1c1b1a;
+  --color-slider-track: rgba(255, 255, 255, 0.1);
+  --color-toggle-bg: rgba(255, 255, 255, 0.1);
+  --color-toggle-knob: #e8e6e3;
   --color-checkbox-border: rgba(255, 255, 255, 0.2);
   --color-destructive-hover-bg: rgba(239, 68, 68, 0.12);
 
@@ -229,7 +229,7 @@
 
   /* Modal Glass */
   --modal-bg: var(--glass-bg);
-  --modal-border: rgba(255, 255, 255, 0.10);
+  --modal-border: rgba(255, 255, 255, 0.1);
   --modal-blur: var(--glass-blur);
   --modal-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2);
 
@@ -238,8 +238,8 @@
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
   --shadow-floating: 0 4px 24px -4px rgba(0, 0, 0, 0.3);
   --shadow-panel: 0 10px 36px -8px rgba(0, 0, 0, 0.4), 0 5px 18px -4px rgba(0, 0, 0, 0.2);
-  --shadow-glass-inner: inset 0 -1.5px 2px rgba(0, 0, 0, 0.15),
-                         inset -1.5px 0 2px rgba(0, 0, 0, 0.1);
+  --shadow-glass-inner:
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.15), inset -1.5px 0 2px rgba(0, 0, 0, 0.1);
 }
 
 /* ========== Base Resets ========== */
@@ -268,35 +268,35 @@ body {
 
 /* ========== React Arborist / Tree Overrides ========== */
 /* Remove default focus outlines from tree items - use maek-red for feedback */
-[role="treeitem"] {
+[role='treeitem'] {
   outline: none !important;
   border: none !important;
 }
 
-[role="treeitem"]:focus,
-[role="treeitem"]:focus-visible,
-[role="treeitem"]:focus-within {
+[role='treeitem']:focus,
+[role='treeitem']:focus-visible,
+[role='treeitem']:focus-within {
   outline: none !important;
   border: none !important;
   box-shadow: none !important;
 }
 
-[role="tree"] *:focus,
-[role="tree"] *:focus-visible {
+[role='tree'] *:focus,
+[role='tree'] *:focus-visible {
   outline: none !important;
 }
 
 /* Custom focus indicator for keyboard navigation (maek-red) */
-[role="treeitem"][data-focused="true"],
-[role="treeitem"].focused {
+[role='treeitem'][data-focused='true'],
+[role='treeitem'].focused {
   outline: 2px solid var(--color-maek-red) !important;
   outline-offset: -2px;
   border-radius: 4px;
 }
 
 /* Ensure all borders use maek-red if needed */
-[data-drop-target="true"],
-[aria-selected="true"] {
+[data-drop-target='true'],
+[aria-selected='true'] {
   outline-color: var(--color-maek-red) !important;
   border-color: var(--color-maek-red) !important;
 }
