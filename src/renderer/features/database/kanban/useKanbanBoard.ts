@@ -10,6 +10,7 @@
 // Nothing in this hook touches React state during drag — only at drag end.
 
 import { useCallback } from 'react'
+import { flushSync } from 'react-dom'
 import type { DropResult, OnDragStartResponder } from '@hello-pangea/dnd'
 import type { DatabaseColumnSchema, DatabaseRow } from '@shared/types'
 import { useWorkspaceStore } from '../../explorer/stores/workspaceStore'
@@ -61,7 +62,8 @@ export function useKanbanBoard({
       }
 
       // Reorder in the drop render pass so clone removal cannot reveal the old lane.
-      applyAuthoritativeRows(outcome.nextRows)
+      // A plain state update runs as a later task, and a busy renderer paints before it.
+      flushSync(() => applyAuthoritativeRows(outcome.nextRows))
 
       void (async () => {
         try {
