@@ -24,7 +24,10 @@ const cases = [
   '![clip](./.maek-assets/c.mp4)',
   '![a](./a.png)\n![b](./b.png)',
   'Text ![a](./a.png)\n![b](./b.png) text',
-  '[Before\n![a](./a.png)\nafter](https://example.com)'
+  '[Before\n![a](./a.png)\nafter](https://example.com)',
+  // A relative path with a hyphen looks like a URL scheme; the link must survive.
+  '[Guide](docs/design-docs/file-authority.md) and [page](mockups/split-view.html)',
+  '[site](https://example.com "Title here")'
 ]
 
 const entry = `
@@ -119,10 +122,11 @@ test('app and slides preserve numeric media attributes, rows, links and video em
     const result = JSON.parse(stdout.split('@@RESULT@@')[1].trim().split('\n')[0])
     assert.equal(result.error, undefined, result.error)
     const expected = [
-      ...cases.slice(0, -3),
+      ...cases.slice(0, -5),
       '![a](./a.png)\n\n![b](./b.png)',
       'Text ![a](./a.png) ![b](./b.png) text',
-      '[Before ![a](./a.png) after](https://example.com)'
+      '[Before ![a](./a.png) after](https://example.com)',
+      ...cases.slice(-2)
     ]
     for (const [
       name,

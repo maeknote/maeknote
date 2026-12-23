@@ -13,7 +13,7 @@ async function load() {
     stdin: {
       contents: `
         export { findDocumentMatches, matchIndexFrom } from './src/renderer/features/editor/extensions/search-highlight.ts'
-        export { schema } from '@tiptap/pm/schema-basic'
+        export { Schema } from '@tiptap/pm/model'
       `,
       resolveDir: process.cwd(),
       loader: 'ts'
@@ -29,7 +29,17 @@ async function load() {
   return import(pathToFileURL(outFile).href)
 }
 
-const { findDocumentMatches, matchIndexFrom, schema } = await load()
+const { findDocumentMatches, matchIndexFrom, Schema } = await load()
+
+const schema = new Schema({
+  nodes: {
+    doc: { content: 'block+' },
+    paragraph: { group: 'block', content: 'inline*' },
+    heading: { group: 'block', content: 'inline*', attrs: { level: { default: 1 } } },
+    text: { group: 'inline' },
+    hard_break: { group: 'inline', inline: true }
+  }
+})
 
 const doc = schema.node('doc', null, [
   schema.node('paragraph', null, [schema.text('Hello world, hello Café')]),
