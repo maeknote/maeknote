@@ -367,7 +367,10 @@ test('one allow releases every waiting panel of the same page', async () => {
   })
 })
 
-test('unanswered saves end on timeout and when the page closes', async () => {
+test('unanswered saves end on timeout and when the page closes', async (t) => {
+  // The host's own timer lets the process exit, so nothing else would keep the test waiting.
+  const alive = setInterval(() => {}, 1000)
+  t.after(() => clearInterval(alive))
   await withHost(
     async ({ root, host, mount }) => {
       const mounted = await mount('app/index.html')
