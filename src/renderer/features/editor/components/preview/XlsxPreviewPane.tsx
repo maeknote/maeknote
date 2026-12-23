@@ -2,6 +2,7 @@ import { previewDiskStats } from '../../services/externalFileSync'
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -126,15 +127,17 @@ function XlsxDocument({ tab, onResources }: PreviewPaneProps): ReactElement {
     }
   }, [])
 
-  useEffect(() => {
+  // Before the sheet is painted, or the previous sheet's selection and rows show for a frame.
+  useLayoutEffect(() => {
     if (!grid) return
     const state = sheetState.current.get(grid.name)
     setSelection(state?.selection ?? initialSelection())
     const container = scrollRef.current
-    if (container) {
-      container.scrollTop = state?.top ?? 0
-      container.scrollLeft = state?.left ?? 0
-    }
+    if (!container) return
+    container.scrollTop = state?.top ?? 0
+    container.scrollLeft = state?.left ?? 0
+    const { scrollTop: top, scrollLeft: left } = container
+    setViewport((current) => ({ ...current, top, left }))
   }, [grid])
 
   useEffect(() => {

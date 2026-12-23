@@ -404,23 +404,27 @@ window.runProbe = async (config) => {
       await key('ArrowDown', { shiftKey: true })
       await key('c', { ctrlKey: true })
       if (copied.split('\n').length !== 2) throw new Error('Shift selection copy failed')
+      // Looks at the sheet the moment it is drawn, so a frame with the old selection is noticed.
       const chooseSheet = async (name) => {
-        ;[...rootElement.querySelectorAll('[role="tab"]')]
-          .find((tab) => tab.textContent === name)
-          .click()
-        const until = performance.now() + 15000
-        while (
-          (grid()?.getAttribute('aria-label') !== `${name} sheet` || !selected()) &&
-          performance.now() < until
-        )
-          await wait(50)
-        if (!grid() || grid().getAttribute('aria-label') !== `${name} sheet`)
-          throw new Error('Sheet switch failed')
+        const shown = () => grid()?.getAttribute('aria-label') === `${name} sheet`
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('Sheet switch failed')), 15000)
+          const observer = new MutationObserver(() => {
+            if (!shown()) return
+            clearTimeout(timeout)
+            observer.disconnect()
+            resolve()
+          })
+          observer.observe(rootElement, { attributes: true, childList: true, subtree: true })
+          ;[...rootElement.querySelectorAll('[role="tab"]')]
+            .find((tab) => tab.textContent === name)
+            .click()
+        })
+        return Number(selected()?.dataset.xlsxRow)
       }
-      await chooseSheet('Sheet2')
-      await chooseSheet('Sheet1')
-      if (Number(selected()?.dataset.xlsxRow) < 100)
-        throw new Error('Sheet selection/scroll was not restored')
+      const rows = [await chooseSheet('Sheet2'), await chooseSheet('Sheet1')]
+      if (rows[0] !== 0 || !(rows[1] >= 100))
+        throw new Error(`Sheet selection/scroll was not restored: ${rows}`)
       result.interaction = {
         offscreenNavigation: true,
         coordinateCopy: true,
