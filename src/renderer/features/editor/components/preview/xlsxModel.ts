@@ -1,6 +1,5 @@
 import type { XlsxSheetGrid } from '@shared/xlsxPreview'
 export type SheetGrid = XlsxSheetGrid
-export { XLSX_PREVIEW_LIMITS } from '@shared/xlsxPreview'
 
 export const XLSX_ROW_HEIGHT = 32
 export const XLSX_COLUMN_WIDTH = 120

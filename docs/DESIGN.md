@@ -12,7 +12,6 @@ All design tokens and shared UI components are centralized in `src/renderer/shar
 
 | Directory               | Purpose                                                |
 | ----------------------- | ------------------------------------------------------ |
-| `shared/design/tokens/` | TypeScript design tokens (colors, typography, effects) |
 | `shared/design/css/`    | CSS variables, effects, global styles                  |
 | `shared/components/`    | Shared UI components (Button, Header, Toast, etc.)     |
 
@@ -34,16 +33,6 @@ Dark mode is implemented via the `[data-theme="dark"]` CSS attribute selector on
 ---
 
 ## 2. Using Design Tokens
-
-### In TypeScript/React
-
-```typescript
-import { colors, typography, effects } from '@renderer/shared/design'
-
-// Access token values directly
-const primaryColor = colors.accent.red // '#C04E3E'
-const fontStack = typography.fontFamily.sans
-```
 
 ### In CSS/Tailwind
 
@@ -333,10 +322,9 @@ returns to the opener (Radix only restores to a `Dialog.Trigger`).
 
 ## 9. Adding New Tokens
 
-1. Add TypeScript token in appropriate file in `shared/design/tokens/`
-2. Add CSS variable in `shared/design/css/variables.css`
-3. Add Tailwind mapping in `tailwind.config.js` if needed
-4. Update this document
+1. Add the CSS variable in `shared/design/css/variables.css`, for both themes
+2. Add a Tailwind mapping in `tailwind.config.js` if needed
+3. Update this document
 
 ---
 

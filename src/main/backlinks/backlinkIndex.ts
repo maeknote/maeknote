@@ -217,19 +217,3 @@ async function reconcileListedBacklinks(
       for (const target of removeSource(db, sourcePath)) targets.add(target)
   return { targets: [...targets], sources: seen.size }
 }
-
-/**
- * Drops every row and indexes the workspace again. Lists the notes first, so a
- * listing that fails leaves the existing index in place.
- */
-export async function rebuildBacklinks(
-  db: Database.Database,
-  workspacePath: string
-): Promise<{ targets: string[]; sources: number }> {
-  const files = await listWorkspaceMarkdown(workspacePath, '', UNLIMITED_SCAN)
-  db.transaction(() => {
-    db.prepare('DELETE FROM links').run()
-    db.prepare('DELETE FROM link_sources').run()
-  })()
-  return reconcileListedBacklinks(db, workspacePath, files)
-}

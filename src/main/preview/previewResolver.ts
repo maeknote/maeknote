@@ -10,11 +10,7 @@ import type {
   ReadPreviewSourceResult
 } from '../../shared/types'
 
-export {
-  PREVIEW_BASENAME_TO_FORMAT,
-  PREVIEW_EXTENSION_TO_FORMAT,
-  getPreviewFormatFromPath
-} from '../../shared/previewFormats'
+export { getPreviewFormatFromPath } from '../../shared/previewFormats'
 
 export const PREVIEW_MAX_BYTES_BY_FORMAT: Record<PreviewFormat, number> = {
   pdf: 100 * 1024 * 1024,

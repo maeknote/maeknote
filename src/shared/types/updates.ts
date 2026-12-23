@@ -50,10 +50,6 @@ export const DEFAULT_PERSISTED_UPDATE_STATE: PersistedUpdateState = {
   bannerVisible: false
 }
 
-export interface UpdateEventPayload {
-  version: string
-}
-
 export interface UpdateStateChangedPayload {
   state: PersistedUpdateState
 }

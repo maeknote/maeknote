@@ -93,8 +93,3 @@ export function logDiagnostic(input: DiagnosticsRecordInput): void {
     }
   })
 }
-
-/** Test/shutdown helper: resolve once the queued append settles. */
-export function flushDiagnostics(): Promise<void> {
-  return writing
-}

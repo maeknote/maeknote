@@ -48,9 +48,6 @@ All channels live under the `update:` namespace in `src/shared/constants.ts`.
 | `update:state:changed` | M → R | Push notification when persisted state changes |
 | `update:check` | R → M | Trigger an immediate update check |
 | `update:installNow` | R → M | Quit and install a downloaded update |
-| `update:available` | M → R | electron-updater event passthrough |
-| `update:not-available` | M → R | electron-updater event passthrough |
-| `update:downloaded` | M → R | electron-updater event passthrough |
 
 ---
 

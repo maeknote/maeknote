@@ -78,8 +78,11 @@ test('structural changes adjust relative and absolute references and preserve st
 })
 test('virtual empty writes do not materialize records; nonempty writes retain dense fields', () => {
   const original = parse('a,b')
-  assert.equal(codec.serializeCsv(commands.setCell(original, { rowIdx: 8, colIdx: 4 }, '')), 'a,b')
-  const edited = commands.setCell(original, { rowIdx: 2, colIdx: 3 }, 'value')
+  assert.equal(
+    codec.serializeCsv(ops.patchCells(original, [{ rowIdx: 8, colIdx: 4, value: '' }])),
+    'a,b'
+  )
+  const edited = ops.patchCells(original, [{ rowIdx: 2, colIdx: 3, value: 'value' }])
   assert.equal(codec.serializeCsv(edited), 'a,b\n\n,,,value')
   assert.equal(ops.validateChange(edited), null)
 })
@@ -147,10 +150,13 @@ test('row permutation and cleanup keep hidden rows and rebind references to orig
 test('one paste is one history command, with strict entry/byte budgets', () => {
   const history = new SheetHistory()
   const original = parse('1,2')
-  const next = commands.pasteMatrix(original, { rowIdx: 0, colIdx: 0 }, [
-    ['3', '4'],
-    ['5', '6']
-  ])
+  const next = ops.pasteClipboard(original, {
+    start: { rowIdx: 0, colIdx: 0 },
+    matrix: [
+      ['3', '4'],
+      ['5', '6']
+    ]
+  })
   history.push({ before: original, after: next, label: 'Paste' })
   assert.equal(codec.serializeCsv(history.undo().before), '1,2')
   assert.equal(codec.serializeCsv(history.redo().after), '3,4\n5,6')

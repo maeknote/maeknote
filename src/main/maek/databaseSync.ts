@@ -645,26 +645,6 @@ export async function renameRowFile(
   return updated
 }
 
-/** Re-read a single file into SQLite (used by the file watcher for in-session updates). */
-export async function reindexSingleFile(
-  db: Database.Database,
-  database: DatabaseMeta,
-  absolutePath: string
-): Promise<DatabaseRow | null> {
-  const fileName = path.basename(absolutePath)
-  if (!fileName.toLowerCase().endsWith(MD_EXTENSION)) return null
-  const parsed = await readMarkdownWithFrontmatter(absolutePath)
-  if (!parsed) return null
-  return upsertRow(db, {
-    databaseId: database.id,
-    fileName,
-    yamlData: parsed.yamlData,
-    fileHash: parsed.hash,
-    fileSize: parsed.baseline.size,
-    fileMtime: parsed.mtimeMs
-  })
-}
-
 /** Remove a row when its file is deleted on disk. */
 export function handleFileDeletedForDatabase(
   db: Database.Database,

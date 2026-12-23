@@ -128,19 +128,3 @@ export function normalizeWorkspaceHref(href: string): string {
 export function isNoteLinkHref(href: string): boolean {
   return isWorkspaceLinkHref(href)
 }
-
-/**
- * Convert a local absolute file path to a file:// URL.
- */
-export function toFileUrl(path: string): string {
-  const normalizedPath = normalizePath(path)
-  const encodedPath = normalizedPath
-    .split('/')
-    .map((segment, index) => {
-      if (index === 0 && segment === '') return ''
-      return encodeURIComponent(segment)
-    })
-    .join('/')
-
-  return `file://${encodedPath}`
-}

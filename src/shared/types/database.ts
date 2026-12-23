@@ -459,17 +459,6 @@ export type DatabaseRenameRowResult =
   | { success: true; row: DatabaseRow; linksUpdated?: LinksUpdated }
   | { success: false; error: string }
 
-export interface DatabaseUpdateViewTypeRequest {
-  workspacePath: string
-  databaseId: string
-  viewType: DatabaseViewType
-  viewConfig?: ViewTypeConfig
-}
-
-export type DatabaseUpdateViewTypeResult =
-  | { success: true; database: DatabaseMeta }
-  | { success: false; error: string }
-
 export interface DatabaseSetActiveViewRequest {
   workspacePath: string
   databaseId: string

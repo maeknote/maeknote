@@ -89,10 +89,6 @@ export const IPC_CHANNELS = {
   AGENT_SKILLS_GET_PROMPT: 'agentSkills:getPrompt',
   AGENT_SKILLS_GET_SOURCE: 'agentSkills:getSource',
   AGENT_SKILLS_REVEAL: 'agentSkills:reveal',
-  // Settings - Workspace Folders (legacy)
-  SETTINGS_GET_WORKSPACE_FOLDERS: 'settings:getWorkspaceFolders',
-  SETTINGS_ADD_WORKSPACE_FOLDER: 'settings:addWorkspaceFolder',
-  SETTINGS_REMOVE_WORKSPACE_FOLDER: 'settings:removeWorkspaceFolder',
   // .maek folder management
   MAEK_INIT: 'maek:init',
   // Workspace registry
@@ -105,7 +101,6 @@ export const IPC_CHANNELS = {
   TAB_SESSION_GET_ROLE: 'tabs:session:getRole',
   TAB_SESSION_ROLE_CHANGED: 'tabs:session:roleChanged',
   // Recent files (search recency)
-  RECENT_FILES_SAVE: 'search:recentFiles:save',
   RECENT_FILES_LOAD: 'search:recentFiles:load',
   RECENT_FILES_APPLY: 'search:recentFiles:apply',
   // Per-note editor UI state (.maek/editor-state.json)
@@ -120,15 +115,11 @@ export const IPC_CHANNELS = {
   FAVORITES_LOAD: 'explorer:favorites:load',
   // App version
   GET_APP_VERSION: 'app:getVersion',
-  // Auto-update events (main → renderer)
-  UPDATE_AVAILABLE: 'update:available',
-  UPDATE_DOWNLOADED: 'update:downloaded',
-  UPDATE_STATE_CHANGED: 'update:state:changed',
-  UPDATE_NOT_AVAILABLE: 'update:not-available',
-  // Manual update check (renderer → main)
+  // Updates
   UPDATE_CHECK: 'update:check',
   UPDATE_STATE_GET: 'update:state:get',
   UPDATE_STATE_SET: 'update:state:set',
+  UPDATE_STATE_CHANGED: 'update:state:changed',
   UPDATE_INSTALL_NOW: 'update:installNow',
   // Database feature
   DB_CREATE: 'database:create',
@@ -145,7 +136,6 @@ export const IPC_CHANNELS = {
   DB_INSERT_ROW: 'database:insertRow',
   DB_REORDER_ROWS: 'database:reorderRows',
   DB_RENAME_ROW: 'database:renameRow',
-  DB_UPDATE_VIEW_TYPE: 'database:updateViewType',
   DB_SET_ACTIVE_VIEW: 'database:setActiveView',
   DB_CREATE_VIEW: 'database:createView',
   DB_UPDATE_VIEW: 'database:updateView',
@@ -155,7 +145,6 @@ export const IPC_CHANNELS = {
   DB_REGISTRY_CHANGED: 'database:registryChanged',
   // Backlinks (index of links between notes)
   BACKLINKS_GET: 'backlinks:get',
-  BACKLINKS_REBUILD: 'backlinks:rebuild',
   BACKLINKS_CHANGED: 'backlinks:changed',
   // Main → renderer: the index is being brought in line with disk (reconcile).
   BACKLINKS_STATUS: 'backlinks:status',
@@ -167,5 +156,3 @@ export const IPC_CHANNELS = {
   XLSX_READ_PREVIEW: 'xlsx:read-preview',
   XLSX_CANCEL_PREVIEW: 'xlsx:cancel-preview'
 } as const
-
-export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]

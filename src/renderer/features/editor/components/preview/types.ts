@@ -1,4 +1,4 @@
-import type { PreviewFormat, TabItem } from '../../types'
+import type { TabItem } from '../../types'
 import type { ReadPreviewSourceResult } from '@shared/types'
 import type { PreviewResourceReport } from './retainedPreviewBudget'
 
@@ -116,19 +116,4 @@ export interface PptxDeckData {
   width: number
   height: number
   slides: PptxSlideData[]
-}
-
-export function isPreviewFormat(value: string): value is PreviewFormat {
-  return (
-    value === 'pdf' ||
-    value === 'docx' ||
-    value === 'csv' ||
-    value === 'xlsx' ||
-    value === 'pptx' ||
-    value === 'image' ||
-    value === 'video' ||
-    value === 'text' ||
-    value === 'code' ||
-    value === 'html'
-  )
 }

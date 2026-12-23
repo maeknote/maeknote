@@ -111,8 +111,6 @@ export interface RecentFilesData {
   entries: Record<string, RecentFileEntry>
 }
 
-export type SaveRecentFilesResult = { success: true } | { success: false; error: string }
-
 export type ApplyRecentFilesResult =
   | { success: true; data: RecentFilesData }
   | { success: false; error: string }

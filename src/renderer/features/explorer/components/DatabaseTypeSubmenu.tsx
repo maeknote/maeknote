@@ -154,54 +154,6 @@ function SubmenuPortal({
 
 /* ─── Header button variant ─── */
 
-interface DatabaseButtonWithSubmenuProps {
-  onCreateDatabase: (viewType: DatabaseViewType) => void
-}
-
-export function DatabaseButtonWithSubmenu({
-  onCreateDatabase
-}: DatabaseButtonWithSubmenuProps): ReactElement {
-  const {
-    isOpen,
-    position,
-    triggerRef,
-    portalRef,
-    openFromTrigger,
-    scheduleClose,
-    setIsOpen,
-    setPosition
-  } = useHoverSubmenu()
-
-  const handleSelect = useCallback(
-    (type: DatabaseViewType) => {
-      setIsOpen(false)
-      setPosition(null)
-      onCreateDatabase(type)
-    },
-    [onCreateDatabase, setIsOpen, setPosition]
-  )
-
-  return (
-    <div
-      ref={triggerRef}
-      className="relative group"
-      onMouseEnter={openFromTrigger}
-      onMouseLeave={scheduleClose}
-    >
-      <button
-        onClick={() => onCreateDatabase('table')}
-        className="flex items-center justify-center w-7 h-7 rounded-md text-muted-text hover:text-neutral-ink hover:bg-surface-overlay transition-colors"
-        aria-label="New database"
-      >
-        <Table className="w-4 h-4" />
-      </button>
-      {isOpen && position && (
-        <SubmenuPortal position={position} portalRef={portalRef} onSelect={handleSelect} />
-      )}
-    </div>
-  )
-}
-
 /* ─── Context menu variant ─── */
 
 interface DatabaseContextMenuItemProps {

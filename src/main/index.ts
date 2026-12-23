@@ -60,10 +60,10 @@ app.whenReady().then(async () => {
   })
 
   await loadLegacyCsvViews()
-  const mainWindow = createWindow()
+  createWindow()
   startingUi = false
   rebuildDockMenu()
-  startUpdates(mainWindow)
+  startUpdates()
 
   app.on('before-quit', () => {
     markQuitting()

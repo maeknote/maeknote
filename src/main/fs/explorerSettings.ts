@@ -13,8 +13,6 @@ import {
 
 export { isHiddenEntryName }
 
-export const EXPLORER_SETTINGS_FILE = join('.maek', 'explorer-settings.json')
-
 /** Dot files and folders are hidden until the user shows them. */
 export const DEFAULT_EXPLORER_SETTINGS: ExplorerSettings = {
   showHiddenFiles: false,

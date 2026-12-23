@@ -149,7 +149,7 @@ Import features through barrel files only: `import { Explorer } from '@/features
 | `src/main/fs/eventDam.ts` | File watcher event batching, debouncing, and deduplication |
 | `src/renderer/features/explorer/WorkspaceStartupGate.tsx` | First-launch workspace bootstrap and restore gate |
 | `src/renderer/layouts/MainLayout.tsx` | Flat two-column shell: resizable sidebar + document area |
-| `src/renderer/shared/design/index.ts` | Design system tokens export |
+| `src/renderer/shared/design/css/variables.css` | Design tokens: colors and sizes for both themes |
 | `src/renderer/shared/components/index.ts` | Shared UI components export |
 
 ## UI Component Rules

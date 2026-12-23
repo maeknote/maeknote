@@ -69,8 +69,8 @@ export function recoverUpdateState(): void {
 }
 
 /** Check for an update shortly after startup and follow its progress. */
-export function startUpdates(mainWindow: BrowserWindow): void {
-  initAutoUpdater(mainWindow, {
+export function startUpdates(): void {
+  initAutoUpdater({
     onUpdateDownloading: () => {
       patchUpdateState({
         status: 'downloading',

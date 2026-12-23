@@ -29,12 +29,6 @@ export const AGENT_DEFINITIONS: AgentDefinition[] = [
   { id: 'opencode', label: 'OpenCode', reads: ['opencode'] }
 ]
 
-export function getAgentDefinition(id: AgentSkillAgentId): AgentDefinition {
-  const agent = AGENT_DEFINITIONS.find((candidate) => candidate.id === id)
-  if (!agent) throw new Error(`Unknown agent: ${id}`)
-  return agent
-}
-
 /**
  * The fewest folders that cover the selected tools. A tool whose folder is
  * already in the set reuses it, so the same skill is never written to two

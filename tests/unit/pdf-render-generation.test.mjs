@@ -23,7 +23,7 @@ async function loadModel(entry) {
   return import(pathToFileURL(outFile).href)
 }
 
-const { RenderGeneration, previewScaleRatio } = await loadModel(
+const { RenderGeneration } = await loadModel(
   'src/renderer/features/editor/components/preview/pdfRenderGeneration.ts'
 )
 
@@ -52,14 +52,4 @@ test('stale render landing out of order cannot become current again', () => {
   // Simulate the 100% render finishing after the 120% one started.
   assert.equal(gen.isCurrent(a), false)
   assert.equal(gen.isCurrent(b), true)
-})
-
-test('previewScaleRatio stretches the last canvas to the requested scale', () => {
-  assert.equal(previewScaleRatio(1, 2), 2)
-  assert.equal(previewScaleRatio(2, 1), 0.5)
-  assert.equal(previewScaleRatio(1.5, 1.5), 1)
-})
-
-test('previewScaleRatio is safe for an unrendered (zero) scale', () => {
-  assert.equal(previewScaleRatio(0, 1.5), 1)
 })

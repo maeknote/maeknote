@@ -7,68 +7,8 @@
 
 import type { ReactElement } from 'react'
 import { ArrowDown, ArrowUp, Filter, X } from 'lucide-react'
-import type {
-  DatabaseColumnSchema,
-  DatabaseFilterCondition,
-  DatabaseSortRule,
-  DatabaseViewState
-} from '@shared/types'
+import type { DatabaseColumnSchema, DatabaseFilterCondition, DatabaseSortRule } from '@shared/types'
 import { operatorLabel } from '../utils/filterOperators'
-
-interface ViewStateChipBarProps {
-  columns: DatabaseColumnSchema[]
-  viewState: DatabaseViewState
-  onRemoveSort: (columnId: string) => void
-  onRemoveFilter: (columnId: string) => void
-  onClearAll: () => void
-}
-
-export function ViewStateChipBar({
-  columns,
-  viewState,
-  onRemoveSort,
-  onRemoveFilter,
-  onClearAll
-}: ViewStateChipBarProps): ReactElement | null {
-  const hasSort = viewState.sort.length > 0
-  const hasFilter = viewState.filter.conditions.length > 0
-  if (!hasSort && !hasFilter) return null
-
-  const byId = new Map<string, DatabaseColumnSchema>()
-  for (const col of columns) byId.set(col.id, col)
-
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 px-6 pb-2">
-      {viewState.sort.map((rule) => {
-        const col = byId.get(rule.columnId)
-        if (!col) return null
-        return (
-          <SortChip
-            key={`sort-${rule.columnId}`}
-            column={col}
-            rule={rule}
-            onRemove={() => onRemoveSort(rule.columnId)}
-          />
-        )
-      })}
-      {viewState.filter.conditions.map((cond) => {
-        const col = byId.get(cond.columnId)
-        if (!col) return null
-        return (
-          <FilterChip
-            key={`filter-${cond.columnId}`}
-            column={col}
-            condition={cond}
-            onRemove={() => onRemoveFilter(cond.columnId)}
-          />
-        )
-      })}
-      <button type="button" onClick={onClearAll} className="ml-1 database-toolbar-button">
-        Clear all
-      </button>
-    </div>
-  )
-}
 
 // ========================================
 // Chips

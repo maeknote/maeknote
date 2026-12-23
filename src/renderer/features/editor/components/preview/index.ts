@@ -3,6 +3,5 @@ export { releasePreviewSource } from './usePreviewSource'
 export {
   planRetainedPreviews,
   RETAINED_PREVIEW_LIMITS,
-  type PreviewResourceReport,
-  type RetainedPreviewEntry
+  type PreviewResourceReport
 } from './retainedPreviewBudget'

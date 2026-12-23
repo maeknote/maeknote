@@ -68,7 +68,6 @@ All channels live under the `database:` namespace in `src/shared/constants.ts`.
 | `database:rename`          | R → M     | Rename the backing folder + DB entry                              |
 | `database:getAll`          | R → M     | List databases in the current workspace                           |
 | `database:updateSchema`    | R → M     | Replace column schema                                             |
-| `database:updateViewType`  | R → M     | Legacy compatibility shim for switching by type                   |
 | `database:setActiveView`   | R → M     | Switch the active named view                                      |
 | `database:createView`      | R → M     | Add a named view and make it active                               |
 | `database:updateView`      | R → M     | Rename a view or persist its display config                       |

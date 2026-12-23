@@ -633,61 +633,6 @@ export function updateDatabaseSchema(
   return getDatabaseById(db, databaseId)
 }
 
-export function updateDatabaseViewType(
-  db: Database.Database,
-  databaseId: string,
-  viewType: DatabaseViewType,
-  viewConfig?: ViewTypeConfig
-): DatabaseMeta | null {
-  const existing = db
-    .prepare(
-      `SELECT views_json, active_view_id, view_config_json, created_at FROM databases WHERE id = ?`
-    )
-    .get(databaseId) as
-    | {
-        views_json: string | null
-        active_view_id: string | null
-        view_config_json: string | null
-        created_at: number
-      }
-    | undefined
-  if (!existing) return null
-  const targetType: DatabaseCustomViewType = isCustomViewType(viewType) ? viewType : 'table'
-  let views = parseStoredViews(existing.views_json)
-  if (views.length === 0) {
-    views = createDefaultViews(
-      parseStoredViewConfigs(existing.view_config_json),
-      existing.created_at,
-      targetType
-    ).views
-  }
-  const targetIndex = views.findIndex((view) => view.type === targetType)
-  const activeIndex =
-    viewConfig && viewConfig.type === targetType
-      ? views.findIndex((view) => view.id === existing.active_view_id && view.type === targetType)
-      : -1
-  const nextActiveIndex = activeIndex >= 0 ? activeIndex : targetIndex >= 0 ? targetIndex : 0
-  const now = Math.max(Date.now(), (getDatabaseById(db, databaseId)?.updatedAt ?? 0) + 1)
-  if (viewConfig && viewConfig.type !== 'chart' && views[nextActiveIndex]) {
-    views[nextActiveIndex] = {
-      ...views[nextActiveIndex],
-      config: mergeLegacyConfig(views[nextActiveIndex].type, viewConfig.config),
-      updatedAt: now
-    }
-  }
-  const activeViewId = views[nextActiveIndex]?.id
-  if (!activeViewId) return null
-  const result = db
-    .prepare(
-      `UPDATE databases
-       SET view_type = ?, views_json = ?, active_view_id = ?, updated_at = ?
-       WHERE id = ?`
-    )
-    .run(targetType, serializeViews(views), activeViewId, now, databaseId)
-  if (result.changes === 0) return null
-  return getDatabaseById(db, databaseId)
-}
-
 export function setActiveDatabaseView(
   db: Database.Database,
   databaseId: string,
@@ -1009,11 +954,6 @@ export function deleteRowByFileName(
   const result = db
     .prepare(`DELETE FROM database_rows WHERE database_id = ? AND file_name = ?`)
     .run(databaseId, fileName)
-  return result.changes > 0
-}
-
-export function deleteRowById(db: Database.Database, rowId: string): boolean {
-  const result = db.prepare(`DELETE FROM database_rows WHERE id = ?`).run(rowId)
   return result.changes > 0
 }
 

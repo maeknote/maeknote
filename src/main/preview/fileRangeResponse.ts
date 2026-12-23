@@ -37,11 +37,6 @@ export function resolveByteRange(
   return { start, end: Math.min(end, size - 1) }
 }
 
-export function parseSingleByteRange(rangeHeader: string | null, size: number): ByteRange | null {
-  const range = resolveByteRange(rangeHeader, size)
-  return typeof range === 'object' ? range : null
-}
-
 interface StreamFileOptions {
   mimeType: string
   headers: Record<string, string>

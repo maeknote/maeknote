@@ -1,2 +1,2 @@
 export { MaekTable } from './MaekTable'
-export { executeTableAction, getTableInfo, addRowToTable, addColumnToTable } from './tableCommands'
+export { executeTableAction, addRowToTable, addColumnToTable } from './tableCommands'

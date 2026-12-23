@@ -1,8 +1,7 @@
-import { app, BrowserWindow } from 'electron'
+import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { appendFileSync, existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
-import { IPC_CHANNELS } from '../shared/constants'
 import type { CheckForUpdatesResult, InstallUpdateNowResult } from '../shared/types'
 
 const STARTUP_UPDATE_CHECK_DELAY_MS = 3000
@@ -88,12 +87,9 @@ function requestCheckForUpdates(): ReturnType<typeof autoUpdater.checkForUpdates
 /**
  * Initialize auto-updater for official builds.
  * Checks for updates on launch and downloads in the background.
- * Sends IPC events to the renderer when updates are available/downloaded.
+ * Reports every step through `callbacks`.
  */
-export function initAutoUpdater(
-  mainWindow: BrowserWindow,
-  callbacks: UpdaterStateCallbacks = {}
-): void {
+export function initAutoUpdater(callbacks: UpdaterStateCallbacks = {}): void {
   if (!updatesEnabled()) return
 
   configureUpdaterLogger()
@@ -109,11 +105,6 @@ export function initAutoUpdater(
   autoUpdater.on('update-available', (info) => {
     console.log('[Updater] Update available:', info.version)
     callbacks.onUpdateAvailable?.(info.version)
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(IPC_CHANNELS.UPDATE_AVAILABLE, {
-        version: info.version
-      })
-    }
   })
 
   autoUpdater.on('download-progress', () => {
@@ -129,22 +120,12 @@ export function initAutoUpdater(
     hasNotifiedDownloading = false
     console.log('[Updater] Update downloaded:', info.version)
     callbacks.onUpdateDownloaded?.(info.version)
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(IPC_CHANNELS.UPDATE_DOWNLOADED, {
-        version: info.version
-      })
-    }
   })
 
   autoUpdater.on('update-not-available', (info) => {
     hasNotifiedDownloading = false
     console.log('[Updater] No update available:', info.version)
     callbacks.onUpdateNotAvailable?.()
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(IPC_CHANNELS.UPDATE_NOT_AVAILABLE, {
-        version: info.version
-      })
-    }
   })
 
   autoUpdater.on('error', (err) => {

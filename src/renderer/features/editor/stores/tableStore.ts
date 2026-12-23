@@ -1,13 +1,5 @@
 import { create } from 'zustand'
 
-export type TableMenuAction =
-  | 'addRowAbove'
-  | 'addRowBelow'
-  | 'deleteRow'
-  | 'addColumnLeft'
-  | 'addColumnRight'
-  | 'deleteColumn'
-
 export type MenuType = 'row' | 'column'
 
 interface TableState {

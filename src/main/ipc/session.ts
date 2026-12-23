@@ -7,8 +7,6 @@ import type {
   GetTabSessionRoleResult,
   LoadRecentFilesResult,
   LoadTabSessionResult,
-  RecentFilesData,
-  SaveRecentFilesResult,
   SaveTabSessionResult,
   TabSession
 } from '../../shared/types'
@@ -23,7 +21,6 @@ import {
   loadRecentFiles,
   loadTabSession,
   patchEditorState,
-  saveRecentFiles,
   saveTabSession
 } from '../maek/maekManager'
 import type { IpcRegistrar } from '../security/ipc'
@@ -103,26 +100,6 @@ export function registerSessionHandlers(ipcMain: IpcRegistrar): void {
         return {
           success: false,
           error: err instanceof Error ? err.message : 'Failed to load tab session'
-        }
-      }
-    }
-  )
-
-  // Save recent files to .maek/recentFiles.json
-  ipcMain.handle(
-    IPC_CHANNELS.RECENT_FILES_SAVE,
-    async (
-      _,
-      req: { workspacePath: string; data: RecentFilesData }
-    ): Promise<SaveRecentFilesResult> => {
-      try {
-        await saveRecentFiles(req.workspacePath, req.data)
-        return { success: true }
-      } catch (err) {
-        console.error('[IPC] save recent files error:', err)
-        return {
-          success: false,
-          error: err instanceof Error ? err.message : 'Failed to save recent files'
         }
       }
     }

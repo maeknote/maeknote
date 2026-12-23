@@ -5,7 +5,7 @@ import type { IpcRegistrar } from '../security/ipc'
 import { revalidateRequest } from '../security/ipc'
 import crypto from 'crypto'
 import { existsSync } from 'fs'
-import { mkdir, rename as fsRename, rm } from 'fs/promises'
+import { mkdir, rename as fsRename } from 'fs/promises'
 import path from 'path'
 import { IPC_CHANNELS } from '../../shared/constants'
 import { isWorkspaceDatabase } from '../../shared/workspaceDatabase'
@@ -48,8 +48,6 @@ import type {
   DatabaseUpdateSchemaResult,
   DatabaseUpdateViewRequest,
   DatabaseUpdateViewResult,
-  DatabaseUpdateViewTypeRequest,
-  DatabaseUpdateViewTypeResult,
   DatabaseViewType
 } from '../../shared/types'
 import {
@@ -68,8 +66,7 @@ import {
   reorderRows,
   setActiveDatabaseView,
   updateDatabaseSchema,
-  updateDatabaseView,
-  updateDatabaseViewType
+  updateDatabaseView
 } from './databaseDb'
 import {
   createRowFile,
@@ -443,25 +440,6 @@ export function registerDatabaseHandlers(rawIpcMain: IpcRegistrar): void {
       } catch (err) {
         console.error('[IPC] database:updateSchema error:', err)
         return { success: false, error: errorMessage(err, 'Failed to update schema') }
-      }
-    }
-  )
-
-  // Update the view type and view-specific config for a database
-  ipcMain.handle(
-    IPC_CHANNELS.DB_UPDATE_VIEW_TYPE,
-    async (_, req: DatabaseUpdateViewTypeRequest): Promise<DatabaseUpdateViewTypeResult> => {
-      try {
-        const db = await getDatabaseDb(req.workspacePath)
-        const updated = updateDatabaseViewType(db, req.databaseId, req.viewType, req.viewConfig)
-        if (!updated) {
-          return { success: false, error: 'Database not found' }
-        }
-        await writeDatabaseManifestForMeta(req.workspacePath, updated)
-        return { success: true, database: updated }
-      } catch (err) {
-        console.error('[IPC] database:updateViewType error:', err)
-        return { success: false, error: errorMessage(err, 'Failed to update view type') }
       }
     }
   )
@@ -917,14 +895,4 @@ export function registerDatabaseHandlers(rawIpcMain: IpcRegistrar): void {
       }
     }
   )
-}
-
-/**
- * Helper to remove a database folder from disk after its record has been deleted.
- * Exposed for the renderer to call explicitly via the delete flow if the user opts in.
- * Not wired to an IPC channel here — the renderer can use the existing FILE_DELETE channel.
- */
-export async function removeDatabaseFolder(absolutePath: string): Promise<void> {
-  if (!existsSync(absolutePath)) return
-  await rm(absolutePath, { recursive: true, force: true })
 }

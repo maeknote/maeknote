@@ -1,18 +1,6 @@
 import type { ReactNode } from 'react'
-import type { Editor } from '@tiptap/react'
-import type { JSONContent } from '@tiptap/core'
 import type { FileBaseline, PreviewFormat } from '@shared/types'
 import type { MarkdownAdmissionFailure } from '@shared/documentAdmission'
-
-export interface EditorContent {
-  type: 'doc'
-  content: JSONContent[]
-}
-
-export interface EditorState {
-  isDirty: boolean
-  content: string
-}
 
 export interface EditorPaneProps {
   tabId: string
@@ -26,10 +14,7 @@ export interface EditorPaneProps {
 }
 
 export type { PreviewFormat }
-export type TabViewKind = 'editor' | 'preview' | 'database' | 'unsupported' | 'blocked'
 export type LineEnding = '\n' | '\r\n'
-
-export type { Editor, JSONContent }
 
 export type FrontmatterViewMode = 'raw' | 'properties'
 
@@ -141,23 +126,6 @@ export interface EditorSplitPane {
   activeTabId: string | null
 }
 
-// Table types
-export interface TableInfo {
-  pos: number
-  node: unknown
-  rowCount: number
-  colCount: number
-  rect: DOMRect | null
-}
-
-export interface GripPosition {
-  index: number
-  top: number
-  left: number
-  width: number
-  height: number
-}
-
 export interface RowGripData {
   rowIndex: number
   isHeader: boolean
@@ -169,31 +137,6 @@ export interface ColumnGripData {
   colIndex: number
   left: number
   width: number
-}
-
-export interface TableOverlayProps {
-  editor: Editor | null
-}
-
-export interface GripProps {
-  index: number
-  isHeader?: boolean
-  onDragStart: (index: number) => void
-  onDragEnd: () => void
-  onMenuOpen: (index: number, position: { x: number; y: number }) => void
-}
-
-export interface PhantomTriggerProps {
-  type: 'row' | 'column'
-  onClick: () => void
-}
-
-export interface TableContextMenuProps {
-  type: 'row' | 'column'
-  position: { x: number; y: number }
-  targetIndex: number
-  onAction: (action: TableMenuAction) => void
-  onClose: () => void
 }
 
 export type TableMenuAction =

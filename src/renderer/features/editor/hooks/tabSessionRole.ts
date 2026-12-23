@@ -10,16 +10,8 @@ import type { TabSessionRole } from '@shared/types'
  */
 const roleByWorkspace = new Map<string, TabSessionRole>()
 
-export function getTabSessionRole(workspacePath: string): TabSessionRole | null {
-  return roleByWorkspace.get(workspacePath) ?? null
-}
-
 export function setTabSessionRole(workspacePath: string, role: TabSessionRole): void {
   roleByWorkspace.set(workspacePath, role)
-}
-
-export function clearTabSessionRole(workspacePath: string): void {
-  roleByWorkspace.delete(workspacePath)
 }
 
 export function isTabSessionOwner(workspacePath: string | null): boolean {

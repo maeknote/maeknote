@@ -3,15 +3,7 @@
 
 import { Editor, Extension } from '@tiptap/core'
 import { composeMarkdownFile, splitMarkdownFile } from '../shared/frontmatter'
-import {
-  addSlide,
-  currentSlide,
-  deleteSlide,
-  duplicateSlide,
-  goToSlide,
-  moveSlide,
-  slideRanges
-} from './deck'
+import { addSlide, currentSlide, deleteSlide, duplicateSlide, goToSlide, moveSlide } from './deck'
 import { isVideoEvent, slidesExtensions, videoControlEvents } from './extensions'
 import { deckMeta, renderDeck, type DeckMeta } from './preview'
 import { TEMPLATES, type TemplateName } from './templates'
@@ -505,5 +497,3 @@ export async function mount(root: HTMLElement, options: MountOptions): Promise<S
     }
   }
 }
-
-export { slideRanges }

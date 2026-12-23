@@ -19,10 +19,6 @@ export type BacklinksGetResult =
   | { success: true; items: BacklinkItem[] }
   | { success: false; error: string }
 
-export type BacklinksRebuildResult =
-  | { success: true; sources: number }
-  | { success: false; error: string }
-
 /** Main → renderer after the index changed. Targets are workspace-relative. */
 export interface BacklinksChangedEvent {
   workspacePath: string

@@ -24,8 +24,8 @@
 │  ┌───────────▼───────────┐     ┌─────────────────────────────────┐  │    │
 │  │         Hooks         │     │         Stores (Zustand)         │  │    │
 │  │  ┌─────────────────┐  │     │  ┌─────────────┐ ┌───────────┐  │  │    │
-│  │  │useOpenDirectory │  │<--->│  │workspaceStore│ │dragStore │  │    │
-│  │  │useFileWatcher   │  │     │  │ - rootPath   │ │-isDragging│  │    │
+│  │  │useFileWatcher   │  │<--->│  │workspaceStore│ │dragStore │  │    │
+│  │  │useWatchScope    │  │     │  │ - rootPath   │ │-isDragging│  │    │
 │  │  │useMoveFile      │  │     │  │ - files      │ │-dropTarget│  │    │
 │  │  │useFileOperations│  │     │  └─────────────┘ └───────────┘  │    │
 │  │  │useExplorerShort │  │     │  ┌─────────────┐ ┌───────────┐  │    │
@@ -468,9 +468,7 @@ New Folder / Paste actions.
 ├─────────────────────────────────┴───────────────────────────────────────┤
 │  Selector Hooks (Optimized re-rendering)                                 │
 │  ──────────────────────────────────────                                  │
-│  useFiles(), useRootPath(), useRootName(), useSelectedFile(),           │
-│  useCreateContextDir(), useWorkspaceLoading(), useWorkspaceRestoring(), │
-│  useWorkspaceError()                                                     │
+│  useFiles(), useRootPath(), useRootName(), useWorkspaceRestoring()      │
 └─────────────────────────────────────────────────────────────────────────┘
 
 `createContextDir` is the unified creation target for New Note/New Folder actions.
@@ -605,7 +603,6 @@ Explorer.tsx (Orchestrator)
 | `components/FolderHighlight.tsx`                  | Drop target overlay                                                                             |
 | `components/TreeContainer.tsx`                    | Tree container with root drop highlight (no bottom fade)                                        |
 | `components/context-menu/ExplorerContextMenu.tsx` | Right-click context menu (Liquid Glass)                                                         |
-| `hooks/useOpenDirectory.ts`                       | Directory picker IPC wrapper                                                                    |
 | `hooks/useFileWatcher.ts`                         | File change subscription lifecycle                                                              |
 | `hooks/useTreeSync.ts`                            | Tree/disk reconcile triggers and watcher crash recovery handling                                |
 | `hooks/useMoveFile.ts`                            | File move IPC + toast notifications + tab path sync                                             |

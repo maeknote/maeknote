@@ -75,16 +75,3 @@ export function buildRowPermutation(options: {
   })
   return permutation
 }
-
-/** Apply a row permutation to a document, returning a new row order. */
-export function applyRowPermutation(
-  document: SpreadsheetDocument,
-  permutation: number[]
-): SpreadsheetDocument {
-  return {
-    ...document,
-    rows: permutation
-      .map((sourceIndex) => document.rows[sourceIndex]!)
-      .map((row) => ({ ...row, cells: [...row.cells] }))
-  }
-}

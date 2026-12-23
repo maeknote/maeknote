@@ -9,14 +9,11 @@ import type {
   BacklinksChangedEvent,
   BacklinksGetRequest,
   BacklinksGetResult,
-  BacklinksRebuildResult,
   BacklinksStatusEvent
 } from '../../shared/types'
 import { toAbsolutePath } from './backlinkIndex'
 import {
-  flushBacklinkRemovals,
   getWorkspaceBacklinks,
-  rebuildWorkspaceBacklinks,
   setBacklinksChangedListener,
   setBacklinksStatusListener
 } from './backlinkService'
@@ -57,20 +54,6 @@ export function registerBacklinkHandlers(ipcMain: IpcRegistrar): void {
       } catch (error) {
         console.error('[IPC] backlinks:get error:', error)
         return { success: false, error: errorMessage(error, 'Failed to read backlinks') }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    IPC_CHANNELS.BACKLINKS_REBUILD,
-    async (_, req: { workspacePath: string }): Promise<BacklinksRebuildResult> => {
-      try {
-        await flushBacklinkRemovals(req.workspacePath)
-        const { sources } = await rebuildWorkspaceBacklinks(req.workspacePath)
-        return { success: true, sources }
-      } catch (error) {
-        console.error('[IPC] backlinks:rebuild error:', error)
-        return { success: false, error: errorMessage(error, 'Failed to rebuild backlinks') }
       }
     }
   )

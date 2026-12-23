@@ -185,20 +185,3 @@ export interface UnregisterWorkspaceRequest {
 }
 
 export type UnregisterWorkspaceResult = { success: true } | { success: false; error: string }
-
-// Legacy types (for migration compatibility)
-export type GetWorkspaceFoldersResult =
-  | { success: true; folders: string[] }
-  | { success: false; error: string }
-
-export interface AddWorkspaceFolderRequest {
-  folderPath: string
-}
-
-export type AddWorkspaceFolderResult = { success: true } | { success: false; error: string }
-
-export interface RemoveWorkspaceFolderRequest {
-  folderPath: string
-}
-
-export type RemoveWorkspaceFolderResult = { success: true } | { success: false; error: string }

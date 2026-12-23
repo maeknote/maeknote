@@ -5,7 +5,7 @@ import { SCAN_CONCURRENCY, mapLimit } from './parallelWalk'
 // File System Scanner Module
 // Handles recursive directory scanning with filtering
 
-import { readdirSync, statSync, realpathSync, lstatSync, type Dirent } from 'fs'
+import { realpathSync, lstatSync, type Dirent } from 'fs'
 import { join, basename, isAbsolute, relative, sep } from 'path'
 import type { FileChange, FileChangeList, FileNode, HiddenEntry } from '../../shared/types'
 import { HEAVY_DIRECTORY_NAMES, isAtomicTempName } from './ignorePatterns'
@@ -84,90 +84,6 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
     error.name = 'AbortError'
     throw error
   }
-}
-
-/**
- * Recursively scan a directory and return a flat array of FileNode objects.
- *
- * @param rootPath - The root directory path to scan
- * @returns Flat array of FileNode objects compatible with react-arborist
- */
-export function scanDirectory(rootPath: string): FileNode[] {
-  const results: FileNode[] = []
-  const visited = new Set<string>()
-
-  /**
-   * Internal recursive function to traverse directory tree
-   * @param currentPath - Current directory being scanned
-   * @param parentId - Parent node's ID (absolute path), null for root-level items
-   */
-  function traverse(currentPath: string, parentId: string | null): void {
-    const real = realpathSync(currentPath)
-    if (visited.has(real)) return
-    visited.add(real)
-    let entries: string[]
-
-    try {
-      entries = readdirSync(currentPath)
-    } catch (error) {
-      // Skip directories we can't read (e.g., permission denied)
-      // EACCES, EPERM, etc. - don't crash the entire scan
-      console.warn(`[FileSystem] Cannot read directory: ${currentPath}`, error)
-      return
-    }
-
-    for (const entry of entries) {
-      // Skip ignored patterns
-      if (shouldIgnore(entry)) {
-        continue
-      }
-
-      const fullPath = join(currentPath, entry)
-      let isDirectory: boolean
-
-      try {
-        const stat = statSync(fullPath)
-        // Skip special files (pipes, sockets, device files, etc.)
-        if (!stat.isFile() && !stat.isDirectory()) {
-          continue
-        }
-        isDirectory = stat.isDirectory()
-      } catch (error) {
-        // Skip files we can't stat (broken symlinks, permission issues, etc.)
-        console.warn(`[FileSystem] Cannot stat: ${fullPath}`, error)
-        continue
-      }
-
-      // Add current node to results
-      const node: FileNode = {
-        id: fullPath,
-        name: entry,
-        parent: parentId,
-        isDir: isDirectory
-      }
-      results.push(node)
-
-      if (isDirectory) {
-        traverse(fullPath, fullPath)
-      }
-    }
-  }
-
-  // Start traversal from root
-  // Root-level items have parent: null
-  traverse(rootPath, null)
-
-  // Sort results: directories first, then alphabetically by name
-  results.sort((a, b) => {
-    // Directories come before files
-    if (a.isDir !== b.isDir) {
-      return a.isDir ? -1 : 1
-    }
-    // Alphabetical sort (case-insensitive)
-    return a.name.toLowerCase().localeCompare(b.name.toLowerCase())
-  })
-
-  return results
 }
 
 /** Minimum time between two `onProgress` calls of one scan. */
@@ -357,13 +273,6 @@ export async function listHiddenEntries(
 
   entries.sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()))
   return { entries, truncated }
-}
-
-/**
- * Get the display name from a path
- */
-export function getDirectoryName(dirPath: string): string {
-  return basename(dirPath)
 }
 
 let rescanSeqCounter = 1_000_000

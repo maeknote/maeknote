@@ -760,13 +760,7 @@ export const useRootName = (): string | null => useWorkspaceStore((s) => s.rootN
 export const useRootStatus = (): 'ok' | 'missing' => useWorkspaceStore((s) => s.rootStatus)
 /** False while the workspace tree is still being scanned. */
 export const useTreeReady = (): boolean => useWorkspaceStore((s) => s.treeStatus === 'ready')
-export const useSelectedFile = (): FileNode | null => useWorkspaceStore((s) => s.selectedFile)
-export const useWorkspaceLoading = (): boolean => useWorkspaceStore((s) => s.isLoading)
 export const useWorkspaceRestoring = (): boolean => useWorkspaceStore((s) => s.isRestoring)
-export const useWorkspaceError = (): string | null => useWorkspaceStore((s) => s.error)
-export const useCreateContextDir = (): string | null => useWorkspaceStore((s) => s.createContextDir)
-export const usePendingEditNodeId = (): string | null =>
-  useWorkspaceStore((s) => s.pendingEditNodeId)
 
 // When the hidden-files preference changes: re-derive at once (hiding is
 // instant), then rescan so the raw list matches main's scan policy (showing

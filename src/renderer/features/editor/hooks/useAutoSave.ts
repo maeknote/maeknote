@@ -3,7 +3,7 @@ import { useTabStore } from '../stores/tabStore'
 import { getTabFileContent, isEditableMarkdownTab, isTabDirty } from '../utils/frontmatter'
 import { saveAllTabs, saveTabById, saveTabSession } from '../services/tabSaveService'
 
-export { useAutoSaveStore, SAVED_DISPLAY_DURATION } from '../services/tabSaveService'
+export { useAutoSaveStore } from '../services/tabSaveService'
 
 export const AUTOSAVE_DEBOUNCE_DELAY = 1500
 

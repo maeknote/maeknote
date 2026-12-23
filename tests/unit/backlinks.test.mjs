@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { build } from 'esbuild'
+import { until } from '../lib/until.mjs'
 
 const root = process.cwd()
 const result = await build({
@@ -281,8 +282,7 @@ test('A deleted: B loses the backlink after the grace window; undo inside it kee
     // A real delete.
     await rm(aPath)
     await api.handleBacklinkFileEvent(folder, 'unlink', aPath, 20)
-    await new Promise((done) => setTimeout(done, 60))
-    assert.deepEqual(sourcesOf(db, 'notes/B.md'), [])
+    await until(() => sourcesOf(db, 'notes/B.md').length === 0)
 
     // Restore later (undo of the delete): back again.
     await write(folder, 'notes/A.md', content)
@@ -522,7 +522,7 @@ test('note links: outgoing with lines and kinds, backlinks with snippets', async
   })
 })
 
-test('reconcile indexes more than 20000 notes and failed rebuild keeps the index', async () => {
+test('reconcile indexes more than 20000 notes, and a failed one keeps the index', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'maek-backlinks-large-'))
   try {
     for (let start = 0; start < 20001; start += 200)
@@ -538,7 +538,7 @@ test('reconcile indexes more than 20000 notes and failed rebuild keeps the index
     const moved = folder + '-moved'
     await rename(folder, moved)
     try {
-      await assert.rejects(api.rebuildBacklinks(db, folder))
+      await assert.rejects(api.reconcileBacklinks(db, folder))
       assert.equal(db.prepare('SELECT COUNT(*) AS n FROM link_sources').get().n, 20001)
     } finally {
       await rename(moved, folder)

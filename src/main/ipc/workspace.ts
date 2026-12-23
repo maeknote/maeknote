@@ -6,12 +6,9 @@ import { mkdir, stat } from 'fs/promises'
 import { basename, join } from 'path'
 import { IPC_CHANNELS } from '../../shared/constants'
 import type {
-  AddWorkspaceFolderRequest,
-  AddWorkspaceFolderResult,
   CreateInitialWorkspaceRequest,
   CreateInitialWorkspaceResult,
   GetWorkspaceBootstrapStateResult,
-  GetWorkspaceFoldersResult,
   GetWorkspacesResult,
   LastWorkspaceResult,
   MaekInitRequest,
@@ -24,8 +21,6 @@ import type {
   PickDirectoryResult,
   RegisterWorkspaceRequest,
   RegisterWorkspaceResult,
-  RemoveWorkspaceFolderRequest,
-  RemoveWorkspaceFolderResult,
   UnregisterWorkspaceRequest,
   UnregisterWorkspaceResult,
   WorkspaceScanProgressEvent
@@ -381,51 +376,6 @@ export function registerWorkspaceHandlers(ipcMain: IpcRegistrar): void {
       } catch (err) {
         console.error('[IPC] unregister workspace error:', err)
         return { success: false, error: 'Failed to unregister workspace' }
-      }
-    }
-  )
-
-  // Get workspace folders
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_GET_WORKSPACE_FOLDERS, (): GetWorkspaceFoldersResult => {
-    try {
-      const folders = store.get('workspaceFolders', [])
-      return { success: true, folders }
-    } catch (err) {
-      console.error('[IPC] get workspace folders error:', err)
-      return { success: false, error: 'Failed to retrieve workspace folders' }
-    }
-  })
-
-  // Add workspace folder
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_ADD_WORKSPACE_FOLDER,
-    (_, req: AddWorkspaceFolderRequest): AddWorkspaceFolderResult => {
-      try {
-        const folders = store.get('workspaceFolders', [])
-        if (!folders.includes(req.folderPath)) {
-          folders.push(req.folderPath)
-          store.set('workspaceFolders', folders)
-        }
-        return { success: true }
-      } catch (err) {
-        console.error('[IPC] add workspace folder error:', err)
-        return { success: false, error: 'Failed to add workspace folder' }
-      }
-    }
-  )
-
-  // Remove workspace folder
-  ipcMain.handle(
-    IPC_CHANNELS.SETTINGS_REMOVE_WORKSPACE_FOLDER,
-    (_, req: RemoveWorkspaceFolderRequest): RemoveWorkspaceFolderResult => {
-      try {
-        const folders = store.get('workspaceFolders', [])
-        const updated = folders.filter((f) => f !== req.folderPath)
-        store.set('workspaceFolders', updated)
-        return { success: true }
-      } catch (err) {
-        console.error('[IPC] remove workspace folder error:', err)
-        return { success: false, error: 'Failed to remove workspace folder' }
       }
     }
   )

@@ -71,8 +71,6 @@ export const useDragStore = create<DragState>()((set) => ({
     })
 }))
 
-// Selector hooks
-export const useContainerLeft = (): number => useDragStore((s) => s.containerLeft)
 export const useIsDragging = (): boolean => useDragStore((s) => s.isDragging)
 export const useIsOverFavorites = (): boolean => useDragStore((s) => s.isOverFavorites)
 export const useIsExternalDrag = (): boolean => useDragStore((s) => s.isExternalDrag)

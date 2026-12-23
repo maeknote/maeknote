@@ -5,11 +5,3 @@ export function getDisplayName(fileName: string): string {
   }
   return fileName
 }
-
-/** Convert edited display name back to actual file name (based on original) */
-export function toFileName(displayName: string, originalFileName: string): string {
-  if (originalFileName.toLowerCase().endsWith('.md') && originalFileName.length > 3) {
-    return displayName + '.md'
-  }
-  return displayName
-}

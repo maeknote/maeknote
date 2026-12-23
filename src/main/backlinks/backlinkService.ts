@@ -13,7 +13,6 @@ import {
   indexedHash,
   indexedSourcesUnder,
   isIndexedNote,
-  rebuildBacklinks,
   reconcileBacklinks,
   reindexSource,
   removeSource,
@@ -170,7 +169,7 @@ export async function handleBacklinkFolderEvent(
   )
 }
 
-/** Runs pending removals now (tests, and before a rebuild). */
+/** Runs pending removals now instead of after the grace time. For tests. */
 export async function flushBacklinkRemovals(workspacePath: string): Promise<void> {
   const pending = [...pendingFor(workspacePath).values()]
   for (const entry of pending) clearTimeout(entry.timer)
@@ -199,21 +198,6 @@ export function reconcileWorkspaceBacklinks(workspacePath: string): Promise<void
     }
     reconciling.delete(workspacePath)
     statusListener(workspacePath, { updating: false, ...result })
-  })
-}
-
-/** Whether a reconcile of `workspacePath` is queued or running. */
-export function isReconcilingBacklinks(workspacePath: string): boolean {
-  return reconciling.has(workspacePath)
-}
-
-export function rebuildWorkspaceBacklinks(
-  workspacePath: string
-): Promise<{ targets: string[]; sources: number }> {
-  return runDatabaseOperation(workspacePath, async () => {
-    const rebuilt = await rebuildBacklinks(await getDatabaseDb(workspacePath), workspacePath)
-    notify(workspacePath, rebuilt.targets)
-    return rebuilt
   })
 }
 

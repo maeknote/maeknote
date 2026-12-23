@@ -5,12 +5,10 @@ import { ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC_CHANNELS } from '../shared/constants'
 import type {
-  AddWorkspaceFolderResult,
   AppSettingsData,
   ApplyRecentFilesResult,
   BacklinksChangedEvent,
   BacklinksGetResult,
-  BacklinksRebuildResult,
   BacklinksStatusEvent,
   CheckForUpdatesResult,
   CopyFileResult,
@@ -47,7 +45,6 @@ import type {
   DatabaseUpdateCellResult,
   DatabaseUpdateSchemaResult,
   DatabaseUpdateViewResult,
-  DatabaseUpdateViewTypeResult,
   DatabaseViewConfigByType,
   DatabaseViewType,
   DeleteFileResult,
@@ -68,7 +65,6 @@ import type {
   GetUpdateStateResult,
   GetWindowLaunchContextResult,
   GetWorkspaceBootstrapStateResult,
-  GetWorkspaceFoldersResult,
   GetWorkspacesResult,
   ImportFileResult,
   ImportNoteImagesRequest,
@@ -104,11 +100,9 @@ import type {
   ReadEditorClipboardSourcesResult,
   ReadFileResult,
   ReadPreviewSourceResult,
-  RecentFilesData,
   ReconcileDirectoriesRequest,
   ReconcileDirectoriesResult,
   RegisterWorkspaceResult,
-  RemoveWorkspaceFolderResult,
   RescanDirectoryResult,
   RescanWorkspaceResult,
   RestoreSnapshotResult,
@@ -117,7 +111,6 @@ import type {
   RevealFileResult,
   SaveFavoritesResult,
   SaveFolderAppearanceResult,
-  SaveRecentFilesResult,
   SaveTabSessionResult,
   ScanFolderResult,
   SetAppSettingsResult,
@@ -134,7 +127,6 @@ import type {
   UninstallAgentSkillRequest,
   UninstallAgentSkillResult,
   UnregisterWorkspaceResult,
-  UpdateEventPayload,
   UpdateStateChangedPayload,
   ViewTypeConfig,
   WatchScope,
@@ -502,16 +494,6 @@ export const api = {
   revealAgentSkill: (req: RevealAgentSkillRequest): Promise<RevealAgentSkillResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.AGENT_SKILLS_REVEAL, req),
 
-  // Settings - Workspace Folders (legacy)
-  getWorkspaceFolders: (): Promise<GetWorkspaceFoldersResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET_WORKSPACE_FOLDERS),
-
-  addWorkspaceFolder: (folderPath: string): Promise<AddWorkspaceFolderResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_ADD_WORKSPACE_FOLDER, { folderPath }),
-
-  removeWorkspaceFolder: (folderPath: string): Promise<RemoveWorkspaceFolderResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_REMOVE_WORKSPACE_FOLDER, { folderPath }),
-
   // .maek Workspace Management
   initMaek: (workspacePath: string): Promise<MaekInitResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.MAEK_INIT, { workspacePath }),
@@ -538,9 +520,6 @@ export const api = {
   onTabSessionRoleChanged: on<TabSessionRoleChangedPayload>(IPC_CHANNELS.TAB_SESSION_ROLE_CHANGED),
 
   // Recent files (search recency)
-  saveRecentFiles: (workspacePath: string, data: RecentFilesData): Promise<SaveRecentFilesResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_SAVE, { workspacePath, data }),
-
   loadRecentFiles: (workspacePath: string): Promise<LoadRecentFilesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.RECENT_FILES_LOAD, { workspacePath }),
 
@@ -586,11 +565,7 @@ export const api = {
   // App version
   getAppVersion: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),
 
-  // Auto-update
-  onUpdateAvailable: on<UpdateEventPayload>(IPC_CHANNELS.UPDATE_AVAILABLE),
-
-  onUpdateDownloaded: on<UpdateEventPayload>(IPC_CHANNELS.UPDATE_DOWNLOADED),
-
+  // Updates
   checkForUpdates: (): Promise<CheckForUpdatesResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
 
@@ -751,19 +726,6 @@ export const api = {
   ): Promise<DatabaseRenameResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_RENAME, { workspacePath, databaseId, newName }),
 
-  databaseUpdateViewType: (
-    workspacePath: string,
-    databaseId: string,
-    viewType: DatabaseViewType,
-    viewConfig?: ViewTypeConfig
-  ): Promise<DatabaseUpdateViewTypeResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_VIEW_TYPE, {
-      workspacePath,
-      databaseId,
-      viewType,
-      viewConfig
-    }),
-
   databaseSetActiveView: (
     workspacePath: string,
     databaseId: string,
@@ -804,9 +766,6 @@ export const api = {
 
   backlinksGet: (workspacePath: string, path: string): Promise<BacklinksGetResult> =>
     ipcRenderer.invoke(IPC_CHANNELS.BACKLINKS_GET, { workspacePath, path }),
-
-  backlinksRebuild: (workspacePath: string): Promise<BacklinksRebuildResult> =>
-    ipcRenderer.invoke(IPC_CHANNELS.BACKLINKS_REBUILD, { workspacePath }),
 
   onBacklinksChanged: on<BacklinksChangedEvent>(IPC_CHANNELS.BACKLINKS_CHANGED),
 

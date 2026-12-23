@@ -12,13 +12,11 @@ type Incoming = IpcMainEvent | IpcMainInvokeEvent
 
 const workspaceRequests = new Set<string>([
   C.BACKLINKS_GET,
-  C.BACKLINKS_REBUILD,
   C.DB_CREATE,
   C.DB_ENSURE_WORKSPACE,
   C.DB_DELETE,
   C.DB_GET_ALL,
   C.DB_UPDATE_SCHEMA,
-  C.DB_UPDATE_VIEW_TYPE,
   C.DB_SET_ACTIVE_VIEW,
   C.DB_CREATE_VIEW,
   C.DB_UPDATE_VIEW,
@@ -35,7 +33,6 @@ const workspaceRequests = new Set<string>([
   C.DB_RENAME,
   C.TABS_SAVE_SESSION,
   C.TABS_LOAD_SESSION,
-  C.RECENT_FILES_SAVE,
   C.RECENT_FILES_APPLY,
   C.EDITOR_STATE_LOAD,
   C.EDITOR_STATE_PATCH,
@@ -83,8 +80,6 @@ const senderOnly = new Set<string>([
   C.CLIPBOARD_READ_FILE_PATHS,
   C.SETTINGS_GET_APP_SETTINGS,
   C.SETTINGS_SET_APP_SETTINGS,
-  C.SETTINGS_GET_WORKSPACE_FOLDERS,
-  C.SETTINGS_REMOVE_WORKSPACE_FOLDER,
   C.WORKSPACE_GET_ALL,
   C.WORKSPACE_UNREGISTER,
   C.GET_APP_VERSION,
@@ -180,9 +175,6 @@ export class IpcFilePolicy {
       case C.SESSION_SET_LAST_WORKSPACE:
       case C.WATCH_START:
         this.files.requireRoot(text.parse(args[0]))
-        return
-      case C.SETTINGS_ADD_WORKSPACE_FOLDER:
-        this.files.requireRoot(field('folderPath'))
         return
       case C.WINDOW_SET_WORKSPACE_CONTEXT:
         if (req().workspacePath !== null) this.files.requireRoot(field('workspacePath'))

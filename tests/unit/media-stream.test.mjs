@@ -19,9 +19,7 @@ const { MediaStreams, authorizeMediaPath, describeMediaOpenError } = await loadT
   'src/main/preview/mediaStreams.ts'
 )
 const { FileAuthority } = await loadTs('src/main/security/fileAuthority.ts')
-const { parseSingleByteRange, resolveByteRange } = await loadTs(
-  'src/main/preview/fileRangeResponse.ts'
-)
+const { resolveByteRange } = await loadTs('src/main/preview/fileRangeResponse.ts')
 const { importNoteImages } = await loadTs('src/main/fs/noteImageImport.ts')
 const { getPreviewFormatFromPath, resolvePreviewSource } = await loadTs(
   'src/main/preview/previewResolver.ts'
@@ -38,14 +36,11 @@ async function fixture(t, name = 'A #1.MOV') {
 }
 
 test('byte ranges support open ends, suffixes and inclusive bounds', () => {
-  assert.deepEqual(parseSingleByteRange('bytes=0-', 1_024), { start: 0, end: 1023 })
-  assert.deepEqual(parseSingleByteRange('bytes=-500', 1_024), { start: 524, end: 1023 })
-  assert.deepEqual(parseSingleByteRange('bytes=10-20', 1_024), { start: 10, end: 20 })
-  assert.deepEqual(parseSingleByteRange('bytes=1000-2000', 1_024), { start: 1000, end: 1023 })
-  for (const range of ['bytes=1024-', 'bytes=-0', 'bytes=16-15', 'bytes=1-2,3-4']) {
-    assert.equal(parseSingleByteRange(range, 1_024), null)
-  }
-  assert.equal(parseSingleByteRange('bytes=-5', 0), null)
+  assert.deepEqual(resolveByteRange('bytes=0-', 1_024), { start: 0, end: 1023 })
+  assert.deepEqual(resolveByteRange('bytes=-500', 1_024), { start: 524, end: 1023 })
+  assert.deepEqual(resolveByteRange('bytes=10-20', 1_024), { start: 10, end: 20 })
+  assert.deepEqual(resolveByteRange('bytes=1000-2000', 1_024), { start: 1000, end: 1023 })
+  assert.equal(resolveByteRange('bytes=-5', 0), 'unsatisfiable')
   for (const range of [null, 'bytes=1-2,3-4', 'bytes=16-15', 'items=0-1', 'bytes=-', 'nonsense']) {
     assert.equal(resolveByteRange(range, 1_024), 'whole', String(range))
   }

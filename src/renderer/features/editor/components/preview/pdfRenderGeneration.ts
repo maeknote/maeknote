@@ -27,14 +27,3 @@ export class RenderGeneration {
     return generation === this.current
   }
 }
-
-/**
- * Compute the CSS transform scale to apply to an already-rendered canvas while
- * a re-render at `requestedScale` is in flight. Showing the last good canvas
- * scaled by this ratio keeps the page visible (never blank) until the new
- * backing store is ready.
- */
-export function previewScaleRatio(renderedScale: number, requestedScale: number): number {
-  if (renderedScale <= 0) return 1
-  return requestedScale / renderedScale
-}

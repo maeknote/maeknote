@@ -3,7 +3,7 @@
 
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
-import type { EditorSplitLayout, EditorSplitPane, TabGroup, TabItem } from '../types'
+import type { EditorSplitPane, TabGroup, TabItem } from '../types'
 import type { PersistedLayoutNode } from '@shared/types'
 import { reconcileViewState } from '../utils/viewState'
 import { flushEditBuffers, hasPendingEdits } from '../services/editBuffers'
@@ -62,20 +62,9 @@ export const useTabStore = create<TabState>()(
 // Selector hooks for optimized re-renders
 export const useTabs = (): TabItem[] => useTabStore((s) => s.tabs)
 export const useTabGroups = (): TabGroup[] => useTabStore((s) => s.tabGroups)
-export const useSplitLayout = (): EditorSplitLayout | null => useTabStore((s) => s.splitLayout)
 export const useSplitTree = (): PersistedLayoutNode => useTabStore((s) => s.splitTree)
 export const useSplitPanes = (): EditorSplitPane[] => useTabStore((s) => s.splitPanes)
 export const useActivePaneId = (): string => useTabStore((s) => s.activePaneId)
-export const useActiveTabId = (): string | null => useTabStore((s) => s.activeTabId)
-
-export const useActiveTab = (): TabItem | null => {
-  const tabs = useTabStore((s) => s.tabs)
-  const activeTabId = useTabStore((s) => s.activeTabId)
-  return tabs.find((t) => t.id === activeTabId) ?? null
-}
-
-export const useTabScrollTop = (tabId: string | null): number =>
-  useTabStore((s) => (tabId ? (s.scrollPositionsByTabId[tabId] ?? 0) : 0))
 
 export const useDuplicateNames = (): Set<string> => {
   const tabs = useTabStore((s) => s.tabs)

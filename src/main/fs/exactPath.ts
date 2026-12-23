@@ -12,21 +12,6 @@
 import { readdir } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 
-/**
- * Whether `absPath` exists with exactly this name (case-sensitive on the final
- * segment). Returns false when the parent cannot be read.
- */
-export async function existsExactCase(absPath: string): Promise<boolean> {
-  const parent = dirname(absPath)
-  const name = basename(absPath)
-  try {
-    const entries = await readdir(parent)
-    return entries.includes(name)
-  } catch {
-    return false
-  }
-}
-
 export interface ExactCaseProbe {
   /** Exact-case existence of `absPath`, caching parent listings per probe. */
   exists(absPath: string): Promise<boolean>

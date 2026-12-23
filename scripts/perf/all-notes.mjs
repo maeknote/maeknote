@@ -7,16 +7,13 @@ import { resolve, join } from 'node:path'
 import { performance, monitorEventLoopDelay } from 'node:perf_hooks'
 import { spawnSync, execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
+import { loadTs } from '../../tests/lib/loadTs.mjs'
 
 const require = createRequire(import.meta.url)
 const Module = require('node:module')
 const modules = ['databaseDb', 'databaseSync', 'workspaceDatabase']
-const { applySort } = await import('./lib/loadTs.mjs').then(({ loadTs }) =>
-  loadTs('src/renderer/features/database/utils/rowSort.ts')
-)
-const { applyFilter } = await import('./lib/loadTs.mjs').then(({ loadTs }) =>
-  loadTs('src/renderer/features/database/utils/filterEvaluator.ts')
-)
+const { applySort } = await loadTs('src/renderer/features/database/utils/rowSort.ts')
+const { applyFilter } = await loadTs('src/renderer/features/database/utils/filterEvaluator.ts')
 const built = await build({
   stdin: {
     contents:

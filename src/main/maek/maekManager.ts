@@ -21,7 +21,6 @@ import {
 import { writeFileSafely } from '../fs/safeWrite'
 import { workspaceMetadataPath } from '../security/paths'
 
-export const MAEK_FOLDER = '.maek'
 export const CONFIG_FILE = 'config.json'
 export const TABS_FILE = 'tabs.json'
 export const RECENT_FILES_FILE = 'recentFiles.json'
@@ -97,11 +96,6 @@ export function getConfigPath(workspacePath: string): string {
   return workspaceMetadataPath(workspacePath, CONFIG_FILE)
 }
 
-/** Check if .maek folder exists */
-export function maekExists(workspacePath: string): boolean {
-  return existsSync(getMaekPath(workspacePath))
-}
-
 /** Initialize .maek folder with default config */
 export async function initMaek(
   workspacePath: string
@@ -131,24 +125,6 @@ export async function initMaek(
 
   await writeMetadataJson(configPath, config)
   return { config, created: true }
-}
-
-/** Read .maek/config.json */
-export async function readMaekConfig(workspacePath: string): Promise<MaekWorkspaceConfig | null> {
-  const configPath = getConfigPath(workspacePath)
-  if (!existsSync(configPath)) {
-    return null
-  }
-  const content = await readFile(configPath, 'utf-8')
-  return JSON.parse(content) as MaekWorkspaceConfig
-}
-
-/** Write .maek/config.json */
-export async function writeMaekConfig(
-  workspacePath: string,
-  config: MaekWorkspaceConfig
-): Promise<void> {
-  await writeMetadataJson(getConfigPath(workspacePath), config)
 }
 
 /** Save tab session to .maek/tabs.json */
@@ -189,11 +165,6 @@ export async function loadTabSession(workspacePath: string): Promise<TabSession 
   } catch {
     return null
   }
-}
-
-/** Save recent files (search recency) to .maek/recentFiles.json */
-export async function saveRecentFiles(workspacePath: string, data: RecentFilesData): Promise<void> {
-  await writeMetadataJson(workspaceMetadataPath(workspacePath, RECENT_FILES_FILE), data)
 }
 
 function parseRecentFiles(parsed: unknown): RecentFilesData | null {

@@ -41,7 +41,6 @@ and symlinks are skipped.
 | Watcher add / change (including the app's own saves) | `handleBacklinkFileEvent` → `reindexSource` for that note |
 | Watcher delete | Rows are kept for `DELETE_GRACE_MS` (1.5 s), then dropped. If an add with the same bytes arrives in that window, it is a move and the old path is dropped at once. If the file comes back (undo, restore), the rows stay |
 | Folder added or removed as a whole | `handleBacklinkFolderEvent` handles each note inside |
-| `backlinks:rebuild` | Drop every row, reconcile |
 
 All index work runs on the `runDatabaseOperation` queue, in order with database writes.
 
@@ -121,7 +120,6 @@ between the file header and the section.
 | Channel | Direction | Payload |
 |---|---|---|
 | `backlinks:get` | R → M | `{ workspacePath, path }` → `{ items: { sourcePath, relativePath, snippets }[] }` |
-| `backlinks:rebuild` | R → M | `{ workspacePath }` → `{ sources }` |
 | `backlinks:changed` | M → R (all windows) | `{ workspacePath, targets }` |
 | `backlinks:status` | M → R (all windows) | `{ workspacePath, updating }` |
 
@@ -137,7 +135,7 @@ between the file header and the section.
 - database row and folder renames.
 
 
-Backlink reconciliation and folder event scans have no note or entry cap. Rebuild
-lists the workspace before clearing index rows, so a failed listing preserves the
+Backlink reconciliation and folder event scans have no note or entry cap. The
+workspace is listed before any row changes, so a failed listing preserves the
 existing index. Folder-add scan failures are logged rather than treated as empty
 folders. HTML page queries keep their own bounded scan policy.
