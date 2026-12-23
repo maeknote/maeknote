@@ -1,4 +1,4 @@
-import { SpreadsheetEditor } from '@renderer/features/spreadsheet'
+import { SpreadsheetEditor } from '@renderer/features/spreadsheet/SpreadsheetEditor'
 import type { PreviewFormatProps } from './types'
 
 /**

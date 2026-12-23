@@ -340,62 +340,27 @@ the start of that line never joins into hidden text. Such a fold is persisted as
 
 ### tabStore (Zustand)
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                              tabStore                                    │
-├─────────────────────────────────────────────────────────────────────────┤
-│  State                          │  Actions                              │
-│  ─────                          │  ───────                              │
-│  tabs: TabItem[]                │  openTab(id, name, parentName,       │
-│  activeTabId: string | null     │         payload, isEphemeral)        │
-│  scrollPositionsByTabId:        │  closeTab(id, options?)              │
-│    Record<string, number>       │  closeTabs(ids, options?)            │
-│  recentlyClosedTabs:            │  setActiveTab(id)                    │
-│    ClosedTabSnapshot[]          │  pinTab(id)                          │
-│                                 │  updateBodyContent(id, content)      │
-│                                 │  updateFrontmatterRaw(id, raw)       │
-│                                 │  toggleFrontmatterExpanded(id)       │
-│                                 │  markSaved(id) / applySaveResult()   │
-│                                 │  rebaseSaved(id, normalizedBody)     │
-│                                 │  setDiskFileContent(id, raw)         │
-│                                 │  reloadContent(id, payload)          │
-│                                 │  renameTab(oldId, newId, newName)    │
-│                                 │  rebasePaths(oldPrefix, newPrefix)   │
-│                                 │  updateScrollPosition(id, scrollTop) │
-│                                 │  invalidatePreview(id)               │
-│                                 │  reorderTabs(from, to)               │
-│                                 │  closeAllTabs(options?)              │
-│                                 │  reopenLastClosedTab()               │
-│                                 │  getTabsUnderPath(pathPrefix)        │
-│                                 │  getSessionSnapshot()                │
-├─────────────────────────────────┴───────────────────────────────────────┤
-│  TabItem = {                                                             │
-│    id: string,             // Absolute file path (unique ID)            │
-│    name: string,           // Filename with extension                   │
-│    parentName: string,     // Parent folder name (for disambiguation)   │
-│    bodyContent: string,    // Current markdown body (Tiptap output)     │
-│    savedBodyContent: string, // Body at last save                       │
-│    diskFileContent: string,  // Raw frontmatter+body as last read/written│
-│    diskNormalizedBody: string, // Tiptap-normalized snapshot of disk    │
-│                                // body, captured in EditorPane onCreate;│
-│                                // baseline for semantic-change guard.    │
-│    frontmatter: {          // YAML frontmatter state                    │
-│      raw, savedRaw, expanded, validationError, lineEnding               │
-│    },                                                                   │
-│    viewKind: 'editor' | 'preview' | 'unsupported' | 'database',         │
-│    previewFormat: 'pdf' | 'docx' | 'csv' | 'xlsx' | 'pptx' | 'image' | 'text' | 'code' | null, │
-│    previewNonce: number,   // Incremented to force preview reload       │
-│    isEphemeral: boolean,   // Temporary tab replaced by next ephemeral  │
-│    isPopup?: boolean,      // True for tabs injected by NotePopupModal; │
-│                            // excluded from session persistence.         │
-│  }                                                                       │
-├─────────────────────────────────────────────────────────────────────────┤
-│  Selector Hooks (Optimized re-rendering)                                 │
-│  ──────────────────────────────────────                                  │
-│  useTabs(), useActiveTabId(), useActiveTab(), useTabScrollTop(),        │
-│  useDuplicateNames()                                                     │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+`stores/tabStore.ts` creates one store. Each file in `stores/tabs/` provides the state and actions
+of one concern, and `stores/tabs/types.ts` declares all of them:
+
+| File | Concern |
+|------|---------|
+| `documents.ts` | Open documents: opening, focusing, closing, and reopening them |
+| `content.ts` | The text of each note, its unsaved changes, and what is known about the file on disk |
+| `views.ts` | Views and their panes: single tabs, splits, and moving documents between them |
+| `tabBar.ts` | The order of views in the tab bar and their colored groups |
+| `previews.ts` | Scroll positions, preview zoom, and preview refresh |
+| `paths.ts` | Renames and moves: tabs are identified by file path |
+| `session.ts` | What `.maek/tabs.json` stores and restores |
+
+An open document is a `TabItem` (`types.ts`). These fields decide whether it has unsaved changes:
+
+| Field | Meaning |
+|-------|---------|
+| `bodyContent` | The current Markdown body, as Tiptap writes it |
+| `savedBodyContent` | The body at the last save |
+| `diskFileContent` | The whole file as last read or written, frontmatter included |
+| `diskNormalizedBody` | The file's body as Tiptap writes it, taken when the editor mounts; the baseline that tells a real change from a formatting difference |
 
 `recentlyClosedTabs` is renderer-only history. It restores editor/preview tabs and their last
 known scroll positions, but it is not persisted to `.maek/tabs.json`.
@@ -584,7 +549,7 @@ Editor.tsx (Orchestrator)
 | `hooks/useExternalFileSync.ts`                  | Detects external file modifications and reloads/notifies open tabs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `hooks/useHeadingCollapseSync.ts`               | Restores collapsed heading state on editor mount and syncs plugin state changes back to the heading collapse store                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `hooks/useGlobalShortcuts.ts`                   | Global keyboard shortcuts (⌘N, ⌘P/⌘O, ⌘W, ⌘⇧T, ⌘[, ⌘1-9)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `stores/tabStore.ts`                            | Zustand - tab state, preview/pinned lifecycle, scroll position map, recently closed history, path rebasing, session snapshot, three-tier disk/saved/current content tracking (`diskFileContent` / `diskNormalizedBody` / `savedBodyContent`) with `rebaseSaved` and `setDiskFileContent` actions                                                                                                                                                                                                                                                                                                |
+| `stores/tabStore.ts`                            | Zustand - open tabs, their content, views and panes, tab groups, and the tab session; one file per concern in `stores/tabs/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `stores/headingCollapseStore.ts`                | Zustand - per-tab collapsed heading keys, synced to tab session persistence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `stores/imageResizeStore.ts`                    | Zustand - session-scoped image resize widths keyed by `notePath::src`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `services/noteImageImport.ts`                   | Renderer-side image and video import and placeholder anchors                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

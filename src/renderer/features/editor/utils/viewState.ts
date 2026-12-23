@@ -1,6 +1,6 @@
 import type { PersistedViewGroup } from '@shared/types'
 import { matchPreset, paneOrder, reconcileTree } from '@shared/layoutTree'
-import type { TabState } from '../stores/tabStore'
+import type { TabState } from '../stores/tabs/types'
 
 const EMPTY_TREE = { type: 'pane', paneId: 'pane-main' } as const
 

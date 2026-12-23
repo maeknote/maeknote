@@ -20,7 +20,8 @@
 
 - **Locality**: Everything a feature needs lives in its feature folder (UI, state, hooks, services, IPC wrappers)
 - **Unidirectional Flow**: `shared` → `lib` → `features` → `layouts` → `app` → `main.tsx`. No reverse imports
-- **Feature Isolation**: Import features only through `index.ts` barrel files, no direct internal path access
+- **Feature Isolation**: Use another feature through its `index.ts`. Import the file itself when you only need a store or a utility and the barrel would bring the feature's UI along
+- **No Import Cycles**: Files never import each other in a circle (`tests/unit/import-cycles.test.mjs` checks this)
 - **Promote on Reuse**: Start in feature folder. Only move to `components/` or `lib/` when needed by 2+ features
 - **Flat Renderer**: No nested `src/` inside `renderer/`
 
@@ -108,7 +109,7 @@ features/<feature-name>/
 
 - Write idiomatic TypeScript using only *functional, declarative* React 19 patterns—no class components
 - Decompose UI into small, composable pieces. One React component or hook per file
-- Use barrel files (`index.ts`) for public APIs only
+- Keep barrel files (`index.ts`) to the feature's public API
 - Leverage React 19 *compiler* (auto-memoization) where possible; avoid unnecessary `useEffect`
 
 ---
