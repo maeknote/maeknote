@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { loadTs } from '../lib/loadTs.mjs'
+import { until } from '../lib/until.mjs'
 
 const alias = { '@shared': resolve('src/shared') }
 const codec = await loadTs('src/renderer/features/spreadsheet/csv-codec.ts', { alias })
@@ -199,7 +200,7 @@ test('draft/IME flush, failed saves, edits during save, rename and close preserv
     })
   direct.setDraft({ rowIdx: 0, colIdx: 0 }, 'b')
   const saving = direct.save()
-  await new Promise((resolve) => setTimeout(resolve, 10))
+  await until(() => resolveSave)
   direct.setDraft({ rowIdx: 0, colIdx: 0 }, 'c')
   resolveSave({ success: true, hash: hash('b') })
   assert.equal(await saving, true)
@@ -410,7 +411,7 @@ test('explicit reload ignores stale preview bytes from another pane and close sa
   }
   session.setDraft({ rowIdx: 0, colIdx: 0 }, 'b')
   const closing = closeCsv('/close.csv')
-  await new Promise((resolve) => setTimeout(resolve, 10))
+  await until(() => finish)
   session.setDraft({ rowIdx: 0, colIdx: 0 }, 'c')
   assert.equal(openSheet('/close.csv', new TextEncoder().encode('b').buffer).conflict, false)
   finish({ success: true, hash: hash('b') })

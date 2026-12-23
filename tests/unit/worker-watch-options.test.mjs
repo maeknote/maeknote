@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolve } from 'node:path'
 import { loadTs } from '../lib/loadTs.mjs'
+import { until } from '../lib/until.mjs'
 
 test('worker uses opt-in polling, does not follow links, reports each root and watches hidden gitignore changes', async () => {
   const original = process.parentPort
@@ -33,8 +34,9 @@ test('worker uses opt-in polling, does not follow links, reports each root and w
         ]
       }
     })
-    await new Promise((r) => setTimeout(r, 5))
-    const [root, sub] = globalThis.__maekTestWatchers
+    const [root, sub] = await until(
+      () => globalThis.__maekTestWatchers?.length === 2 && globalThis.__maekTestWatchers
+    )
     assert.equal(root.options.usePolling, true)
     assert.equal(root.options.followSymlinks, false)
     assert.equal(root.options.interval, 2000)
