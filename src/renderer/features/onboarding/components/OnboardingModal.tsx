@@ -3,6 +3,7 @@ import { useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, ArrowLeft } from 'lucide-react'
 import { Button } from '@renderer/shared/components'
+import { BRAND } from '@shared/brand'
 import { useOnboardingStore, useOnboardingOpen, useOnboardingStep } from '../stores/onboardingStore'
 
 // ---------------------------------------------------------------------------
@@ -93,7 +94,7 @@ const STEPS: StepContent[] = [
         <AppLogoMark />
       </div>
     ),
-    title: 'Welcome to MaekNote',
+    title: `Welcome to ${BRAND.name}`,
     subtitle: 'A local-first productivity tool for your notes, files, and ideas.'
   },
   {

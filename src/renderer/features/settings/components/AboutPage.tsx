@@ -7,31 +7,32 @@ import {
   useUpdateVersion,
   useUpdateError
 } from '@renderer/features/updater'
+import { BRAND } from '@shared/brand'
 
 const LINKS = [
   {
     icon: Globe,
     label: 'Website',
-    description: 'maeknote.com',
-    href: 'https://maeknote.com'
+    description: new URL(BRAND.website).hostname,
+    href: BRAND.website
   },
   {
     icon: Mail,
     label: 'Contact',
-    description: 'maeknote@gmail.com',
-    href: 'mailto:maeknote@gmail.com'
+    description: BRAND.supportEmail,
+    href: `mailto:${BRAND.supportEmail}`
   },
   {
     icon: MessageCircle,
     label: 'Feedback',
     description: 'Share your thoughts',
-    href: 'mailto:maeknote@gmail.com'
+    href: `mailto:${BRAND.supportEmail}`
   },
   {
     icon: XLogo,
     label: 'Talk to the developer',
     description: 'Ideas, requests, or just say hi',
-    href: 'https://x.com/yiyoonchul'
+    href: BRAND.developerProfile
   }
 ]
 
@@ -62,7 +63,7 @@ export function AboutPage(): ReactElement {
     <div className="space-y-6">
       {/* App Info */}
       <section className="text-center py-4">
-        <h3 className="text-lg font-semibold text-neutral-ink">MaekNote</h3>
+        <h3 className="text-lg font-semibold text-neutral-ink">{BRAND.name}</h3>
         <p className="text-xs text-muted-text mt-1">
           {appVersion ? `Version ${appVersion}` : '\u00A0'}
         </p>
@@ -104,7 +105,7 @@ export function AboutPage(): ReactElement {
       {/* Legal */}
       <section>
         <p className="text-xs text-muted-text text-center">
-          &copy; {new Date().getFullYear()} Maek. All rights reserved.
+          &copy; {new Date().getFullYear()} {BRAND.publisher}. Free software under the AGPL-3.0.
         </p>
       </section>
     </div>
@@ -224,6 +225,9 @@ function UpdateControls({
           </div>
         </>
       )
+
+    case 'disabled':
+      return <p className="text-xs text-muted-text">This build does not update itself</p>
 
     default:
       return (

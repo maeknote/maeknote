@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { FolderOpen, Loader2 } from 'lucide-react'
 import { Button } from '@renderer/shared/components'
+import { BRAND } from '@shared/brand'
 
 interface FirstWorkspaceSetupModalProps {
   isOpen: boolean
@@ -98,7 +99,7 @@ export function FirstWorkspaceSetupModal({
               spellCheck={false}
               disabled={isCreatingWorkspace}
               className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-3 py-2 text-sm text-neutral-ink placeholder:text-muted-text focus:border-[var(--color-input-border-focus)] focus:outline-none"
-              placeholder="MaekNote folder"
+              placeholder={`${BRAND.name} folder`}
             />
           </div>
 

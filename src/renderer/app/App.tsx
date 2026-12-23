@@ -1,4 +1,5 @@
 import { useEffect, type ReactElement } from 'react'
+import { BRAND } from '@shared/brand'
 import { MainLayout } from '../layouts/MainLayout'
 import { Explorer, WorkspaceStartupGate, WorkspaceRuntime } from '../features/explorer'
 import { Editor } from '../features/editor'
@@ -21,7 +22,7 @@ function App(): ReactElement {
   const rootName = useRootName()
 
   useEffect(() => {
-    document.title = rootName ?? 'MaekNote'
+    document.title = rootName ?? BRAND.name
   }, [rootName])
 
   return (

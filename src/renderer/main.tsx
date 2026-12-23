@@ -4,6 +4,7 @@ import './polyfills/mapUpsert'
 
 import { StrictMode, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { BRAND } from '@shared/brand'
 import App from './app/App'
 import { ViewErrorBoundary } from './shared/components'
 import { installGlobalDiagnostics } from './shared/diagnostics/diagnostics'
@@ -30,7 +31,7 @@ function RootFallback(): ReactElement {
         padding: 24
       }}
     >
-      <p>MaekNote ran into an unexpected error.</p>
+      <p>{BRAND.name} ran into an unexpected error.</p>
       <p style={{ fontSize: 13 }}>Saved work is on disk. Unsaved edits may be lost on reload.</p>
       <button
         type="button"
@@ -45,7 +46,7 @@ function RootFallback(): ReactElement {
           cursor: 'pointer'
         }}
       >
-        Reload MaekNote
+        Reload {BRAND.name}
       </button>
     </div>
   )

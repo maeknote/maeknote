@@ -29,6 +29,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import ElectronStore from 'electron-store'
 import icon from '../../resources/icon.png?asset'
 import { IPC_CHANNELS, MEDIA_PROTOCOL } from '../shared/constants'
+import { BRAND } from '../shared/brand'
 import { DEFAULT_PERSISTED_UPDATE_STATE } from '../shared/types'
 import { readDocumentFile } from './fs/readDocumentFile'
 import { logDiagnostic } from './diagnostics/diagnosticsLog'
@@ -197,7 +198,7 @@ import {
   reconcileWorkspaceBacklinks,
   updateWorkspaceLinksAfterMove
 } from './backlinks/backlinkService'
-import { initAutoUpdater, checkForUpdates, installUpdateNow } from './updater'
+import { initAutoUpdater, checkForUpdates, installUpdateNow, updatesEnabled } from './updater'
 import { authorizeMediaPath, describeMediaOpenError, MediaStreams } from './preview/mediaStreams'
 import {
   NOTE_IMAGE_EXTENSIONS,
@@ -1100,7 +1101,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
     height: 740,
     show: false,
     autoHideMenuBar: true,
-    title: 'MaekNote',
+    title: BRAND.name,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 13 },
     backgroundColor: isDark ? '#1C1B1A' : '#FFFFFF',
@@ -1191,7 +1192,7 @@ function createWindow(options?: { launchContext?: WindowLaunchContext | null }):
         buttons: ['Reload', 'Close Window'],
         defaultId: 0,
         cancelId: 1,
-        title: 'MaekNote stopped responding',
+        title: `${BRAND.name} stopped responding`,
         message: 'The editor view crashed.',
         detail: `Reason: ${details.reason}. Saved work is on disk. Unsaved edits may be lost. Reload to recover the window.`
       })
@@ -1306,7 +1307,9 @@ app.whenReady().then(async () => {
   ensureInitialWorkspaceSetupState()
 
   const getUpdateState = (): PersistedUpdateState =>
-    store.get('updateState', DEFAULT_PERSISTED_UPDATE_STATE)
+    updatesEnabled()
+      ? store.get('updateState', DEFAULT_PERSISTED_UPDATE_STATE)
+      : { ...DEFAULT_PERSISTED_UPDATE_STATE, status: 'disabled' }
 
   const broadcastUpdateState = (state: PersistedUpdateState): void => {
     const payload: UpdateStateChangedPayload = { state }
@@ -1319,6 +1322,7 @@ app.whenReady().then(async () => {
 
   const patchUpdateState = (patch: Partial<PersistedUpdateState>): PersistedUpdateState => {
     const current = getUpdateState()
+    if (current.status === 'disabled') return current
     const updated: PersistedUpdateState = { ...current, ...patch }
     store.set('updateState', updated)
     broadcastUpdateState(updated)
@@ -1377,7 +1381,7 @@ app.whenReady().then(async () => {
   }
 
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.maeknote.app')
+  electronApp.setAppUserModelId(BRAND.appId)
   registerHtmlPreviewProtocol()
 
   // Default open or close DevTools by F12 in development
@@ -3471,7 +3475,7 @@ app.whenReady().then(async () => {
   startingUi = false
   rebuildDockMenu()
 
-  // Initialize auto-updater (production only)
+  // Official builds only; see updatesEnabled().
   initAutoUpdater(mainWindow, {
     onUpdateDownloading: () => {
       patchUpdateState({

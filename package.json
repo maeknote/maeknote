@@ -6,7 +6,12 @@
   "main": "./out/main/index.js",
   "license": "AGPL-3.0-or-later",
   "author": "Maek <maeknote@gmail.com>",
-  "homepage": "https://github.com/maeknote/maeknote-app",
+  "homepage": "https://github.com/maeknote/maeknote",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maeknote/maeknote.git"
+  },
+  "bugs": "https://github.com/maeknote/maeknote/issues",
   "scripts": {
     "dev": "electron-vite dev",
     "start": "electron-vite preview",
@@ -27,7 +32,7 @@
     "build:mac": "npm run build && electron-builder --mac",
     "build:win": "npm run build && electron-builder --win",
     "build:linux": "electron-vite build && electron-builder --linux",
-    "release:build:mac": "npm run build && electron-builder --mac --publish never",
+    "release:build:mac": "npm run build && electron-builder --mac --publish never --config electron-builder.release.cjs",
     "release:publish": "bash scripts/release/publish-public-release.sh",
     "postinstall": "patch-package && install-electron"
   },

@@ -1,0 +1,12 @@
+{
+  "name": "Maek Note",
+  "appId": "com.maeknote.app",
+  "executableName": "maeknote-app",
+  "artifactName": "maeknote",
+  "publisher": "Maek",
+  "website": "https://maeknote.com",
+  "supportEmail": "maeknote@gmail.com",
+  "repository": "https://github.com/maeknote/maeknote",
+  "developerProfile": "https://x.com/yiyoonchul",
+  "updates": { "owner": "maeknote", "repo": "maeknote-release" }
+}

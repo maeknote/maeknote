@@ -3,7 +3,6 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DIST_DIR="${DIST_DIR:-$ROOT_DIR/dist}"
-RELEASE_REPO="${RELEASE_REPO:-maeknote/maeknote-release}"
 RELEASE_DRY_RUN="${RELEASE_DRY_RUN:-0}"
 RELEASE_DRAFT_ONLY="${RELEASE_DRAFT_ONLY:-0}"
 RELEASE_ALLOW_PUBLISHED_OVERWRITE="${RELEASE_ALLOW_PUBLISHED_OVERWRITE:-0}"
@@ -26,6 +25,7 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 cd "$ROOT_DIR"
+RELEASE_REPO="${RELEASE_REPO:-$(node -p "Object.values(require('./brand.json').updates).join('/')")}"
 VERSION="$(node -p "require('./package.json').version")"
 if [[ -n "${RELEASE_TAG:-}" ]]; then
   echo "Error: RELEASE_TAG override is disabled. Update package.json version instead." >&2

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractFile, listPackage, statFile } from '@electron/asar'
+import { parse } from 'yaml'
 
 const zipPath = process.argv[2]
 
@@ -46,6 +47,12 @@ try {
     basename(zipPath) !== `maeknote-${version}-mac.zip`
   ) {
     throw new Error('Update ZIP filename, bundle and packaged versions must match package.json')
+  }
+  const { updates } = JSON.parse(readFileSync(join(root, 'brand.json'), 'utf8'))
+  const feedPath = join(appPath, 'Contents/Resources/app-update.yml')
+  const feed = existsSync(feedPath) ? parse(readFileSync(feedPath, 'utf8')) : {}
+  if (feed.owner !== updates.owner || feed.repo !== updates.repo) {
+    throw new Error('Official update feed is missing; build with electron-builder.release.cjs')
   }
   for (const [name, range] of Object.entries(sourcePackage.dependencies)) {
     if (packaged.dependencies?.[name] !== range) {

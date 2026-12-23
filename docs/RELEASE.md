@@ -120,7 +120,7 @@ done
 gh auth status -h github.com
 ```
 
-`RELEASE_REPO` defaults to `maeknote/maeknote-release`. Node 22, npm, gh, Xcode
+`RELEASE_REPO` defaults to the feed in `brand.json` (`maeknote/maeknote-release`). Node 22, npm, gh, Xcode
 command-line tools, and macOS signing access are required. Check environment
 before expensive work, without sourcing or reading secrets during a review.
 
@@ -145,9 +145,12 @@ npm ci
 npm run release:build:mac
 ```
 
-The build runs typecheck. Also run relevant existing regression suites for the
-changed features. `mac.notarize: true` notarizes the app during packaging; the
-container submissions below remain explicit steps. `scripts/notarize.js` is not
+The build runs typecheck. Also run `npm test` and the `npm run test:ui` scripts
+for the changed features. This command packages with
+`electron-builder.release.cjs`, which signs, notarizes the app during packaging
+and writes the update feed; the container submissions below remain explicit
+steps. The default `electron-builder.cjs` does none of that, so an app built
+with `npm run build:mac` can never be released. `scripts/notarize.js` is not
 currently configured as an afterSign hook.
 
 ## 7. Artifacts and build record
@@ -229,7 +232,7 @@ node scripts/release/verify-mac-update-zip.mjs "$ZIP_PATH"
 ```
 
 The verifier extracts into a temporary directory and checks bundle/package/ZIP
-versions, main/preload/renderer/worker files, production dependency manifests,
+versions, the official update feed, main/preload/renderer/worker files, production dependency manifests,
 unpacked SQLite native binary, guide resources, and forbidden workspace state
 both inside and outside ASAR. It cleans its temporary directory on failure too.
 
@@ -246,7 +249,8 @@ Compare the verified public baseline to the build commit:
 
 ```bash
 set -euo pipefail
-git diff "$BASELINE_COMMIT" HEAD -- electron-builder.yml electron.vite.config.ts \
+git diff "$BASELINE_COMMIT" HEAD -- electron-builder.yml electron-builder.cjs \
+  electron-builder.release.cjs brand.json electron.vite.config.ts \
   package.json package-lock.json src/main/updater.ts scripts/release scripts/notarize.js build resources
 ```
 

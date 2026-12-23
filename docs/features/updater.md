@@ -8,6 +8,8 @@
 
 The updater feature shows a fixed bottom-right banner when an update is available, downloading, downloaded, or has errored. The main process owns the canonical update lifecycle and persists it; the renderer hydrates a Zustand mirror on launch and subscribes to state-change events.
 
+Only official builds update themselves. `electron-builder.release.cjs` puts the feed from `brand.json` into the package as `app-update.yml`; without that file (`npm run dev`, `npm run build:mac`, forks) `updatesEnabled()` in `src/main/updater.ts` is false, the state is always `disabled`, no update server is contacted, and About says the build does not update itself.
+
 ```
 useAutoUpdate (mounted in MainLayout)
         │

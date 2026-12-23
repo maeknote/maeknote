@@ -1,7 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { is } from '@electron-toolkit/utils'
-import { appendFileSync, mkdirSync } from 'fs'
+import { appendFileSync, existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { IPC_CHANNELS } from '../shared/constants'
 import type { CheckForUpdatesResult, InstallUpdateNowResult } from '../shared/types'
@@ -19,6 +18,15 @@ interface UpdaterStateCallbacks {
   onUpdateDownloaded?: (version: string) => void
   onUpdateNotAvailable?: () => void
   onError?: (message: string) => void
+}
+
+/**
+ * Whether this build has an update feed. Packaging writes app-update.yml for official releases
+ * only (electron-builder.release.cjs), so development runs and self-built or forked apps never
+ * contact an update server.
+ */
+export function updatesEnabled(): boolean {
+  return app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml'))
 }
 
 async function withTimeout<T>(
@@ -78,7 +86,7 @@ function requestCheckForUpdates(): ReturnType<typeof autoUpdater.checkForUpdates
 }
 
 /**
- * Initialize auto-updater for production builds.
+ * Initialize auto-updater for official builds.
  * Checks for updates on launch and downloads in the background.
  * Sends IPC events to the renderer when updates are available/downloaded.
  */
@@ -86,10 +94,7 @@ export function initAutoUpdater(
   mainWindow: BrowserWindow,
   callbacks: UpdaterStateCallbacks = {}
 ): void {
-  // Skip in development mode
-  if (is.dev) {
-    return
-  }
+  if (!updatesEnabled()) return
 
   configureUpdaterLogger()
   autoUpdater.autoDownload = true
@@ -162,9 +167,7 @@ export function initAutoUpdater(
  * Returns the result directly instead of relying on events.
  */
 export async function checkForUpdates(): Promise<CheckForUpdatesResult> {
-  if (is.dev) {
-    return { status: 'not-available' }
-  }
+  if (!updatesEnabled()) return { status: 'not-available' }
 
   try {
     configureUpdaterLogger()
@@ -190,8 +193,8 @@ export async function checkForUpdates(): Promise<CheckForUpdatesResult> {
 }
 
 export function installUpdateNow(beforeInstall?: () => void): InstallUpdateNowResult {
-  if (is.dev) {
-    return { success: false, error: 'Install is not available in development mode' }
+  if (!updatesEnabled()) {
+    return { success: false, error: 'This build does not update itself' }
   }
 
   try {

@@ -71,6 +71,10 @@ async function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'maek release test '))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   cpSync(join(root, 'scripts/release'), join(dir, 'scripts/release'), { recursive: true })
+  put(
+    join(dir, 'brand.json'),
+    JSON.stringify({ updates: { owner: 'fixture', repo: 'default-feed' } })
+  )
   symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'dir')
   const pkg = { version: '9.8.7', dependencies: { zod: '^4.0.0', 'better-sqlite3': '^12.0.0' } }
   put(join(dir, 'package.json'), JSON.stringify(pkg))
@@ -98,7 +102,11 @@ async function fixture(t) {
     ...Object.keys(pkg.dependencies).map((name) => `node_modules/${name}/package.json`)
   ])
     put(join(source, name), name.endsWith('.json') ? '{}' : 'fixture')
-  async function zip() {
+  async function zip({ feed = 'default-feed' } = {}) {
+    put(
+      join(app, 'Contents/Resources/app-update.yml'),
+      stringify({ provider: 'github', owner: 'fixture', repo: feed })
+    )
     const archive = join(app, 'Contents/Resources/app.asar')
     mkdirSync(dirname(archive), { recursive: true })
     await createPackageWithOptions(source, archive, { unpack: '**/*.node' })
@@ -366,7 +374,14 @@ test(
   }
 )
 
-for (const fault of ['worker', 'native', 'guide', 'state', 'version']) {
+for (const [fault, message] of Object.entries({
+  worker: /fileWatcherWorker\.js/,
+  native: /native binary must exist outside/,
+  guide: /onboarding guide is missing/,
+  state: /workspace state must not be packaged/,
+  version: /versions must match/,
+  feed: /update feed is missing/
+})) {
   test(`ZIP verifier rejects a payload with invalid ${fault}`, macOnly, async (t) => {
     const f = await fixture(t)
     if (fault === 'worker') rmSync(join(f.source, 'out/main/workers/fileWatcherWorker.js'))
@@ -378,10 +393,9 @@ for (const fault of ['worker', 'native', 'guide', 'state', 'version']) {
     if (fault === 'version')
       put(join(f.source, 'package.json'), JSON.stringify({ version: '9.8.6' }))
     rmSync(join(f.app, 'Contents/Resources'), { recursive: true })
-    await f.zip()
-    assert.notEqual(
-      f.run('verify-mac-update-zip.mjs', [join(f.dist, 'maeknote-9.8.7-mac.zip')]).status,
-      0
-    )
+    await f.zip(fault === 'feed' ? { feed: 'someone-else' } : {})
+    const result = f.run('verify-mac-update-zip.mjs', [join(f.dist, 'maeknote-9.8.7-mac.zip')])
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, message)
   })
 }

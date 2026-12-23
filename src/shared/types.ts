@@ -1355,6 +1355,8 @@ export type UpdateLifecycleStatus =
   | 'downloaded'
   | 'up-to-date'
   | 'error'
+  /** Development and self-built apps have no update feed. Never persisted. */
+  | 'disabled'
 
 /**
  * User decision notes:
