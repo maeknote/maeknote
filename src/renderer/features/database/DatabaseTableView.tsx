@@ -1009,7 +1009,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                   />
                 </td>
                 {/* Title cell — editable, derived from file name */}
-                <td className="relative align-top h-9 border-b border-r border-[var(--glass-border)]/60 group/title">
+                <td className="relative align-top h-9 border-b border-r border-border-gray group/title">
                   {editingTitleRowId === row.id ? (
                     <input
                       type="text"
@@ -1051,7 +1051,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
                   <td
                     key={col.id}
                     className={cn(
-                      'relative align-top h-9 border-b border-[var(--glass-border)]/60',
+                      'relative align-top h-9 border-b border-border-gray',
                       idx < columns.length - 1 && 'border-r'
                     )}
                   >
