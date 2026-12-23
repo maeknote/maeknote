@@ -700,7 +700,7 @@ After New Note / New Folder from the tree, `FileTree` waits for the node to reac
 
 | File                                              | Purpose                                         |
 | ------------------------------------------------- | ----------------------------------------------- |
-| `src/main/index.ts`                               | IPC handlers                                    |
+| `src/main/ipc/`                                   | IPC handlers: `workspace`, `explorer`, `watcher`, `files` |
 | `src/main/fs/watchPolicy.ts`                      | Watch policy builder for full vs reduced mode   |
 | `src/main/fs/watchService/index.ts`               | Utility-process watcher session manager         |
 | `src/main/workers/fileWatcherWorker.ts`           | Chokidar worker entry point                     |
@@ -708,7 +708,7 @@ After New Note / New Folder from the tree, `FileTree` waits for the node to reac
 | `src/main/fs/eventDam.ts`                         | Event batching                                  |
 | `src/main/fs/moveValidation.ts`                   | Move validation                                 |
 | `src/preload/index.ts`                            | IPC bridge                                      |
-| `src/shared/types.ts`                             | Shared types                                    |
+| `src/shared/types/`                               | Shared types, one file per feature              |
 | `src/renderer/features/editor/stores/tabStore.ts` | Tab store (synced on rename, move, delete)      |
 
 ## Duplicate, reveal and shared indexes

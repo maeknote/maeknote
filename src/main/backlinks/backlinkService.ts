@@ -38,7 +38,7 @@ type BacklinksChangedListener = (workspacePath: string, targets: string[]) => vo
 
 let changedListener: BacklinksChangedListener = () => {}
 
-/** main/index.ts broadcasts these to the windows (backlinks:changed). */
+/** backlinkHandlers.ts broadcasts these to the windows (backlinks:changed). */
 export function setBacklinksChangedListener(listener: BacklinksChangedListener): void {
   changedListener = listener
 }

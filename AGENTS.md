@@ -89,9 +89,9 @@ Format: `<type>(<scope>): <subject>` — scope is optional.
 
 ### IPC Communication
 All Electron IPC communication flows through:
-1. **Types**: Define in `src/shared/types.ts`
+1. **Types**: Define in `src/shared/types/<feature>.ts`
 2. **Channels**: Define in `src/shared/constants.ts`
-3. **Main handlers**: Implement in `src/main/index.ts`
+3. **Main handlers**: Implement in `src/main/ipc/<feature>.ts`
 4. **Preload bridge**: Expose via `src/preload/index.ts`
 
 ### Feature-Based Architecture
@@ -126,10 +126,13 @@ Import features through barrel files only: `import { Explorer } from '@/features
 
 | File | Purpose |
 |------|---------|
-| `src/main/index.ts` | Electron main process, IPC handlers |
+| `src/main/index.ts` | Electron main process: startup and shutdown order |
+| `src/main/ipc/` | IPC handlers, one file per feature |
+| `src/main/security/appSecurity.ts` | The gate every IPC request passes |
+| `src/main/windows/appWindow.ts` | App windows and the dock menu |
 | `src/preload/index.ts` | Security bridge, API exposure |
 | `src/preload/index.d.ts` | MaekAPI interface type declarations |
-| `src/shared/types.ts` | IPC communication types |
+| `src/shared/types/` | IPC communication types, one file per feature |
 | `src/shared/constants.ts` | IPC channel name constants |
 | `src/main/fs/fileSystem.ts` | Directory scanning |
 | `src/main/fs/watchPolicy.ts` | Large-workspace watch mode and focused root selection |
@@ -216,9 +219,9 @@ Import features through barrel files only: `import { Explorer } from '@/features
 ## Common Workflows
 
 **Adding a new IPC channel:**
-1. Define types in `src/shared/types.ts`
+1. Define types in `src/shared/types/<feature>.ts`
 2. Add channel name to `src/shared/constants.ts`
-3. Implement handler in `src/main/index.ts`
+3. Implement handler in `src/main/ipc/<feature>.ts`
 4. Expose via `src/preload/index.ts`
 
 **Adding a new feature:**

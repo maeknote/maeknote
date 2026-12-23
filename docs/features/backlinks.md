@@ -66,7 +66,7 @@ Hooks:
 
 | Operation | Where |
 |---|---|
-| Explorer rename, drag move, title rename, file undo | `FILE_MOVE` (`src/main/index.ts`) |
+| Explorer rename, drag move, title rename, file undo | `FILE_MOVE` (`src/main/ipc/files.ts`) |
 | Database row rename (table, kanban, calendar, timeline, popup, All notes) | `DB_RENAME_ROW` |
 | Database rename (folder) | `DB_RENAME` |
 

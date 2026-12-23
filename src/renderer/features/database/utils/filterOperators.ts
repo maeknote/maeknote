@@ -8,7 +8,7 @@
 //
 // Keeping all of this here means the runtime evaluator (`filterEvaluator.ts`)
 // and the UI (`FilterEditor.tsx`) only need to look up one table to stay in
-// sync with the type union in `shared/types.ts`.
+// sync with the type union in `shared/types/database.ts`.
 
 import type { DatabaseColumnType, DatabaseFilterOperator } from '@shared/types'
 

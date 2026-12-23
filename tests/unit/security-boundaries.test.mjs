@@ -399,7 +399,7 @@ test('product IPC registrations cannot bypass the verified registrar', async () 
               !node.importClause.isTypeOnly &&
               !specifier.isTypeOnly
             ) {
-              assert.equal(entry, 'index.ts', file)
+              assert.equal(entry, join('security', 'appSecurity.ts'), file)
               assert.equal(specifier.name.text, 'rawIpcMain', file)
               rawNames.add(specifier.name.text)
             }

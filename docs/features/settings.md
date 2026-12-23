@@ -187,7 +187,8 @@ The app supports dynamic accent colors via CSS variables:
 
 | File | Purpose |
 |------|---------|
-| `src/main/index.ts` | IPC handlers for settings operations |
+| `src/main/ipc/settings.ts` | IPC handlers for settings operations |
+| `src/main/appStore.ts` | Saved settings and their defaults |
 | `src/preload/index.ts` | IPC bridge |
-| `src/shared/types.ts` | AppSettings IPC contracts |
+| `src/shared/types/settings.ts` | AppSettings IPC contracts |
 | `src/main/maek/maekManager.ts` | `.maek` folder initialization |

@@ -128,7 +128,7 @@ These read the backlink index ([backlinks.md](./backlinks.md)) under the same re
 - Images are never links here, and self-links are dropped.
 - Hidden, ignored and excluded paths never appear.
 - `page.openNote` needs no grant: it reveals nothing to the page. It accepts existing visible workspace files only, at most one per 300 ms per page (`too_many_requests`). The renderer opens it only while the window has focus.
-- The host gets these as options (`links`, `openNote`) from `src/main/index.ts`, so the runtime keeps no Electron or SQLite imports. Without them the routes answer `unsupported` (501).
+- The host gets these as options (`links`, `openNote`) from `src/main/preview/htmlPages.ts`, so the runtime keeps no Electron or SQLite imports. Without them the routes answer `unsupported` (501).
 - The `maek-graph` skill builds a graph page on this API (`templates/graph.html`). On a 2,173-note workspace it draws all 2,179 nodes and settles in under 2 s.
 
 ## External Links

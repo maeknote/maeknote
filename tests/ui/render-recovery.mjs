@@ -5,6 +5,7 @@
 import { build } from 'esbuild'
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdtemp, mkdir, readFile, writeFile, symlink } from 'node:fs/promises'
 import { tmpdir, cpus, loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -59,6 +60,7 @@ async function sourceFingerprint() {
   })
     .trim()
     .split('\n')
+    .filter((file) => existsSync(join(root, file)))
     .sort()
   const hash = createHash('sha256')
   for (const file of files) hash.update(file).update(await readFile(join(root, file)))

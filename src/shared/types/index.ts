@@ -1,0 +1,17 @@
+// Types shared by the main process, the preload bridge and the renderer. Every IPC request, result
+// and event has its type here, in the file named after its feature.
+export * from './agentSkills'
+export * from './backlinks'
+export * from './customPages'
+export * from './database'
+export * from './diagnostics'
+export * from './explorer'
+export * from './files'
+export * from './noteImages'
+export * from './preview'
+export * from './session'
+export * from './settings'
+export * from './updates'
+export * from './watcher'
+export * from './windows'
+export * from './workspace'

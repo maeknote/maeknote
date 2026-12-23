@@ -98,7 +98,7 @@ features/<feature-name>/
 
 - Provide complete and explicit types; prefer **type aliases** & **interfaces** over `any`
 - Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`
-- **IPC communication types**: Always define in `src/shared/types.ts` (single source of truth)
+- **IPC communication types**: Always define in `src/shared/types/`, one file per feature (single source of truth)
 - Type all IPC communication channels in preload scripts
 - No duplicate type definitions between Main and Renderer - use `src/shared`
 
@@ -124,11 +124,11 @@ features/<feature-name>/
 - Never access Node.js APIs directly from Renderer (security)
 - Always communicate with Main process through IPC channels defined in preload
 - Use the feature-specific `window.api` methods exposed by preload. Generic Electron IPC is not exposed.
-- Register main handlers through the verified registrar and add an explicit channel policy. See
+- Put main handlers in `src/main/ipc/<feature>.ts` (the same name as the types file), register them through the verified registrar and add an explicit channel policy. See
   [Renderer File Authority](./design-docs/renderer-file-authority.md) for native selection and queued I/O rules.
 
 ### IPC Communication
-- **Define all IPC data types in `src/shared/types.ts`** - Main and Renderer use the same types
+- **Define all IPC data types in `src/shared/types/<feature>.ts`** - Main and Renderer use the same types
 - Define IPC channel names in `src/shared/constants.ts` to avoid typos
 - Define all IPC channels with TypeScript types in preload scripts
 - Use `ipcMain.handle` / `ipcRenderer.invoke` for request-response patterns by default

@@ -51,7 +51,13 @@ test('watch policy defines reduced scope for large workspaces', () => {
 })
 
 test('main process delegates watcher lifecycle to a watch service', () => {
-  const mainSource = read('src/main/index.ts')
+  const mainSource = [
+    'src/main/index.ts',
+    'src/main/ipc/watcher.ts',
+    'src/main/workspace/watching.ts'
+  ]
+    .map(read)
+    .join('\n')
   const serviceSource = readExisting([
     'src/main/fs/watchService/index.ts',
     'src/main/fs/watchService/mainProcessWatchService.ts',
@@ -61,12 +67,12 @@ test('main process delegates watcher lifecycle to a watch service', () => {
   expectNoMatch(
     mainSource,
     /const\s+windowWatchers\s*=\s*new\s+Map/,
-    'main/index.ts should not own raw watcher storage'
+    'the main process should not own raw watcher storage'
   )
   expectNoMatch(
     mainSource,
     /new\s+FileWatcher\s*\(/,
-    'main/index.ts should not instantiate FileWatcher directly'
+    'the main process should not instantiate FileWatcher directly'
   )
   expectMatch(serviceSource, /start\w*Watch|start\(/)
   expectMatch(serviceSource, /update\w*Scope|updateScope/)
@@ -93,7 +99,7 @@ test('watcher teardown is isolated in an Electron utility process', () => {
 })
 
 test('watch events are session scoped so stale workspace events are ignored', () => {
-  const sharedTypes = read('src/shared/types.ts')
+  const sharedTypes = read('src/shared/types/watcher.ts')
   const fileChangeListMatch = sharedTypes.match(/export interface FileChangeList\s*\{[\s\S]*?\n\}/)
   assert.notEqual(fileChangeListMatch, null, 'expected FileChangeList interface to exist')
   const fileChangeListSource = fileChangeListMatch?.[0] ?? ''
@@ -128,11 +134,7 @@ test('reduced watcher scope still covers open files, databases, and expanded fol
 })
 
 test('app-initiated file operations update the tree without relying only on watcher events', () => {
-  const source = readExisting([
-    'src/main/index.ts',
-    'src/main/fs/fileOperationEvents.ts',
-    'src/main/fs/watchService/mainProcessWatchService.ts'
-  ])
+  const source = readExisting(['src/main/ipc/files.ts', 'src/main/workspace/watching.ts'])
 
   expectMatch(source, /FILE_CREATE/)
   expectMatch(source, /FOLDER_CREATE/)

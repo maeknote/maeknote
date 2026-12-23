@@ -39,7 +39,7 @@ Before writing code:
 - Provide complete and explicit types
 - Prefer type aliases and interfaces over `any`
 - IPC communication must be fully typed
-- Single source of truth for shared types (`src/shared/types.ts`)
+- Single source of truth for shared types (`src/shared/types/`)
 
 ---
 
