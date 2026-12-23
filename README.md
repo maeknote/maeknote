@@ -49,8 +49,8 @@ reload the note, save your version as a copy, or overwrite the file.
 The app updates itself. It has no account and no telemetry, and it goes online only to look for a new
 version.
 
-Official builds exist only for the Mac. The code also builds on Linux and passes its unit tests there,
-but nobody has used the app on Linux for daily work. Windows is untested.
+Official builds exist only for the Mac. The code also builds on Linux and passes its tests there, but
+nobody has used the app on Linux for daily work. Windows is untested.
 
 ## Why it exists
 

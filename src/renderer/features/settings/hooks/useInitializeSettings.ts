@@ -53,7 +53,7 @@ export function applyFontFamily(fontId: FontFamily | string): void {
 
 /**
  * Apply font size to CSS variables
- * Validates within allowed range (12-18px)
+ * Keeps the size within the allowed range
  */
 export function applyFontSize(size: number): void {
   const clampedSize = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, size))

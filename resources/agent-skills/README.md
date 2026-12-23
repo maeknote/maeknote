@@ -33,5 +33,5 @@ All of them are under the MIT license.
 
 A new skill is a new folder with a `SKILL.md`. The `name` in its frontmatter must be the name of the folder.
 
-The repository [maeknote/maek-skills](https://github.com/maeknote/maek-skills) is a copy of these folders for
-people who do not use the app's installer. `npm run skills:export` writes it. Send changes here, not there.
+`npm run skills:export -- <folder>` copies the skills into a repository of their own, for people who do not use
+the app's installer. The folders here stay the source.
