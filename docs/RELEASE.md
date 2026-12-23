@@ -150,8 +150,7 @@ for the changed features. This command packages with
 `electron-builder.release.cjs`, which signs, notarizes the app during packaging
 and writes the update feed; the container submissions below remain explicit
 steps. The default `electron-builder.cjs` does none of that, so an app built
-with `npm run build:mac` can never be released. `scripts/notarize.js` is not
-currently configured as an afterSign hook.
+with `npm run build:mac` can never be released.
 
 ## 7. Artifacts and build record
 
@@ -251,7 +250,7 @@ Compare the verified public baseline to the build commit:
 set -euo pipefail
 git diff "$BASELINE_COMMIT" HEAD -- electron-builder.yml electron-builder.cjs \
   electron-builder.release.cjs brand.json electron.vite.config.ts \
-  package.json package-lock.json src/main/updater.ts scripts/release scripts/notarize.js build resources
+  package.json package-lock.json src/main/updater.ts scripts/release build resources
 ```
 
 Review `files`, `asarUnpack`, `extraResources`, signing/notarization,
