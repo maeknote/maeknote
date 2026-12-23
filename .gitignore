@@ -4,11 +4,6 @@ node_modules
 # Build outputs
 dist
 out
-native/**/.build
-resources/native
-resources/meeting-notes/models/*.bin
-resources/meeting-notes/whisper.cpp
-resources/meeting-notes/ffmpeg
 
 # OS files
 .DS_Store
@@ -29,8 +24,9 @@ resources/meeting-notes/ffmpeg
 .env
 .env.release.local
 
-# oh-my-mermaid
-.omm
-
-# Claude Code runtime state (per-session, never commit)
-.claude/scheduled_tasks.lock
+# Personal settings of coding agents. What everyone needs is in AGENTS.md.
+.claude/
+.codex/
+.cursor/
+.omm/
+CLAUDE.local.md
