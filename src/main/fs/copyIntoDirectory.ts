@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { copyFile, cp, mkdir, realpath, stat } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readdir, realpath, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 
 const queues = new Map<string, Promise<string>>()
@@ -66,17 +66,20 @@ async function enqueueCopy(
           if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue
           throw error
         }
+        // Entry by entry, because newer Node versions refuse to copy a folder into one that
+        // exists, even the empty one reserved above.
         if (info.isDirectory())
-          await cp(sourceReal, target, {
-            recursive: true,
-            force: false,
-            errorOnExist: true,
-            filter: (src, dest) => {
-              guard?.path(src)
-              guard?.path(dest)
-              return true
-            }
-          })
+          for (const entry of await readdir(sourceReal))
+            await cp(join(sourceReal, entry), join(target, entry), {
+              recursive: true,
+              force: false,
+              errorOnExist: true,
+              filter: (src, dest) => {
+                guard?.path(src)
+                guard?.path(dest)
+                return true
+              }
+            })
         return join(destination, `${stem}${suffix}${extension}`)
       }
       throw new Error('Too many name conflicts in destination folder')
