@@ -41,7 +41,10 @@ XLSX.utils.book_append_sheet(
   XLSX.utils.aoa_to_sheet([['late']], { origin: 'C5000' }),
   'Sparse'
 )
-XLSX.writeFile(book, join(directory, 'book.xlsx'), { compression: true })
+await writeFile(
+  join(directory, 'book.xlsx'),
+  XLSX.write(book, { type: 'buffer', bookType: 'xlsx', compression: true })
+)
 await writeFile(join(directory, 'bad.xlsx'), 'not a spreadsheet')
 await writeFile(
   join(directory, 'launcher.cjs'),

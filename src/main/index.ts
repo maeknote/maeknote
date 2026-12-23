@@ -7,6 +7,7 @@ import { workspaceStatBatch } from './fs/workspaceStatBatch'
 import { copyIntoDirectory } from './fs/copyIntoDirectory'
 import { registerCsvHandlers } from './maek/csvFiles'
 import { ExternalLinks, isExternalAppUrl } from './externalLinks'
+import { clipboardFilePaths, clipboardPng } from './clipboard/clipboardContents'
 import {
   app,
   shell,
@@ -446,118 +447,13 @@ function getMimeTypeFromPath(filePath: string): string | null {
   return MIME_BY_EXTENSION[extname(filePath).toLowerCase()] ?? null
 }
 
-function parseFilePathCandidates(value: string): string[] {
-  const results: string[] = []
-
-  // Line-by-line: file:// URLs and absolute paths
-  for (const line of value
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)) {
-    if (line.startsWith('file://')) {
-      try {
-        const url = new URL(line)
-        if (url.protocol === 'file:') {
-          results.push(decodeURIComponent(url.pathname))
-        }
-      } catch {
-        // skip malformed URLs
-      }
-    } else if (line.startsWith('/')) {
-      results.push(line)
-    }
-  }
-
-  // Extract paths from plist XML (macOS NSFilenamesPboardType)
-  if (value.includes('<?xml') && value.includes('<string>')) {
-    for (const match of value.matchAll(/<string>([^<]{1,4096})<\/string>/g)) {
-      const candidate = match[1].trim()
-      if (candidate.startsWith('/')) {
-        results.push(candidate)
-      }
-    }
-  }
-
-  return results
-}
-
-function readClipboardFilePathsSnapshot(allow: (path: string) => boolean = () => true): string[] {
-  const candidates = new Set<string>()
-
-  const bookmark = clipboard.readBookmark()
-  if (bookmark?.url) {
-    for (const fp of parseFilePathCandidates(bookmark.url)) candidates.add(fp)
-  }
-
-  for (const fp of parseFilePathCandidates(clipboard.readText())) candidates.add(fp)
-
-  for (const format of clipboard.availableFormats()) {
-    const lower = format.toLowerCase()
-    if (!lower.includes('file') && !lower.includes('url') && !lower.includes('uri')) continue
-
-    try {
-      for (const fp of parseFilePathCandidates(clipboard.read(format))) candidates.add(fp)
-    } catch {
-      // Some formats are not readable as text
-    }
-
-    try {
-      for (const fp of parseFilePathCandidates(clipboard.readBuffer(format).toString('utf8')))
-        candidates.add(fp)
-    } catch {
-      // Ignore binary-only clipboard representations
-    }
-  }
-
-  const filePaths = Array.from(candidates).filter((fp) => allow(fp) && existsSync(fp))
-  return filePaths
-}
-
-function readClipboardImportSources(owner: number): ReadEditorClipboardSourcesResult {
+/** Files and images on the clipboard that this window may import into a note. */
+async function readClipboardImportSources(
+  owner: number
+): Promise<ReadEditorClipboardSourcesResult> {
   try {
-    const candidates = new Set<string>()
-
-    const bookmark = clipboard.readBookmark()
-    if (bookmark?.url) {
-      for (const filePath of parseFilePathCandidates(bookmark.url)) {
-        candidates.add(filePath)
-      }
-    }
-
-    for (const filePath of parseFilePathCandidates(clipboard.readText())) {
-      candidates.add(filePath)
-    }
-
-    for (const format of clipboard.availableFormats()) {
-      const lowerFormat = format.toLowerCase()
-      if (
-        !lowerFormat.includes('file') &&
-        !lowerFormat.includes('url') &&
-        !lowerFormat.includes('uri')
-      ) {
-        continue
-      }
-
-      try {
-        const value = clipboard.read(format)
-        for (const filePath of parseFilePathCandidates(value)) {
-          candidates.add(filePath)
-        }
-      } catch {
-        // Some formats are not readable as text; ignore and continue.
-      }
-
-      try {
-        const buffer = clipboard.readBuffer(format)
-        for (const filePath of parseFilePathCandidates(buffer.toString('utf8'))) {
-          candidates.add(filePath)
-        }
-      } catch {
-        // Ignore binary-only clipboard representations.
-      }
-    }
-
-    const sources = Array.from(candidates)
+    const items = await clipboard.read()
+    const sources = (await clipboardFilePaths(items))
       .filter((path) => {
         try {
           fileAuthority.check(owner, path, 'source')
@@ -574,8 +470,8 @@ function readClipboardImportSources(owner: number): ReadEditorClipboardSourcesRe
 
     if (sources.length) return { success: true, sources }
 
-    const image = clipboard.readImage()
-    if (!image.isEmpty()) {
+    const png = await clipboardPng(items)
+    if (png) {
       return {
         success: true,
         sources: [
@@ -583,7 +479,7 @@ function readClipboardImportSources(owner: number): ReadEditorClipboardSourcesRe
             kind: 'clipboard',
             fileName: 'pasted-image.png',
             mimeType: 'image/png',
-            dataBase64: image.toPNG().toString('base64')
+            dataBase64: png.toString('base64')
           }
         ]
       }
@@ -624,6 +520,15 @@ function getValidLastWorkspacePath(): string | null {
   }
 
   return path
+}
+
+/**
+ * Where folder pickers start: beside the last workspace. Without a path,
+ * Electron 43 and later always start in Downloads.
+ */
+function getDefaultDialogDirectory(): string {
+  const lastWorkspacePath = getValidLastWorkspacePath()
+  return lastWorkspacePath ? dirname(lastWorkspacePath) : app.getPath('documents')
 }
 
 function getWorkspaceDisplayName(workspacePath: string): string {
@@ -1487,6 +1392,7 @@ app.whenReady().then(async () => {
     try {
       const result = await dialog.showOpenDialog({
         properties: ['openDirectory'],
+        defaultPath: getDefaultDialogDirectory(),
         title: 'Select a folder to open'
       })
 
@@ -1525,7 +1431,7 @@ app.whenReady().then(async () => {
       try {
         const result = await dialog.showOpenDialog({
           properties: ['openDirectory'],
-          defaultPath: req.defaultPath,
+          defaultPath: req.defaultPath ?? getDefaultDialogDirectory(),
           title: req.title ?? 'Select a folder'
         })
 
@@ -2931,9 +2837,13 @@ app.whenReady().then(async () => {
       event.returnValue = { success: false }
     }
   })
-  ipcMain.on(IPC_CHANNELS.NATIVE_PASTE, (event) => {
+  // The renderer waits for this answer (`sendSync`), so the approvals exist before it pastes.
+  ipcMain.on(IPC_CHANNELS.NATIVE_PASTE, async (event) => {
+    const ticket = ipcSecurity.capture(event)
     filePolicy.nativePaste(event.sender.id)
-    for (const path of readClipboardFilePathsSnapshot()) {
+    const paths = await clipboardFilePaths(await clipboard.read())
+    ipcSecurity.current(ticket)
+    for (const path of paths) {
       try {
         fileAuthority.approveSource(event.sender.id, path)
       } catch {
@@ -2943,8 +2853,10 @@ app.whenReady().then(async () => {
     event.returnValue = true
   })
 
-  ipcMain.on(IPC_CHANNELS.EDITOR_READ_CLIPBOARD_SOURCES, (event) => {
-    const result = readClipboardImportSources(event.sender.id)
+  ipcMain.on(IPC_CHANNELS.EDITOR_READ_CLIPBOARD_SOURCES, async (event) => {
+    const ticket = ipcSecurity.capture(event)
+    const result = await readClipboardImportSources(event.sender.id)
+    ipcSecurity.current(ticket)
     if (result.success)
       for (const source of result.sources) {
         if (source.kind === 'file') {
@@ -2964,7 +2876,7 @@ app.whenReady().then(async () => {
     IPC_CHANNELS.CLIPBOARD_READ_FILE_PATHS,
     async (event): Promise<ReadClipboardFilePathsResult> => {
       try {
-        const filePaths = readClipboardFilePathsSnapshot((path) => {
+        const filePaths = (await clipboardFilePaths(await clipboard.read())).filter((path) => {
           try {
             fileAuthority.check(event.sender.id, path, 'source')
             return true

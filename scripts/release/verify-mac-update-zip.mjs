@@ -62,11 +62,15 @@ try {
   ]) {
     extractFile(archive, required)
   }
-  const native = entries.find((entry) => entry.endsWith('/better_sqlite3.node'))
+  const natives = entries.filter((entry) =>
+    entry.startsWith('/node_modules/better-sqlite3/prebuilds/darwin-')
+  )
   if (
-    !native ||
-    !statFile(archive, native.slice(1)).unpacked ||
-    !existsSync(`${archive}.unpacked${native}`)
+    !natives.length ||
+    !natives.every(
+      (native) =>
+        statFile(archive, native.slice(1)).unpacked && existsSync(`${archive}.unpacked${native}`)
+    )
   ) {
     throw new Error('better-sqlite3 native binary must exist outside app.asar')
   }

@@ -9,14 +9,16 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
+import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { createPackageWithOptions } from '@electron/asar'
+import { createPackageWithOptions, getRawHeader } from '@electron/asar'
 import { parse, stringify } from 'yaml'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -92,7 +94,7 @@ async function fixture(t) {
     'out/renderer/index.html',
     'resources/icon.png',
     'resources/onboarding-guide/Maek Note Guide/Welcome.md',
-    'node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+    'node_modules/better-sqlite3/prebuilds/darwin-arm64.node',
     ...Object.keys(pkg.dependencies).map((name) => `node_modules/${name}/package.json`)
   ])
     put(join(source, name), name.endsWith('.json') ? '{}' : 'fixture')
@@ -100,6 +102,15 @@ async function fixture(t) {
     const archive = join(app, 'Contents/Resources/app.asar')
     mkdirSync(dirname(archive), { recursive: true })
     await createPackageWithOptions(source, archive, { unpack: '**/*.node' })
+    // @electron/asar resolves before its output stream has flushed every file.
+    const { header, headerSize } = getRawHeader(archive)
+    const packedSize = (entry) => {
+      if (entry.files) {
+        return Object.values(entry.files).reduce((sum, child) => sum + packedSize(child), 0)
+      }
+      return entry.unpacked ? 0 : entry.size
+    }
+    while (statSync(archive).size < 8 + headerSize + packedSize(header)) await setTimeout(5)
     mkdirSync(dist, { recursive: true })
     rmSync(join(dist, 'maeknote-9.8.7-mac.zip'), { force: true })
     execFileSync('/usr/bin/ditto', [
@@ -360,7 +371,7 @@ for (const fault of ['worker', 'native', 'guide', 'state', 'version']) {
     const f = await fixture(t)
     if (fault === 'worker') rmSync(join(f.source, 'out/main/workers/fileWatcherWorker.js'))
     if (fault === 'native')
-      rmSync(join(f.source, 'node_modules/better-sqlite3/build/Release/better_sqlite3.node'))
+      rmSync(join(f.source, 'node_modules/better-sqlite3/prebuilds/darwin-arm64.node'))
     if (fault === 'guide') rmSync(join(f.source, 'resources/onboarding-guide'), { recursive: true })
     if (fault === 'state')
       put(join(f.source, 'resources/onboarding-guide/Maek Note Guide/.maek/config.json'), '{}')

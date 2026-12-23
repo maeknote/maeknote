@@ -27,7 +27,10 @@ await writeFile(
 )
 const book = XLSX.utils.book_new()
 XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['S7 workbook', 7]]), 'Sheet1')
-XLSX.writeFile(book, join(directory, 'workspace/book.xlsx'))
+await writeFile(
+  join(directory, 'workspace/book.xlsx'),
+  XLSX.write(book, { type: 'buffer', bookType: 'xlsx' })
+)
 const objects = [
   '<< /Type /Catalog /Pages 2 0 R >>',
   '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -90,7 +93,7 @@ const seedCode = await new Promise((done, reject) => {
 await writeFile(join(directory, 'seed.log'), seedOutput)
 assert.equal(seedCode, 0, seedOutput)
 const harness = String.raw`
-const {app,BrowserWindow,dialog,clipboard,shell}=require('electron')
+const {app,BrowserWindow,dialog,clipboard,ClipboardItem,shell}=require('electron')
 const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');const {pathToFileURL}=require('node:url')
 const base=__dirname,root=path.join(base,'workspace'),outside=path.join(base,'outside'),profile=path.join(base,'profile')
 app.setPath('userData',profile);fs.mkdirSync(path.join(base,'logs'),{recursive:true});app.setPath('logs',path.join(base,'logs'))
@@ -201,13 +204,17 @@ app.whenReady().then(async()=>{
   const remembered=JSON.parse(fs.readFileSync(path.join(profile,'.maek/file-access.json'),'utf8'));assert.ok(remembered.files.includes(path.join(outside,'dropped.txt')))
   await denied('window.api.writeFile('+JSON.stringify(path.join(outside,'dropped.txt'))+',"no",{force:true})','external selected file remains read-only')
   await denied('window.api.readFile('+JSON.stringify(path.join(outside,'private.txt'))+')','selected file does not grant its parent')
-  clipboard.writeText(path.join(outside,'pasted.txt'))
+  // The native paste below needs the real clipboard, so its contents are put back afterwards.
+  const kept={}
+  for(const item of await clipboard.read())for(const type of item.types)if(['text/plain','text/html','image/png','text/uri-list'].includes(type))kept[type]=await item.getType(type)
+  await clipboard.writeText(path.join(outside,'pasted.txt'))
   await run('window.dispatchEvent(new ClipboardEvent("paste",{bubbles:true}));window.dispatchEvent(new KeyboardEvent("keydown",{key:"v",metaKey:true,bubbles:true}))')
   await denied('window.api.importFile('+JSON.stringify(path.join(outside,'pasted.txt'))+','+JSON.stringify(root)+')','clipboard string alone')
   await run('document.querySelector(\'[role="tree"]\').focus()')
   win.webContents.sendInputEvent({type:'keyDown',keyCode:'V',modifiers:['meta']});win.webContents.sendInputEvent({type:'keyUp',keyCode:'V',modifiers:['meta']})
   await until(()=>fs.existsSync(path.join(root,'pasted.txt')) && fs.readFileSync(path.join(root,'pasted.txt'),'utf8')==='S7_NATIVE_PASTE','native keyboard paste import')
   assert.equal(fs.readFileSync(path.join(root,'pasted.txt'),'utf8'),'S7_NATIVE_PASTE')
+  await (Object.keys(kept).length?clipboard.write([new ClipboardItem(kept)]):clipboard.clear())
   evidence.passed.push('exact external preview permission persists read-only; native paste works and synthetic paste/string-only source denied')
   await fs.promises.writeFile(path.join(root,'folder-test.txt'),'managed')
   const moved=await run('window.api.moveFile('+JSON.stringify(path.join(root,'folder-test.txt'))+','+JSON.stringify(path.join(root,'moved.txt'))+')');assert.equal(moved.success,true,moved.error)

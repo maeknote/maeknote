@@ -10,6 +10,9 @@ files:
   - resources/icon.png
   - resources/onboarding-guide/Maek Note Guide/**
   - resources/agent-skills/**
+  # better-sqlite3 carries its sources and a binary for every platform.
+  - '!node_modules/better-sqlite3/{binding.gyp,deps/**,src/**}'
+  - '!node_modules/better-sqlite3/prebuilds/!(${platform}-${arch}).node'
 win:
   executableName: maeknote-app
 nsis:
@@ -23,7 +26,7 @@ mac:
   target:
     - dmg
     - zip
-  identity: "yoonchul yi (RFB52Y833D)"
+  identity: 'yoonchul yi (RFB52Y833D)'
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist

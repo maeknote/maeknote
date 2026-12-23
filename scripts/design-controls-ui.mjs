@@ -69,7 +69,7 @@ try{await win.loadFile(${JSON.stringify(join(dir, 'index.html'))});await wait(()
 for(const theme of ['light','dark']){
  await run(new Function('document.documentElement.dataset.theme='+JSON.stringify(theme)));await pause();
  await run(()=>document.querySelector('#view [aria-label="Open in new tab"]').focus());await pause();
- assert.equal(await run(()=>getComputedStyle(document.activeElement.closest('[class~="group/title"]').querySelector(':scope > div:last-child')).opacity),'1','Title actions reveal on focus');
+ await wait(()=>getComputedStyle(document.activeElement.closest('[class~="group/title"]').querySelector(':scope > div:last-child')).opacity==='1');
  await shot('table-'+theme);
 }
 // The real async field editor must preserve the changed draft after a rejected save.
@@ -82,12 +82,12 @@ await run(()=>[...document.querySelectorAll('fieldset button')].find(b=>b.textCo
 await wait(()=>!!document.querySelector('#view table'));
 await run(()=>window.showView('kanban'));await wait(()=>!!document.querySelector('[data-rfd-draggable-id="short"]'));
 await run(()=>document.querySelector('[data-rfd-draggable-id="short"] [aria-label="Open in new tab"]').focus());await pause();
-assert.equal(await run(()=>getComputedStyle(document.activeElement.closest('.title-cell-action-btn').parentElement.parentElement).opacity),'1');await shot('kanban-dark');
+await wait(()=>getComputedStyle(document.activeElement.closest('.title-cell-action-btn').parentElement.parentElement).opacity==='1');await shot('kanban-dark');
 await run(()=>window.showView('calendar'));await wait(()=>!!document.querySelector('[aria-label="Next month"]'));
 const month=await run(()=>document.querySelector('#view h2').textContent);await run(()=>document.querySelector('[aria-label="Next month"]').click());await pause();assert.notEqual(await run(()=>document.querySelector('#view h2').textContent),month);
 await run(()=>[...document.querySelectorAll('#view button')].find(b=>b.textContent.trim()==='Today').click());await pause();
 const calendar=await run(()=>{const b=document.querySelector('[aria-label="Add row"]');b.focus();const header=b.parentElement.getBoundingClientRect();const week=b.parentElement.parentElement.parentElement;const overlay=week.querySelector('.pointer-events-none');return {button:b.getBoundingClientRect().height,headerBottom:header.bottom,eventsTop:overlay.getBoundingClientRect().top,focused:document.activeElement===b}});await pause();
-assert.equal(calendar.button,28);assert.ok(calendar.eventsTop>=calendar.headerBottom-1,'Day actions must not overlap events');assert.ok(calendar.focused);assert.equal(await run(()=>getComputedStyle(document.querySelector('[aria-label="Add row"]')).opacity),'1');await shot('calendar-dark');
+assert.equal(calendar.button,28);assert.ok(calendar.eventsTop>=calendar.headerBottom-1,'Day actions must not overlap events');assert.ok(calendar.focused);await wait(()=>getComputedStyle(document.querySelector('[aria-label="Add row"]')).opacity==='1');await shot('calendar-dark');
 // Exercise the actual HTML drag/drop path with a real DataTransfer.
 await run(()=>{const bar=document.querySelector('#view [draggable=true][role=button]');const dt=new DataTransfer();bar.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));const target=[...document.querySelectorAll('[aria-label="Add row"]')].find(b=>b.parentElement.querySelector('span').textContent.trim()==='15').parentElement.parentElement;target.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:dt}));target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));bar.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt}))});
 await wait(()=>window.writes.some(w=>w.column==='Period'));assert.ok((await run(()=>window.writes.find(w=>w.column==='Period').value.start)).endsWith('-15'));
@@ -104,7 +104,7 @@ async function dragTimeline(edge){
 await dragTimeline(null);await dragTimeline('start');await dragTimeline('end');
 win.setSize(420,760);await pause();await shot('timeline-narrow');assert.ok(await run(()=>{const b=document.querySelector('[aria-label="Zoom in"]');b.scrollIntoView({inline:'nearest'});return b.getBoundingClientRect().right<=innerWidth}),'Narrow toolbar can scroll to zoom');
 win.setSize(1000,760);await run(()=>window.showView('editor'));await wait(()=>!!document.querySelector('.math-block-source'));
-await run(()=>document.querySelector('.code-block-copy-btn').focus());await pause();assert.equal(await run(()=>getComputedStyle(document.activeElement).opacity),'1');
+await run(()=>document.querySelector('.code-block-copy-btn').focus());await wait(()=>getComputedStyle(document.activeElement).opacity==='1');
 await run(()=>document.querySelector('.math-block-toggle').click());await pause();assert.equal(await run(()=>!!document.querySelector('.math-block-source')),false);
 await run(()=>{const b=document.querySelector('[aria-label="Edit inline math"]');b.focus();b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))});await wait(()=>!!document.querySelector('.math-inline-input'));await shot('editor-dark');
 await run(()=>{const b=document.querySelector('#dialog-open');b.focus();b.click()});await wait(()=>!!document.querySelector('[role=dialog]'));

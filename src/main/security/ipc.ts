@@ -106,12 +106,17 @@ export class IpcSecurity {
         }),
       on: (channel, handler) => {
         raw.on(channel, (event, ...args: unknown[]) => {
+          const deny = (): void => {
+            event.returnValue = { success: false, error: 'This request is not allowed' }
+          }
           try {
             this.capture(event)
             authorizeSync(event, channel, args)
-            handler(event, ...args)
+            // `sendSync` blocks the renderer until it is answered, so a handler
+            // that fails after an await must still set a return value.
+            void Promise.resolve(handler(event, ...args)).catch(deny)
           } catch {
-            event.returnValue = { success: false, error: 'This request is not allowed' }
+            deny()
           }
         })
       }
