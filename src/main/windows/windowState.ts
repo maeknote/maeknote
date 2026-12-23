@@ -1,4 +1,5 @@
-// What each app window shows. Windows are tracked by the id of their webContents.
+// What each app window shows. Windows are tracked by the id of their webContents, which is not the
+// number `BrowserWindow.fromId` takes: the two drift apart once developer tools have been open.
 
 import { webContents } from 'electron'
 import type { WindowLaunchContext } from '../../shared/types'
@@ -33,9 +34,13 @@ export function markQuitting(): void {
   quitting = true
 }
 
+export function isWindowOpen(windowId: number): boolean {
+  const contents = webContents.fromId(windowId)
+  return contents !== undefined && !contents.isDestroyed()
+}
+
 export function sendToWindow(windowId: number, channel: string, payload: unknown): void {
-  const target = webContents.fromId(windowId)
-  if (target && !target.isDestroyed()) target.send(channel, payload)
+  if (isWindowOpen(windowId)) webContents.fromId(windowId)?.send(channel, payload)
 }
 
 export function sendToWorkspaceWindows(
