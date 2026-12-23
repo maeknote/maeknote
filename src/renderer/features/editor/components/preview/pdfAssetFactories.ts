@@ -1,20 +1,20 @@
-const standardFontAssetUrls = import.meta.glob('/node_modules/pdfjs-dist/standard_fonts/*', {
-  eager: true,
-  import: 'default',
-  query: '?url'
-}) as Record<string, string>
+// Files PDF.js asks for while it draws: character maps (Korean, Japanese and Chinese text), the
+// standard fonts, and image decoders. The patterns are relative on purpose. One that starts with
+// "/" is looked up inside src/renderer, matches nothing, and fails without an error.
+const standardFontAssetUrls = import.meta.glob<string>(
+  '../../../../../../node_modules/pdfjs-dist/standard_fonts/*.{pfb,ttf}',
+  { eager: true, import: 'default', query: '?url&no-inline' }
+)
 
-const cMapAssetUrls = import.meta.glob('/node_modules/pdfjs-dist/cmaps/*', {
-  eager: true,
-  import: 'default',
-  query: '?url'
-}) as Record<string, string>
+const cMapAssetUrls = import.meta.glob<string>(
+  '../../../../../../node_modules/pdfjs-dist/cmaps/*.bcmap',
+  { eager: true, import: 'default', query: '?url&no-inline' }
+)
 
-const wasmAssetUrls = import.meta.glob('/node_modules/pdfjs-dist/wasm/*', {
-  eager: true,
-  import: 'default',
-  query: '?url'
-}) as Record<string, string>
+const wasmAssetUrls = import.meta.glob<string>(
+  '../../../../../../node_modules/pdfjs-dist/wasm/*.{wasm,js}',
+  { eager: true, import: 'default', query: '?url&no-inline' }
+)
 
 function createAssetMap(assetUrls: Record<string, string>): Map<string, string> {
   return new Map(
