@@ -30,6 +30,7 @@
     "perf:all-notes": "node scripts/perf/all-notes.mjs",
     "perf:resize": "node scripts/perf/resize.mjs",
     "skills:link": "node scripts/link-agent-skills.mjs",
+    "skills:export": "node scripts/export-agent-skills.mjs",
     "build:slides-kit": "node scripts/build-slides-kit.mjs",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:mac": "npm run build && electron-builder --mac",

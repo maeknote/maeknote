@@ -17,6 +17,7 @@ module.exports = {
     'resources/icon.png',
     'resources/onboarding-guide/Maek Note Guide/**',
     'resources/agent-skills/**',
+    '!resources/agent-skills/README.md',
     // better-sqlite3 carries its sources and a binary for every platform.
     '!node_modules/better-sqlite3/{binding.gyp,deps/**,src/**}',
     '!node_modules/better-sqlite3/prebuilds/!(${platform}-${arch}).node'
