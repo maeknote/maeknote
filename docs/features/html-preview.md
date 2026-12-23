@@ -210,10 +210,12 @@ and blocked remote image loading.
 
 ## Standalone browser page API
 
-The HTML header now offers **Run in Browser (Page API)** alongside the original
-**Open in Browser**, which still opens the original file in its default app.
+A page can also run in an external browser with the page API. The main process side
+(`src/main/preview/customPages/browserServer.ts`, channel `customPage:openBrowser`) is in
+place and tested, but no button starts it at the moment. **Open in Browser** in the header
+opens the original file in its default app, without the page API.
 
-The runtime action creates a dedicated `http://127.0.0.1:<ephemeral-port>` origin
+Starting a page this way creates a dedicated `http://127.0.0.1:<ephemeral-port>` origin
 for that page and a random `/_pages/<mount>/...` URL. The existing `_api/page.js`,
 free/manifest document API, version conflicts, backups and workspace/page grants
 are reused. Embedded navigation/activity scripts are not injected into the

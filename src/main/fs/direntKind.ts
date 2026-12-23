@@ -23,8 +23,8 @@ export async function resolveDirentKind(parent: string, entry: Dirent): Promise<
  * Kinds for every entry of several listings, in the same order. Plain entries
  * cost nothing; links need a `stat` of their target, and those run in
  * parallel. Following a link can be slow: on macOS a link to a path on
- * another machine (life-os has 567 into `/home/ec2-user/...`) takes 5–15 ms
- * per `stat` or `readlink`, which one at a time was 3 s of every scan.
+ * another machine (`/home/someone/...`) takes 5–15 ms per `stat` or `readlink`.
+ * One at a time, 567 of them took 3 s of every scan.
  */
 export async function resolveDirentKinds(
   listings: ReadonlyArray<{ parent: string; entries: readonly Dirent[] | null }>,

@@ -59,7 +59,7 @@ export function getEditorExtensions(config: EditorExtensionConfig): AnyExtension
       nested: true
     }),
     TaskListShortcut,
-    // Table extensions (MAEK custom table with no manual resize)
+    // Table extensions (our own table view, without manual column resizing)
     MaekTable,
     TableRow,
     TableHeader,

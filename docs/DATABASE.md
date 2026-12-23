@@ -1,35 +1,36 @@
 # Database Schema
 
-Single source of truth for all database tables in maeknote-app.
+Each workspace has one SQLite file, `.maek/database.sqlite`. It is an index: the notes and the
+`.maek-database.json` of each database folder are the source of truth, and the app rebuilds the index
+from them.
 
-## Workspace Database (`.maek/database.sqlite`)
+## Databases
 
-The database feature keeps a per-workspace SQLite index of rows, schema, and
-view config. It is managed by `src/main/maek/databaseDb.ts`; see
-[docs/features/database.md](./features/database.md) for the tables and the
-disk ↔ SQLite sync rules. `database_rows.file_hash` is an additive `TEXT NOT NULL DEFAULT ''` column containing the observed SHA-256 file hash; it is populated during reconciliation and used to reject stale row commands.
+Tables, columns and the sync rules between disk and index are in
+[features/database.md](./features/database.md). The code is `src/main/maek/databaseDb.ts`. Two columns
+of `database_rows` decide whether a file is read again:
 
-### Backlink index tables
+| Column | Definition | Use |
+|---|---|---|
+| `file_hash` | `TEXT NOT NULL DEFAULT ''` | SHA-256 of the file as last read. An edit based on another version is refused |
+| `file_size` | `INTEGER NOT NULL DEFAULT -1` | A file whose time and size both match is not read. Older rows are read once to fill it in |
 
-Managed by `src/main/backlinks/backlinkIndex.ts`
-([docs/features/backlinks.md](./features/backlinks.md)). A cache rebuilt from note
-bodies; safe to drop.
+Sync commits in chunks, so finished work survives a failure in a later chunk. Rows of missing files are
+removed only after the whole scan has succeeded.
+
+## Links between notes
+
+The code is `src/main/backlinks/backlinkIndex.ts`; the rules are in
+[features/backlinks.md](./features/backlinks.md).
 
 | Table | Columns | Notes |
 |---|---|---|
-| `link_sources` | `path` (PK), `mtime_ms`, `size`, `hash` | One row per indexed note; mtime + size skip unchanged notes on open |
-| `links` | `source_path`, `target_path`, `line`, `text`, `embed` | One row per link; indexed by `target_path` (backlinks) and `source_path` (reindex) |
+| `link_sources` | `path` (primary key), `mtime_ms`, `size`, `hash` | One row per indexed note. Time and size skip unchanged notes when a workspace opens |
+| `links` | `source_path`, `target_path`, `line`, `text`, `embed` | One row per link, indexed by `target_path` (backlinks) and by `source_path` (reindexing) |
 
-Paths are workspace-relative, forward slashes, NFC.
+Paths are relative to the workspace, with forward slashes, in Unicode NFC.
 
-## Removed: Chat Database (`chat.db`)
+## Old chat database
 
-The AI chat panel stored sessions and messages in `{userData}/chat.db`. Chat was
-removed, and the app no longer opens or migrates this file. An existing
-`chat.db` is left on disk untouched; it is the user's data.
-
-
-`database_rows.file_size INTEGER NOT NULL DEFAULT -1` stores observed file size.
-Sync skips content reads when both persisted mtime and size match. Legacy rows
-are read once to populate the size. Chunk transactions retain completed work if
-a later chunk fails; missing rows are removed only after the entire scan succeeds.
+Early versions had an AI chat that stored its messages in `chat.db`, in the app's profile folder. The app
+no longer opens that file and does not delete it.

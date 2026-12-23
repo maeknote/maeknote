@@ -1,253 +1,114 @@
-# MAEK-NOTE
+# Maek Note
 
-AI-Native Context Engine - A desktop-only, local-first productivity tool combining local file management with AI-powered reasoning.
+A local-first desktop app for the files that people and coding agents work on together: Markdown notes,
+databases over folders of notes, spreadsheets, documents, and HTML tools that save back to the
+workspace. Electron, React 19, TypeScript, Zustand, Tailwind CSS, Tiptap.
 
-## Tech Stack
+This file is the map for coding agents, and for people. `CLAUDE.md` is a link to it.
 
-- **Runtime**: Electron 39 + React 19 + TypeScript 5.9 + Vite
-- **State**: Zustand (client) + TanStack Query (server)
-- **Styling**: Tailwind CSS + Shadcn/UI
+## Where things are
 
-## Project Structure
+| Path | Contents |
+|---|---|
+| `src/main/` | Main process: files, indexes, permissions, windows, updates |
+| `src/preload/` | `window.api`, the only way the renderer reaches the main process |
+| `src/renderer/features/` | The interface, one folder per feature |
+| `src/renderer/shared/` | Components, hooks and design tokens used by several features |
+| `src/shared/` | Code and types that both processes use. No Electron imports |
+| `src/slides-kit/` | Slide renderer that `maek-slides` pages load. Built into `resources/agent-skills/maek-slides/kit/` |
+| `resources/agent-skills/` | Skills that teach coding agents to build pages and databases for Maek Note |
+| `resources/onboarding-guide/` | Notes copied into the first workspace |
+| `tests/` | Unit tests and window tests ([tests/README.md](./tests/README.md)) |
+| `docs/` | Features, design decisions, guides |
 
-```
-maeknote-app/
-├── AGENTS.md                # Project instructions & documentation map
-├── ARCHITECTURE.md          # System architecture overview
-├── src/                     # Source code
-│   ├── main/                # Electron main process
-│   │   ├── fs/              # File system operations
-│   │   ├── preview/         # Preview source resolution and renderer strategy selection
-│   │   ├── maek/            # .maek folder management
-│   ├── preload/             # IPC bridge (security layer)
-│   ├── shared/              # IPC types/constants
-│   └── renderer/            # React UI
-│       ├── shared/          # Design system & shared components
-│       │   ├── design/      # Design tokens (colors, typography, effects)
-│       │   └── components/  # Shared UI components (Button, Toast, etc.)
-│       ├── features/        # Feature modules
-│       │   ├── editor/      # Tiptap editor, preview tabs, math, frontmatter
-│       │   ├── explorer/    # File tree sidebar + context menu
-│       │   ├── settings/    # App settings modal + workspace management
-│       │   ├── database/    # Notion-style database views (table, kanban, calendar, timeline)
-│       │   ├── search/      # Fuse.js-based fuzzy file search + recency ranking utilities
-│       │   ├── onboarding/  # First-launch onboarding modal
-│       │   └── updater/     # Auto-update banner + state hydration
-│       └── layouts/         # MainLayout (sidebar + document area)
-└── docs/                    # Documentation
-    ├── FRONTEND.md          # Frontend conventions
-    ├── DESIGN.md            # UI design system
-    ├── DATABASE.md          # SQLite database schema
-    ├── QUALITY_SCORE.md     # Quality metrics
-    ├── design-docs/         # Design decisions
-    ├── exec-plans/          # Execution plans
-    ├── features/            # Feature documentation
-    ├── product-specs/       # Product specifications
-    └── references/          # External references
-```
+[ARCHITECTURE.md](./ARCHITECTURE.md) explains the processes, the data and the main flows.
 
-## Development Commands
+| Start reading at | For |
+|---|---|
+| `src/main/index.ts` | Startup and shutdown order |
+| `src/main/ipc/`, `src/shared/types/` | Requests of one feature, and their types, in files of the same name |
+| `src/main/security/appSecurity.ts` | The gate every request passes |
+| `src/main/fs/safeWrite.ts` | How a file is saved without losing someone else's change |
+| `src/main/preview/customPages/host.ts` | HTML pages and their save API |
+| `src/main/maek/databaseSync.ts` | Keeping the database index in step with the disk |
+| `src/renderer/features/editor/stores/tabStore.ts` | Open tabs and panes |
+| `src/renderer/features/editor/extensions/markdown.ts` | Markdown in, Markdown out |
+
+## Commands
 
 ```bash
-npm install          # Install dependencies
-npm run dev          # Start development with HMR
-npm run build        # Build for current platform
-npm run typecheck    # TypeScript type checking
-npm run lint         # ESLint
-npm run format       # Prettier formatting
-npm test             # Unit tests; one file: node --test tests/unit/<name>.test.mjs
-npm run test:ui      # Window tests in Electron; some: npm run test:ui -- <name> (see tests/README.md)
-npm run skills:link  # Symlink bundled skills into ~/.claude/skills and ~/.agents/skills (dev)
-npm run perf:all-notes  # All notes sync, restart, payload and memory benchmark
-npm run perf:resize  # Resize/preview-memory measurements in an isolated Electron profile
-npm run release:build:mac  # Local mac release build (no publish)
-npm run release:publish    # Upload release assets to maeknote-release
+npm install             # Node 22.12 or newer
+npm run dev             # the app, with hot reload
+npm run typecheck
+npm run lint
+npm run format
+npm test                # unit tests; one file: node --test tests/unit/<name>.test.mjs
+npm run test:ui         # window tests; some of them: npm run test:ui -- <name>
+npm run build:mac       # unsigned app in dist/ (also build:win, build:linux)
+npm run build:slides-kit   # after changing src/slides-kit or a file it imports
+npm run skills:link     # link the bundled skills into ~/.claude/skills and ~/.agents/skills
 ```
 
-## Commit Convention
+Before a change is done, `npm run typecheck`, `npm run lint` and `npm test` pass. Run the window tests of
+the feature you touched.
 
-> Full guide: [docs/COMMIT_CONVENTION.md](./docs/COMMIT_CONVENTION.md) | Config: [.commitconventionrc](./.commitconventionrc)
+## Rules
 
-Format: `<type>(<scope>): <subject>` — scope is optional.
+- **The file is the source of truth.** Saves go through `safeWrite`, which refuses to overwrite a version
+  the app has not seen. Never write to a workspace file directly.
+- **A path from the renderer is a request, not permission.** Every new channel needs a policy in
+  `src/main/security/ipcPolicy.ts`.
+- **Data in the app, views by skills.** The app owns editing data and its contract (file formats,
+  indexes, the page API). A new kind of view becomes a skill, not a native view.
+  See [core beliefs](./docs/design-docs/core-beliefs.md).
+- **Interface text, error messages and code comments are in English.**
+- **Reuse before you build.** Check `src/renderer/shared/components/index.ts` for a component,
+  [docs/DESIGN.md](./docs/DESIGN.md) for tokens and patterns, and
+  `src/renderer/shared/design/css/effects.css` for effects.
+- **Tests check behavior**, not source text. A fix comes with a test that fails without it.
+- **Update the feature's document** in `docs/features/` in the same change.
+- Do not rename `name`, `productName`, `appId` or `executableName`, or the settings file
+  `maeknote-app-config.json`. Installed apps would lose their settings or their updates.
 
-| Type | Purpose |
-|------|---------|
-| `feat` | New feature or capability |
-| `enhance` | Improve existing feature |
-| `fix` | Bug fix |
-| `refactor` | Code restructuring, no behavior change |
-| `style` | CSS / visual-only changes |
-| `docs` | Documentation only |
-| `chore` | Maintenance, config, dependencies, cleanup |
-| `build` | Build system / packaging changes |
+[docs/FRONTEND.md](./docs/FRONTEND.md) has the conventions of the renderer and the steps to add an IPC
+request.
 
-**Scopes**: `editor`, `explorer`, `settings`, `main`, `preload`, `shared`, `ipc`, `fs`, `maek`, `design`, `components`, `layout`, `deps`
+## Documents
 
-**Rules**: max 72 chars, lowercase, imperative, no period, English only. Omit scope for multi-domain changes.
+| Topic | Document |
+|---|---|
+| Editor, tabs, splits, previews | [features/editor.md](./docs/features/editor.md) |
+| File tree, workspaces, watching | [features/explorer.md](./docs/features/explorer.md) |
+| Databases | [features/database.md](./docs/features/database.md), [DATABASE.md](./docs/DATABASE.md) |
+| CSV editing | [features/spreadsheet.md](./docs/features/spreadsheet.md) |
+| HTML pages | [features/html-preview.md](./docs/features/html-preview.md), [design-docs/html-page-runtime.md](./docs/design-docs/html-page-runtime.md) |
+| Links between notes | [features/backlinks.md](./docs/features/backlinks.md) |
+| Search | [features/search.md](./docs/features/search.md) |
+| Settings and skills | [features/settings.md](./docs/features/settings.md) |
+| First start | [features/onboarding.md](./docs/features/onboarding.md) |
+| Updates and releases | [features/updater.md](./docs/features/updater.md), [RELEASE.md](./docs/RELEASE.md) |
+| Component gallery (development) | [features/design-studio.md](./docs/features/design-studio.md) |
+| File access rules | [design-docs/renderer-file-authority.md](./docs/design-docs/renderer-file-authority.md) |
+| Libraries | [references/tiptap.md](./docs/references/tiptap.md), [references/react-arborist.md](./docs/references/react-arborist.md) |
 
-## Architecture Patterns
+## Commits
 
-### IPC Communication
-All Electron IPC communication flows through:
-1. **Types**: Define in `src/shared/types/<feature>.ts`
-2. **Channels**: Define in `src/shared/constants.ts`
-3. **Main handlers**: Implement in `src/main/ipc/<feature>.ts`
-4. **Preload bridge**: Expose via `src/preload/api.ts`
+`<type>(<scope>): <subject>`, in lowercase imperative English, 72 characters at most, no period. The scope
+is optional.
 
-### Feature-Based Architecture
-```
-features/<feature>/
-├── components/      # UI components
-├── hooks/           # Custom hooks
-├── stores/          # Zustand stores
-├── extensions/      # Tiptap extensions (editor feature)
-├── utils/           # Feature-specific utilities
-├── styles/          # Feature-specific CSS
-└── index.ts         # Public API (barrel export)
-```
+`feat` new capability · `enhance` improvement of an existing one · `fix` · `refactor` · `style` looks only ·
+`docs` · `chore` maintenance and dependencies · `build` packaging
 
-Import features through barrel files only: `import { Explorer } from '@/features/explorer'`
+Details: [docs/COMMIT_CONVENTION.md](./docs/COMMIT_CONVENTION.md).
 
-### State Management
-| Type | Tool | Use Case |
-|------|------|----------|
-| Client UI | Zustand | Layout state, local UI |
-| Server Data | TanStack Query | API responses |
-| Session | electron-store | Workspace path persistence |
+## Versions
 
-## Naming Conventions
-
-- Folders: `kebab-case`
-- Components: `PascalCase.tsx`
-- Hooks/utils: `camelCase.ts`
-- Constants: `UPPER_SNAKE_CASE`
-
-## Key Files
-
-| File | Purpose |
-|------|---------|
-| `src/main/index.ts` | Electron main process: startup and shutdown order |
-| `src/main/ipc/` | IPC handlers, one file per feature |
-| `src/main/security/appSecurity.ts` | The gate every IPC request passes |
-| `src/main/windows/appWindow.ts` | App windows and the dock menu |
-| `src/preload/api.ts` | `window.api`: every call the renderer can make, and its types |
-| `src/preload/index.ts` | Exposes `window.api` to the app document only |
-| `src/shared/types/` | IPC communication types, one file per feature |
-| `src/shared/constants.ts` | IPC channel name constants |
-| `src/main/fs/fileSystem.ts` | Directory scanning |
-| `src/main/fs/watchPolicy.ts` | Large-workspace watch mode and focused root selection |
-| `src/main/fs/watchService/index.ts` | Utility-process file watcher session orchestration |
-| `src/main/workers/fileWatcherWorker.ts` | Chokidar worker process for file change events |
-| `src/main/preview/previewResolver.ts` | Preview source resolution (format -> renderer strategy + byte payload) |
-| `src/main/preview/mediaStreams.ts` | Authorized video byte ranges over the `maek-media` scheme |
-| `src/main/preview/customPages/host.ts` | HTML page runtime: per-page origins, mounts, page save API, first-save permission |
-| `src/main/maek/maekManager.ts` | .maek folder initialization, config management, and tab session persistence |
-| `src/main/maek/databaseDb.ts` | SQLite operations for database feature (`.maek/database.sqlite`) |
-| `src/main/maek/databaseHandlers.ts` | IPC handlers for `database:*` channels |
-| `src/main/maek/databaseSync.ts` | Disk ↔ SQLite reconciliation for database rows (mtime-based) |
-| `src/main/onboarding/guideSeeder.ts` | Bundled first-workspace guide copy and sample database registration |
-| `src/main/fs/eventDam.ts` | File watcher event batching, debouncing, and deduplication |
-| `src/renderer/features/explorer/WorkspaceStartupGate.tsx` | First-launch workspace bootstrap and restore gate |
-| `src/renderer/layouts/MainLayout.tsx` | Flat two-column shell: resizable sidebar + document area |
-| `src/renderer/shared/design/css/variables.css` | Design tokens: colors and sizes for both themes |
-| `src/renderer/shared/components/index.ts` | Shared UI components export |
-
-## UI Component Rules
-
-> **CRITICAL**: Before creating any new UI component, you must first check the existing components.
-
-### English-Only UI Text
-
-> **MANDATORY**: All user-facing text MUST be written in English. This includes toast messages, labels, placeholders, tooltips, error messages, confirmation dialogs, button text, and code comments. Never use Korean or any other non-English language in UI strings or error messages.
-
-### Before Creating Any UI Component
-
-1. **Check existing components first**: Review `src/renderer/shared/components/index.ts` for existing components before adding a new one.
-2. **Follow the design guide**: Consult `docs/DESIGN.md` for styling rules and patterns.
-3. **Use shared CSS effect classes**: Reuse classes from `src/renderer/shared/design/css/effects.css` for visual effects.
-
-## Documentation
-
-### System Architecture
-
-| Document | Description |
-|----------|-------------|
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | System topology, local architecture, data flows |
-| [docs/DATABASE.md](./docs/DATABASE.md) | SQLite database schema (database feature index) |
-| [docs/design-docs/](./docs/design-docs/) | Design decisions and rationale |
-
-### Development Guides
-
-| Document | Description |
-|----------|-------------|
-| [docs/FRONTEND.md](./docs/FRONTEND.md) | React 19 + Electron conventions, IPC patterns, state management |
-| [docs/DESIGN.md](./docs/DESIGN.md) | UI design tokens, color palette, typography, effects |
-| [docs/RELEASE.md](./docs/RELEASE.md) | Release procedure, auto-update mechanism, CI workflow |
-
-### Feature Documentation
-
-| Feature | Document | Description |
-|---------|----------|-------------|
-| Design Studio | [docs/features/design-studio.md](./docs/features/design-studio.md) | Development-only shared component gallery and experiment canvas |
-| Editor | [docs/features/editor.md](./docs/features/editor.md) | Tiptap editor, preview tabs, math, frontmatter |
-| HTML Preview | [docs/features/html-preview.md](./docs/features/html-preview.md) | Interactive HTML preview runtime with per-page origins and file saving |
-| Explorer | [docs/features/explorer.md](./docs/features/explorer.md) | Workspace bootstrap, file tree sidebar, drag and drop |
-| Settings | [docs/features/settings.md](./docs/features/settings.md) | App settings and workspace management |
-| Database | [docs/features/database.md](./docs/features/database.md) | Notion-style database views (table, kanban, calendar, timeline) backed by SQLite index |
-| Backlinks | [docs/features/backlinks.md](./docs/features/backlinks.md) | Link index, Backlinks section under notes, link rewriting when notes move |
-| Backlinks | [docs/features/backlinks.md](./docs/features/backlinks.md) | Link index, Backlinks section under notes, link rewriting when notes move |
-| Search | [docs/features/search.md](./docs/features/search.md) | Word-by-word (AND) matching shared by every search box, file search ranking |
-| Onboarding | [docs/features/onboarding.md](./docs/features/onboarding.md) | First-launch onboarding modal walkthrough |
-| Updater | [docs/features/updater.md](./docs/features/updater.md) | Auto-update banner and main-process update state |
-
-### Planning & Tracking
-
-| Document | Description |
-|----------|-------------|
-| [docs/exec-plans/active/](./docs/exec-plans/active/) | In-progress work |
-| [docs/exec-plans/completed/](./docs/exec-plans/completed/) | Completed work |
-| [docs/exec-plans/tech-debt-tracker.md](./docs/exec-plans/tech-debt-tracker.md) | Technical debt tracking |
-| [docs/QUALITY_SCORE.md](./docs/QUALITY_SCORE.md) | Domain-level quality metrics |
-
-### Reference Materials
-
-| Document | Description |
-|----------|-------------|
-| [docs/product-specs/](./docs/product-specs/) | Product specifications |
-| [docs/references/](./docs/references/) | External library guides |
-
-## Common Workflows
-
-**Adding a new IPC channel:**
-1. Define types in `src/shared/types/<feature>.ts`
-2. Add channel name to `src/shared/constants.ts`
-3. Implement handler in `src/main/ipc/<feature>.ts`
-4. Expose via `src/preload/api.ts` (its types come from the implementation)
-
-**Adding a new feature:**
-1. Create folder `src/renderer/features/<feature-name>/`
-2. Add `index.ts` barrel export
-3. Document in `docs/features/<feature-name>.md`
-
-## Core Beliefs
-
-See [docs/design-docs/core-beliefs.md](./docs/design-docs/core-beliefs.md) for operating principles.
-
-**Key Principles:**
-- **Stateless Mindset**: Do not rely on context from previous conversations
-- **Code First Review**: Read adjacent files before writing code to understand existing style
-- **Type Safety**: Focus on logic, architecture, and type safety
-- **Data in the App, Views by Skills**: The app owns editing data and its contract (file formats, indexes, page API); new views are built as skills, and native views do not grow
-- **Data in the App, Views by Skills**: The app owns editing data and its contract (file formats, indexes, page API); new views are built as skills, and native views do not grow
+Increase only the patch number, on the release line named in [docs/RELEASE.md](./docs/RELEASE.md), unless
+the maintainer asks for something else. The size of a feature does not decide it.
 
 ## Licensing
 
-The app is AGPL-3.0-or-later; `resources/agent-skills/`, `src/slides-kit/`, and files marked
-`SPDX-License-Identifier: MIT` are MIT (see the License section of `README.md`). When the slides kit
-starts importing another app file, mark that file MIT. Keep the license header of ported code.
-
-## Release Versioning
-
-Unless the user explicitly requests otherwise, increment only the patch version.
-Use the intended release line recorded in `docs/RELEASE.md`; do not infer a minor
-or major bump from the size of a feature.
+The app is AGPL-3.0-or-later. `resources/agent-skills/`, `src/slides-kit/` and files marked
+`SPDX-License-Identifier: MIT` are MIT. When the slides kit starts importing another app file, mark that
+file MIT. Keep the license header of ported code. The build fails when a bundled package has a license
+that is not on the list in `scripts/third-party-notices.mjs`.

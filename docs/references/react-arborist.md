@@ -1,6 +1,6 @@
 # React Arborist Reference
 
-> Complete tree view component for React - used in MAEK Explorer
+> Complete tree view component for React - used in the Maek Note file tree
 
 - **GitHub**: https://github.com/brimdata/react-arborist
 - **NPM**: `react-arborist`
@@ -48,7 +48,7 @@ const data = [
 
 ---
 
-## Tree Component Props (Used in MAEK)
+## Tree Component Props (Used in Maek Note)
 
 | Prop | Type | Description |
 |------|------|-------------|
@@ -149,7 +149,7 @@ interface NodeRendererProps<T> {
 
 ---
 
-## MAEK Usage Patterns
+## Usage Patterns in Maek Note
 
 ### With AutoSizer (Dynamic Sizing)
 
@@ -226,7 +226,7 @@ type DeleteHandler<T> = (args: {
 
 ---
 
-## Related MAEK Files
+## Related Files
 
 | File | Purpose |
 |------|---------|

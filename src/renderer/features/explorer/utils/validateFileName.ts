@@ -3,7 +3,7 @@ import { nameKey } from '@shared/pathKey'
 // `validateFileName` + `getWellFormedFileName` + `isValidBasename`.
 //
 // Errors block submission; warnings are shown but allow it. Sibling comparison
-// is case-insensitive and NFC-normalized (macOS stores Korean names in NFD),
+// is case-insensitive on macOS, NFC-normalized (macOS stores Korean names in NFD),
 // and excludes the entry being renamed.
 
 export type ValidationSeverity = 'error' | 'warning'

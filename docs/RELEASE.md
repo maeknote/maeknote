@@ -1,8 +1,8 @@
 # Release procedure
 
-A normal release request completes versioning, dev/main pushes, signed macOS
-build, notarization, upload, and public publication in one session. A request
-for draft only stops after verified upload. Reviewing or editing the workflow
+A normal release request completes versioning, the push to `main`, the signed
+macOS build, notarization, upload, and public publication in one session. A
+request for draft only stops after verified upload. Reviewing or editing the workflow
 does not authorize a release.
 
 Run each shell block with `/bin/bash` and `set -euo pipefail` (including when the
@@ -25,8 +25,10 @@ requests replacement. Never force push.
 Find the previous public release using `gh release view --repo
 maeknote/maeknote-release --json tagName,body`. New releases include
 `<!-- maeknote-source: <full source SHA> -->` in their body. Verify the SHA exists
-in this source repository and is an ancestor of the candidate. For older
-releases, locate and inspect the matching version-bump commit. The public
+in this source repository and is an ancestor of the candidate. Releases up to
+2.0.14 name commits of an earlier, private repository. For these and for releases
+without the marker, use the commit of the same version here
+(`git log --grep "bump version to <version>"`). The public
 repository's release tag/target does not identify the source commit. Record the
 baseline version and verified SHA in `dist/release-checks.md` after cleaning.
 If unresolved, record the comparison gap and use conservative review; do not
@@ -54,14 +56,14 @@ A user-requested numbering correction may publish an unused lower version;
 record the correction and explicitly mark the intended release as latest.
 Never silently delete an already published release or enable updater downgrades.
 
-## 1. Update version on dev
+## 1. Update the version
 
-First require a clean worktree and update dev:
+First require a clean worktree and update `main`:
 
 ```bash
 set -euo pipefail
-git checkout dev
-git pull --ff-only origin dev
+git checkout main
+git pull --ff-only origin main
 npm version <version> --no-git-tag-version --ignore-scripts
 ```
 
@@ -79,26 +81,30 @@ includes drafting these notes. Report insufficient history rather than inventing
 changes. The script supports `RELEASE_NOTES_FILE` overrides and a generic
 `Release v<version>` fallback, but the normal workflow always creates notes.
 
-## 2. Commit and push dev
+## 2. Commit and push
 
 ```bash
 set -euo pipefail
 git add package.json package-lock.json docs/release-notes/v<version>.md
 git commit -m "chore(release): bump version to <version>"
-git push origin dev
-```
-
-## 3. Fast-forward main
-
-```bash
-set -euo pipefail
-git checkout main
-git pull --ff-only origin main
-git merge --ff-only dev
 git push origin main
 ```
 
-Stop on divergence. Build the exact pushed commit from a clean worktree.
+If `main` accepts changes only through pull requests, push the commit to a branch
+named `release/v<version>`, merge its pull request once CI passes, and pull `main`
+again.
+
+## 3. Check the commit to build
+
+Wait until CI passes on `main`. Then build the exact pushed commit from a clean
+worktree:
+
+```bash
+set -euo pipefail
+git fetch origin
+[[ -z "$(git status --porcelain)" ]]
+[[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]]
+```
 
 ## 4. Credentials
 
@@ -120,8 +126,8 @@ done
 gh auth status -h github.com
 ```
 
-`RELEASE_REPO` defaults to the feed in `brand.json` (`maeknote/maeknote-release`). Node 22, npm, gh, Xcode
-command-line tools, and macOS signing access are required. Check environment
+`RELEASE_REPO` defaults to the feed in `brand.json` (`maeknote/maeknote-release`). The Node version in `.nvmrc`, npm, gh,
+Xcode command-line tools, and macOS signing access are required. Check environment
 before expensive work, without sourcing or reading secrets during a review.
 
 ## 5. Clean only when starting a new build

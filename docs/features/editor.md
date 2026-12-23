@@ -647,8 +647,8 @@ Editor.tsx (Orchestrator)
 | Video        | Import a video into the note     | -        | video, movie, clip, mp4, media, asset |
 | Divider      | Horizontal line                  | ---      | divider, hr, horizontal, rule, line   |
 
-The image command remains visible but disabled with a "Coming soon" badge so the menu reflects
-planned editor capabilities without exposing a broken entry point.
+An editor that gets no handler for **Link to Note** or **Image** (see `getEditorExtensions`) shows
+these commands disabled, with a "Coming soon" badge. It leaves **Video** out.
 
 ---
 

@@ -5,8 +5,6 @@ The app keeps an index of those links. Under each note, a **Backlinks** section 
 the notes that link to it. When the app renames or moves a note, folder, database or
 database row, it rewrites the links that would otherwise break.
 
-Plan and decisions: [docs/exec-plans/active/backlinks.md](../exec-plans/active/backlinks.md).
-
 ## Model
 
 - Only **forward links** exist, written in note bodies. Nothing is written into notes for backlinks.

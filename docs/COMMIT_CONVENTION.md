@@ -1,6 +1,6 @@
 # Commit Convention
 
-MAEK-NOTE follows [Conventional Commits](https://www.conventionalcommits.org/) with project-specific customizations.
+Maek Note follows [Conventional Commits](https://www.conventionalcommits.org/) with project-specific customizations.
 
 ## Format
 

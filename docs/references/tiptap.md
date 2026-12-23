@@ -1,6 +1,6 @@
 # Tiptap Reference
 
-> Headless rich text editor framework built on ProseMirror - used in MAEK Editor
+> Headless rich text editor framework built on ProseMirror - used in the Maek Note editor
 
 - **Website**: https://tiptap.dev
 - **Documentation**: https://tiptap.dev/docs/editor
@@ -158,7 +158,7 @@ editor.isActive('link')
 
 ---
 
-## Extensions Used in MAEK
+## Extensions Used in Maek Note
 
 ### StarterKit
 
@@ -349,7 +349,7 @@ const SlashCommand = Extension.create({
 
 ---
 
-## Related MAEK Files
+## Related Files
 
 | File | Purpose |
 |------|---------|

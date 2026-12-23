@@ -12,16 +12,18 @@ Access via the gear icon at the bottom of the Explorer sidebar.
 features/settings/
 ├── components/
 │   ├── SettingsModal.tsx      # Radix Dialog, min(760px,92vw) × min(560px,80vh), focus trap
-│   ├── SettingsSidebar.tsx    # Left sidebar navigation (3 pages)
+│   ├── SettingsSidebar.tsx    # Left sidebar navigation (4 pages)
 │   ├── GeneralPage.tsx        # Appearance, editor, keybindings
-│   ├── WorkspacePage.tsx      # Workspace folders + hidden files section
+│   ├── WorkspacePage.tsx      # Workspace folders, hidden files and excluded files
 │   ├── HiddenFilesSection.tsx # Show all switch and per-item hidden entry switches
+│   ├── ExcludedFilesSection.tsx # Folders and patterns left out of the tree and the search
+│   ├── SkillsPage.tsx         # Agent skills: SkillCard.tsx, SkillSourceDialog.tsx
 │   └── AboutPage.tsx          # App info and links
 ├── hooks/
 │   └── useInitializeSettings.ts # Load settings on app start
 ├── stores/
 │   └── settingsStore.ts       # Modal state, app settings, workspaces (Zustand)
-├── types.ts                   # SettingsPage, ProviderConfig, AppSettings, KeyColor
+├── types.ts                   # SettingsPage, AppSettings, KeyColor
 └── index.ts                   # Public API
 ```
 
@@ -101,8 +103,7 @@ Folders and the tools that read them:
 
 Code: `src/shared/agentSkills.ts` (tools, folder planning), `src/main/agentSkills/` (`bundle.ts`,
 `targets.ts`, `skillInstaller.ts`, `ipc.ts`), `SkillsPage.tsx`, `SkillCard.tsx`,
-`SkillSourceDialog.tsx`. Tests: `node --test tests/unit/agent-skill-installer.test.mjs`. Plan:
-[html-agent-skill-integration.md](../exec-plans/active/html-agent-skill-integration.md).
+`SkillSourceDialog.tsx`. Tests: `node --test tests/unit/agent-skill-installer.test.mjs`.
 
 ### Keybinding Reference
 
@@ -134,10 +135,9 @@ removed together with AI chat and the terminal.
 | `theme` | Light/Dark/System |
 | `keyColor` | Accent color: red, blue, green, purple, orange, pink |
 | `confirmExternalLinks` | Confirm external links before opening them; defaults to true. Stored in local app settings, shared across windows and workspaces |
-| `editor.fontFamily` | Editor font (coming soon) |
+| `editor.fontFamily` | Editor font, one of `FONT_PRESETS`. The menu's entry for a custom font only says that it is coming |
 | `editor.fontSize` | Editor body font size (10–20px, 0.1 step). New installs default to 16px; installs whose config file predates this default keep 14px |
 | `editor.lineSpacing` | Editor line height (1.0–2.0). New installs default to 1.6; older installs keep 1.5 |
-| `editor.lineSpacing` | Editor line height (coming soon) |
 | `layout.isLeftCollapsed` | Sidebar collapse state |
 | `layout.leftWidth` | Sidebar width in px (default 300) |
 

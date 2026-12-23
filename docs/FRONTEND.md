@@ -1,215 +1,95 @@
 # Frontend Guide
 
-> React 19 + Electron architecture, coding conventions, project structure
+How the renderer (`src/renderer/`) is organized, and the conventions that code in it follows.
 
----
+**Stack:** React 19, TypeScript, Vite, Zustand, Tailwind CSS, Radix primitives, Tiptap (ProseMirror).
 
-## 1. Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| **Runtime** | Electron (Main + Renderer) |
-| **Framework** | React 19 (Vite) + TypeScript 5.9 |
-| **State Management** | Zustand (client), TanStack Query (server/async) |
-| **Styling** | Tailwind CSS + Shadcn/UI |
-| **Editor** | Tiptap (ProseMirror-based) |
-
----
-
-## 2. Global Principles
-
-- **Locality**: Everything a feature needs lives in its feature folder (UI, state, hooks, services, IPC wrappers)
-- **Unidirectional Flow**: `shared` → `lib` → `features` → `layouts` → `app` → `main.tsx`. No reverse imports
-- **Feature Isolation**: Use another feature through its `index.ts`. Import the file itself when you only need a store or a utility and the barrel would bring the feature's UI along
-- **No Import Cycles**: Files never import each other in a circle (`tests/unit/import-cycles.test.mjs` checks this)
-- **Promote on Reuse**: Start in feature folder. Only move to `components/` or `lib/` when needed by 2+ features
-- **Flat Renderer**: No nested `src/` inside `renderer/`
-
----
-
-## 3. Directory Structure
+## Structure
 
 ```
-src/
-├── main/                     # [Electron Main] Node.js process
-│                             # - Window management, IPC handlers
-│
-├── preload/                  # [Bridge] Secure IPC bridge
-│                             # - contextBridge API exposure
-│                             # - IPC channel type definitions
-│
-├── shared/                   # [Shared] Main + Renderer common code
-│   ├── types.ts              # - IPC interfaces, domain models
-│   ├── constants.ts          # - IPC channel names
-│                             # Note: Electron-free shared contracts and logic only
-│
-└── renderer/                 # [Renderer] React UI
-    │
-    ├── main.tsx              # Entry point (mounts React to DOM)
-    ├── polyfills/            # Runtime compatibility shims loaded before React mounts
-    │
-    ├── app/                  # [App Core] Global configuration
-    │   ├── App.tsx           # - Root component with providers
-    │   ├── providers/        # - Theme, Auth, QueryClient providers
-    │   └── router/           # - Routing logic (if needed)
-    │
-    ├── shared/               # [Design System] Tokens & shared components
-    │   ├── design/           # - Design tokens and CSS
-    │   │   ├── tokens/       # - TypeScript: colors, typography, effects
-    │   │   └── css/          # - CSS: variables, effects, global styles
-    │   └── components/       # - Shared UI: Button, Header, Toast, etc.
-    │                         # Note: Only components used by 2+ features
-    │
-    ├── lib/                  # [Utils] Framework-agnostic helpers
-    │   └── utils.ts          # - cn(), formatters, pure functions
-    │                         # Note: No React, no feature imports
-    │
-    ├── layouts/              # [Layouts] Page-level templates
-    │   └── MainLayout.tsx    # - Sidebar + document area layout
-    │                         # Note: Structural shell, no business logic
-    │
-    └── features/             # [Features] Business logic domains
-                              # Note: Each feature is self-contained
-                              # Note: Internal structure is flexible
+src/renderer/
+├── main.tsx          mounts React
+├── app/App.tsx       providers, layout, modals
+├── layouts/          MainLayout: sidebar and document area
+├── context/          layout widths
+├── features/         one folder per feature
+├── shared/           components, hooks, CSS and stores used by two or more features
+├── lib/              path and class name helpers, without React
+└── polyfills/        loaded before React
 ```
 
----
+A feature keeps its own `components/`, `hooks/`, `stores/`, `services/` (logic without React), `utils/`
+and `types.ts`. Add a folder when there is something to put in it.
 
-## 4. Feature Organization
+## Rules
 
-Feature internal structure is **not fixed**. Add folders as needed:
+- **Keep things where they are used.** Start inside the feature. Move code to `shared/` or `lib/` when a
+  second feature needs it.
+- **Dependencies point one way:** `layouts` and `app` use `features`; `features` use `shared` and `lib`.
+  Nothing in `shared/` or `lib/` imports a feature.
+- **Use another feature through its `index.ts`.** Import the file itself when you only need a store or a
+  utility and the index would bring the feature's interface along.
+- **No import cycles.** `tests/unit/import-cycles.test.mjs` fails when files import each other in a
+  circle.
+- **Look before you build.** Check `src/renderer/shared/components/index.ts` before writing a component,
+  and [DESIGN.md](./DESIGN.md) before styling one.
 
-```
-features/<feature-name>/
-├── components/     # Feature-specific UI
-├── hooks/          # Feature-specific hooks (useXxx)
-├── stores/         # Zustand stores
-├── api/            # IPC/HTTP call wrappers
-├── services/       # Pure business logic (no React)
-├── types.ts        # Local types (separate from shared/)
-└── index.ts        # Public API (required)
-```
+| Name | Convention | Example |
+|---|---|---|
+| Folders | `kebab-case` | `slash-menu/` |
+| Components | `PascalCase.tsx` | `FileNode.tsx` |
+| Hooks, stores, helpers | `camelCase.ts` | `useMoveFile.ts` |
+| Constants | `UPPER_SNAKE_CASE` | `IPC_CHANNELS` |
 
-**Small features** → `components/` + `index.ts` only
-**Large features** → Add `hooks/`, `stores/`, `api/`, `services/` as needed
+Path aliases: `@renderer/*` is `src/renderer/*`, `@shared/*` is `src/shared/*`.
 
----
+## React
 
-## 5. TypeScript & Type Safety
+- Function components. The one class is `ViewErrorBoundary`, because React has no other way to catch
+  render errors.
+- An effect synchronizes with something outside React. Values that follow from props or state are
+  computed while rendering.
+- Restore scroll positions, selections and sizes in `useLayoutEffect`. In `useEffect` the old state is
+  painted for a frame first.
+- Add `memo` and `useMemo` when a measurement shows the need. `npm run perf:resize` measures the
+  expensive views.
 
-- Provide complete and explicit types; prefer **type aliases** & **interfaces** over `any`
-- Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`
-- **IPC communication types**: Always define in `src/shared/types/`, one file per feature (single source of truth)
-- Type all IPC communication channels in preload scripts
-- No duplicate type definitions between Main and Renderer - use `src/shared`
+## State
 
----
+- Zustand stores hold state that several components share. Read through a selector, so a component
+  renders only when its part changes.
+- Keep stores flat. Work that spans several stores (saving, moving files) belongs in a service.
+- The main process owns settings and workspace metadata. A store holds a copy and reports changes
+  through `window.api`.
 
-## 6. React 19 Patterns
+## Talking to the main process
 
-- Write idiomatic TypeScript using only *functional, declarative* React 19 patterns—no class components
-- Decompose UI into small, composable pieces. One React component or hook per file
-- Keep barrel files (`index.ts`) to the feature's public API
-- Leverage React 19 *compiler* (auto-memoization) where possible; avoid unnecessary `useEffect`
+The renderer has no Node access. Everything goes through `window.api`. To add a request:
 
----
+1. Define the request and result in `src/shared/types/<feature>.ts`.
+2. Add the channel name to `src/shared/constants.ts`.
+3. Write the handler in `src/main/ipc/<feature>.ts`, using the registrar that is passed in.
+4. Add the channel to `src/main/security/ipcPolicy.ts` with the paths it may touch. A channel without a
+   policy is refused.
+5. Add the method to `src/preload/api.ts`. The type of `window.api` follows from it.
 
-## 7. Electron IPC Patterns
+Conventions:
 
-### Main Process
-- Use `async/await` for all file system and network operations
-- Handle errors gracefully and send structured error responses via IPC
-- Keep Main process code modular and testable
+- `invoke`/`handle` for requests, `send`/`on` for frequent one-way messages. `sendSync` blocks the
+  interface, so it is limited to reads that must finish within the current event (pasting files).
+- Handlers return `{ success: true, … }` or `{ success: false, error }`. Errors a user can see are in
+  English and say what to do.
+- Never pass a path from the renderer to the file system unchecked. See
+  [Renderer file authority](./design-docs/renderer-file-authority.md).
 
-### Renderer Process
-- Never access Node.js APIs directly from Renderer (security)
-- Always communicate with Main process through IPC channels defined in preload
-- Use the feature-specific `window.api` methods exposed by preload. Generic Electron IPC is not exposed.
-- Put main handlers in `src/main/ipc/<feature>.ts` (the same name as the types file), register them through the verified registrar and add an explicit channel policy. See
-  [Renderer File Authority](./design-docs/renderer-file-authority.md) for native selection and queued I/O rules.
+## Pointer drags
 
-### IPC Communication
-- **Define all IPC data types in `src/shared/types/<feature>.ts`** - Main and Renderer use the same types
-- Define IPC channel names in `src/shared/constants.ts` to avoid typos
-- Define all IPC channels with TypeScript types in preload scripts
-- Use `ipcMain.handle` / `ipcRenderer.invoke` for request-response patterns by default
-- Use `ipcMain.on` / `ipcRenderer.send` for one-way messages (preferred for high-frequency fire-and-forget events)
-- Use `ipcRenderer.sendSync` only for narrow, latency-sensitive reads that must finish inside the current event turn. The editor clipboard import probe is the current exception.
-- Always handle errors in IPC handlers and return structured error objects
+A drag that can cross an HTML page sets `data-resize-dragging` on its handle while it is active. Page
+frames run in their own process and take the mouse, and `setPointerCapture` does not stop that.
+`global.css` turns off pointer events of frames while the attribute is present.
 
----
+## Tests
 
-## 8. State Management
-
-| Concern | Guidelines |
-|---------|------------|
-| **Client State** | Use **Zustand** for non-server state (UI state, feature flags). Keep each store flat & serializable |
-| **Server Data** | Use **TanStack React Query** for async data fetching (backend API calls). Define **query keys** in `/lib/queryKeys.ts` |
-| **IPC State** | Use custom hooks that wrap IPC calls with React Query for caching and state management |
-
----
-
-## 9. Error Handling
-
-- Apply **guard clauses** and early returns to reduce nesting
-- Handle errors at IPC boundaries (Main <-> Renderer, Frontend <-> Backend)
-- Return user-friendly error messages
-- Use Error Boundaries for React component error handling
-- Log errors appropriately for debugging (use Electron logging)
-
----
-
-## 10. Performance
-
-| Area | Practice |
-|------|----------|
-| **Rendering** | Leverage React 19 compiler; avoid unnecessary `useEffect`. Use `React.memo` only when profiling shows benefit |
-| **Code Splitting** | Use `React.lazy` + `Suspense` for route-level code splitting (when routing is added) |
-| **IPC** | Batch IPC calls when possible. Use `invoke` for async operations instead of `send` + `on` |
-| **Caching** | Configure React Query `staleTime` / `cacheTime` per use case. Cache IPC responses when appropriate |
-
----
-
-## 11. Naming Conventions
-
-| Target | Convention | Example |
-|--------|------------|---------|
-| Folders | `kebab-case` | `file-tree/`, `ai-sidebar/` |
-| Components | `PascalCase.tsx` | `FileTreePanel.tsx` |
-| Hooks | `useCamelCase.ts` | `useFileSelection.ts` |
-| Utils | `camelCase.ts` | `formatPath.ts` |
-| Constants | `UPPER_SNAKE_CASE` | `IPC_CHANNELS.ts` |
-| Barrels | `index.ts` | Required for all features |
-
----
-
-## 12. Anti-Patterns
-
-| Don't | Why |
-|-------|-----|
-| Generic UI in feature (`features/editor/Button.tsx`) | Duplicates across features |
-| `lib/` importing `features/` | Breaks unidirectional flow |
-| Direct feature internal imports (`features/editor/stores/...`) | Breaks when internal structure changes |
-| Nested `renderer/src/` folder | Path confusion, violates flat principle |
-| A pointer drag that can cross an HTML page without `data-resize-dragging` on its handle while active | Page iframes run out of process and take the mouse; `setPointerCapture` does not stop it. `global.css` turns off iframe pointer events while the attribute is present |
-
----
-
-## 13. Documentation & Testing
-
-- Use **JSDoc** for complex functions; keep it concise
-- Document IPC channels and payloads
-- Each feature folder should have clear purpose and boundaries
-- Write unit tests for utilities and hooks
-- Test IPC communication patterns
-- Use React Testing Library for component tests
-- Mock Electron APIs in tests
-- Drive drags that cross HTML pages with CDP `Input.dispatchMouseEvent` (see `tests/ui/split-resize.mjs`); `webContents.sendInputEvent` skips iframe routing and passes with the bug
-
----
-
-## Related Documents
-
-- [docs/DESIGN.md](./DESIGN.md) - UI design system and styling guidelines
-- [docs/features/](./features/) - Feature documentation
-- [ARCHITECTURE.md](../ARCHITECTURE.md) - System architecture overview
+[tests/README.md](../tests/README.md) explains the two kinds of tests and how to write one. Drags across
+HTML pages need mouse events sent through the DevTools protocol (see `tests/ui/split-resize.mjs`).
+`webContents.sendInputEvent` skips the routing into frames and passes even when the drag is broken.

@@ -12,7 +12,7 @@ preload exposes only `window.api`, only in the trusted top frame. Generic Electr
 environment access are absent. Renderer `file://` requests are denied.
 
 An isolated-preload Navigation API listener cancels foreign destinations before app scripts run.
-This covers synchronous `about:blank` commits that bypass Electron 39's cancellable navigation events.
+This covers synchronous `about:blank` commits that bypass Electron's cancellable navigation events.
 Main also checks frame navigation and redirects. The regression test attempts HTTP, file, data, Blob
 and about documents, including a later renderer listener that tries to stop event propagation.
 Normal app reload remains allowed.
@@ -79,6 +79,5 @@ engine exploits, and complete elimination of filesystem path replacement races a
 Run `node --test tests/unit/security-boundaries.test.mjs` and, after building, `npm run test:ui -- security-boundaries`.
 The latter drives the real production UI, disk, IPC and native browser input in an isolated profile.
 OS chooser responses, trashing the synthetic fixture and external application delegation are substituted;
-the permission checker and workspace state are not mocked. `test:page-grants:app` separately verifies
-permission persistence through three Electron processes. See the Korean
-[implementation results](../security-audits/s7-hardening-results.md) for executed checks and platform limits.
+the permission checker and workspace state are not mocked. `npm run test:ui -- page-grants` separately
+verifies that permissions persist through three Electron processes.

@@ -18,7 +18,7 @@ import type { DatabaseManifestV1 } from './databaseManifest'
 
 /**
  * SQLite database file for the database feature.
- * Located at `.maek/database.sqlite` (workspace-scoped, independent from chat.db).
+ * Located at `.maek/database.sqlite` in the workspace.
  */
 const DATABASE_DB_FILE = 'database.sqlite'
 

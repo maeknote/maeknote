@@ -2,8 +2,8 @@
 
 Every search box in the app matches a query the same way: the query is split
 into words on whitespace, and an item matches when it contains **every** word,
-in any order. `로봇비전 회의록`, `회의록 로봇비전` and `fde palantir` all find
-`2026-11-03-로봇비전-프로젝트-회의록.md` / `2026-12-14-palantir-fde-readings.html`.
+in any order. `vision meeting` and `meeting vision` both find
+`2026-11-03-robot-vision-project-meeting.md`.
 
 ## Words
 
@@ -27,11 +27,12 @@ Open to Side) and the Link to Note picker rank with Fuse
 - `useExtendedSearch` is on. `toFuseQuery` sends each word quoted (`"word"`),
   which Fuse matches fuzzily and literally, and escapes `|`. A word must match
   the file name or its workspace-relative path, so a folder name narrows the
-  results (`career palantir`).
+  results (`work meeting`).
 - Each word keeps the typo tolerance of the old single-query search
-  (threshold 0.3): `palantr fde` still finds the file.
+  (threshold 0.3): `metting vision` still finds the file.
 - A one-character word cannot fuzzy-match (`minMatchCharLength` 2), so it is
-  matched as a plain substring (`'"w"`). `회` and `로봇 회` find results.
+  matched as a plain substring (`'"w"`). This matters for Korean, where one
+  syllable is a common query.
 - Score: the mean of the word scores, combined over name (0.7) and path (0.3).
   Recency breaks ties. A single word of two or more characters ranks exactly as
   before the word change.

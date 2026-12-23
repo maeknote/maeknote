@@ -1,176 +1,147 @@
-# MAEK System Architecture (Local)
+# Architecture
 
-> System topology, data flows, architecture decisions
+Maek Note is an Electron app without a server. Notes and files stay in the folder the user opened. The
+app makes no calls to AI services and collects nothing. The only network access is the update check of
+official builds, and links the user opens.
 
----
+## Processes
 
-## 1. High-Level Architecture
+```mermaid
+flowchart LR
+  subgraph Renderer["Renderer (React, no Node access)"]
+    Sidebar
+    Tabs["Tabs: editor, previews, databases"]
+  end
+  subgraph Page["HTML page (sandboxed frame, own origin)"]
+    Script["Page script"]
+  end
+  subgraph Main["Main process"]
+    Security["security/"] --> Handlers["ipc/ and features"]
+    Host["preview/customPages/"]
+  end
+  Watcher["File watcher<br/>(one per workspace)"]
+  Xlsx["Spreadsheet parser<br/>(one job at a time)"]
+  Disk[("Workspace folder")]
 
-MAEK adopts a **local-first** architecture. All data and logic run on the user's machine. The app does not call external AI APIs; network access is limited to update checks and links the user opens.
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                            User Machine                              │
-│  ┌───────────────────────────────────────────────────────────────┐  │
-│  │                    The Shell (Electron Main)                    │  │
-│  │  ┌─────────┐  ┌────────────┐  ┌─────────────┐  ┌───────────┐  │  │
-│  │  │ FS I/O  │  │ File Watch │  │ Local Index │  │  Preview  │  │  │
-│  │  └─────────┘  └────────────┘  └─────────────┘  └───────────┘  │  │
-│  │                    │                                            │  │
-│  │                    ▼ utilityProcess                             │  │
-│  │             Chokidar Watch Worker                               │  │
-│  └───────────────────────────────────────────────────────────────┘  │
-│                                    │ IPC                              │
-│  ┌───────────────────────────────────────────────────────────────┐  │
-│  │                  The Face (Electron Renderer)                   │  │
-│  │      ┌─────────────────────┐   ┌───────────────────────────┐   │  │
-│  │      │ Sidebar (Explorer)  │   │ Document area (Editor)    │   │  │
-│  │      └─────────────────────┘   └───────────────────────────┘   │  │
-│  └───────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### Component Roles
-
-The renderer requests file operations through feature-specific preload methods. Main independently
-validates the registered document and its file authority; see
-[Renderer File Authority](docs/design-docs/renderer-file-authority.md).
-
-| Layer | Component | Role |
-|-------|-----------|------|
-| **Shell** | Electron Main | FS I/O, watch session orchestration, local indexing, preview serving |
-| **Shell Worker** | File Watcher utility process | Chokidar event capture outside the main event loop. One process per workspace root, shared by every window on that root (each window keeps its own session and focused scope); it exits with its last session |
-| **Face** | Renderer | React + Tiptap, pure presentation. Two columns: sidebar and document area |
-
----
-
-## 2. Data Strategy
-
-### A. File Format (User-Visible)
-
-- **Format:** Standard Markdown with YAML Frontmatter (`.md`)
-- **Philosophy:** "The file is the source of truth"
-- **Embedded Assets:** Note-local images are copied into a sibling `assets/` directory and referenced
-  from markdown using relative paths
-
-```markdown
----
-title: "Product Vision"
-tags: ["strategy", "mvp"]
-status: "draft"
-last_modified: 2024-05-20
----
-# Content starts here...
+  Tabs -- "window.api (typed IPC)" --> Security
+  Sidebar -- "window.api (typed IPC)" --> Security
+  Script -- "maek-preview:// page API" --> Host
+  Handlers --> Disk
+  Host --> Disk
+  Watcher -- events --> Handlers
+  Xlsx -- parsed sheet --> Handlers
+  Disk -.-> Watcher
 ```
 
-### B. `.maek` Folder (Hidden Structure)
+| Process | Code | Job |
+|---|---|---|
+| Main | `src/main/` | Files, indexes, permissions, windows, updates |
+| Preload | `src/preload/` | Hands `window.api` to the app's own document, and to nothing else |
+| Renderer | `src/renderer/` | The interface. It asks the main process for every file |
+| File watcher | `src/main/workers/fileWatcherWorker.ts` | Chokidar outside the main event loop. Windows on the same workspace share one, and it ends with its last window |
+| Spreadsheet parser | `src/main/workers/xlsxPreviewWorker.ts` | Reads one `.xlsx` and exits, so a hostile or huge file cannot take the app down |
+| HTML pages | `src/main/preview/customPages/` | Pages from the workspace run in a sandboxed frame. Each has its own origin, and saves files through an API that checks every path |
 
-- **Role:** Store workspace settings and "connective tissue" that can't be represented in Markdown
-- **Location:** Created when a workspace is initialized, either after manual folder open or during first-workspace setup
+The main process treats a path from the renderer as a request, not as permission. What a window may
+touch comes from the folder the user picked in a native dialog. See
+[Renderer file authority](docs/design-docs/renderer-file-authority.md) and
+[HTML page runtime](docs/design-docs/html-page-runtime.md).
 
-| File | Purpose |
-|------|---------|
-| `config.json` | Workspace metadata (version, name, creation date). Managed by `maekManager.ts` |
-| `tabs.json` | v6 document metadata and ordered single/split view compositions. Shared validation/migration in `src/shared/tabSession.ts`; atomic writes and legacy backup in `maekManager.ts` |
-| `database.sqlite` | Per-workspace SQLite index for the database feature (rows, schema, view config). Managed by `databaseDb.ts` |
-| `recentFiles.json` | Per-workspace recency stats (open count, last-opened time) consumed by file/note pickers. Windows send open/remove/clear operations that main merges |
-| `editor-state.json` | Per-note editor UI state (collapsed headings), keyed by workspace-relative path and merged from patches |
+### Main process
 
-All `.maek` JSON files are written through a per-file queue in `maekManager.ts` and replaced atomically (temp file + rename), so concurrent windows and crashes never leave a half-written or lost update.
-| `structure.json` | Knowledge graph mapping connections between files (backlinks, folder hierarchy) - Planned |
-| `maek.vec` | Local embeddings (sqlite-vec), for fast and cheap search - Planned |
+`src/main/index.ts` starts everything in order. The rest is grouped by job:
 
-### C. Workspace Registry
+| Folder | Contents |
+|---|---|
+| `ipc/` | Request handlers, one file per feature. The request and result types are in the file of the same name in `src/shared/types/` |
+| `security/` | Which document may send which request, and which files it may read or write |
+| `windows/`, `workspace/` | App windows; known workspaces, scanning and watching |
+| `fs/` | Folder scan, watcher service, safe writes, move and copy checks, undo of deletes |
+| `maek/` | The `.maek` folder and databases: SQLite index, sync with the disk, manifests |
+| `backlinks/` | The link index, and rewriting links when a note moves |
+| `preview/` | Which view a file gets, media streams, the `maek-preview://` page host |
+| `agentSkills/` | Installing the bundled skills into the folders coding agents read |
+| `onboarding/` | The guide that comes with the first workspace |
+| `updater.ts`, `updateState.ts` | Updates of official builds |
 
-- All opened workspaces are registered in `electron-store` (`maekWorkspaces` array)
-- Each workspace entry contains `{ path, name }`
-- `lastWorkspacePath` stores the restore target for the next launch
-- `hasCompletedInitialWorkspaceSetup` prevents bootstrap logic from re-running after the first successful setup
-- Managed via IPC: `workspace:register`, `workspace:unregister`, `workspace:getAll`
+### Renderer
 
----
+`src/renderer/features/` holds one folder per feature: `editor`, `explorer`, `database`, `spreadsheet`,
+`search`, `settings`, `onboarding`, `updater`, and `design-studio` (development only). State lives in
+Zustand stores next to the feature. Conventions are in [docs/FRONTEND.md](docs/FRONTEND.md).
 
-## 3. Key Data Flows
+## Data
 
-### A. Workspace Startup Loop
+The files are the source of truth. A note is Markdown with optional YAML frontmatter, a database is a
+folder of notes, and images sit in an `assets/` folder next to the note that uses them.
 
-**Trigger:** App launch
+### In the workspace: `.maek/`
 
-**Actions:**
-1. Normalize persisted workspace state in `electron-store`
-2. Decide whether first-workspace setup is required
-3. Either restore `lastWorkspacePath`, open a window launch target, or show the first-workspace setup modal
-4. Initialize `.maek`, seed the bundled guide on first workspace creation, and register the workspace
-5. Scan the workspace asynchronously before the renderer starts file watching
+| File | Contents |
+|---|---|
+| `config.json` | Name, version and creation date of the workspace |
+| `tabs.json` | Open tabs and splits |
+| `database.sqlite` | Index of database rows, views and links between notes ([docs/DATABASE.md](docs/DATABASE.md)) |
+| `recentFiles.json` | When and how often a file was opened, for ranking search results |
+| `editor-state.json` | Folded headings per note |
+| `explorer-settings.json`, `folder-appearance.json`, `favorites.json` | Excluded and hidden files, folder icons, favorites |
+| `custom-page-backups/` | Earlier versions of files saved by HTML pages |
 
-### A2. File Watch Loop
+Deleting `.maek/` loses these settings and backups, but no note. The index is built again on the next
+start. JSON files are written through one queue per file and replaced atomically, so two windows or a
+crash cannot leave half a file.
 
-**Trigger:** Workspace opened or tree watch scope changes
+A database folder also has a `.maek-database.json` with its columns and views, so a database can be
+copied, synced or edited by an agent without the index.
 
-**Actions:**
-1. Main records workspace scan metrics and builds a watch policy
-2. `UtilityProcessWatchService` starts `src/main/workers/fileWatcherWorker.ts` through Electron `utilityProcess`
-3. Small workspaces watch the full workspace; large workspaces watch the root shallowly plus focused paths for open files, database folders, and expanded folders
-4. Worker emits raw add/delete events to main, where `eventDam.ts` batches and deduplicates them before `fs:changes`
-5. Renderer applies surgical updates; missing parent branches trigger a shallow directory rescan, while the Explorer refresh button can request a full async workspace rescan
+### On the device: the app's profile folder
 
-### B. "Sync" Loop (Indexing)
+`maeknote-app-config.json` (settings, known workspaces), `.maek/file-access.json` (approved folders),
+`.maek/custom-page-grants/` (which HTML pages may save), and logs of crashes and updates. The logs
+contain no note content.
 
-**Trigger:** User saves a file
+## Main flows
 
-**Actions:**
-1. Extract YAML + content
-2. Update `.maek/structure.json` (relationships)
-3. Update `.maek/maek.vec` (embeddings)
+### Opening a workspace
 
-### B2. "Asset Import" Loop
+1. The app restores the last workspace, opens the folder a new window was launched with, or shows the
+   first-workspace setup.
+2. The main process scans the folder in the background. Tabs open before the scan ends.
+3. The size of the scan decides how the folder is watched. Up to 5,000 files and 500 folders,
+   everything is watched. Above that, only the top level, open files, databases and expanded folders
+   are.
+4. The databases and the link index catch up with changes made while the app was closed.
 
-**Trigger:** User inserts an image into a markdown note
+### A file changes on disk
 
-**Actions:**
-1. Renderer collects dropped, pasted, or picked image files
-2. Main process copies image bytes into `<note-dir>/assets/`
-3. Renderer inserts a markdown image node that points to the relative asset path
-4. The markdown file remains the source of truth while binary assets stay local on disk
+1. The watcher reports events. `fs/eventDam.ts` collects them into batches and drops contradictions,
+   such as the delete and add of an atomic save.
+2. The tree is patched in place. If the parent folder is unknown, only that folder is read again.
+3. An open file reloads. If it has unsaved edits, the app keeps them and shows a conflict.
+4. Database rows and links of that file are indexed again.
 
----
+### Saving a note
 
-## 4. Strategic Constraints
+1. A pause of 1.5 seconds, a tab switch or Cmd+S starts the save. The editor turns the document back
+   into Markdown and puts the frontmatter in front.
+2. The main process compares the file with the version the editor loaded. If something else changed it,
+   the save stops with a conflict.
+3. The new content goes to a temporary file that replaces the original (`fs/safeWrite.ts`).
 
-| Constraint | Implementation |
-|------------|----------------|
-| **Privacy** | 100% local processing. Notes and files never leave the machine |
-| **Cost** | No paid API calls from the app |
-| **Latency** | Disk and local indexing only |
+### An HTML page saves a file
 
----
+1. The page sends the new content with the version it had read to its own `_api/` address.
+2. On the first save the app asks the user. Pages with a manifest declare their files up front instead.
+3. The host checks path, format and version, keeps a backup, and replaces the file atomically.
 
-## 5. Directory Overview
+## Repository
 
 ```
-maeknote-app/
-├── src/
-│   ├── main/            # Electron main process
-│   │   ├── fs/          # File system scanning, watcher policy, watcher service
-│   │   ├── workers/     # Electron utility-process entry points
-│   │   ├── preview/     # Preview source resolution and renderer strategy selection
-│   │   │   └── mediaStreams.ts  # Authorized video range streaming over maek-media
-│   │   ├── maek/        # .maek folder management
-│   │   └── onboarding/  # Bundled guide seeding for first workspace creation
-│   ├── preload/         # IPC bridge (security layer)
-│   ├── shared/          # IPC contracts
-│   └── renderer/        # React UI
-│       ├── shared/      # Design system & shared components
-│       ├── features/    # Feature modules (editor, explorer, settings, database, search, onboarding, updater)
-│       └── layouts/     # MainLayout (sidebar + document area)
-│
-└── docs/                # Documentation (see AGENTS.md for navigation)
+├── src/             main, preload, renderer, shared, slides-kit
+├── resources/       icon, agent skills, first-run guide
+├── tests/           unit tests, window tests, fixtures (tests/README.md)
+├── scripts/         slides kit, license notices, release, benchmarks
+├── docs/            features, design decisions, guides
+├── brand.json       name, links and update feed of this build
+└── electron-builder.cjs, electron-builder.release.cjs   packaging, official releases
 ```
-
----
-
-## Related Documents
-
-- [AGENTS.md](./AGENTS.md) - Documentation navigation guide
-- [docs/FRONTEND.md](./docs/FRONTEND.md) - Frontend architecture and conventions
-- [docs/design-docs/](./docs/design-docs/) - Design decisions and rationale
