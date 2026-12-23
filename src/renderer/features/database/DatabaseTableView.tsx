@@ -91,6 +91,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
     meta,
     rows,
     isLoading,
+    hasLoadedRows,
     error,
     reload,
     addRow,
@@ -562,7 +563,7 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
   useEffect(() => {
     if (!isLoading) setSyncProgress(null)
   }, [isLoading])
-  if (error)
+  if (error && !hasLoadedRows)
     return (
       <div
         role="alert"
@@ -786,6 +787,14 @@ export function DatabaseTableView({ databaseFolderPath }: DatabaseTableViewProps
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
+      {error && (
+        <div role="alert" className="px-4 text-sm text-[var(--color-destructive)]">
+          {error}{' '}
+          <Button size="compact" variant="ghost" onClick={() => void reload()}>
+            Retry
+          </Button>
+        </div>
+      )}
       {/* Unified toolbar: row count on the left, active filter/sort chips in
           the middle, [Filter][Sort] buttons on the right. Matches the
           kanban/calendar/timeline layout so all views share one interaction
