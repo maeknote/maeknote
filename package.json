@@ -40,6 +40,12 @@
     "release:publish": "bash scripts/release/publish-public-release.sh",
     "postinstall": "patch-package && install-electron"
   },
+  "allowScripts": {
+    "better-sqlite3": false,
+    "electron-winstaller": false,
+    "esbuild": false,
+    "fsevents": false
+  },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
     "better-sqlite3": "^13.2.0",

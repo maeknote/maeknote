@@ -126,7 +126,7 @@ The skills are under the MIT license, so you can also reuse them in your own too
 
 ## Build from source
 
-You need Node 22.12 or newer.
+You need Node 24.18 or newer. An older Node, from 22.12 on, also needs Python and a C++ compiler.
 
 ```bash
 git clone https://github.com/maeknote/maeknote.git

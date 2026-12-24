@@ -21,6 +21,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --strict-allow-scripts
       - run: npm run build:unpack
       - run: npm run test:ui -- --no-build

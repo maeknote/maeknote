@@ -35,17 +35,21 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # Stops when a dependency wants to run a script during the install and package.json does not say
+      # whether it may. Those scripts often need Python and a compiler, which most people do not have.
+      - run: npm ci --strict-allow-scripts
       - run: npm run lint
       - run: npm run format:check
 
       # Some unit tests open a hidden Electron window. On Linux that needs a display, and Ubuntu
       # blocks the sandbox of programs that it does not know.
-      - if: runner.os == 'Linux'
+      - name: npm test (with a virtual display)
+        if: runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           xvfb-run -a npm test
-      - if: runner.os != 'Linux'
+      - name: npm test
+        if: runner.os != 'Linux'
         run: npm test
 
       # Checks types, and stops when a package ships with a license nobody has looked at.

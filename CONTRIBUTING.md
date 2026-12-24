@@ -34,7 +34,8 @@ which keeps a commercial license possible.
 
 ## Set up the code
 
-You need Node 22.12 or newer. CI uses the version in `.nvmrc`.
+You need Node 24.18 or newer. CI uses the version in `.nvmrc`. An older Node, from 22.12 on, also needs
+Python and a C++ compiler, because its npm ignores the `allowScripts` setting in `package.json`.
 
 ```bash
 npm install
@@ -60,6 +61,9 @@ npm run test:ui -- <name>   # the window tests of the part that you changed
 - A fix comes with a test that fails without it. [tests/README.md](./tests/README.md) explains how to
   write one.
 - If the behavior of a feature changes, update its document in `docs/features/`.
+- If you add a package that runs a script during the install, CI stops. Run
+  `npm install-scripts deny <package>` when the app works without the script. If it does not, say so in the
+  pull request.
 - Interface text, comments, and commit messages are in English.
 - Keep a pull request to one change. Commit messages follow
   [docs/COMMIT_CONVENTION.md](./docs/COMMIT_CONVENTION.md).
