@@ -14,13 +14,19 @@ concurrency:
 
 jobs:
   check:
-    name: Types, lint, tests, build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Types, lint, tests, build (${{ matrix.system }})
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        include:
+          # Not macos-latest. GitHub has too few machines with Apple silicon, and it cancels a job that
+          # gets none within 15 minutes.
+          - system: macOS
+            machine: macos-26-intel
+          - system: Linux
+            machine: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
