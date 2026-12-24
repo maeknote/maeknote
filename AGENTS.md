@@ -37,7 +37,7 @@ This file is the map for coding agents, and for people. `CLAUDE.md` is a link to
 ## Commands
 
 ```bash
-npm install             # Node 22.12 or newer
+npm install             # Node 24.18 or newer
 npm run dev             # the app, with hot reload
 npm run typecheck
 npm run lint
