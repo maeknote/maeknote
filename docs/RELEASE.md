@@ -48,10 +48,11 @@ state refresh, validate the DMG and use the `stapled` command in section 11.
 ## Version policy
 
 Unless the user specifies a version, increment only the patch component of the
-current intended release line (for example, 2.0.7 to 2.0.8). Features do not
+current intended release line (for example, 2.2.0 to 2.2.1). Features do not
 implicitly authorize a minor or major bump. Use a minor/major version only when
-explicitly requested. The current intended release line is 2.0.x; 2.1.0 was
-published before this policy was clarified and does not change that line.
+explicitly requested. The current intended release line is 2.2.x. It began with
+2.2.0, the first open-source release, because 2.1.0 was already published on
+2026-11-19, before the releases 2.0.7 to 2.0.14.
 A user-requested numbering correction may publish an unused lower version;
 record the correction and explicitly mark the intended release as latest.
 Never silently delete an already published release or enable updater downgrades.
