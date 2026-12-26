@@ -290,7 +290,9 @@ set -euo pipefail
 RELEASE_DRY_RUN=1 npm run release:publish
 ```
 
-This refreshes **local** DMG hash/size metadata after stapling, validates version,
+This refreshes **local** DMG hash/size metadata after stapling, writes
+`minimumSystemVersion` into the feed so that Macs which cannot start the app do not
+get the update, validates version,
 file names, ZIP/DMG hashes and sizes, checks ZIP structure and saved artifact
 state, and reads GitHub release state. It prints intended remote mutations but
 does not perform them. Inspect repository, tag, mode and all assets, including

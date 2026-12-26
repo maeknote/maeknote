@@ -3,6 +3,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
+import { minimumSystemVersion } from './minimum-system-version.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const dist = resolve(process.env.DIST_DIR || join(root, 'dist'))
@@ -27,6 +28,9 @@ for (const name of [zipName, 'maeknote.dmg']) {
   if (name === zipName && metadata.sha512 !== hash) {
     throw new Error('Top-level update ZIP hash does not match the asset')
   }
+}
+if (metadata.minimumSystemVersion !== minimumSystemVersion(join(dist, zipName))) {
+  throw new Error('Update metadata does not name the oldest system that can start the app')
 }
 if (metadata.files.length !== 2) throw new Error('Unexpected update metadata assets')
 console.log(`[release] verified update metadata for ${version}`)

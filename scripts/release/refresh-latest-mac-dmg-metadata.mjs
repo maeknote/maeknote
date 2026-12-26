@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { minimumSystemVersion } from './minimum-system-version.mjs'
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const distDir = process.env.DIST_DIR ? resolve(process.env.DIST_DIR) : join(rootDir, 'dist')
@@ -45,5 +46,9 @@ if (!updatedSha || !updatedSize) {
   throw new Error(`Could not update maeknote.dmg metadata in ${latestPath}`)
 }
 
-writeFileSync(latestPath, nextLines.join('\n'), 'utf8')
-console.log(`Updated maeknote.dmg metadata in ${latestPath}`)
+const { version } = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'))
+const minimum = minimumSystemVersion(join(distDir, `maeknote-${version}-mac.zip`))
+const feed = nextLines.filter((line) => !line.startsWith('minimumSystemVersion:')).join('\n')
+
+writeFileSync(latestPath, `${feed.trimEnd()}\nminimumSystemVersion: ${minimum}\n`, 'utf8')
+console.log(`Updated maeknote.dmg metadata and the minimum system version in ${latestPath}`)

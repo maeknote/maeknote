@@ -13,12 +13,13 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { tmpdir } from 'node:os'
+import os, { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { createPackageWithOptions, getRawHeader } from '@electron/asar'
+import { AppUpdater } from 'electron-updater/out/AppUpdater.js'
 import { parse, stringify } from 'yaml'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -88,7 +89,7 @@ async function fixture(t) {
   const source = join(dir, 'payload/source')
   put(
     join(app, 'Contents/Info.plist'),
-    `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>${pkg.version}</string></dict></plist>`
+    `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>${pkg.version}</string><key>LSMinimumSystemVersion</key><string>13.0</string></dict></plist>`
   )
   put(join(source, 'package.json'), JSON.stringify(pkg))
   for (const name of [
@@ -303,6 +304,34 @@ test('dry run refreshes local DMG metadata without any remote mutation', macOnly
   success(f.run('publish-public-release.sh', [], { RELEASE_DRY_RUN: '1' }))
   assert.notEqual(parse(readFileSync(path, 'utf8')).files[1].sha512, 'before-stapling')
   assert.ok(!f.commands().some(mutation))
+})
+
+test('the feed names the oldest system that can start the app', macOnly, async (t) => {
+  const f = await fixture(t)
+  const path = join(f.dist, 'latest-mac.yml')
+  assert.notEqual(f.run('verify-release-metadata.mjs').status, 0)
+  // A retry refreshes the same file again.
+  success(f.run('refresh-latest-mac-dmg-metadata.mjs'))
+  success(f.run('refresh-latest-mac-dmg-metadata.mjs'))
+  const { minimumSystemVersion } = parse(readFileSync(path, 'utf8'))
+  assert.equal(minimumSystemVersion, '22.0.0')
+  success(f.run('verify-release-metadata.mjs'))
+
+  // The check that installed apps run before they download an update.
+  const updater = new (class extends AppUpdater {
+    constructor() {
+      super(null, { version: '1.0.0', whenReady: async () => {}, onQuit: () => undefined })
+    }
+  })()
+  updater.logger = null
+  for (const [darwin, supported] of [
+    ['21.6.0', false],
+    ['22.1.0', true],
+    ['25.6.0', true]
+  ]) {
+    t.mock.method(os, 'release', () => darwin)
+    assert.equal(updater.checkIfUpdateSupported({ minimumSystemVersion }), supported, darwin)
+  }
 })
 
 test('stale ZIP metadata blocks all remote calls', macOnly, async (t) => {
